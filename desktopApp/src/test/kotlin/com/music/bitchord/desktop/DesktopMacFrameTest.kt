@@ -121,12 +121,22 @@ class DesktopMacFrameTest {
     fun testDesktopWindowVisibilityLifecycle() {
         DesktopWindowVisibility.install()
         DesktopWindowVisibility.keepRunningWhenClosed = true
+        val chosen = DesktopWindowVisibility.closeAction.value
 
+        // Not yet chosen: the window stays up and asks.
+        DesktopWindowVisibility.closeAction.value = DesktopWindowVisibility.CloseAction.ASK
+        assertTrue(!DesktopWindowVisibility.onCloseRequest(), "asking must not quit")
+        assertTrue(DesktopWindowVisibility.closePrompt.value, "the first close must ask")
+        assertTrue(DesktopWindowVisibility.visible.value, "the window stays up while it asks")
+        DesktopWindowVisibility.closePrompt.value = false
+
+        DesktopWindowVisibility.closeAction.value = DesktopWindowVisibility.CloseAction.BACKGROUND
         val closeResult = DesktopWindowVisibility.onCloseRequest()
         assertTrue(!closeResult, "onCloseRequest must return false when keepRunningWhenClosed is true")
         assertTrue(!DesktopWindowVisibility.visible.value, "Window must be hidden when closed to tray")
 
         DesktopWindowVisibility.show()
         assertTrue(DesktopWindowVisibility.visible.value, "show() must make the window visible again")
+        DesktopWindowVisibility.closeAction.value = chosen
     }
 }
