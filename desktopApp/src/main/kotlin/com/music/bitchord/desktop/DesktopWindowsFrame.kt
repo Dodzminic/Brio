@@ -55,6 +55,12 @@ internal object DesktopWindowsFrame {
     @JvmStatic
     private external fun nativeStartDrag(): Boolean
 
+    /** True when Windows' "Animation effects" is off: the listener asked for less motion. */
+    fun animationsOff(): Boolean = installed && runCatching { nativeAnimationsOff() }.getOrDefault(false)
+
+    @JvmStatic
+    private external fun nativeAnimationsOff(): Boolean
+
     /**
      * Fills the whole monitor — taskbar included — with a frameless window above it, or puts the
      * caption window back. False without the native frame, and the caller falls back to maximize.

@@ -1120,4 +1120,13 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeLastError(JNIEnv* env,
         static_cast<jsize>(g_audio_error.size()));
 }
 
+// Windows' Settings > Accessibility > Visual effects > "Animation effects" switch, off = reduce motion.
+JNIEXPORT jboolean JNICALL
+Java_com_music_bitchord_desktop_DesktopWindowsFrame_nativeAnimationsOff(JNIEnv*, jclass) {
+    BOOL on = TRUE;
+    if (!SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0)) return JNI_FALSE;
+    return on ? JNI_FALSE : JNI_TRUE;
+}
+
 }  // extern "C"
+

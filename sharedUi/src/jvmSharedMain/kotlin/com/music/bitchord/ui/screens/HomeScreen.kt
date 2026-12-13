@@ -62,6 +62,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import com.music.bitchord.ui.components.LocalReduceMotion
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -1183,8 +1187,20 @@ internal fun ShelfCard(
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
 ) {
+    // With a mouse the picture leans in under the pointer, inside its frame; touch never hovers.
+    val hover = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val artScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (hovered && !LocalReduceMotion.current) 1.04f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(
+            200,
+            easing = androidx.compose.animation.core.CubicBezierEasing(0.23f, 1f, 0.32f, 1f),
+        ),
+        label = "shelfArtHover",
+    )
     Column(
         modifier = modifier
+            .hoverable(hover)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
@@ -1245,7 +1261,10 @@ internal fun ShelfCard(
                         model = rememberBrowseArtworkRequest(item.thumbnailUrl.artworkAt(CARD_ART_PX), CARD_ART_PX),
                         contentDescription = null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = artScale
+                            scaleY = artScale
+                        },
                     )
                     if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
                 }

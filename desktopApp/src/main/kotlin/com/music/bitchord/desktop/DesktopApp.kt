@@ -3871,9 +3871,26 @@ fun BitChordDesktopApp() {
                 ) { openMenu ->
                 pageMenu = openMenu
                 CompositionLocalProvider(LocalDesktopContextMenu provides openMenu) {
+                // A new page settles in rather than cutting: a short fade and a few pixels of
+                // rise, keyed on which page this is, not on its loading states.
+                val pageKey = listOf(
+                    destination, overlays.settingsPage, openedCollection?.browseId,
+                    openedArtist?.browseId, selectedMoodGenre,
+                )
+                val pageIn = remember { Animatable(1f) }
+                val reduceMotion = com.music.bitchord.ui.components.LocalReduceMotion.current
+                LaunchedEffect(pageKey) {
+                    if (reduceMotion) return@LaunchedEffect pageIn.snapTo(1f)
+                    pageIn.snapTo(0f)
+                    pageIn.animateTo(1f, tween(PAGE_IN_MS, easing = DesktopEaseOut))
+                }
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = 0.35f + 0.65f * pageIn.value
+                            translationY = (1f - pageIn.value) * 6.dp.toPx()
+                        }
                         .pointerInput(Unit) {
                             awaitPointerEventScope {
                                 while (true) {
@@ -8366,3 +8383,9 @@ private fun DesktopCloseActionSetting() {
         }
     }
 }
+
+/** How long a new page takes to settle in. */
+private const val PAGE_IN_MS = 180
+
+/** A strong ease-out: quick to respond, soft to land. */
+internal val DesktopEaseOut = androidx.compose.animation.core.CubicBezierEasing(0.23f, 1f, 0.32f, 1f)

@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.components.LocalReduceMotion
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.CompositionLocalProvider
 import com.music.bitchord.ui.player.PlayerPlatform
 import com.music.bitchord.data.DebugLog
@@ -206,7 +208,16 @@ private fun desktopMain() = application {
             LocalDesktopWindowScope provides this,
             LocalLifecycleOwner provides rememberDesktopLifecycle(onScreen = visible && !iconified),
         ) {
-            TrackTyping { DesktopFileDrop(onFiles = { DesktopKeys.playFiles(it) }) { BitChordDesktopApp() } }
+            // shortcut: polled, as Windows sends no message when Animation effects flips; fine at 5 s.
+            val reduceMotion by produceState(false) {
+                while (true) {
+                    value = DesktopWindowsFrame.animationsOff()
+                    kotlinx.coroutines.delay(5_000)
+                }
+            }
+            CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+                TrackTyping { DesktopFileDrop(onFiles = { DesktopKeys.playFiles(it) }) { BitChordDesktopApp() } }
+            }
         }
     }
     DesktopMiniPlayerWindow(mainVisible = visible)
