@@ -1,6 +1,19 @@
 package com.music.bitchord.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragData
+import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +57,10 @@ internal object DesktopKeys {
     var handle: (KeyEvent) -> Boolean = { false }
 
     val typing = AtomicInteger(0)
+
+    /** Plays files and folders dropped on the window; the app fills it in. */
+    @Volatile
+    var playFiles: (List<java.nio.file.Path>) -> Unit = {}
 }
 
 /** Counts every text field's input session under [content] into [DesktopKeys.typing]. */
@@ -112,5 +129,54 @@ internal fun DesktopShortcutsDialog(onDismiss: () -> Unit) {
                 TextButton(onClick = onDismiss) { Text(DesktopStrings["d_done", "Done"]) }
             },
         )
+    }
+}
+
+/**
+ * Audio files and folders dropped anywhere on the window are played, with a tint over the window
+ * while something playable is held over it.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun DesktopFileDrop(onFiles: (List<java.nio.file.Path>) -> Unit, content: @Composable () -> Unit) {
+    var hovering by remember { mutableStateOf(false) }
+    val currentOnFiles by rememberUpdatedState(onFiles)
+    val target = remember {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) { hovering = true }
+            override fun onExited(event: DragAndDropEvent) { hovering = false }
+            override fun onEnded(event: DragAndDropEvent) { hovering = false }
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                hovering = false
+                val files = (event.dragData() as? DragData.FilesList)?.readFiles().orEmpty()
+                    .mapNotNull { runCatching { java.nio.file.Path.of(java.net.URI(it)) }.getOrNull() }
+                if (files.isEmpty()) return false
+                currentOnFiles(files)
+                return true
+            }
+        }
+    }
+    Box(
+        Modifier.fillMaxSize().dragAndDropTarget(
+            shouldStartDragAndDrop = { it.dragData() is DragData.FilesList },
+            target = target,
+        ),
+    ) {
+        content()
+        if (hovering) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(24.dp)
+                    .border(2.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    DesktopStrings["d_drop_to_play", "Drop to play"],
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Color.White,
+                )
+            }
+        }
     }
 }

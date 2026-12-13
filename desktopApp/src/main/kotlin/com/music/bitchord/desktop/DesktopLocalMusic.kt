@@ -66,6 +66,18 @@ object DesktopLocalMusic {
         chooser.selectedFile?.toPath()
     }.getOrNull()
 
+    /**
+     * What a drop onto the window plays: the audio files among [paths], and every one inside a
+     * dropped folder, in name order within each folder and in the order they were dropped.
+     */
+    fun songsFrom(paths: List<Path>): List<Song> = paths.flatMap { path ->
+        when {
+            Files.isDirectory(path) -> scanDirectory(path, filterNonMusic = false).sortedBy { it.localPath.orEmpty().lowercase() }
+            Files.isRegularFile(path) && path.extension.lowercase() in supportedExtensions -> listOf(path.toSong())
+            else -> emptyList()
+        }
+    }
+
     private fun scanDirectory(root: Path, filterNonMusic: Boolean): List<Song> = buildList {
         runCatching {
             Files.walk(root, 4).use { files ->

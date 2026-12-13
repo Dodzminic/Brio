@@ -206,7 +206,7 @@ private fun desktopMain() = application {
             LocalDesktopWindowScope provides this,
             LocalLifecycleOwner provides rememberDesktopLifecycle(onScreen = visible && !iconified),
         ) {
-            TrackTyping { BitChordDesktopApp() }
+            TrackTyping { DesktopFileDrop(onFiles = { DesktopKeys.playFiles(it) }) { BitChordDesktopApp() } }
         }
     }
     DesktopMiniPlayerWindow(mainVisible = visible)

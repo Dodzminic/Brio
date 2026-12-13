@@ -3158,6 +3158,17 @@ fun BitChordDesktopApp() {
 
     val focusManager = LocalFocusManager.current
     val keySeek = remember { longArrayOf(0L, 0L) } // last arrow-key target, and when
+    DesktopKeys.playFiles = { paths ->
+        scope.launch {
+            val songs = withContext(Dispatchers.IO) { DesktopLocalMusic.songsFrom(paths) }
+            if (songs.isEmpty()) {
+                DesktopTrackLog.log("drop: nothing playable in ${paths.size} item(s)")
+            } else {
+                DesktopTrackLog.log("drop: playing ${songs.size} file(s)")
+                playSongs(songs, source = DesktopQueueSource(DesktopStrings["local_music", "Local Music"], PlaybackSourceType.BROWSE))
+            }
+        }
+    }
     // The keyboard shortcuts, at the window, ahead of focus; see [DesktopKeys].
     DesktopKeys.handle = handler@{ event ->
         if (event.type != KeyEventType.KeyDown) return@handler false
