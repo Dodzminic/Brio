@@ -3,6 +3,18 @@ package com.music.bitchord.desktop
 import org.bytedeco.ffmpeg.avcodec.AVCodecContext
 import org.bytedeco.ffmpeg.avcodec.AVPacket
 import org.bytedeco.ffmpeg.avformat.AVFormatContext
+import org.bytedeco.ffmpeg.avformat.AVIOContext
+import org.bytedeco.ffmpeg.avformat.Read_packet_Pointer_BytePointer_int
+import org.bytedeco.ffmpeg.avformat.Seek_Pointer_long_int
+import org.bytedeco.ffmpeg.global.avformat.AVSEEK_SIZE
+import org.bytedeco.ffmpeg.global.avformat.avformat_alloc_context
+import org.bytedeco.ffmpeg.global.avformat.avio_alloc_context
+import org.bytedeco.ffmpeg.global.avformat.avio_context_free
+import org.bytedeco.ffmpeg.global.avutil.AVERROR_EOF
+import org.bytedeco.ffmpeg.global.avutil.AV_NOPTS_VALUE
+import org.bytedeco.ffmpeg.global.avutil.av_free
+import org.bytedeco.ffmpeg.global.avutil.av_malloc
+import org.bytedeco.javacpp.Pointer
 import org.bytedeco.ffmpeg.avutil.AVDictionary
 import org.bytedeco.ffmpeg.avutil.AVFrame
 import org.bytedeco.ffmpeg.global.avcodec.av_packet_alloc
@@ -39,8 +51,15 @@ import org.bytedeco.javacpp.BytePointer
 import org.bytedeco.javacpp.IntPointer
 import org.bytedeco.javacpp.PointerPointer
 
-/** The motion artwork, decoded here rather than played by a second media stack. */
-internal class DesktopCanvasDecoder {
+/**
+ * The motion artwork, decoded here rather than played by a second media stack — and, with
+ * [loop] off and a larger [maxEdge], a music video's picture (see [DesktopMusicVideo]).
+ */
+internal class DesktopCanvasDecoder(
+    private val maxEdge: Int = MAX_EDGE,
+    private val loop: Boolean = true,
+    private val minIntervalMs: Long = MIN_INTERVAL_MS,
+) {
 
     private var format: AVFormatContext? = null
     private var codec: AVCodecContext? = null
@@ -55,6 +74,17 @@ internal class DesktopCanvasDecoder {
     private var sourceWidth = 0
     private var sourceHeight = 0
     private var streamIndex = -1
+    private var timeBaseNum = 0
+    private var timeBaseDen = 1
+
+    // googlevideo hands a whole file over only in bounded windows; see [DesktopRangeStream].
+    private var avio: AVIOContext? = null
+    private var readPacket: Read_packet_Pointer_BytePointer_int? = null
+    private var seekPacket: Seek_Pointer_long_int? = null
+
+    /** Where the frame last handed back sits in the clip, in ms; -1 before the first. */
+    var lastFrameMs: Long = -1L
+        private set
 
     /** Seconds per frame, from the stream's own rate; used to pace playback. */
     var frameIntervalMillis: Long = 40L
@@ -67,7 +97,11 @@ internal class DesktopCanvasDecoder {
     var height: Int = 0
         private set
 
-    fun open(url: String, headers: Map<String, String> = emptyMap()): Result<Unit> = runCatching {
+    fun open(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        windowed: Boolean = false,
+    ): Result<Unit> = runCatching {
         DesktopAudioDecoder.ensureNetworkReady()
         val options = AVDictionary(null)
         if (headers.isNotEmpty()) {
@@ -80,8 +114,10 @@ internal class DesktopCanvasDecoder {
         }
         av_dict_set(options, "rw_timeout", "15000000", 0)
 
-        val opened = AVFormatContext(null)
-        check(avformat_open_input(opened, url, null, options) >= 0) { "could not open the clip" }
+        val opened = if (windowed) windowedContext(url, headers) else AVFormatContext(null)
+        check(avformat_open_input(opened, if (windowed) null as String? else url, null, options) >= 0) {
+            "could not open the clip"
+        }
         format = opened
         check(avformat_find_stream_info(opened, null as AVDictionary?) >= 0) { "no stream info" }
         streamIndex = av_find_best_stream(
@@ -90,6 +126,8 @@ internal class DesktopCanvasDecoder {
         check(streamIndex >= 0) { "no video stream" }
 
         val stream = opened.streams(streamIndex)
+        timeBaseNum = stream.time_base().num()
+        timeBaseDen = stream.time_base().den().coerceAtLeast(1)
         val parameters = stream.codecpar()
         val decoder = avcodec_find_decoder(parameters.codec_id()) ?: error("no decoder for this clip")
         val context = avcodec_alloc_context3(decoder)
@@ -102,7 +140,7 @@ internal class DesktopCanvasDecoder {
         check(sourceWidth > 0 && sourceHeight > 0) { "the clip has no size" }
 
         // Scaled down on the way out.
-        val scale = minOf(1.0, MAX_EDGE.toDouble() / maxOf(sourceWidth, sourceHeight))
+        val scale = minOf(1.0, maxEdge.toDouble() / maxOf(sourceWidth, sourceHeight))
         width = ((sourceWidth * scale).toInt() / 2) * 2
         height = ((sourceHeight * scale).toInt() / 2) * 2
 
@@ -110,7 +148,7 @@ internal class DesktopCanvasDecoder {
         if (rate.num() > 0 && rate.den() > 0) {
             // Never faster than [MIN_INTERVAL_MS]: a sleeve does not need sixty frames a second,
             // and the cost of one is a bitmap.
-            frameIntervalMillis = (1_000L * rate.den() / rate.num()).coerceIn(MIN_INTERVAL_MS, 200L)
+            frameIntervalMillis = (1_000L * rate.den() / rate.num()).coerceIn(minIntervalMs, 200L)
         }
 
         // Wired by FFmpeg rather than by hand.
@@ -135,6 +173,8 @@ internal class DesktopCanvasDecoder {
         var looped = false
         while (true) {
             if (avcodec_receive_frame(context, decoded) == 0) {
+                val pts = decoded.best_effort_timestamp()
+                if (pts != AV_NOPTS_VALUE) lastFrameMs = pts * 1_000L * timeBaseNum / timeBaseDen
                 val converter = scalerFor(decoded.format()) ?: return false
                 sws_scale(converter, decoded.data(), decoded.linesize(), 0, sourceHeight, planes, strides)
                 // Read through an explicit NIO view rewound each time rather than through the
@@ -146,7 +186,7 @@ internal class DesktopCanvasDecoder {
                 return true
             }
             if (av_read_frame(container, pkt) < 0) {
-                if (looped) return false
+                if (looped || !loop) return false
                 looped = true
                 av_seek_frame(container, streamIndex, 0, AVSEEK_FLAG_BACKWARD)
                 avcodec_flush_buffers(context)
@@ -155,6 +195,55 @@ internal class DesktopCanvasDecoder {
             if (pkt.stream_index() == streamIndex) avcodec_send_packet(context, pkt)
             av_packet_unref(pkt)
         }
+    }
+
+    /**
+     * Moves to the keyframe at or before [ms]; the frames from there up to [ms] still come out
+     * of [nextFrame], for the caller to skip by [lastFrameMs].
+     */
+    fun seekTo(ms: Long): Boolean {
+        val container = format ?: return false
+        val context = codec ?: return false
+        if (timeBaseNum <= 0) return false
+        val target = ms.coerceAtLeast(0L) * timeBaseDen / (1_000L * timeBaseNum)
+        val moved = av_seek_frame(container, streamIndex, target, AVSEEK_FLAG_BACKWARD) >= 0
+        avcodec_flush_buffers(context)
+        lastFrameMs = -1L
+        return moved
+    }
+
+    /** A format context reading through [DesktopRangeStream], as the audio decoder's does. */
+    private fun windowedContext(url: String, headers: Map<String, String>): AVFormatContext {
+        val source = DesktopRangeStream(url, headers, windowBytes = VIDEO_WINDOW_BYTES)
+        val scratch = ByteArray(IO_BUFFER_BYTES)
+        val read = object : Read_packet_Pointer_BytePointer_int() {
+            override fun call(opaque: Pointer?, buffer: BytePointer?, size: Int): Int {
+                if (buffer == null) return AVERROR_EOF
+                val taken = source.read(scratch, minOf(size, scratch.size))
+                if (taken <= 0) return AVERROR_EOF
+                buffer.put(scratch, 0, taken)
+                return taken
+            }
+        }
+        val seek = object : Seek_Pointer_long_int() {
+            override fun call(opaque: Pointer?, offset: Long, whence: Int): Long {
+                if (whence == AVSEEK_SIZE) return source.length
+                val target = when (whence) {
+                    1 -> source.position() + offset // SEEK_CUR
+                    2 -> source.length + offset // SEEK_END
+                    else -> offset
+                }
+                source.seek(target)
+                return target
+            }
+        }
+        val io = avio_alloc_context(BytePointer(av_malloc(IO_BUFFER_BYTES.toLong())), IO_BUFFER_BYTES, 0, null, read, null, seek)
+        val context = avformat_alloc_context()
+        context.pb(io)
+        readPacket = read
+        seekPacket = seek
+        avio = io
+        return context
     }
 
     /** The converter for the format frames are actually arriving in. */
@@ -185,6 +274,18 @@ internal class DesktopCanvasDecoder {
         scaler?.let { sws_freeContext(it) }
         codec?.let { avcodec_free_context(it) }
         format?.let { avformat_close_input(it) }
+        // Custom I/O is not freed by avformat_close_input.
+        avio?.let {
+            av_free(it.buffer())
+            it.buffer(null as BytePointer?)
+            avio_context_free(it)
+        }
+        avio = null
+        readPacket?.deallocate()
+        seekPacket?.deallocate()
+        readPacket = null
+        seekPacket = null
+        lastFrameMs = -1L
         buffer?.deallocate()
         strides?.deallocate()
         frame = null
@@ -208,6 +309,11 @@ internal class DesktopCanvasDecoder {
 
         /** Thirty frames a second is motion; sixty is just more bitmaps. */
         const val MIN_INTERVAL_MS = 33L
+
+        const val IO_BUFFER_BYTES = 64 * 1024
+
+        /** A few seconds of 720p a request: fewer round trips than the audio's windows. */
+        const val VIDEO_WINDOW_BYTES = 2 * 1024 * 1024
     }
 }
 

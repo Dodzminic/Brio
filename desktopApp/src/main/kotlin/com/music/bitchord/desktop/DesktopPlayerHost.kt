@@ -26,6 +26,7 @@ import com.music.bitchord.ui.player.MAX_LYRICS_OFFSET_MS
 import com.music.bitchord.ui.player.MIN_LYRICS_OFFSET_MS
 import com.music.bitchord.ui.player.OutputFormatUi
 import com.music.bitchord.ui.player.PartyUi
+import com.music.bitchord.ui.player.MusicVideoQualityUi
 import com.music.bitchord.ui.player.PlayerHost
 import com.music.bitchord.ui.player.PlayerSettingsSource
 import com.music.bitchord.ui.player.SystemVolume
@@ -62,6 +63,20 @@ internal object DesktopPlayerHost : PlayerHost {
 
     @Composable
     override fun CanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) = DesktopCanvasVideo(spec, modifier)
+
+    override val musicVideoSupported: Boolean get() = true
+
+    @Composable
+    override fun MusicVideo(videoId: String, fit: Boolean, onRenderedChanged: (Boolean) -> Unit, modifier: Modifier) =
+        DesktopMusicVideoSurface(videoId, fit, onRenderedChanged, modifier)
+
+    override fun showsMusicVideoPicture(videoId: String): Boolean = videoId !in DesktopMusicVideo.noPicture
+
+    override val musicVideoAspect: StateFlow<Float> get() = DesktopMusicVideo.aspect
+
+    override val musicVideoQuality: StateFlow<MusicVideoQualityUi> get() = DesktopMusicVideo.quality
+
+    override fun setMusicVideoQuality(height: Int?) = DesktopMusicVideo.setQuality(height)
 
     // Local files carry their art on the row already; there is no remote store to ask.
     @Composable

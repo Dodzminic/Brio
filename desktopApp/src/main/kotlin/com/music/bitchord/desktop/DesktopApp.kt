@@ -8177,6 +8177,7 @@ private fun ShelfItem.toSong(): Song {
         artist = artist,
         thumbnailUrl = thumbnailUrl,
         durationText = parts.firstOrNull { it.matches(SHELF_DURATION) },
+        isVideo = isVideo,
     )
 }
 

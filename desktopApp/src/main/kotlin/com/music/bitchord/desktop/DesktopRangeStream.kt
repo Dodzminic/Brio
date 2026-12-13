@@ -70,6 +70,7 @@ internal class DesktopRangeStream(
         if (response.statusCode() !in 200..299) {
             // A URL cleared before playback has been refused mid-track: tell the resolver, as the
             // phone's ChunkedDataSource does, so it forgets it and benches the client that minted it.
+            DesktopTrackLog.log("range read refused: HTTP ${response.statusCode()} at byte $start")
             StreamResolver.onPlaybackRefused(url, response.statusCode())
             return false
         }
