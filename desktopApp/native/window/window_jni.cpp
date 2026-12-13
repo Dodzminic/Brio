@@ -6,6 +6,8 @@
 #include <windows.h>
 #include <audioclient.h>
 #include <dwmapi.h>
+// MSVC does not pull in DEFINE_PROPERTYKEY on its own; MinGW does.
+#include <propkeydef.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <mmdeviceapi.h>
 #include <propvarutil.h>

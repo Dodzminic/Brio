@@ -26,7 +26,7 @@ val isArm64 = hostArch == "aarch64" || hostArch == "arm64"
 // Windows installer metadata requires MAJOR.MINOR.BUILD even though the app's public version is
 // intentionally displayed without a patch number (1.7 rather than 1.7.0).
 // The build number is the desktop version code; it also keeps "-beta1" out of the numeric installer version.
-val desktopVersionCode = 32
+val desktopVersionCode = 33
 val nativePackageVersion = appVersion.substringBefore('-').split('.').take(2).joinToString(".") + ".$desktopVersionCode"
 
 // FFmpeg decodes audio; see DesktopAudioDecoder.
@@ -227,6 +227,44 @@ fun findOnPath(tool: String): File? {
 
 fun cmakeBinary(): String = findOnPath("cmake")?.absolutePath ?: "cmake"
 
+/**
+ * Visual Studio's own CMake, for a Windows machine with the C++ build tools but no MinGW. Its
+ * default generator is that Visual Studio, which finds MSVC and the Windows SDK by itself.
+ */
+fun visualStudioCmake(): File? {
+    if (!hostIsWindows) return null
+    val vswhere = File(System.getenv("ProgramFiles(x86)") ?: return null, "Microsoft Visual Studio/Installer/vswhere.exe")
+    if (!vswhere.isFile) return null
+    val install = runCatching {
+        val process = ProcessBuilder(
+            vswhere.absolutePath, "-latest", "-products", "*",
+            "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath",
+        ).redirectErrorStream(true).start()
+        process.inputStream.bufferedReader().readText().trim().also { process.waitFor(10, TimeUnit.SECONDS) }
+    }.getOrNull()?.lineSequence()?.firstOrNull()?.takeIf(String::isNotBlank) ?: return null
+    return File(install, "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe").takeIf(File::isFile)
+}
+
+/** MinGW is preferred when present; otherwise the MSVC CMake above, on a Windows host. */
+fun msvcFallback(crossing: Boolean): File? =
+    if (targetOs != "windows" || crossing || (findOnPath("g++") != null && findOnPath("ninja") != null)) null
+    else visualStudioCmake()
+
+/** Configures and builds [source] into [output] with Visual Studio's CMake and MSVC. */
+fun Task.buildWithMsvc(cmake: File, source: File, output: File, javaHome: String) {
+    logger.lifecycle("building ${source.name} with MSVC via ${cmake.absolutePath}")
+    val exec = project.providers
+    // --fresh drops a Ninja/MinGW generator cached by an earlier configure.
+    exec.exec {
+        commandLine(cmake.absolutePath, "-S", source.absolutePath, "-B", output.absolutePath, "--fresh", "-A", "x64")
+        environment("JAVA_HOME", javaHome)
+    }.result.get().assertNormalExitValue()
+    exec.exec {
+        commandLine(cmake.absolutePath, "--build", output.absolutePath, "--config", "Release", "-j", "4")
+        environment("JAVA_HOME", javaHome)
+    }.result.get().assertNormalExitValue()
+}
+
 val buildAnalysisNative by tasks.registering {
     val cmakeSource = project.file("native")
     val outputDir = analysisNativeDir.get().asFile
@@ -238,6 +276,7 @@ val buildAnalysisNative by tasks.registering {
     inputs.property("target", targetOs)
     outputs.dir(outputDir)
     onlyIf {
+        if (msvcFallback(crossing) != null) return@onlyIf true
         val cmake = findOnPath("cmake")
         if (cmake == null) {
             logger.lifecycle(
@@ -258,6 +297,10 @@ val buildAnalysisNative by tasks.registering {
     }
     doLast {
         val javaHome = System.getProperty("java.home")
+        msvcFallback(crossing)?.let { msvc ->
+            buildWithMsvc(msvc, cmakeSource, outputDir, javaHome)
+            return@doLast
+        }
         val compiler = if (targetOs == "windows") {
             findOnPath(if (crossing) "x86_64-w64-mingw32-g++" else "g++")
                 ?: error("the Windows C++ compiler disappeared while building the analyser")
@@ -313,6 +356,7 @@ val buildWindowNative by tasks.registering {
     outputs.dir(outputDir)
     onlyIf {
         if (targetOs != "windows") return@onlyIf false
+        if (msvcFallback(crossing) != null) return@onlyIf true
         val cmake = findOnPath("cmake")
         val compiler = findOnPath(if (crossing) "x86_64-w64-mingw32-g++" else "g++")
         val ninja = findOnPath("ninja")
@@ -326,6 +370,10 @@ val buildWindowNative by tasks.registering {
     }
     doLast {
         val javaHome = System.getProperty("java.home")
+        msvcFallback(crossing)?.let { msvc ->
+            buildWithMsvc(msvc, cmakeSource, outputDir, javaHome)
+            return@doLast
+        }
         val compiler = findOnPath(if (crossing) "x86_64-w64-mingw32-g++" else "g++")
             ?: error("MinGW C++ compiler disappeared while building the Windows frame")
         val ninja = findOnPath("ninja")

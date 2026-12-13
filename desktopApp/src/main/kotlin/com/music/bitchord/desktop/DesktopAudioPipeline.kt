@@ -17,6 +17,7 @@ internal data class DesktopAudioPipeline(
     val outputIsFloat: Boolean? = null,
     val outputBytesPerSample: Int? = null,
     val deviceName: String? = null,
+    val outputApi: String? = null,
     val bufferBytes: Int = 0,
     val equalizerEnabled: Boolean = false,
     val skipSilence: Boolean = false,
