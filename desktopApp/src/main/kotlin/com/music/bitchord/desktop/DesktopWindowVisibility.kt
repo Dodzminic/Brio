@@ -83,7 +83,10 @@ internal object DesktopWindowVisibility {
      * @return true when the caller should end the application; false when the
      */
     fun onCloseRequest(): Boolean {
-        if (!keepRunningWhenClosed) return true
+        // The mini player keeps the music in reach, so closing hands over to it rather than quitting.
+        val toMiniPlayer = DesktopMiniPlayer.takesOverOnClose()
+        if (!keepRunningWhenClosed && !toMiniPlayer) return true
+        DesktopMiniPlayer.mainPutAway()
         // A window put away full-screen comes back full-screen with nothing on it, which reads as
         // the app having broken rather than as it having been hidden.
         DesktopWindowMode.exit()

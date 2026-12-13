@@ -111,6 +111,12 @@ private fun desktopMain() = application {
         val openingSize = remember { state.size }
         LaunchedEffect(composeWindow) {
             DesktopWindowVisibility.attachWindow(composeWindow)
+            // Minimizing hands over to the mini player; see [DesktopMiniPlayer].
+            composeWindow.addWindowStateListener { event ->
+                val iconified = (event.newState and java.awt.Frame.ICONIFIED) != 0
+                if (iconified) DesktopMiniPlayer.mainPutAway()
+                DesktopMiniPlayer.mainIconified.value = iconified
+            }
             // AWT's default is white, and it is what shows for the frame or two a moved or resized
             // window takes to repaint: a white band along its edges.
             // Not over a transparent window, whose clear background is what the material shows
@@ -183,6 +189,7 @@ private fun desktopMain() = application {
             BitChordDesktopApp()
         }
     }
+    DesktopMiniPlayerWindow(mainVisible = visible, exitApplication = ::exitApplication)
 }
 
 private const val MIN_WINDOW_WIDTH_DP = 900.0

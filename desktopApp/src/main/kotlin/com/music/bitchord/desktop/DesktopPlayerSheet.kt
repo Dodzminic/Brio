@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.ui.player.LocalPlayerDock
 import kotlinx.coroutines.launch
 
 /**
@@ -58,6 +61,12 @@ internal fun DesktopPlayerSheet(
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
         val offset = remember { Animatable(heightPx) }
         val scope = rememberCoroutineScope()
+        // The two ends of the phone's movement: how open the sheet is, and over what distance.
+        desktopPlayerDock.sheetTravel = heightPx
+        DisposableEffect(Unit) {
+            desktopPlayerDock.sheetOffset = { offset.value }
+            onDispose { desktopPlayerDock.sheetOffset = null }
+        }
 
         LaunchedEffect(visible) {
             if (visible) {
@@ -87,7 +96,9 @@ internal fun DesktopPlayerSheet(
                     },
                 ),
         ) {
-            content(windowWidth, windowHeight)
+            CompositionLocalProvider(LocalPlayerDock provides desktopPlayerDock) {
+                content(windowWidth, windowHeight)
+            }
             // The handle the landscape player draws at its top edge, made to do
             // on a click what it promises for a drag.
             Box(

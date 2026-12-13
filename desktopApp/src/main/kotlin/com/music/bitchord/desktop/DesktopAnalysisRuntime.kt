@@ -95,8 +95,28 @@ internal object DesktopAnalysisRuntime {
             }
             val partial = home.resolve("$name.partial")
             Files.copy(input, partial, StandardCopyOption.REPLACE_EXISTING)
-            Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING)
+            try {
+                Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING)
+            } catch (locked: java.nio.file.FileSystemException) {
+                // Windows will not replace a DLL another ReChord still has loaded — the installed
+                // app beside a second copy, or an old version mid-update. The same bytes can be
+                // shared; different ones go beside it under a name of their own.
+                return sideBySide(partial, target, name)
+            }
         }
         return target
+    }
+
+    private fun sideBySide(partial: Path, target: Path, name: String): Path {
+        val bytes = Files.readAllBytes(partial)
+        if (Files.exists(target) && java.util.Arrays.equals(bytes, Files.readAllBytes(target))) {
+            Files.deleteIfExists(partial)
+            return target
+        }
+        val crc = java.util.zip.CRC32().apply { update(bytes) }.value.toString(16)
+        val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+        val versioned = home.resolve(name.substring(0, dot) + "-" + crc + name.substring(dot))
+        if (!Files.exists(versioned)) Files.move(partial, versioned) else Files.deleteIfExists(partial)
+        return versioned
     }
 }

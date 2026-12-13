@@ -700,7 +700,7 @@ fun BitChordDesktopApp() {
     // sign-in window.
     var spotifySignInJob by remember { mutableStateOf<Job?>(null) }
     var spotifySignInError by remember { mutableStateOf<String?>(null) }
-    var showNerdStats by remember { mutableStateOf(persistence.boolean("show_nerd_stats", false)) }
+    var showNerdStats by remember { mutableStateOf(persistence.boolean("show_nerd_stats", true)) }
     var syncedLyrics by remember {
         mutableStateOf(persistence.boolean(DesktopLyricsClient.KEY_SYNCED_LYRICS, true))
     }
@@ -3140,6 +3140,21 @@ fun BitChordDesktopApp() {
         partySyncHolder[0]?.onLocalIntent()
     }
 
+    // What the mini player shows and drives; see [DesktopMiniPlayer].
+    SideEffect {
+        DesktopMiniPlayer.connect(
+            DesktopMiniPlayer.Link(
+                playback = playbackEngine.state,
+                controls = DesktopMiniPlayer.Controls(
+                    playPause = { togglePlayPauseFromUser() },
+                    next = { playNext() },
+                    previous = { playPrevious() },
+                    seek = { seekPlayer(it) },
+                ),
+            ),
+        )
+    }
+
     MaterialTheme(
         colorScheme = desktopColorScheme(),
         typography = desktopTypography(),
@@ -4556,7 +4571,7 @@ private fun DesktopTopBar(
                                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                                         DesktopArtwork(
                                             song.thumbnailUrl,
-                                            Modifier.size(44.dp).clip(RoundedCornerShape(3.dp)),
+                                            Modifier.size(44.dp).desktopDockArt(3.dp).clip(RoundedCornerShape(3.dp)),
                                             px = ROW_ART_PX,
                                         )
                                         Column(
@@ -6449,6 +6464,7 @@ private fun DesktopSettingsScreen(
                         trayIconEnabled,
                         onTrayIconChange,
                     )
+                    DesktopMiniPlayerSettings()
                     if (trayIconEnabled) {
                         SettingsToggle(
                             DesktopStrings["d_keep_playing_when_closed", "Keep playing when closed"],
@@ -8003,6 +8019,35 @@ internal fun DesktopBareSlider(
         },
         modifier = modifier,
     )
+}
+
+/** The floating player left behind when the window is closed or minimized, and its look. */
+@Composable
+private fun DesktopMiniPlayerSettings() {
+    val enabled by DesktopMiniPlayer.enabled.collectAsState()
+    val style by DesktopMiniPlayer.style.collectAsState()
+    SettingsToggle(
+        DesktopStrings["d_mini_player", "Mini player"],
+        DesktopStrings["d_mini_player_subtitle", "Closing or minimizing ReChord while music plays leaves a small player on top"],
+        enabled,
+        DesktopMiniPlayer::setEnabled,
+    )
+    val title = DesktopStrings["d_mini_player_style", "Mini player look"]
+    if (enabled && settingsRowVisible(title)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DesktopMiniPlayer.Style.entries.forEach { value ->
+                    FilterChip(
+                        colors = desktopChipColors(),
+                        selected = style == value,
+                        onClick = { DesktopMiniPlayer.setStyle(value) },
+                        label = { Text(value.label) },
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** ReplayGain and Normalize volume, the phone's two ways of evening out loudness between songs. */

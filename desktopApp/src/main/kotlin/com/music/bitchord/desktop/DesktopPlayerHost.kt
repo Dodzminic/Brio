@@ -89,12 +89,14 @@ internal object DesktopPlayerHost : PlayerHost {
         val selected by DesktopAudioDevices.selected.collectAsState()
         val changes by DesktopAudioDevices.changes.collectAsState()
         val devices = remember(changes) { DesktopAudioDevices.available() }
-        return remember(selected, devices) {
+        // What Windows is actually playing through, so the player names the headphones, not "System default".
+        val live = pipeline.collectAsState().value.deviceName
+        return remember(selected, devices, live) {
             val ids = listOf(DesktopAudioDevices.SYSTEM_DEFAULT) + devices.map { it.id }
             listed = ids
             ids.mapIndexed { index, id ->
                 val name = if (id == DesktopAudioDevices.SYSTEM_DEFAULT) {
-                    DesktopStrings["d_system_default", "System default"]
+                    live ?: DesktopStrings["d_system_default", "System default"]
                 } else {
                     devices.first { it.id == id }.name
                 }
