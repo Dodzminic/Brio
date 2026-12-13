@@ -103,6 +103,31 @@ internal object DesktopEqualizerSettings {
         setBands(preset.bands)
     }
 
+    /** A curve of the listener's own, saved under a name of their choosing. */
+    data class SavedPreset(val name: String, val bands: List<Float>)
+
+    private val _saved = MutableStateFlow(decodeSaved(persistence.string(KEY_SAVED, "")))
+
+    /** Saved curves, in the order they were saved. */
+    val saved: StateFlow<List<SavedPreset>> = _saved
+
+    /** Saves the bands as they are now under [name], replacing a saved curve of the same name. */
+    fun savePreset(name: String) {
+        val clean = name.replace(Regex("[\\t\\n\\r]"), " ").trim().take(MAX_NAME)
+        if (clean.isEmpty()) return
+        val others = _saved.value.filterNot { it.name.equals(clean, ignoreCase = true) }
+        storeSaved(others + SavedPreset(clean, _bands.value))
+    }
+
+    fun deletePreset(name: String) = storeSaved(_saved.value.filterNot { it.name == name })
+
+    fun applyPreset(preset: SavedPreset) = setBands(preset.bands)
+
+    private fun storeSaved(list: List<SavedPreset>) {
+        _saved.value = list
+        persistence.saveString(KEY_SAVED, encodeSaved(list))
+    }
+
     /** The curve the current tab describes, ready for [DesktopEqualizer.setTuning]. */
     fun curve() = when (_mode.value) {
         DesktopEqualizerMode.DYNAMIC -> toneCurve(_toneX.value, _toneY.value, _focused.value)
@@ -129,4 +154,16 @@ internal object DesktopEqualizerSettings {
     private const val KEY_FOCUSED = "equalizer_focused"
     private const val KEY_BALANCE = "equalizer_balance"
     private const val KEY_BANDS = "equalizer_bands"
+    private const val KEY_SAVED = "equalizer_saved_presets"
+    private const val MAX_NAME = 32
+
+    /** One preset a line: its name, a tab, then its gains as setBands stores them. */
+    internal fun encodeSaved(list: List<SavedPreset>): String =
+        list.joinToString("\n") { "${it.name}\t${it.bands.joinToString(",")}" }
+
+    internal fun decodeSaved(text: String): List<SavedPreset> = text.lines().mapNotNull { line ->
+        val name = line.substringBefore('\t', "").trim()
+        val bands = line.substringAfter('\t', "").split(",").mapNotNull { it.trim().toFloatOrNull() }
+        if (name.isEmpty() || bands.isEmpty()) null else SavedPreset(name, bands)
+    }
 }

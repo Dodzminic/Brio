@@ -29,6 +29,18 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -519,10 +531,14 @@ private fun BandFader(value: Float, onChange: (Float) -> Unit) {
 
 @Composable
 private fun PresetList(selected: EqualizerPreset, modifier: Modifier = Modifier) {
+    val saved by DesktopEqualizerSettings.saved.collectAsState()
+    val bands by DesktopEqualizerSettings.bands.collectAsState()
+    // A curve saved under a name shows as that name, not as Custom too.
+    val namedCustom = saved.any { it.bands == bands }
     Column(modifier.heightIn(max = 186.dp).verticalScroll(rememberScrollState())) {
         EqualizerPreset.entries.forEach { preset ->
             // Custom is a state the bands can be in, not a curve anyone can choose.
-            if (preset == EqualizerPreset.CUSTOM && selected != EqualizerPreset.CUSTOM) return@forEach
+            if (preset == EqualizerPreset.CUSTOM && (selected != EqualizerPreset.CUSTOM || namedCustom)) return@forEach
             val chosen = preset == selected
             Row(
                 Modifier
@@ -547,7 +563,104 @@ private fun PresetList(selected: EqualizerPreset, modifier: Modifier = Modifier)
                 }
             }
         }
+        SavedPresetRows(selected)
     }
+}
+
+/**
+ * The listener's own curves under the built-in ones, and — while the bands are a curve of their
+ * own — the row that saves it under a name.
+ */
+@Composable
+private fun SavedPresetRows(selected: EqualizerPreset) {
+    val saved by DesktopEqualizerSettings.saved.collectAsState()
+    val bands by DesktopEqualizerSettings.bands.collectAsState()
+    var naming by remember { mutableStateOf(false) }
+    saved.forEach { preset ->
+        val chosen = selected == EqualizerPreset.CUSTOM && preset.bands == bands
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(7.dp))
+                .background(if (chosen) Color.White.copy(alpha = 0.09f) else Color.Transparent)
+                .clickable { DesktopEqualizerSettings.applyPreset(preset) }
+                .padding(start = 10.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                preset.name,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (chosen) Icon(BitChordIcons.Check, null, tint = DesktopAccent, modifier = Modifier.size(14.dp))
+            IconButton(onClick = { DesktopEqualizerSettings.deletePreset(preset.name) }, modifier = Modifier.size(26.dp)) {
+                Icon(
+                    Icons.Rounded.Close,
+                    DesktopStrings["eq_delete_preset", "Delete preset"],
+                    tint = DesktopSecondary,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+    val alreadySaved = saved.any { it.bands == bands }
+    if (selected == EqualizerPreset.CUSTOM && !alreadySaved) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(7.dp))
+                .clickable { naming = true }
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Add, null, tint = DesktopAccent, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                DesktopStrings["eq_save_preset", "Save as preset…"],
+                style = MaterialTheme.typography.bodySmall,
+                color = DesktopAccent,
+            )
+        }
+    }
+    if (naming) SavePresetDialog(onDismiss = { naming = false })
+}
+
+@Composable
+private fun SavePresetDialog(onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    val save = {
+        DesktopEqualizerSettings.savePreset(name)
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(DesktopStrings["eq_save_preset_title", "Save preset"]) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(32) },
+                singleLine = true,
+                placeholder = { Text(DesktopStrings["eq_preset_name", "Name"]) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) save() }),
+                modifier = Modifier.focusRequester(focus),
+            )
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+        confirmButton = {
+            TextButton(onClick = save, enabled = name.isNotBlank()) {
+                Text(DesktopStrings["d_save", "Save"])
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(DesktopStrings["d_cancel", "Cancel"]) }
+        },
+    )
 }
 
 // ---- Balance ---------------------------------------------------------------
