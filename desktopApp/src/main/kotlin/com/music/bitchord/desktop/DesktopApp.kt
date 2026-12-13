@@ -2962,12 +2962,10 @@ fun BitChordDesktopApp() {
         )
     }
 
+    // Default, Vinyl or Poster: the phone's player skins, picked by holding the artwork or in Settings.
+    val nowPlayingStyle by DesktopNowPlayingStyle.layout.collectAsState()
     // The menu the shared player's "…" opens.
     var playerMenuOpen by remember(selectedSong?.videoId) { mutableStateOf(false) }
-    // The player's own overflow (volume, the lyrics/output/queue row, the lyric
-    // footer), raised from the song menu's "More…" and drawn by the shared
-    // player. Held here so the desktop song menu can open it.
-    val playerOverflowOpen = remember(selectedSong?.videoId) { mutableStateOf(false) }
     // Requests the song menu sends the player (switch lyrics/queue, translate),
     // flipped here and consumed by it, and the player's state mirrored back so the
     // menu's rows say what is on screen. Not keyed to the track: the player's own
@@ -3015,7 +3013,9 @@ fun BitChordDesktopApp() {
     SideEffect {
         DesktopPlayerSettings.animatedCanvas.value = animatedCanvas
         DesktopPlayerSettings.fullBleedArtwork.value = fullBleedArtwork
-        DesktopPlayerSettings.legacyMeshGradient.value = legacyMeshGradient
+        DesktopPlayerSettings.playerTheme.value =
+            if (legacyMeshGradient) com.music.bitchord.data.settings.PlayerTheme.LEGACY
+            else com.music.bitchord.data.settings.PlayerTheme.DEFAULT
         DesktopPlayerSettings.lyricsBlur.value = lyricsBlur
         DesktopPlayerSettings.syncedLyrics.value = syncedLyrics
         DesktopPlayerSettings.showNerdStats.value = showNerdStats
@@ -3417,7 +3417,11 @@ fun BitChordDesktopApp() {
                             onRemoveFromQueue = ::removeFromQueue,
                             onMoveInQueue = ::moveInQueue,
                             onClearQueue = ::clearQueue,
-                            onOpenMenu = { playerMenuOpen = true },
+                            onOpenMenu = {
+                                // The shared player's "…" records where it was pressed.
+                                playerMenuAnchor.value = com.music.bitchord.ui.components.MenuAnchor.consume()
+                                playerMenuOpen = true
+                            },
                             onOpenAlbum = { id ->
                                 overlays.nowPlaying = false
                                 openAlbum(id)
@@ -3459,10 +3463,10 @@ fun BitChordDesktopApp() {
                             onDismissLyricsOffset = {},
                             windowWidth = windowWidth,
                             windowHeight = windowHeight,
-                            playerOverflowOpen = playerOverflowOpen,
+                            layout = nowPlayingStyle,
+                            onOpenLayoutPicker = { DesktopNowPlayingStyle.pickerOpen.value = true },
                             playerQueueToggle = playerQueueToggle,
                             playerQueueShowing = playerQueueShowing,
-                            playerMenuAnchor = playerMenuAnchor,
                             playerTranslateToggle = playerTranslateToggle,
                             playerShowingTranslation = playerShowingTranslation,
                         )
@@ -3514,10 +3518,6 @@ fun BitChordDesktopApp() {
                                         DesktopOriginalVersion.clear(current.videoId)
                                         playbackEngine.reloadCurrent(forceSourceRefresh = true)
                                     }.takeIf { DesktopOriginalVersion.isPinned(current.videoId) },
-                                    onMore = {
-                                        playerMenuOpen = false
-                                        playerOverflowOpen.value = true
-                                    },
                                     onSwitchLyricsQueue = {
                                         playerMenuOpen = false
                                         playerQueueToggle.value = true
@@ -3728,6 +3728,7 @@ fun BitChordDesktopApp() {
                             },
                         )
                     }
+                    DesktopNowPlayingStylePicker(artwork = selectedSong?.thumbnailUrl)
                     if (overlays.pipeline) {
                         DesktopAudioPipelineDialog(
                             format = playback.streamFormat,
@@ -4142,7 +4143,6 @@ fun BitChordDesktopApp() {
                             onLoadMore = ::loadMoreHome,
                             loadingMore = homeLoadingMore,
                             recentlyPlayedLoading = homeRecentsLoading,
-                            leadHero = false,
                         )
                         destination == DesktopDestination.EXPLORE && selectedMoodGenre != null -> Column(Modifier.fillMaxSize()) {
                             MoodGenrePlaylistsScreen(
@@ -4412,7 +4412,7 @@ private fun DesktopTopBar(
     // gently rather than strobing on the beat — the desktop's calm reading of a mix.
     val mixBlend = DesktopPlayerSettings.smartMixBlend.collectAsState()
     val reduceAnimation by DesktopPlayerSettings.reduceAnimation.collectAsState()
-    val mixPulse = rememberMixPulse({ mixBlend.value }, enabled = !reduceAnimation, slow = true)
+    val mixPulse = rememberMixPulse({ mixBlend.value }, enabled = !reduceAnimation)
     val currentProgress by rememberUpdatedState(progress)
 
     // Apple Music uses one calm strip for both player controls and window furniture. The left
@@ -6398,6 +6398,13 @@ private fun DesktopSettingsScreen(
                         DesktopStrings["full_screen_cover_art_subtitle", "Runs the cover to the edges of the player instead of a square sleeve"],
                         fullBleedArtwork,
                         onFullBleedArtworkChange,
+                    )
+                    SettingsNavigationRow(
+                        title = DesktopStrings["d_player_style", "Player style"],
+                        subtitle = com.music.bitchord.ui.player.nowPlayingLayoutLabel(
+                            DesktopNowPlayingStyle.layout.collectAsState().value,
+                        ),
+                        onClick = { DesktopNowPlayingStyle.pickerOpen.value = true },
                     )
                     SettingsToggle(
                         DesktopStrings["legacy_mesh_gradient", "Legacy mesh gradient"],

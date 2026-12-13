@@ -79,6 +79,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
@@ -1071,6 +1072,16 @@ fun NowPlayingScreen(
      * rather than a still of it.
      */
     onLiveCanvasChanged: (Boolean) -> Unit = {},
+    /**
+     * For a host whose own song menu switches lyrics/queue and translation (the desktop
+     * window's): it flips a toggle in, the player runs the same toggle its glyph does and
+     * takes the flag back down, and mirrors its state out so the menu's rows can say what is
+     * on screen. Null on the phone, which uses the player's own controls.
+     */
+    playerQueueToggle: MutableState<Boolean>? = null,
+    playerQueueShowing: MutableState<Boolean>? = null,
+    playerTranslateToggle: MutableState<Boolean>? = null,
+    playerShowingTranslation: MutableState<Boolean>? = null,
     modifier: Modifier = Modifier,
     companionVideoId: String? = null,
     layout: NowPlayingLayout = NowPlayingLayout.DEFAULT,
@@ -1149,6 +1160,10 @@ fun NowPlayingScreen(
             windowHeight = windowHeight,
             menuOpen = menuOpen,
             onLiveCanvasChanged = onLiveCanvasChanged,
+            playerQueueToggle = playerQueueToggle,
+            playerQueueShowing = playerQueueShowing,
+            playerTranslateToggle = playerTranslateToggle,
+            playerShowingTranslation = playerShowingTranslation,
             modifier = modifier,
             companionVideoId = companionVideoId,
             layout = layout,
@@ -1229,6 +1244,10 @@ private class NowPlayingArgs(
     val windowHeight: Dp,
     val menuOpen: () -> Boolean,
     val onLiveCanvasChanged: (Boolean) -> Unit,
+    val playerQueueToggle: MutableState<Boolean>?,
+    val playerQueueShowing: MutableState<Boolean>?,
+    val playerTranslateToggle: MutableState<Boolean>?,
+    val playerShowingTranslation: MutableState<Boolean>?,
     val modifier: Modifier,
     val companionVideoId: String?,
     val layout: NowPlayingLayout,
@@ -1722,6 +1741,27 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
         loadingText = lyricsLoadingText,
         haptics = haptics,
     )
+    // The host's song menu raising the same toggles the glyphs run; see [playerQueueToggle].
+    LaunchedEffect(playerQueueToggle?.value) {
+        val requested = playerQueueToggle ?: return@LaunchedEffect
+        if (requested.value) {
+            requested.value = false
+            toggleQueue()
+        }
+    }
+    LaunchedEffect(playerTranslateToggle?.value) {
+        val requested = playerTranslateToggle ?: return@LaunchedEffect
+        if (requested.value) {
+            requested.value = false
+            lyricsTranslation.toggleTranslation()
+        }
+    }
+    // Every composition rather than on change: the host's copies can be recreated while these
+    // stay put, and writing an unchanged value invalidates nothing.
+    SideEffect {
+        playerShowingTranslation?.value = lyricsTranslation.showingTranslation
+        playerQueueShowing?.value = queueOpen
+    }
     // The drawer holding the finished card, set the moment Share is confirmed.
     // Nothing is drawn here: the picture is a bitmap and a canvas, which is the
     // phone's to make, so the request is handed down and the sheet comes back
