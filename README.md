@@ -14,6 +14,9 @@
 > [!IMPORTANT]
 > **Built on [BitChord](https://github.com/kushagrasinghx/BitChord).** ReChord is a free, open-source fork of **BitChord** by [**Kushagra Singh (`@kushagrasinghx`)**](https://github.com/kushagrasinghx) and [contributors](MAINTAINERS.md). BitChord is the foundation of everything in ReChord; all core architecture and original credit belong to the upstream creator and contributors. Maintained in 2026 by [@dabestakoh](https://github.com/dabestakoh) with audiophile audio, local Hi-Res tools, Now Playing skins, and DAP/car layouts.
 
+> [!NOTE]
+> **ReChord for PC (beta) — unofficial Windows version.** This fork by [@Dodzminic](https://github.com/Dodzminic) brings ReChord to Windows, made with the permission of ReChord's author [@dabestakoh](https://github.com/dabestakoh). It is not an official ReChord release: please report PC bugs [here](https://github.com/Dodzminic/ReChord/issues), not upstream. **[Download for Windows ↓](#windows-pc-beta)**
+
 ## Screenshots
 
 <table width="100%">
@@ -76,6 +79,15 @@ Get signed APKs from [Releases](https://github.com/dabestakoh/ReChord/releases) 
 | **Preview** (`devRelease`) | `com.rechord.preview` | Testing builds; installs side-by-side with Release |
 
 Every APK is built from this repository, where complete **Corresponding Source** is freely available under **GNU GPL-3.0**.
+
+### Windows (PC beta)
+
+Download the latest `ReChord-x.y.z.exe` from **[Releases](https://github.com/Dodzminic/ReChord/releases)** and run it. Windows 10 or 11, 64-bit.
+
+- **"Windows protected your PC"?** The installer isn't code-signed yet. Click **More info → Run anyway**.
+- **Updates:** ReChord tells you when a new PC build is out.
+- **What's in it:** the phone's player, skins (Default, Vinyl, Poster), lyrics, Automix, EQ, ReplayGain/Normalize, bit-perfect WASAPI output with the Fidelity Score and audio pipeline, media keys, and a mini player (Glass, Card, Vinyl) when you close or minimize the window.
+- **Not on PC yet:** SMB/WebDAV network music, the tag editor, some lyrics styles and a few phone-only settings.
 
 ## Build from Source
 

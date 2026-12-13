@@ -8,7 +8,9 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -19,8 +21,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * than the running build. The installer is not run from here: the dialog opens the asset in the
  * browser, so the user installs it the way they installed the first one.
  *
- * GitHub's "latest" skips pre-releases and drafts, so a `-beta` desktop build is only ever
- * nudged toward a published release.
+ * Reads the release list rather than GitHub's "latest", which skips pre-releases: the PC builds
+ * ship as betas, and a tester should hear about the next one.
  */
 internal object DesktopUpdateChecker {
 
@@ -32,8 +34,9 @@ internal object DesktopUpdateChecker {
         val notes: String?,
     )
 
-    private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/dabestakoh/ReChord/releases/latest"
+    // The PC version's own repo, published with the ReChord author's permission.
+    private const val RELEASES_URL =
+        "https://api.github.com/repos/Dodzminic/ReChord/releases?per_page=10"
 
     val currentVersion: String = System.getProperty("bitchord.version") ?: "1.21.1"
 
@@ -47,25 +50,36 @@ internal object DesktopUpdateChecker {
     }
 
     suspend fun check(): UpdateInfo? = runCatching {
-        val response = http.get(LATEST_RELEASE_URL) {
+        val response = http.get(RELEASES_URL) {
             header("Accept", "application/vnd.github+json")
         }
         if (!response.status.isSuccess()) return@runCatching null
-        val release = json.parseToJsonElement(response.bodyAsText()) as? JsonObject
+        val releases = json.parseToJsonElement(response.bodyAsText()) as? JsonArray
             ?: return@runCatching null
-        val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
-        val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
-        val latest = tag.removePrefix("v")
-        if (!isNewer(latest, currentVersion)) return@runCatching null
-        // ReChord releases are Android-only so far: only offer an update that ships a PC installer.
-        val download = installerUrl(release) ?: return@runCatching null
-        UpdateInfo(
+        newestInstallable(releases, currentVersion)
+    }.getOrNull()
+
+    /** The newest published release that ships an installer for this platform and beats [current]. */
+    internal fun newestInstallable(releases: JsonArray, current: String): UpdateInfo? {
+        val candidates = releases.mapNotNull { it as? JsonObject }
+            .filter { it["draft"]?.jsonPrimitive?.booleanOrNull != true }
+            .mapNotNull { release ->
+                val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val download = installerUrl(release) ?: return@mapNotNull null
+                Triple(tag.removePrefix("v"), release, download)
+            }
+        val (latest, release, download) = candidates.reduceOrNull { best, next ->
+            if (isNewer(next.first, best.first)) next else best
+        } ?: return null
+        if (!isNewer(latest, current)) return null
+        val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return null
+        return UpdateInfo(
             version = latest,
             releaseUrl = url,
             downloadUrl = download,
             notes = release["body"]?.jsonPrimitive?.contentOrNull,
         )
-    }.getOrNull()
+    }
 
     /**
      * The release names its files `BitChord-<version>-windows-x64-setup.exe` and
@@ -74,7 +88,7 @@ internal object DesktopUpdateChecker {
      */
     private fun installerUrl(release: JsonObject): String? {
         val suffixes = when {
-            DesktopPlatform.isWindows -> listOf("-windows-x64-setup.exe")
+            DesktopPlatform.isWindows -> listOf("-windows-x64-setup.exe", ".exe")
             DesktopPlatform.isLinux -> listOf(".AppImage", "-linux-amd64.deb")
             else -> return null
         }
