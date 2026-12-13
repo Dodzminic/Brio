@@ -8262,8 +8262,10 @@ private fun DesktopClosePrompt() {
 @Composable
 private fun DesktopCloseActionSetting() {
     val action by DesktopWindowVisibility.closeAction.collectAsState()
+    val title = DesktopStrings["d_when_closing_window", "When you close the window"]
+    if (!settingsRowVisible(title, "quit tray keep playing ask")) return
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(DesktopStrings["d_when_closing_window", "When you close the window"], style = MaterialTheme.typography.bodyLarge)
+        Text(title, style = MaterialTheme.typography.bodyLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 DesktopWindowVisibility.CloseAction.ASK to DesktopStrings["d_ask", "Ask"],
@@ -8271,6 +8273,7 @@ private fun DesktopCloseActionSetting() {
                 DesktopWindowVisibility.CloseAction.QUIT to DesktopStrings["d_quit", "Quit"],
             ).forEach { (value, label) ->
                 FilterChip(
+                    colors = desktopChipColors(),
                     selected = action == value,
                     onClick = { DesktopWindowVisibility.setCloseAction(value) },
                     label = { Text(label) },

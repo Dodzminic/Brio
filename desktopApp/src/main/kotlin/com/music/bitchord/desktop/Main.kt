@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.key.Key
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
@@ -193,9 +194,11 @@ private fun desktopMain() = application {
                 close = { if (DesktopWindowVisibility.onCloseRequest()) exitApplication() },
             )
         }
+        val iconified by DesktopMiniPlayer.mainIconified.collectAsState()
         CompositionLocalProvider(
             LocalDesktopWindowActions provides actions,
             LocalDesktopWindowScope provides this,
+            LocalLifecycleOwner provides rememberDesktopLifecycle(onScreen = visible && !iconified),
         ) {
             BitChordDesktopApp()
         }
