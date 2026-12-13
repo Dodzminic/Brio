@@ -97,6 +97,10 @@ internal fun DesktopAudioPipelineDialog(
                     if (pipeline.spatialAudio) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
                 )
                 PipelineRow(
+                    DesktopStrings["d_volume_leveling", "Volume leveling"],
+                    pipeline.levelingDb?.let { "%+.1f dB".format(it) } ?: DesktopStrings["off", "Off"],
+                )
+                PipelineRow(
                     DesktopStrings["skip_silence", "Skip silence"],
                     if (pipeline.skipSilence) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
                 )

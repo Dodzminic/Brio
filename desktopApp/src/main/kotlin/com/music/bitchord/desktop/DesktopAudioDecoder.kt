@@ -123,6 +123,10 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
     /** After a seek, decoded audio before this song position is dropped; see [seek]. */
     private var trimBeforeUs: Long? = null
 
+    /** The file's ReplayGain tags, when it has any. */
+    var replayGainTags: DesktopVolumeLeveling.Tags? = null
+        private set
+
     /** What is actually being decoded, once [open] has succeeded. */
     var measuredFormat: DesktopStreamFormat? = null
         private set
@@ -180,6 +184,11 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         }
 
         val stream = opened.streams(streamIndex)
+        // FLAC and Opus keep them on the stream, MP3 and M4A on the container; lookups ignore case.
+        replayGainTags = DesktopVolumeLeveling.Tags.read { key ->
+            (av_dict_get(stream.metadata(), key, null, 0) ?: av_dict_get(opened.metadata(), key, null, 0))
+                ?.value()?.string
+        }
         val timeBase = stream.time_base()
         streamTimeBase = timeBase.num().toDouble() / timeBase.den().toDouble()
         streamStartUs = stream.start_time()

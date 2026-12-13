@@ -6094,6 +6094,7 @@ private fun DesktopSettingsScreen(
                         skipSilence,
                         onSkipSilenceChange,
                     )
+                    DesktopVolumeLevelingSettings()
                     SettingsToggle(
                         DesktopStrings["spatial_audio", "Spatial audio"],
                         DesktopStrings["spatial_audio_subtitle", "Widens stereo tracks for a more immersive feel"],
@@ -8002,6 +8003,50 @@ internal fun DesktopBareSlider(
         },
         modifier = modifier,
     )
+}
+
+/** ReplayGain and Normalize volume, the phone's two ways of evening out loudness between songs. */
+@Composable
+private fun DesktopVolumeLevelingSettings() {
+    val normalize by DesktopVolumeLeveling.normalize.collectAsState()
+    val mode by DesktopVolumeLeveling.replayGain.collectAsState()
+    val preventClipping by DesktopVolumeLeveling.preventClipping.collectAsState()
+    SettingsToggle(
+        DesktopStrings["d_normalize_volume", "Normalize volume"],
+        DesktopStrings["d_normalize_volume_subtitle", "Plays every song at a similar loudness, using YouTube's figure for each"],
+        normalize,
+        DesktopVolumeLeveling::setNormalize,
+    )
+    val title = DesktopStrings["d_replaygain", "ReplayGain"]
+    val subtitle = DesktopStrings["d_replaygain_subtitle", "Uses the gain tags in your own music files, ahead of Normalize volume"]
+    if (settingsRowVisible(title, subtitle)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    DesktopVolumeLeveling.Mode.OFF to DesktopStrings["off", "Off"],
+                    DesktopVolumeLeveling.Mode.TRACK to DesktopStrings["d_replaygain_track", "Track"],
+                    DesktopVolumeLeveling.Mode.ALBUM to DesktopStrings["d_replaygain_album", "Album"],
+                ).forEach { (value, label) ->
+                    FilterChip(
+                        colors = desktopChipColors(),
+                        selected = mode == value,
+                        onClick = { DesktopVolumeLeveling.setReplayGain(value) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
+    }
+    if (mode != DesktopVolumeLeveling.Mode.OFF) {
+        SettingsToggle(
+            DesktopStrings["d_prevent_clipping", "Prevent clipping"],
+            DesktopStrings["d_prevent_clipping_subtitle", "Holds the boost back when a song's peak would distort"],
+            preventClipping,
+            DesktopVolumeLeveling::setPreventClipping,
+        )
+    }
 }
 
 @Composable

@@ -163,8 +163,8 @@ class DesktopPlaybackEngine(
          * decoder, and a position published against an unmoved start is short by the whole cue.
          */
         var startUs: Long,
+        val replayGain: DesktopVolumeLeveling.Tags? = null,
     ) {
-        var gain = 1f
         var finished = false
         var tempo: DesktopTempoBuffer? = null
         var tempoRate = 1.0
@@ -303,7 +303,7 @@ class DesktopPlaybackEngine(
                     measuredFormat = decoder.measuredFormat,
                     name = "BitChord-Decode ${song.title.take(24)}",
                 )
-                Track(song, ahead, stream, startAtMs * 1_000)
+                Track(song, ahead, stream, startAtMs * 1_000, decoder.replayGainTags)
             }.onFailure { decoder.close() }
         }
 
@@ -1055,6 +1055,14 @@ class DesktopPlaybackEngine(
      * Android never meets it: each of its players has its own output.
      */
     private fun readSource(track: Track): FloatArray? {
+        val block = readUnlevelled(track) ?: return null
+        // Each block is the reader's own copy, so it is scaled in place.
+        val gain = DesktopVolumeLeveling.linear(DesktopVolumeLeveling.gainDb(track.replayGain, track.song.videoId))
+        if (gain != 1f) for (i in 0 until sourceReadCount) block[i] *= gain
+        return block
+    }
+
+    private fun readUnlevelled(track: Track): FloatArray? {
         val block = track.decoder.readSamples() ?: return null
         val count = track.decoder.sampleCount
         val from = track.decoder.outputFormat.sampleRate
@@ -1896,6 +1904,7 @@ class DesktopPlaybackEngine(
             skipSilence = skipSilenceEnabled,
             // As the processor itself decides: Atmos streams are never widened.
             spatialAudio = spatialEnabled && track?.stream?.isDolbyAtmos != true,
+            levelingDb = track?.let { DesktopVolumeLeveling.gainDb(it.replayGain, it.song.videoId) },
         )
     }
 

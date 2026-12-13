@@ -21,6 +21,8 @@ internal data class DesktopAudioPipeline(
     val equalizerEnabled: Boolean = false,
     val skipSilence: Boolean = false,
     val spatialAudio: Boolean = false,
+    /** ReplayGain or volume normalization, in dB; null when neither touches this track. */
+    val levelingDb: Float? = null,
 ) {
     /** The phone's Fidelity Score, from what this chain is actually doing. */
     fun fidelity(): DesktopAudioFidelity.Assessment {
@@ -38,6 +40,7 @@ internal data class DesktopAudioPipeline(
                 outputExactKnown = outputOpen,
                 equalizerActive = equalizerEnabled,
                 spatialActive = spatialAudio,
+                loudnessActive = levelingDb != null && levelingDb != 0f,
                 dsd = source?.codec?.contains("dsd", ignoreCase = true) == true,
                 sourceBits = sourceBits,
                 outputBits = outputBits,
