@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   build-prod-release:
+    # The Android builds need the ReChord author's signing keys; on the PC fork they only fail.
+    if: github.repository == 'dabestakoh/ReChord'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

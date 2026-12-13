@@ -16,6 +16,8 @@ permissions:
 
 jobs:
   build-preview:
+    # The Android builds need the ReChord author's signing keys; on the PC fork they only fail.
+    if: github.repository == 'dabestakoh/ReChord'
     name: Build signed ARM64 Preview APK
     runs-on: ubuntu-latest
     timeout-minutes: 80

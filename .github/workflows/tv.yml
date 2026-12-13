@@ -38,6 +38,8 @@ concurrency:
 
 jobs:
   tv:
+    # The Android builds need the ReChord author's signing keys; on the PC fork they only fail.
+    if: github.repository == 'dabestakoh/ReChord'
     name: Android TV
     runs-on: ubuntu-latest
     steps:
