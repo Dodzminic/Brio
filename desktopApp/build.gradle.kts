@@ -582,7 +582,8 @@ compose.desktop {
                 upgradeUuid = "3b7e9a52-1c4d-4f86-a0e2-7d5c9b14e6f3"
                 menuGroup = "ReChord"
                 shortcut = true
-                dirChooser = false
+                // Shows the setup wizard (welcome, folder, progress, finish) instead of a silent install.
+                dirChooser = true
                 perUserInstall = true
             }
         }
