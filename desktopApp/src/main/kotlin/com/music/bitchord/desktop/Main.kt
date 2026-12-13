@@ -10,6 +10,7 @@ import com.music.bitchord.data.innertube.potoken.PoTokenGenerator
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -160,6 +161,7 @@ private fun desktopMain() = application {
             )
             if (DesktopPlatform.isWindows && DesktopWindowsFrame.install("ReChord")) {
                 DesktopWindowBackdrop.apply()
+                launch { DesktopTaskbarButtons.run() }
             } else if (DesktopPlatform.isMac && DesktopMacFrame.install(composeWindow)) {
                 DesktopWindowBackdrop.apply()
             }

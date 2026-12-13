@@ -11,6 +11,7 @@
 #include <functiondiscoverykeys_devpkey.h>
 #include <mmdeviceapi.h>
 #include <propvarutil.h>
+#include <shobjidl.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -42,6 +43,31 @@ RECT g_fullscreen_target{};
 constexpr UINT WM_BITCHORD_DRAG = WM_APP + 0x42;
 // SC_MOVE through the caption: the same move loop a real title bar starts.
 constexpr WPARAM SC_DRAGMOVE = SC_MOVE | HTCAPTION;
+
+// The taskbar thumbnail's previous / play-pause / next buttons. Kotlin hands over the icons and
+// the state; frame_proc applies them on the window's own thread, where COM is already set up.
+constexpr UINT WM_BITCHORD_THUMBS = WM_APP + 0x43;
+constexpr UINT THUMB_PREVIOUS = 1;
+constexpr UINT THUMB_PLAY_PAUSE = 2;
+constexpr UINT THUMB_NEXT = 3;
+std::mutex g_thumb_mutex;
+HICON g_thumb_previous = nullptr;
+HICON g_thumb_play = nullptr;
+HICON g_thumb_pause = nullptr;
+HICON g_thumb_next = nullptr;
+bool g_thumb_playing = false;
+bool g_thumb_wanted = false;
+// Whether ThumbBarAddButtons has run for the current taskbar button: it may only run once, and
+// everything after is an update. Explorer restarting gives the window a new button.
+bool g_thumb_added = false;
+UINT g_taskbar_created = 0;
+// The last ITaskbarList3 answer, for Kotlin to log when it is a failure.
+std::atomic<long> g_thumb_result{S_OK};
+JavaVM* g_thumb_vm = nullptr;
+// Looked up from Kotlin's own thread: on the AWT toolkit thread the click arrives on, FindClass
+// searches the boot class loader and never finds the app's classes.
+jclass g_thumb_class = nullptr;
+jmethodID g_thumb_clicked = nullptr;
 
 struct FindContext {
     const wchar_t* title;
@@ -79,7 +105,98 @@ int resize_border(HWND window, bool horizontal) {
     return frame + padding;
 }
 
+void apply_thumb_buttons(HWND window) {
+    THUMBBUTTON buttons[3] = {};
+    {
+        std::lock_guard<std::mutex> guard(g_thumb_mutex);
+        if (!g_thumb_wanted) return;
+        const HICON icons[3] = {g_thumb_previous, g_thumb_playing ? g_thumb_pause : g_thumb_play, g_thumb_next};
+        const wchar_t* tips[3] = {L"Previous", g_thumb_playing ? L"Pause" : L"Play", L"Next"};
+        const UINT ids[3] = {THUMB_PREVIOUS, THUMB_PLAY_PAUSE, THUMB_NEXT};
+        for (int i = 0; i < 3; ++i) {
+            buttons[i].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+            buttons[i].iId = ids[i];
+            buttons[i].hIcon = icons[i];
+            buttons[i].dwFlags = THBF_ENABLED;
+            wcsncpy_s(buttons[i].szTip, tips[i], _TRUNCATE);
+        }
+    }
+    // The AWT toolkit thread this runs on already belongs to an apartment; this only makes sure.
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    ITaskbarList3* taskbar = nullptr;
+    HRESULT result = CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&taskbar));
+    if (SUCCEEDED(result)) {
+        result = taskbar->HrInit();
+        if (SUCCEEDED(result)) {
+            result = g_thumb_added
+                ? taskbar->ThumbBarUpdateButtons(window, 3, buttons)
+                : taskbar->ThumbBarAddButtons(window, 3, buttons);
+            if (SUCCEEDED(result)) g_thumb_added = true;
+        }
+        taskbar->Release();
+    }
+    g_thumb_result = static_cast<long>(result);
+    if (com == S_OK || com == S_FALSE) CoUninitialize();
+}
+
+void notify_thumb_clicked(int id) {
+    JavaVM* vm = g_thumb_vm;
+    if (vm == nullptr) return;
+    JNIEnv* env = nullptr;
+    bool attached = false;
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+        if (vm->AttachCurrentThreadAsDaemon(reinterpret_cast<void**>(&env), nullptr) != JNI_OK) return;
+        attached = true;
+    }
+    if (g_thumb_class != nullptr && g_thumb_clicked != nullptr) {
+        env->CallStaticVoidMethod(g_thumb_class, g_thumb_clicked, static_cast<jint>(id));
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (attached) vm->DetachCurrentThread();
+}
+
+/** A 32-bit icon from premultiplied BGRA pixels, as Java hands an ARGB int array over. */
+HICON icon_from_pixels(const jint* pixels, int size) {
+    BITMAPV5HEADER header{};
+    header.bV5Size = sizeof(header);
+    header.bV5Width = size;
+    header.bV5Height = -size;
+    header.bV5Planes = 1;
+    header.bV5BitCount = 32;
+    header.bV5Compression = BI_BITFIELDS;
+    header.bV5RedMask = 0x00FF0000;
+    header.bV5GreenMask = 0x0000FF00;
+    header.bV5BlueMask = 0x000000FF;
+    header.bV5AlphaMask = 0xFF000000;
+    void* bits = nullptr;
+    HDC screen = GetDC(nullptr);
+    HBITMAP color = CreateDIBSection(
+        screen, reinterpret_cast<BITMAPINFO*>(&header), DIB_RGB_COLORS, &bits, nullptr, 0);
+    ReleaseDC(nullptr, screen);
+    if (color == nullptr) return nullptr;
+    std::memcpy(bits, pixels, static_cast<size_t>(size) * size * 4);
+    HBITMAP mask = CreateBitmap(size, size, 1, 1, nullptr);
+    ICONINFO info{TRUE, 0, 0, mask, color};
+    HICON icon = CreateIconIndirect(&info);
+    DeleteObject(mask);
+    DeleteObject(color);
+    return icon;
+}
+
 LRESULT CALLBACK frame_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == WM_BITCHORD_THUMBS) {
+        apply_thumb_buttons(window);
+        return 0;
+    }
+    if (g_taskbar_created != 0 && message == g_taskbar_created) {
+        // A new taskbar button (Explorer restarted, or the first one): the buttons go on afresh.
+        g_thumb_added = false;
+        apply_thumb_buttons(window);
+    }
+    if (message == WM_COMMAND && HIWORD(wparam) == THBN_CLICKED) {
+        notify_thumb_clicked(static_cast<int>(LOWORD(wparam)));
+        return 0;
+    }
     if (message == WM_NCCALCSIZE && wparam == TRUE) {
         // Keep the native overlapped-window styles but give the full surface to Compose. DWM still
         // owns the outer frame, shadow and transitions; only the standard caption is removed.
@@ -173,6 +290,7 @@ bool install_frame(HWND window) {
     if (previous == nullptr && GetLastError() != 0) return false;
 
     g_window = window;
+    if (g_taskbar_created == 0) g_taskbar_created = RegisterWindowMessageW(L"TaskbarButtonCreated");
     g_original_proc = previous;
 
     LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
@@ -800,6 +918,56 @@ JNIEXPORT jboolean JNICALL
 Java_com_music_bitchord_desktop_DesktopWindowsFrame_nativeInstall(
     JNIEnv* env, jclass, jstring title) {
     return install_frame(find_window(env, title)) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_music_bitchord_desktop_DesktopTaskbarButtons_nativeIconSize(JNIEnv*, jclass) {
+    HWND window = g_window;
+    const UINT dpi = window != nullptr ? GetDpiForWindow(window) : 96;
+    return static_cast<jint>(GetSystemMetricsForDpi(SM_CXSMICON, dpi));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_music_bitchord_desktop_DesktopTaskbarButtons_nativeSetIcons(
+    JNIEnv* env, jclass type, jintArray previous, jintArray play, jintArray pause, jintArray next, jint size) {
+    if (g_thumb_vm == nullptr) env->GetJavaVM(&g_thumb_vm);
+    if (g_thumb_class == nullptr) {
+        g_thumb_class = static_cast<jclass>(env->NewGlobalRef(type));
+        g_thumb_clicked = env->GetStaticMethodID(type, "onClicked", "(I)V");
+    }
+    const jsize needed = size * size;
+    jintArray arrays[4] = {previous, play, pause, next};
+    HICON made[4] = {};
+    for (int i = 0; i < 4; ++i) {
+        if (arrays[i] == nullptr || env->GetArrayLength(arrays[i]) < needed) return JNI_FALSE;
+        jint* pixels = env->GetIntArrayElements(arrays[i], nullptr);
+        made[i] = icon_from_pixels(pixels, static_cast<int>(size));
+        env->ReleaseIntArrayElements(arrays[i], pixels, JNI_ABORT);
+    }
+    std::lock_guard<std::mutex> guard(g_thumb_mutex);
+    HICON* slots[4] = {&g_thumb_previous, &g_thumb_play, &g_thumb_pause, &g_thumb_next};
+    for (int i = 0; i < 4; ++i) {
+        if (*slots[i] != nullptr) DestroyIcon(*slots[i]);
+        *slots[i] = made[i];
+    }
+    return JNI_TRUE;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_music_bitchord_desktop_DesktopTaskbarButtons_nativeLastResult(JNIEnv*, jclass) {
+    return static_cast<jint>(g_thumb_result.load());
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_music_bitchord_desktop_DesktopTaskbarButtons_nativeShow(JNIEnv*, jclass, jboolean playing) {
+    HWND window = g_window;
+    if (window == nullptr || !IsWindow(window)) return JNI_FALSE;
+    {
+        std::lock_guard<std::mutex> guard(g_thumb_mutex);
+        g_thumb_wanted = true;
+        g_thumb_playing = playing == JNI_TRUE;
+    }
+    return PostMessageW(window, WM_BITCHORD_THUMBS, 0, 0) != 0 ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL

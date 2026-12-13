@@ -21,6 +21,9 @@ internal object DesktopWindowsFrame {
     @Volatile
     private var installed = false
 
+    /** The native frame is on the window, and with it the library the taskbar buttons live in. */
+    val isInstalled: Boolean get() = installed
+
     suspend fun install(title: String): Boolean {
         if (!available) return false
         repeat(INSTALL_ATTEMPTS) {
