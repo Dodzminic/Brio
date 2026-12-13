@@ -120,7 +120,8 @@ private fun desktopMain() = application {
         onPreviewKeyEvent = { event ->
             val quit = event.type == KeyEventType.KeyDown && event.isCtrlPressed && event.key == Key.Q
             if (quit) DesktopWindowVisibility.quit()
-            quit
+            // Space, arrows, Ctrl+F and the rest; see [DesktopKeys].
+            quit || DesktopKeys.handle(event)
         },
     ) {
         val composeWindow = window
@@ -205,7 +206,7 @@ private fun desktopMain() = application {
             LocalDesktopWindowScope provides this,
             LocalLifecycleOwner provides rememberDesktopLifecycle(onScreen = visible && !iconified),
         ) {
-            BitChordDesktopApp()
+            TrackTyping { BitChordDesktopApp() }
         }
     }
     DesktopMiniPlayerWindow(mainVisible = visible)

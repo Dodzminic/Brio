@@ -231,9 +231,13 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -557,6 +561,8 @@ fun BitChordDesktopApp() {
     var searchCommitted by remember { mutableStateOf(false) }
     var searchScrollReset by remember { mutableStateOf(0) }
     var searchFocusRequested by remember { mutableStateOf(false) }
+    var shortcutsShown by remember { mutableStateOf(false) }
+    if (shortcutsShown) DesktopShortcutsDialog(onDismiss = { shortcutsShown = false })
     var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     // Playable rows for the half-typed query, shown under the text completions.
     var searchTypeahead by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
@@ -3150,6 +3156,67 @@ fun BitChordDesktopApp() {
         partySyncHolder[0]?.onLocalIntent()
     }
 
+    val focusManager = LocalFocusManager.current
+    val keySeek = remember { longArrayOf(0L, 0L) } // last arrow-key target, and when
+    // The keyboard shortcuts, at the window, ahead of focus; see [DesktopKeys].
+    DesktopKeys.handle = handler@{ event ->
+        if (event.type != KeyEventType.KeyDown) return@handler false
+        val shortcut = event.isShortcutPressed()
+        // In a text field only the Ctrl shortcuts that mean nothing there; the rest is typing.
+        val typing = DesktopKeys.typing.get() > 0
+        if (typing && !(shortcut && event.key in TYPING_SAFE_KEYS)) return@handler false
+        when {
+            shortcut && event.key == Key.F -> {
+                searchFocusRequested = true
+                true
+            }
+            shortcut && event.key == Key.L -> {
+                selectedSong?.let(::toggleLike)
+                true
+            }
+            shortcut && event.key == Key.Comma -> {
+                openSettings()
+                true
+            }
+            event.key == Key.Spacebar && !shortcut -> {
+                if (selectedSong != null) togglePlayPauseFromUser()
+                true
+            }
+            event.key == Key.DirectionRight && shortcut -> {
+                playNext()
+                true
+            }
+            event.key == Key.DirectionLeft && shortcut -> {
+                playPrevious()
+                true
+            }
+            (event.key == Key.DirectionRight || event.key == Key.DirectionLeft) && !event.isAltPressed -> {
+                if (selectedSong != null) {
+                    val step = if (event.key == Key.DirectionRight) SEEK_STEP_MS else -SEEK_STEP_MS
+                    // Presses in quick succession add up, before the engine has reported the first.
+                    val now = System.currentTimeMillis()
+                    val from = if (now - keySeek[1] < KEY_SEEK_CHAIN_MS) keySeek[0] else playbackEngine.state.value.positionMs
+                    val target = (from + step).coerceAtLeast(0L)
+                    keySeek[0] = target
+                    keySeek[1] = now
+                    seekPlayer(target)
+                }
+                true
+            }
+            (event.key == Key.DirectionUp || event.key == Key.DirectionDown) && shortcut -> {
+                val step = if (event.key == Key.DirectionUp) VOLUME_STEP else -VOLUME_STEP
+                volume = (volume + step).coerceIn(0f, 1f)
+                persistence.saveString("volume", volume.toString())
+                true
+            }
+            event.key == Key.Slash && event.isShiftPressed -> {
+                shortcutsShown = true
+                true
+            }
+            else -> false
+        }
+    }
+
     // What the mini player shows and drives; see [DesktopMiniPlayer].
     SideEffect {
         DesktopMiniPlayer.connect(
@@ -3188,7 +3255,11 @@ fun BitChordDesktopApp() {
                         transparentBase = transparentBase,
                     )
                 },
-                modifier = Modifier.onPreviewKeyEvent { event ->
+                // A click on nothing in particular takes focus out of a text field, as on any
+                // desktop: the space bar is the player's again. Anything clickable keeps its click.
+                modifier = Modifier.pointerInput(Unit) {
+                    detectTapGestures { focusManager.clearFocus() }
+                }.onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
                     when {
                         event.key == Key.MediaPlayPause -> {
@@ -3215,6 +3286,7 @@ fun BitChordDesktopApp() {
                             openSettings()
                             true
                         }
+
                         DesktopPlatform.isMac && event.isMetaPressed && event.key == Key.F -> {
                             searchFocusRequested = true
                             true
