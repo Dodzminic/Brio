@@ -33,7 +33,7 @@ import com.music.bitchord.ui.icons.BitChordIcons
  * Enumerated when the dialog opens rather than held: devices come and go with what is plugged in.
  */
 @Composable
-internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit) {
+internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit, onOpenPipeline: () -> Unit) {
     val selected by DesktopAudioDevices.selected.collectAsState()
     val changes by DesktopAudioDevices.changes.collectAsState()
     val devices = remember(changes) { DesktopAudioDevices.available() }
@@ -64,6 +64,14 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit) {
                     onDismiss()
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            // The way into the pipeline readout, as Android's output sheet drills into it.
+            OutputRow(
+                name = DesktopStrings["d_fidelity_and_pipeline", "Fidelity & audio pipeline"],
+                description = DesktopStrings["d_fidelity_and_pipeline_subtitle", "Score and signal chain for what's playing"],
+                chosen = false,
+                onClick = onOpenPipeline,
+            )
         }
     }
 }

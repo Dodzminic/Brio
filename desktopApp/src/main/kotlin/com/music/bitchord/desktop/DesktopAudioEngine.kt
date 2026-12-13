@@ -1894,6 +1894,8 @@ class DesktopPlaybackEngine(
             bufferBytes = sink.bufferBytes,
             equalizerEnabled = equalizerEnabled,
             skipSilence = skipSilenceEnabled,
+            // As the processor itself decides: Atmos streams are never widened.
+            spatialAudio = spatialEnabled && track?.stream?.isDolbyAtmos != true,
         )
     }
 

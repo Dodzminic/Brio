@@ -20,7 +20,34 @@ internal data class DesktopAudioPipeline(
     val bufferBytes: Int = 0,
     val equalizerEnabled: Boolean = false,
     val skipSilence: Boolean = false,
+    val spatialAudio: Boolean = false,
 ) {
+    /** The phone's Fidelity Score, from what this chain is actually doing. */
+    fun fidelity(): DesktopAudioFidelity.Assessment {
+        val source = sourceFormat
+        val outputOpen = outputBytesPerSample != null
+        val outputBits = outputBytesPerSample?.let { if (outputIsFloat == true) 32 else it * 8 }
+        val sourceBits = source?.bitDepth?.takeIf { it > 0 }
+        return DesktopAudioFidelity.assess(
+            DesktopAudioFidelity.Inputs(
+                routeKind = routeKind(deviceName),
+                // The decoder hands over float samples: only float output, or integer output at
+                // least as wide as a lossless source, carries them through untouched.
+                outputExact = outputIsFloat == true ||
+                    (sourceBits != null && outputBits != null && outputBits >= sourceBits),
+                outputExactKnown = outputOpen,
+                equalizerActive = equalizerEnabled,
+                spatialActive = spatialAudio,
+                dsd = source?.codec?.contains("dsd", ignoreCase = true) == true,
+                sourceBits = sourceBits,
+                outputBits = outputBits,
+                sourceRateHz = decodedSampleRateHz,
+                outputRateHz = outputSampleRateHz,
+            ),
+        )
+    }
+
+
     /** The decoder under its usual name, the same one the quality badge shows. */
     val decoderLabel: String?
         get() = decoderName?.let { DesktopStreamFormat(codec = it).codecLabel }
@@ -29,4 +56,19 @@ internal data class DesktopAudioPipeline(
     val resampling: Boolean
         get() = decodedSampleRateHz != null && outputSampleRateHz != null &&
             decodedSampleRateHz != outputSampleRateHz
+}
+
+/**
+ * Windows tells us only the device's name, so this reads the giveaways in it. Anything unclear,
+ * the default "Primary Sound Driver" included, is OTHER rather than a guess.
+ */
+internal fun routeKind(deviceName: String?): DesktopAudioFidelity.RouteKind {
+    val name = deviceName?.lowercase() ?: return DesktopAudioFidelity.RouteKind.OTHER
+    return when {
+        listOf("bluetooth", "hands-free", "a2dp").any { it in name } -> DesktopAudioFidelity.RouteKind.BLUETOOTH
+        "usb" in name -> DesktopAudioFidelity.RouteKind.USB
+        listOf("hdmi", "display audio", "high definition audio device (nvidia", "nvidia high definition").any { it in name } ->
+            DesktopAudioFidelity.RouteKind.HDMI
+        else -> DesktopAudioFidelity.RouteKind.OTHER
+    }
 }

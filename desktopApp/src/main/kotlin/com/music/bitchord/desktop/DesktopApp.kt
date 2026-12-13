@@ -3720,7 +3720,13 @@ fun BitChordDesktopApp() {
                         )
                     }
                     if (overlays.audioOutput) {
-                        DesktopAudioOutputDialog(onDismiss = { overlays.audioOutput = false })
+                        DesktopAudioOutputDialog(
+                            onDismiss = { overlays.audioOutput = false },
+                            onOpenPipeline = {
+                                overlays.audioOutput = false
+                                overlays.pipeline = true
+                            },
+                        )
                     }
                     if (overlays.pipeline) {
                         DesktopAudioPipelineDialog(
@@ -3986,7 +3992,10 @@ fun BitChordDesktopApp() {
                                     onOpenLicenses = { overlays.settingsPage = DesktopSettingsPage.LICENSES },
                                 )
                                 DesktopSettingsPage.EQUALIZER -> DesktopEqualizerDialog(onDismiss = ::goBack)
-                                DesktopSettingsPage.AUDIO_OUTPUT -> DesktopAudioOutputDialog(onDismiss = ::goBack)
+                                DesktopSettingsPage.AUDIO_OUTPUT -> DesktopAudioOutputDialog(
+                                    onDismiss = ::goBack,
+                                    onOpenPipeline = { overlays.pipeline = true },
+                                )
                                 DesktopSettingsPage.LISTEN_TOGETHER -> DesktopListenTogetherDialog(
                                     autoplayEnabled = autoplay,
                                     onDismiss = ::goBack,
