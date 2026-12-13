@@ -83,15 +83,56 @@ internal object DesktopWindowVisibility {
      * @return true when the caller should end the application; false when the
      */
     fun onCloseRequest(): Boolean {
-        // The mini player keeps the music in reach, so closing hands over to it rather than quitting.
-        val toMiniPlayer = DesktopMiniPlayer.takesOverOnClose()
-        if (!keepRunningWhenClosed && !toMiniPlayer) return true
+        // The tray, or the mini player while music plays, can keep ReChord going once the window is gone.
+        val canStay = keepRunningWhenClosed || DesktopMiniPlayer.takesOverOnClose()
+        if (!canStay) return true
+        when (closeAction.value) {
+            CloseAction.QUIT -> return true
+            // Asked in the window, which stays up until it is answered: see [answerClosePrompt].
+            CloseAction.ASK -> {
+                closePrompt.value = true
+                return false
+            }
+            CloseAction.BACKGROUND -> putAway()
+        }
+        return false
+    }
+
+    /** What the close button does: asked the first time, until the listener says to remember. */
+    enum class CloseAction { ASK, BACKGROUND, QUIT }
+
+    val closeAction = MutableStateFlow(
+        runCatching { CloseAction.valueOf(DesktopPersistence().string(CLOSE_ACTION_KEY, CloseAction.ASK.name)) }
+            .getOrDefault(CloseAction.ASK),
+    )
+
+    fun setCloseAction(value: CloseAction) {
+        DesktopPersistence().saveString(CLOSE_ACTION_KEY, value.name)
+        closeAction.value = value
+    }
+
+    /** Whether the window is asking "keep playing or quit?". */
+    val closePrompt = MutableStateFlow(false)
+
+    fun answerClosePrompt(keepPlaying: Boolean, remember: Boolean) {
+        closePrompt.value = false
+        if (remember) setCloseAction(if (keepPlaying) CloseAction.BACKGROUND else CloseAction.QUIT)
+        if (keepPlaying) putAway() else quit()
+    }
+
+    /** Ends ReChord; set by the app to shut its audio down first. */
+    var quit: () -> Unit = { kotlin.system.exitProcess(0) }
+
+    private const val CLOSE_ACTION_KEY = "close_action"
+
+    private fun putAway() {
+        // The mini player shows where the music went; without it, the tray says so.
+        if (!DesktopMiniPlayer.takesOverOnClose()) DesktopTrayNotice.stillPlaying()
         DesktopMiniPlayer.mainPutAway()
         // A window put away full-screen comes back full-screen with nothing on it, which reads as
         // the app having broken rather than as it having been hidden.
         DesktopWindowMode.exit()
         _visible.value = false
         DesktopTrackLog.log("window closed to the tray; playback continues")
-        return false
     }
 }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -63,8 +64,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowPosition
-import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.foundation.window.WindowDraggableArea
 import bitchord.desktopapp.generated.resources.Res
 import bitchord.desktopapp.generated.resources.logo
@@ -128,6 +128,23 @@ internal object DesktopMiniPlayer {
 
     fun nextStyle() = setStyle(Style.entries[(style.value.ordinal + 1) % Style.entries.size])
 
+    /** Where the window's bottom-right corner was left, so it reopens where it was dragged. */
+    fun rememberCorner(at: java.awt.Point, size: java.awt.Dimension) {
+        persistence.saveString(CORNER_KEY, "${at.x + size.width},${at.y + size.height}")
+    }
+
+    /** Top-left for a window of [size]: its remembered corner, if still on a screen, else the screen's. */
+    fun startingCorner(size: java.awt.Dimension): java.awt.Point {
+        val work = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+        val saved = persistence.string(CORNER_KEY, "").split(',').mapNotNull { it.toIntOrNull() }
+        val onScreen = saved.size == 2 && java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
+            .any { it.defaultConfiguration.bounds.contains(saved[0] - 1, saved[1] - 1) }
+        val (right, bottom) = if (onScreen) saved[0] to saved[1] else (work.x + work.width) to (work.y + work.height)
+        return java.awt.Point(right - size.width, bottom - size.height)
+    }
+
+    private const val CORNER_KEY = "mini_player_corner"
+
     fun connect(value: Link) {
         if (link.value == null) link.value = value
     }
@@ -143,7 +160,7 @@ internal object DesktopMiniPlayer {
 
 /** The mini player's window, shown while the main one is closed or minimized. */
 @Composable
-internal fun DesktopMiniPlayerWindow(mainVisible: Boolean, exitApplication: () -> Unit) {
+internal fun DesktopMiniPlayerWindow(mainVisible: Boolean) {
     val enabled by DesktopMiniPlayer.enabled.collectAsState()
     val link by DesktopMiniPlayer.link.collectAsState()
     val iconified by DesktopMiniPlayer.mainIconified.collectAsState()
@@ -166,31 +183,45 @@ internal fun DesktopMiniPlayerWindow(mainVisible: Boolean, exitApplication: () -
     val close = {
         DesktopMiniPlayer.dismissed.value = true
         // Nothing left on screen and no tray to come back from: the listener meant to quit.
-        if (!mainVisible && !DesktopWindowVisibility.keepRunningWhenClosed) exitApplication()
-    }
-    val state = rememberWindowState(
-        position = WindowPosition.Aligned(Alignment.BottomEnd),
-        size = style.size + DpSize(SHADOW * 2, SHADOW * 2),
-    )
-    LaunchedEffect(style) {
-        // Grows and shrinks about its bottom-right corner, the one pinned to the screen's.
-        val target = style.size + DpSize(SHADOW * 2, SHADOW * 2)
-        val old = state.size
-        val at = state.position
-        if (at is WindowPosition.Absolute && old != target) {
-            state.position = WindowPosition(at.x + old.width - target.width, at.y + old.height - target.height)
+        if (!mainVisible) {
+            if (DesktopWindowVisibility.keepRunningWhenClosed) DesktopTrayNotice.stillPlaying()
+            else DesktopWindowVisibility.quit()
         }
-        state.size = target
     }
+    val pixels = style.size + DpSize(SHADOW * 2, SHADOW * 2)
+    // The low-level window, for what the ordinary one only sets after it is on screen: a tool
+    // window has no taskbar button of its own, which is what a second "ReChord" there would be.
     Window(
-        onCloseRequest = close,
-        state = state,
-        title = "ReChord",
-        icon = painterResource(Res.drawable.logo),
-        undecorated = true,
-        transparent = true,
-        resizable = false,
-        alwaysOnTop = true,
+        visible = true,
+        create = {
+            ComposeWindow().apply {
+                type = java.awt.Window.Type.UTILITY
+                isUndecorated = true
+                isTransparent = true
+                isResizable = false
+                isAlwaysOnTop = true
+                title = "ReChord"
+                setSize(pixels.width.value.toInt(), pixels.height.value.toInt())
+                location = DesktopMiniPlayer.startingCorner(size)
+                addComponentListener(object : java.awt.event.ComponentAdapter() {
+                    override fun componentMoved(e: java.awt.event.ComponentEvent) {
+                        if (isShowing) DesktopMiniPlayer.rememberCorner(location, size)
+                    }
+                })
+                addWindowListener(object : java.awt.event.WindowAdapter() {
+                    override fun windowClosing(e: java.awt.event.WindowEvent) = close()
+                })
+            }
+        },
+        dispose = { it.dispose() },
+        update = { window ->
+            val width = pixels.width.value.toInt()
+            val height = pixels.height.value.toInt()
+            if (window.width != width || window.height != height) {
+                // Grows and shrinks about its bottom-right corner, the one pinned to the screen's.
+                window.setBounds(window.x + window.width - width, window.y + window.height - height, width, height)
+            }
+        },
     ) {
         MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
             WindowDraggableArea(Modifier.fillMaxSize().padding(SHADOW)) {
@@ -252,6 +283,7 @@ private fun MiniPlayerSurface(
                 CornerButton(Icons.Rounded.Palette, "Change look") { DesktopMiniPlayer.nextStyle() }
                 CornerButton(Icons.Rounded.OpenInFull, "Open ReChord", onRestore)
                 CornerButton(Icons.Rounded.Close, "Close mini player", onClose)
+                CornerButton(Icons.Rounded.PowerSettingsNew, "Quit ReChord") { DesktopWindowVisibility.quit() }
             }
         }
     }

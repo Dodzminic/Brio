@@ -52,12 +52,14 @@ class DesktopEqualizerTest {
     @Test
     fun theEndBandsAreShelvesHalfWayUpAtTheirCorner() {
         val low = EqLayout.MANUAL_BANDS_HZ[0].toDouble()
-        assertEquals(BOOST_DB / 2.0, measureBand(0, BOOST_DB, low), TOLERANCE_DB, "60 Hz corner")
-        assertEquals(BOOST_DB.toDouble(), measureBand(0, BOOST_DB, 20.0), TOLERANCE_DB, "20 Hz shelf")
+        assertEquals(BOOST_DB / 2.0, measureBand(0, BOOST_DB, low), TOLERANCE_DB, "low corner")
+        // Two octaves under the corner, where the shelf has levelled out; the lowest band sits at
+        // 31 Hz now, so a fixed 20 Hz is too close to it to read the whole boost.
+        assertEquals(BOOST_DB.toDouble(), measureBand(0, BOOST_DB, low / 4), TOLERANCE_DB, "low shelf")
 
         val top = EqLayout.MANUAL_COUNT - 1
         val high = EqLayout.MANUAL_BANDS_HZ.last().toDouble()
-        assertEquals(BOOST_DB / 2.0, measureBand(top, BOOST_DB, high), TOLERANCE_DB, "14 kHz corner")
+        assertEquals(BOOST_DB / 2.0, measureBand(top, BOOST_DB, high), TOLERANCE_DB, "high corner")
     }
 
     /** The pad's horizontal axis: left warm, right bright, by equal amounts. */

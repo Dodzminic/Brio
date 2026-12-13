@@ -1,0 +1,59 @@
+# Builds the Windows installer and attaches it to the release, so a PC release is: write the
+# notes on GitHub, publish, and the .exe appears on the release about fifteen minutes later.
+#
+# The release's tag must match the build's version (v1.21.36 for desktopVersionCode 36): the
+# app's update checker compares the two, and a mismatched tag would offer the wrong update.
+name: Desktop release (Windows)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach to (e.g. v1.21.36)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the installer
+        shell: bash
+        run: ./gradlew --console=plain :desktopApp:packageExe
+
+      - name: Check the tag matches the build
+        id: exe
+        shell: bash
+        run: |
+          exe=$(ls desktopApp/build/compose/binaries/main/exe/*.exe | head -1)
+          version=$(basename "$exe" .exe); version=${version#ReChord-}
+          echo "Built $exe (version $version) for tag $TAG"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::The tag is $TAG but the build is $version. Bump desktopVersionCode or retag."
+            exit 1
+          fi
+          echo "path=$exe" >> "$GITHUB_OUTPUT"
+
+      - name: Attach it to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "${{ steps.exe.outputs.path }}" --clobber

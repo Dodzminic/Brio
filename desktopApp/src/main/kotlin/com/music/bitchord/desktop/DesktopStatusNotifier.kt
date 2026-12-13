@@ -5,6 +5,7 @@ import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.Surface
 import org.jetbrains.skia.svg.SVGDOM
+import org.jetbrains.skia.svg.SVGLengthUnit
 import org.freedesktop.dbus.DBusPath
 import org.freedesktop.dbus.Struct
 import org.freedesktop.dbus.annotations.DBusInterfaceName
@@ -269,7 +270,7 @@ internal class DesktopStatusNotifierController(
 private const val AWT_ICON_SIZE = 32
 
 /** The same pixels AWT wants, which counts them the other way round. */
-private fun TrayPixmap.toImage(): java.awt.image.BufferedImage {
+internal fun TrayPixmap.toImage(): java.awt.image.BufferedImage {
     val image = java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
     for (y in 0 until height) {
         for (x in 0 until width) {
@@ -284,12 +285,16 @@ private fun TrayPixmap.toImage(): java.awt.image.BufferedImage {
     return image
 }
 
-private fun renderSvg(svg: ByteArray, size: Int): TrayPixmap? = runCatching {
+internal fun renderSvg(svg: ByteArray, size: Int): TrayPixmap? = runCatching {
     val dom = SVGDOM(Data.makeFromBytes(svg))
     dom.setContainerSize(size.toFloat(), size.toFloat())
     val surface = Surface.makeRasterN32Premul(size, size)
     // The container size alone does not resize an SVG that declares absolute width and height.
-    val intrinsic = dom.root?.width?.value?.takeIf { it > 0f } ?: size.toFloat()
+    // A relative one (an SVG with only a viewBox reads as width 100%) already fills the container:
+    // taking its 100 as pixels shrank the tray icon to a speck.
+    val intrinsic = dom.root?.width
+        ?.takeIf { it.unit != SVGLengthUnit.PERCENTAGE }
+        ?.value?.takeIf { it > 0f } ?: size.toFloat()
     surface.canvas.scale(size / intrinsic, size / intrinsic)
     dom.render(surface.canvas)
     val bitmap = Bitmap()

@@ -15,6 +15,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -106,6 +111,12 @@ private fun desktopMain() = application {
         // material is possible and the chosen one can be switched live — see [DesktopWindowBackdrop].
         transparent = DesktopWindowBackdrop.available,
         resizable = true,
+        // Ctrl+Q quits from anywhere in the window, as on most Windows media players.
+        onPreviewKeyEvent = { event ->
+            val quit = event.type == KeyEventType.KeyDown && event.isCtrlPressed && event.key == Key.Q
+            if (quit) DesktopWindowVisibility.quit()
+            quit
+        },
     ) {
         val composeWindow = window
         val openingSize = remember { state.size }
@@ -189,7 +200,7 @@ private fun desktopMain() = application {
             BitChordDesktopApp()
         }
     }
-    DesktopMiniPlayerWindow(mainVisible = visible, exitApplication = ::exitApplication)
+    DesktopMiniPlayerWindow(mainVisible = visible)
 }
 
 private const val MIN_WINDOW_WIDTH_DP = 900.0

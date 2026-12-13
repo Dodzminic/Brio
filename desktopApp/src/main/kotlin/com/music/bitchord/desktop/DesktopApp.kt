@@ -166,6 +166,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -544,6 +545,7 @@ fun BitChordDesktopApp() {
             },
         )
     }
+    DesktopClosePrompt()
     var destination by remember { mutableStateOf(DesktopDestination.LISTEN_NOW) }
     var query by remember { mutableStateOf("") }
     var searchFilter by remember { mutableStateOf(SearchFilter.ALL) }
@@ -685,7 +687,6 @@ fun BitChordDesktopApp() {
     var crossfadeSeconds by remember { mutableStateOf(persistence.string("crossfade_seconds", "0").toIntOrNull()?.coerceIn(0, 12) ?: 0) }
     var downloadQuality by remember { mutableStateOf(persistence.string("download_quality", "LOSSLESS")) }
     var trayIconEnabled by remember { mutableStateOf(persistence.boolean("tray_icon", true)) }
-    var closeToTray by remember { mutableStateOf(persistence.boolean("close_to_tray", true)) }
     // The three the FFmpeg engine unlocked: none of them could exist while JavaFX owned the decode,
     // because none of them can be done without the samples themselves.
     var spatialAudio by remember { mutableStateOf(persistence.boolean("spatial_audio", false)) }
@@ -2549,17 +2550,32 @@ fun BitChordDesktopApp() {
         onDispose { tray.stop() }
     }
     // Deliberately not a key on the effect above.
-    DisposableEffect(trayIconEnabled, closeToTray) {
-        // The listener's choice, with the tray as its precondition: hiding with no tray to come
-        // back from leaves an audible process and no window.
-        DesktopWindowVisibility.keepRunningWhenClosed = trayIconEnabled && closeToTray
+    DisposableEffect(trayIconEnabled) {
+        // The tray is what makes hiding safe: with no tray to come back from, hiding would leave
+        // an audible process and no window. Whether to hide is [DesktopWindowVisibility.closeAction].
+        DesktopWindowVisibility.keepRunningWhenClosed = trayIconEnabled
         onDispose { DesktopWindowVisibility.keepRunningWhenClosed = false }
     }
     LaunchedEffect(tray, trayIconEnabled) {
         if (!trayIconEnabled) return@LaunchedEffect
         // The logo travels to the tray as pixels: a themed icon name would be whatever the user's
         // theme draws for a generic music player.
-        runCatching { Res.readBytes("drawable/logo.svg") }.onSuccess(tray::setIcon)
+        // Windows gets a glyph drawn for the taskbar's 16 px, in the taskbar's own contrast.
+        val trayArt = if (DesktopPlatform.isWindows) "drawable/tray_icon.svg" else "drawable/logo.svg"
+        val light = DesktopPlatform.isWindows && withContext(Dispatchers.IO) { windowsTaskbarIsLight() }
+        runCatching { Res.readBytes(trayArt) }
+            .map { if (light) it.decodeToString().replace("#FFFFFF", "#1C1C1C").encodeToByteArray() else it }
+            .onSuccess(tray::setIcon)
+    }
+    DisposableEffect(Unit) {
+        DesktopWindowVisibility.quit = {
+            // Native work first: the audio thread and the media controls are inside FFmpeg,
+            // WASAPI and WinRT, and exitProcess would unload those libraries under them.
+            playbackEngine.shutdown()
+            DesktopWindowsMedia.stop()
+            exitProcess(0)
+        }
+        onDispose { }
     }
     LaunchedEffect(tray) {
         DesktopTrayMenu.bind(
@@ -2574,13 +2590,7 @@ fun BitChordDesktopApp() {
                 DesktopWindowVisibility.show()
                 openSettings()
             },
-            onQuit = {
-                // Native work first: the audio thread and the media controls are inside FFmpeg,
-                // WASAPI and WinRT, and exitProcess would unload those libraries under them.
-                playbackEngine.shutdown()
-                DesktopWindowsMedia.stop()
-                exitProcess(0)
-            },
+            onQuit = { DesktopWindowVisibility.quit() },
         )
     }
     LaunchedEffect(selectedSong, playback.isPlaying) {
@@ -3923,11 +3933,6 @@ fun BitChordDesktopApp() {
                                     },
                                     outputSummary = playbackEngine.outputSummary(),
                                     trayIconEnabled = trayIconEnabled,
-                                    closeToTray = closeToTray,
-                                    onCloseToTrayChange = {
-                                        closeToTray = it
-                                        persistence.saveBoolean("close_to_tray", it)
-                                    },
                                     onTrayIconChange = {
                                         trayIconEnabled = it
                                         persistence.saveBoolean("tray_icon", it)
@@ -4438,7 +4443,7 @@ private fun DesktopTopBar(
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             // The window's own buttons live at the head of the sidebar; a compact window has no
             // sidebar, so there they lead this bar instead.
-            if (compact && inlineCaption) {
+            if (compact && inlineCaption && !DesktopPlatform.isWindows) {
                 Box(
                     Modifier
                         .fillMaxHeight()
@@ -4666,6 +4671,10 @@ private fun DesktopTopBar(
                     }
                     DesktopAccountButton(avatar = accountAvatar, onClick = onOpenAccounts)
                 }
+            }
+            // Windows keeps its window buttons in the top-right corner, where its users reach for them.
+            if (inlineCaption) {
+                DesktopWindowsCaptionButtons(Modifier.fillMaxHeight().desktopWindowGlass(DesktopChromeEdge.BOTTOM))
             }
             }
             HorizontalDivider(
@@ -5937,8 +5946,6 @@ private fun DesktopSettingsScreen(
     legacyMeshGradient: Boolean,
     onLegacyMeshGradientChange: (Boolean) -> Unit,
     trayIconEnabled: Boolean,
-    closeToTray: Boolean,
-    onCloseToTrayChange: (Boolean) -> Unit,
     onTrayIconChange: (Boolean) -> Unit,
     spatialAudio: Boolean,
     onSpatialAudioChange: (Boolean) -> Unit,
@@ -6465,17 +6472,7 @@ private fun DesktopSettingsScreen(
                         onTrayIconChange,
                     )
                     DesktopMiniPlayerSettings()
-                    if (trayIconEnabled) {
-                        SettingsToggle(
-                            DesktopStrings["d_keep_playing_when_closed", "Keep playing when closed"],
-                            DesktopStrings[
-                                "d_closing_the_window_leaves_bitchord_in_the_tray_instead_o",
-                                "Closing the window leaves BitChord in the tray instead of quitting",
-                            ],
-                            closeToTray,
-                            onCloseToTrayChange,
-                        )
-                    }
+                    DesktopCloseActionSetting()
                     val hideVolumeBar by DesktopAppearanceSettings.hideVolumeBar.collectAsState()
                     SettingsToggle(
                         DesktopStrings["hide_volume_bar", "Hide volume bar"],
@@ -8208,3 +8205,77 @@ private fun formatCollectionDuration(totalSeconds: Long): String {
 }
 
 private fun formatSleepTimer(ms: Long): String = formatTime(ms)
+
+/** Whether the Windows taskbar is light, so the tray icon is drawn dark on it. */
+private fun windowsTaskbarIsLight(): Boolean = runCatching {
+    val out = ProcessBuilder(
+        "reg", "query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "/v", "SystemUsesLightTheme",
+    ).redirectErrorStream(true).start().inputStream.bufferedReader().readText()
+    out.contains("0x1")
+}.getOrDefault(false)
+
+/** "Keep playing or quit?", asked the first time the window is closed while ReChord could stay. */
+@Composable
+private fun DesktopClosePrompt() {
+    val asking by DesktopWindowVisibility.closePrompt.collectAsState()
+    if (!asking) return
+    var remember by remember { mutableStateOf(true) }
+    // Asked before the app's own theme is in scope, so it brings the theme with it.
+    MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
+    AlertDialog(
+        onDismissRequest = { DesktopWindowVisibility.closePrompt.value = false },
+        title = { Text(DesktopStrings["d_close_prompt_title", "Keep the music playing?"]) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    DesktopStrings[
+                        "d_close_prompt_body",
+                        "ReChord can keep playing after the window closes, in the mini player and the tray icon " +
+                            "by the clock. Or quit to stop the music.",
+                    ],
+                )
+                Row(
+                    Modifier.clickable { remember = !remember },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = remember, onCheckedChange = { remember = it })
+                    Text(DesktopStrings["d_remember_my_choice", "Remember my choice (change it in Settings)"])
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { DesktopWindowVisibility.answerClosePrompt(keepPlaying = true, remember = remember) }) {
+                Text(DesktopStrings["d_keep_playing", "Keep playing"])
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { DesktopWindowVisibility.answerClosePrompt(keepPlaying = false, remember = remember) }) {
+                Text(DesktopStrings["d_quit", "Quit"])
+            }
+        },
+    )
+    }
+}
+
+/** Settings: what the window's close button does. */
+@Composable
+private fun DesktopCloseActionSetting() {
+    val action by DesktopWindowVisibility.closeAction.collectAsState()
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(DesktopStrings["d_when_closing_window", "When you close the window"], style = MaterialTheme.typography.bodyLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                DesktopWindowVisibility.CloseAction.ASK to DesktopStrings["d_ask", "Ask"],
+                DesktopWindowVisibility.CloseAction.BACKGROUND to DesktopStrings["d_keep_playing", "Keep playing"],
+                DesktopWindowVisibility.CloseAction.QUIT to DesktopStrings["d_quit", "Quit"],
+            ).forEach { (value, label) ->
+                FilterChip(
+                    selected = action == value,
+                    onClick = { DesktopWindowVisibility.setCloseAction(value) },
+                    label = { Text(label) },
+                )
+            }
+        }
+    }
+}

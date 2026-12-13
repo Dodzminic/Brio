@@ -47,6 +47,13 @@ internal object DesktopAwtTray {
         }
     }
 
+    /** A Windows notification from the tray icon; nothing when there is no icon to send it from. */
+    fun notify(title: String, text: String) {
+        EventQueue.invokeLater {
+            synchronized(lock) { icon?.displayMessage(title, text, TrayIcon.MessageType.NONE) }
+        }
+    }
+
     fun stop() {
         EventQueue.invokeLater {
             synchronized(lock) {

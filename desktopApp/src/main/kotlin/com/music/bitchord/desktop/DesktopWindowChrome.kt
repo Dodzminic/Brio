@@ -3,6 +3,7 @@ package com.music.bitchord.desktop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -23,7 +24,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -56,6 +60,7 @@ internal fun DesktopTitleBar() {
     ) {
         Box(Modifier.fillMaxSize()) {
             DesktopWindowButtons(Modifier.align(Alignment.CenterStart))
+            DesktopWindowsCaptionButtons(Modifier.align(Alignment.TopEnd).height(CAPTION_HEIGHT))
         }
     }
 }
@@ -113,7 +118,8 @@ internal fun DesktopTitleBarDragArea(
 /** The caption buttons. In the title bar when there is one, otherwise on the toolbar. */
 @Composable
 internal fun DesktopWindowButtons(modifier: Modifier = Modifier) {
-    if (!DesktopPlatform.drawsOwnWindowFrame) return
+    // Windows gets its own buttons at the other end of the window: see [DesktopWindowsCaptionButtons].
+    if (!DesktopPlatform.drawsOwnWindowFrame || DesktopPlatform.isWindows) return
     val actions = LocalDesktopWindowActions.current ?: return
     val maximized by DesktopWindowMode.maximized.collectAsState()
     val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
@@ -261,3 +267,88 @@ private fun Modifier.captionPress(scope: WindowScope, actions: DesktopWindowActi
             }
         }
     }
+
+/**
+ * Windows' own caption buttons — minimize, maximize/restore, close — in the window's top-right
+ * corner, at Windows 11's size, with the red close on hover that every Windows user looks for.
+ */
+@Composable
+internal fun DesktopWindowsCaptionButtons(modifier: Modifier = Modifier) {
+    if (!DesktopPlatform.isWindows || !DesktopPlatform.drawsOwnWindowFrame) return
+    val actions = LocalDesktopWindowActions.current ?: return
+    val maximized by DesktopWindowMode.maximized.collectAsState()
+    val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    Row(modifier, verticalAlignment = Alignment.Top) {
+        WindowsCaptionButton("Minimize", focused, onClick = actions.minimize) { glyph ->
+            val r = WIN_GLYPH_HALF.toPx()
+            drawLine(glyph, Offset(center.x - r, center.y), Offset(center.x + r, center.y), WIN_STROKE.toPx())
+        }
+        WindowsCaptionButton(if (maximized) "Restore" else "Maximize", focused, onClick = actions.toggleMaximize) { glyph ->
+            val r = WIN_GLYPH_HALF.toPx()
+            val stroke = Stroke(WIN_STROKE.toPx())
+            val corner = CornerRadius(1.5.dp.toPx())
+            if (maximized) {
+                // Restore: a smaller square, with the corner of another behind it.
+                val small = r * 1.6f
+                val shift = 2.dp.toPx()
+                val front = Offset(center.x - r, center.y - r + shift)
+                drawRoundRect(glyph, front, Size(small, small), corner, style = stroke)
+                val line = WIN_STROKE.toPx()
+                val top = center.y - r
+                val right = center.x - r + shift + small
+                drawLine(glyph, Offset(center.x - r + shift, top), Offset(right, top), line)
+                drawLine(glyph, Offset(right, top), Offset(right, top + small), line)
+            } else {
+                drawRoundRect(glyph, Offset(center.x - r, center.y - r), Size(r * 2, r * 2), corner, style = stroke)
+            }
+        }
+        WindowsCaptionButton("Close", focused, onClick = actions.close, isClose = true) { glyph ->
+            val r = WIN_GLYPH_HALF.toPx()
+            val line = WIN_STROKE.toPx()
+            drawLine(glyph, Offset(center.x - r, center.y - r), Offset(center.x + r, center.y + r), line)
+            drawLine(glyph, Offset(center.x + r, center.y - r), Offset(center.x - r, center.y + r), line)
+        }
+    }
+}
+
+@Composable
+private fun WindowsCaptionButton(
+    label: String,
+    focused: Boolean,
+    onClick: () -> Unit,
+    isClose: Boolean = false,
+    glyph: androidx.compose.ui.graphics.drawscope.DrawScope.(Color) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val background = when {
+        isClose && pressed -> Color(0xFF94241A)
+        isClose && hovered -> Color(0xFFC42B1C)
+        pressed -> Color.White.copy(alpha = 0.06f)
+        hovered -> Color.White.copy(alpha = 0.09f)
+        else -> Color.Transparent
+    }
+    val tint = when {
+        isClose && (hovered || pressed) -> Color.White
+        focused || hovered -> Color.White.copy(alpha = 0.92f)
+        else -> Color.White.copy(alpha = 0.45f)
+    }
+    Box(
+        Modifier
+            .size(WIN_BUTTON_WIDTH, WIN_BUTTON_HEIGHT)
+            .hoverable(interaction)
+            .pointerHoverIcon(PointerIcon.Default)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .semantics { contentDescription = label }
+            .drawBehind {
+                drawRect(background)
+                glyph(tint)
+            },
+    )
+}
+
+private val WIN_BUTTON_WIDTH = 46.dp
+private val WIN_BUTTON_HEIGHT = 32.dp
+private val WIN_GLYPH_HALF = 5.dp
+private val WIN_STROKE = 1.dp
