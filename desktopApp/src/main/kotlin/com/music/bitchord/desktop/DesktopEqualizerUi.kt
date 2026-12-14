@@ -638,6 +638,7 @@ private fun SavePresetDialog(onDismiss: () -> Unit) {
         onDismiss()
     }
     AlertDialog(
+        modifier = Modifier.desktopPopIn(),
         onDismissRequest = onDismiss,
         title = { Text(DesktopStrings["eq_save_preset_title", "Save preset"]) },
         text = {

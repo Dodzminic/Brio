@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -606,8 +607,9 @@ private const val MAX_LYRICS_OFFSET_MS = 5_000
 /** The panel a menu is drawn in: a floating card in the app's own glass. */
 @Composable
 private fun DesktopMenuSurface(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    val position = remember { DesktopMenuPosition() }
     Popup(
-        popupPositionProvider = remember { DesktopMenuPosition() },
+        popupPositionProvider = position,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
@@ -615,6 +617,14 @@ private fun DesktopMenuSurface(onDismiss: () -> Unit, content: @Composable () ->
         Column(
             Modifier
                 .widthIn(min = 232.dp, max = 300.dp)
+                // Grows out of the corner by the button: the top when it hangs below, the bottom
+                // when it opens upward.
+                .desktopPopIn(
+                    origin = { TransformOrigin(0f, if (position.placedAbove) 1f else 0f) },
+                    durationMs = 160,
+                    fromScale = 0.95f,
+                    rise = false,
+                )
                 .clip(shape)
                 .desktopCard(shape)
                 .padding(vertical = 6.dp)
@@ -632,6 +642,9 @@ private fun DesktopMenuSurface(onDismiss: () -> Unit, content: @Composable () ->
 private class DesktopMenuPosition : PopupPositionProvider {
 
     private var above: Boolean? = null
+
+    /** Whether it was put above its button; read when the menu draws its arrival. */
+    val placedAbove: Boolean get() = above == true
 
     override fun calculatePosition(
         anchorBounds: IntRect,

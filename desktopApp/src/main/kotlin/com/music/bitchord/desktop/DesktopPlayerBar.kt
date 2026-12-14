@@ -92,6 +92,8 @@ internal fun DesktopPlayerBar(
         Modifier
             .fillMaxWidth()
             .height(PLAYER_BAR_HEIGHT)
+            // Slides up into place when the first song starts.
+            .desktopPopIn(fromScale = 1f)
             .desktopWindowGlass(),
     ) {
         HorizontalDivider(Modifier.align(Alignment.TopCenter), thickness = 1.dp, color = desktopChromeDivider())

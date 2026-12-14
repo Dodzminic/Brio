@@ -1889,9 +1889,25 @@ class DesktopPlaybackEngine(
         val track = current
         val decoded = track?.decoder?.outputFormat
         val out = sink.format
+        // What FFmpeg actually found in the stream wins over what its URL said: a YouTube stream's
+        // URL only names the container ("webm"), not the Opus inside it.
+        val advertised = track?.stream?.format
+        val measured = track?.decoder?.measuredFormat
+        val source = when {
+            measured == null -> advertised
+            advertised == null -> measured
+            else -> advertised.copy(
+                codec = measured.codec ?: advertised.codec,
+                // The rate the stream was picked at; a decoder often cannot state one for Opus.
+                kbps = advertised.kbps ?: measured.kbps,
+                sampleRateHz = measured.sampleRateHz ?: advertised.sampleRateHz,
+                bitDepth = measured.bitDepth ?: advertised.bitDepth,
+                channels = measured.channels ?: advertised.channels,
+            )
+        }
         return DesktopAudioPipeline(
-            sourceFormat = track?.stream?.format,
-            decoderName = track?.stream?.format?.codec,
+            sourceFormat = source,
+            decoderName = measured?.codec ?: advertised?.codec,
             decodedSampleRateHz = decoded?.sampleRate,
             decodedChannels = decoded?.channels,
             outputSampleRateHz = out.sampleRate.takeIf { sink.isOpen },

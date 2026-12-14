@@ -138,10 +138,11 @@ data class DesktopStreamFormat(
     internal val codecLabel: String?
         get() = when (val name = codecName) {
             null -> null
-            "opus" -> "Opus"
-            "aac", "mp4a-latm", "mp4a", "mp4", "m4a" -> "AAC"
-            "vorbis" -> "Vorbis"
-            "mp3", "mpeg", "mpeg-4" -> "MP3"
+            // FFmpeg's decoder names, and YouTube's audio-only "webm", which is always Opus.
+            "opus", "libopus", "webm" -> "Opus"
+            "aac", "aac_fixed", "mp4a-latm", "mp4a", "mp4", "m4a" -> "AAC"
+            "vorbis", "libvorbis" -> "Vorbis"
+            "mp3", "mp3float", "mpeg", "mpeg-4" -> "MP3"
             "flac" -> "FLAC"
             "alac" -> "ALAC"
             "eac3", "ec-3", "eac3-joc" -> "E-AC-3"

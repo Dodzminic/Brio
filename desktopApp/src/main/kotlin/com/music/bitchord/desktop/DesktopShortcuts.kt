@@ -111,6 +111,7 @@ internal fun DesktopShortcutsDialog(onDismiss: () -> Unit) {
     // Opened outside the app's theme scope, like the close prompt, so it brings the theme along.
     MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
         AlertDialog(
+            modifier = Modifier.desktopPopIn(),
             onDismissRequest = onDismiss,
             title = { Text(DesktopStrings["d_keyboard_shortcuts", "Keyboard shortcuts"]) },
             text = {

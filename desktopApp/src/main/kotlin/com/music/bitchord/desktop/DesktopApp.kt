@@ -6925,6 +6925,8 @@ private fun DesktopSourceEditorDialog(
     }
 
     AlertDialog(
+
+        modifier = Modifier.desktopPopIn(),
         onDismissRequest = onDismiss,
         title = { Text(if (isNew) "Add a source" else config.displayName) },
         text = {
@@ -8247,6 +8249,7 @@ private fun DesktopClosePrompt() {
     // Asked before the app's own theme is in scope, so it brings the theme with it.
     MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
     AlertDialog(
+        modifier = Modifier.desktopPopIn(),
         onDismissRequest = { DesktopWindowVisibility.closePrompt.value = false },
         title = { Text(DesktopStrings["d_close_prompt_title", "Keep the music playing?"]) },
         text = {

@@ -154,6 +154,7 @@ internal fun DesktopDialogPanel(
         Box(
             Modifier
                 .fillMaxSize()
+                .desktopFadeIn()
                 .background(DesktopScrim)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -166,6 +167,7 @@ internal fun DesktopDialogPanel(
             Modifier
                 .widthIn(max = maxWidth.dp)
                 .fillMaxWidth()
+                .desktopPopIn()
                 .desktopCard(shape),
         ) {
             // Behind the content rather than around it, so it swallows clicks on the panel's own

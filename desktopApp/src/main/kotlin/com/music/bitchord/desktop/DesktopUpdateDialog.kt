@@ -77,6 +77,8 @@ internal fun DesktopUpdateDialog(
     }
 
     AlertDialog(
+
+        modifier = Modifier.desktopPopIn(),
         onDismissRequest = { if (!downloading) onLater() },
         properties = DialogProperties(dismissOnClickOutside = !downloading),
         title = { Text(DesktopStrings["d_update_available", "Update available"]) },
