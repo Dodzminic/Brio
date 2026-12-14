@@ -15,7 +15,7 @@
 > **Built on [BitChord](https://github.com/kushagrasinghx/BitChord).** ReChord is a free, open-source fork of **BitChord** by [**Kushagra Singh (`@kushagrasinghx`)**](https://github.com/kushagrasinghx) and [contributors](MAINTAINERS.md). BitChord is the foundation of everything in ReChord; all core architecture and original credit belong to the upstream creator and contributors. Maintained in 2026 by [@dabestakoh](https://github.com/dabestakoh) with audiophile audio, local Hi-Res tools, Now Playing skins, and DAP/car layouts.
 
 > [!NOTE]
-> **ReChord for PC (beta) — unofficial Windows version.** This fork by [@Dodzminic](https://github.com/Dodzminic) brings ReChord to Windows, made with the permission of ReChord's author [@dabestakoh](https://github.com/dabestakoh). It is not an official ReChord release: please report PC bugs [here](https://github.com/Dodzminic/ReChord/issues), not upstream. **[Download for Windows ↓](#windows-pc-beta)**
+> **ReChord for PC (beta) — unofficial Windows version.** This fork by [@Dodzminic](https://github.com/Dodzminic) brings ReChord to Windows, made with the permission of ReChord's author [@dabestakoh](https://github.com/dabestakoh). It is not an official ReChord release: please report PC bugs [here](https://github.com/Dodzminic/ReChord-PC/issues), not upstream. **[Download for Windows ↓](#windows-pc-beta)**
 
 ## Screenshots
 
@@ -82,7 +82,7 @@ Every APK is built from this repository, where complete **Corresponding Source**
 
 ### Windows (PC beta)
 
-Download the latest `ReChord-x.y.z.exe` from **[Releases](https://github.com/Dodzminic/ReChord/releases)** and run it. Windows 10 or 11, 64-bit.
+Download the latest `ReChord-x.y.z.exe` from **[Releases](https://github.com/Dodzminic/ReChord-PC/releases)** and run it. Windows 10 or 11, 64-bit.
 
 - **"Windows protected your PC"?** The installer isn't code-signed yet. Click **More info → Run anyway**.
 - **Updates:** ReChord tells you when a new PC build is out.
