@@ -1260,7 +1260,16 @@ internal fun ShelfCard(
     val grow = if (LocalReduceMotion.current) 0f else 0.035f
     val reportArt = LocalCardHoverArt.current
     if (reportArt != null) {
-        LaunchedEffect(hovered) { if (hovered) item.thumbnailUrl?.let(reportArt) }
+        // Leaving lets the page fall back, after a beat, so sliding to the next card doesn't flicker.
+        LaunchedEffect(hovered) {
+            val url = item.thumbnailUrl ?: return@LaunchedEffect
+            if (hovered) {
+                reportArt(url, true)
+            } else {
+                kotlinx.coroutines.delay(160)
+                reportArt(url, false)
+            }
+        }
     }
     // On the PC (the only place [reportArt] is set) the card takes Spotify's hover instead: an even
     // padded highlight behind art and text alike, rather than a shadow that boxed in the text.

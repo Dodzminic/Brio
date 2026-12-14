@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.graphicsLayer
  * Told the cover of a card the mouse is over, so a desktop page can tint itself to match it, as
  * Spotify's Home does. Null on the phone, where nothing hovers.
  */
-val LocalCardHoverArt = staticCompositionLocalOf<((String) -> Unit)?> { null }
+val LocalCardHoverArt = staticCompositionLocalOf<((url: String, hovered: Boolean) -> Unit)?> { null }
 
 /** Off, buttons keep still under the mouse (a desktop setting); the press-in stays. */
 val LocalPointerHover = staticCompositionLocalOf { true }

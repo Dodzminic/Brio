@@ -1,5 +1,9 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.music.bitchord.ui.components.LocalCardHoverArt
 import com.music.bitchord.data.model.KeyedMix
@@ -3301,8 +3305,10 @@ fun BitChordDesktopApp() {
         CompositionLocalProvider(
             LocalContentColor provides Color.White,
             LocalNowPlaying provides selectedSong,
-            // Home tints itself to the cover under the mouse; the last one stays until another.
-            LocalCardHoverArt provides { url: String -> homeHoverArt = url },
+            // Home tints itself to the cover under the mouse, and lets go when the mouse leaves it.
+            LocalCardHoverArt provides { url: String, hovered: Boolean ->
+                if (hovered) homeHoverArt = url else if (homeHoverArt == url) homeHoverArt = null
+            },
             androidx.compose.foundation.LocalIndication provides DesktopIndication,
         ) {
             DesktopFrame(
@@ -4923,10 +4929,14 @@ private fun DesktopSidebar(
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 items(visibleAccount, key = { "account:${it.browseId}" }) { playlist ->
+                    val liked = playlist.browseId?.removePrefix("VL") == "LM"
                     DesktopSidebarItem(
                         Icons.AutoMirrored.Rounded.PlaylistPlay,
                         playlist.title,
                         openedCollectionId == playlist.browseId,
+                        artwork = playlist.thumbnailUrl,
+                        liked = liked,
+                        subtitle = if (liked) "Playlist \u2022 Auto" else "Playlist",
                         onClick = { onOpenAccountPlaylist(playlist) },
                         onHide = {
                             DesktopSidebarVisibility.hide("account:${playlist.browseId}", playlist.title)
@@ -4938,6 +4948,8 @@ private fun DesktopSidebar(
                         Icons.AutoMirrored.Rounded.PlaylistPlay,
                         playlist.title,
                         openedCollectionId == playlist.id,
+                        artwork = playlist.songs.firstOrNull()?.thumbnailUrl,
+                        subtitle = "Playlist \u2022 ${playlist.songs.size} " + if (playlist.songs.size == 1) "song" else "songs",
                         onClick = { onOpenLocalPlaylist(playlist) },
                         onHide = { DesktopSidebarVisibility.hide("local:${playlist.id}", playlist.title) },
                     )
@@ -4980,6 +4992,11 @@ private fun DesktopSidebarItem(
     selected: Boolean,
     /** When set, a right-click offers to hide the row — see [DesktopSidebarVisibility]. */
     onHide: (() -> Unit)? = null,
+    /** A playlist row: its cover and a second line, Spotify's library way, in place of the icon. */
+    artwork: String? = null,
+    subtitle: String? = null,
+    /** Liked Music: Brio's pink square with a heart instead of a cover. */
+    liked: Boolean = false,
     onClick: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -5005,18 +5022,48 @@ private fun DesktopSidebarItem(
                         }
                     },
                 )
-                .padding(horizontal = 9.dp, vertical = 7.dp),
+                .padding(horizontal = if (subtitle != null) 6.dp else 9.dp, vertical = if (subtitle != null) 5.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, label, tint = if (selected) DesktopAccent else DesktopSecondary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(
-                label,
-                color = if (selected) Color.White else DesktopSecondary,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            when {
+                liked -> Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF5B2A86), DesktopAccent))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                subtitle != null -> if (artwork != null) {
+                    DesktopArtwork(artwork, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)), px = 96)
+                } else {
+                    Box(
+                        Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.08f)),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(BitChordIcons.MusicNote, null, tint = DesktopSecondary, modifier = Modifier.size(18.dp)) }
+                }
+                else -> Icon(icon, label, tint = if (selected) DesktopAccent else DesktopSecondary, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(if (subtitle != null) 12.dp else 10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    label,
+                    color = if (selected) DesktopAccent else if (subtitle != null) Color.White else DesktopSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        color = DesktopSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         if (onHide != null) {
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -8154,30 +8201,78 @@ private fun SettingsGroup(
     val visible = wholeGroup || matched.isNotEmpty()
     // The gap belongs to the group, not to the list: as list spacing, every filtered-out group
     // still left its 18dp behind and the surviving ones sat under a band of empty space.
-    Column(if (visible) Modifier.padding(bottom = 20.dp) else Modifier) {
+    // A search opens every group, so the rows can say whether they matched.
+    val collapsed = query.isBlank() && title in SettingsGroupsCollapsed
+    val reduceMotion = com.music.bitchord.ui.components.LocalReduceMotion.current
+    val turn by animateFloatAsState(if (collapsed) -90f else 0f, tween(if (reduceMotion) 0 else 260, easing = PopInEasing), label = "groupChevron")
+    Column(
+        if (visible) {
+            Modifier
+                .padding(bottom = 14.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = 0.035f))
+                .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(16.dp))
+        } else {
+            Modifier
+        },
+    ) {
         if (visible) {
             Row(
-                // In line with the rows' own text, now that no card sets them in.
-                Modifier.padding(top = 10.dp, bottom = 4.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = query.isBlank()) {
+                        if (title in SettingsGroupsCollapsed) SettingsGroupsCollapsed.remove(title) else SettingsGroupsCollapsed.add(title)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (icon != null) {
-                    Icon(icon, contentDescription = null, tint = DesktopSecondary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(DesktopAccent.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = null, tint = DesktopAccent, modifier = Modifier.size(19.dp))
+                    }
+                    Spacer(Modifier.width(14.dp))
                 }
-                Text(title.uppercase(), color = DesktopSecondary, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    contentDescription = if (collapsed) "Expand" else "Collapse",
+                    tint = DesktopSecondary,
+                    modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn },
+                )
             }
         }
-        Column {
-            CompositionLocalProvider(
-                LocalSettingsQuery provides if (wholeGroup) "" else query,
-                LocalSettingsMatches provides matched,
-            ) {
-                content()
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !collapsed,
+            enter = if (reduceMotion) fadeIn(tween(120)) else
+                expandVertically(tween(300, easing = PopInEasing), expandFrom = Alignment.Top) + fadeIn(tween(220, delayMillis = 60)),
+            exit = if (reduceMotion) fadeOut(tween(100)) else
+                shrinkVertically(tween(240, easing = PopInEasing), shrinkTowards = Alignment.Top) + fadeOut(tween(140)),
+        ) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = if (visible) 10.dp else 0.dp)) {
+                CompositionLocalProvider(
+                    LocalSettingsQuery provides if (wholeGroup) "" else query,
+                    LocalSettingsMatches provides matched,
+                ) {
+                    content()
+                }
             }
         }
     }
 }
+
+/**
+ * The settings groups folded shut this session, by title.
+ * shortcut: not saved between launches; persist it if people ask for their folds to stick.
+ */
+private val SettingsGroupsCollapsed = androidx.compose.runtime.mutableStateListOf<String>()
 
 /** What the settings field is filtering on, or blank when it is empty. */
 private val LocalSettingsQuery = compositionLocalOf { "" }
