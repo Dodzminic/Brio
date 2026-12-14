@@ -3,17 +3,17 @@
   <h1>Brio</h1>
   <p><b>A free music player for Windows: the PC version of <a href="https://github.com/dabestakoh/ReChord">ReChord</a>.</b></p>
   <p>
-    <a href="https://github.com/Dodzminic/ReChord-PC/releases"><img src="https://img.shields.io/github/v/release/Dodzminic/ReChord-PC?include_prereleases&style=flat-square&color=8B5CF6&label=Brio" alt="Latest Brio release" /></a>
+    <a href="https://github.com/Dodzminic/Brio/releases"><img src="https://img.shields.io/github/v/release/Dodzminic/Brio?include_prereleases&style=flat-square&color=8B5CF6&label=Brio" alt="Latest Brio release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-F43F5E?style=flat-square" alt="License GPL-3.0" /></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20(64--bit)-1F2937?style=flat-square" alt="Windows 10 / 11" />
   </p>
   <p>
-    <a href="#brio-for-windows">Download</a> · <a href="https://github.com/Dodzminic/ReChord-PC/issues">Report a bug</a> · <a href="#credits">Credits</a> · <a href="#license">License</a> · <a href="#support">Support</a>
+    <a href="#brio-for-windows">Download</a> · <a href="https://github.com/Dodzminic/Brio/issues">Report a bug</a> · <a href="#credits">Credits</a> · <a href="#license">License</a> · <a href="#support">Support</a>
   </p>
 </div>
 
 > [!NOTE]
-> **Brio is the PC version of [ReChord](https://github.com/dabestakoh/ReChord)**: a fork of ReChord, which is itself a fork of [BitChord](https://github.com/kushagrasinghx/BitChord). It is made with the permission of ReChord's author [@dabestakoh](https://github.com/dabestakoh) and maintained independently by [@Dodzminic](https://github.com/Dodzminic). Brio is not an official ReChord release: **please report Brio bugs [here](https://github.com/Dodzminic/ReChord-PC/issues), not to ReChord.**
+> **Brio is the PC version of [ReChord](https://github.com/dabestakoh/ReChord)**: a fork of ReChord, which is itself a fork of [BitChord](https://github.com/kushagrasinghx/BitChord). It is made with the permission of ReChord's author [@dabestakoh](https://github.com/dabestakoh) and maintained independently by [@Dodzminic](https://github.com/Dodzminic). Brio is not an official ReChord release: **please report Brio bugs [here](https://github.com/Dodzminic/Brio/issues), not to ReChord.**
 
 > [!IMPORTANT]
 > **ReChord is built on [BitChord](https://github.com/kushagrasinghx/BitChord).** ReChord is a free, open-source fork of **BitChord** by [**Kushagra Singh (`@kushagrasinghx`)**](https://github.com/kushagrasinghx) and [contributors](MAINTAINERS.md). BitChord is the foundation of everything in ReChord and Brio; all core architecture and original credit belong to the upstream creator and contributors. ReChord is maintained in 2026 by [@dabestakoh](https://github.com/dabestakoh) with audiophile audio, local Hi-Res tools, Now Playing skins, and DAP/car layouts. The screenshots and Android sections below describe ReChord, the app Brio is built from.
@@ -84,7 +84,7 @@ Every APK is built from this repository, where complete **Corresponding Source**
 <a id="brio-for-windows"></a>
 ### Brio for Windows
 
-Download the latest `Brio-x.y.z.exe` from **[Releases](https://github.com/Dodzminic/ReChord-PC/releases)** and run it. Windows 10 or 11, 64-bit.
+Download the latest `Brio-x.y.z.exe` from **[Releases](https://github.com/Dodzminic/Brio/releases)** and run it. Windows 10 or 11, 64-bit.
 
 - **"Windows protected your PC"?** The installer isn't code-signed yet. Click **More info → Run anyway**.
 - **Coming from ReChord for PC?** Just install Brio over it, no need to uninstall first. Your settings, sign-in, library and downloads carry over.

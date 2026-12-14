@@ -39,10 +39,10 @@ class DesktopUpdateCheckerTest {
 
     @Test
     fun updatesNowOnlyFromGitHubReleaseInstallers() {
-        assertTrue(DesktopUpdateChecker.isTrustedInstaller("https://github.com/Dodzminic/ReChord-PC/releases/download/v1.21.39/ReChord-1.21.39.exe"))
-        assertFalse(DesktopUpdateChecker.isTrustedInstaller("http://github.com/Dodzminic/ReChord-PC/releases/download/v1/ReChord.exe"))
+        assertTrue(DesktopUpdateChecker.isTrustedInstaller("https://github.com/Dodzminic/Brio/releases/download/v1.21.39/ReChord-1.21.39.exe"))
+        assertFalse(DesktopUpdateChecker.isTrustedInstaller("http://github.com/Dodzminic/Brio/releases/download/v1/ReChord.exe"))
         assertFalse(DesktopUpdateChecker.isTrustedInstaller("https://github.com.evil.example/x/releases/download/v1/ReChord.exe"))
-        assertFalse(DesktopUpdateChecker.isTrustedInstaller("https://github.com/Dodzminic/ReChord-PC/releases/download/v1/ReChord.zip"))
+        assertFalse(DesktopUpdateChecker.isTrustedInstaller("https://github.com/Dodzminic/Brio/releases/download/v1/ReChord.zip"))
         assertFalse(DesktopUpdateChecker.isTrustedInstaller("not a url"))
     }
 

@@ -36,7 +36,7 @@ internal object DesktopUpdateChecker {
 
     // The PC version's own repo, published with the ReChord author's permission.
     private const val RELEASES_URL =
-        "https://api.github.com/repos/Dodzminic/ReChord-PC/releases?per_page=10"
+        "https://api.github.com/repos/Dodzminic/Brio/releases?per_page=10"
 
     val currentVersion: String = System.getProperty("bitchord.version") ?: "1.21.1"
 

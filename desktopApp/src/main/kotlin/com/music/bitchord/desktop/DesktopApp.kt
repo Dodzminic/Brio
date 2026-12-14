@@ -6799,7 +6799,7 @@ private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
 }
 
 /** Where Brio lives; bug reports go here rather than to ReChord. */
-private const val BRIO_REPO_URL = "https://github.com/Dodzminic/ReChord-PC"
+private const val BRIO_REPO_URL = "https://github.com/Dodzminic/Brio"
 
 /** Everything this build is assembled from, and the terms each part came under. A page of Settings. */
 @Composable
