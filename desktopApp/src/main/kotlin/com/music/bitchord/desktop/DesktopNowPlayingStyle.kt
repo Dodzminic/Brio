@@ -1,56 +1,265 @@
 package com.music.bitchord.desktop
 
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.data.settings.LyricsStyle
 import com.music.bitchord.data.settings.NowPlayingLayout
-import com.music.bitchord.ui.player.NowPlayingLayoutPicker
+import com.music.bitchord.data.settings.VinylAppearance
+import com.music.bitchord.data.settings.VinylColorMode
+import com.music.bitchord.data.settings.VinylFinish
+import com.music.bitchord.ui.player.NowPlayingStylePreview
+import com.music.bitchord.ui.player.PlayerLookOverride
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The player's skin — Default, Vinyl or Poster — and whether its picker is up. One place, so the
- * player's long-press and the Settings row open the same picker and read the same choice.
+ * The PC's player styles. Three are the phone's layouts as they are; Turntable and Pulse are the
+ * same engines dressed differently — the whole record with the cover pressed into it, and the
+ * poster with its rim moving to the music — so they need no player of their own.
+ */
+/** Pulse's rim bars at about 40 dp rather than the phone's 15: read from across a desk. */
+private const val PULSE_BOOST = 2.6f
+
+internal enum class DesktopPlayerStyle(
+    val label: String,
+    val blurb: String,
+    val layout: NowPlayingLayout,
+    val vinyl: VinylAppearance = VinylAppearance(),
+    val fullDisc: Boolean = false,
+    val visualizer: Boolean = false,
+) {
+    CLASSIC("Classic", "Cover and controls side by side", NowPlayingLayout.DEFAULT),
+    VINYL("Vinyl", "A black record on the platter", NowPlayingLayout.VINYL),
+    POSTER("Poster", "The cover as a poster, lyrics beside it", NowPlayingLayout.POSTER),
+    TURNTABLE(
+        "Turntable", "The whole record turning, the cover pressed into it",
+        NowPlayingLayout.VINYL,
+        vinyl = VinylAppearance(colorMode = VinylColorMode.ALBUM, finish = VinylFinish.PICTURE_DISC),
+        fullDisc = true,
+    ),
+    PULSE("Pulse", "The poster's edge moves to the music", NowPlayingLayout.POSTER, visualizer = true),
+    ;
+
+    val look get() = PlayerLookOverride(
+        vinylAppearance = vinyl,
+        vinylFullDisc = fullDisc,
+        posterVisualizer = visualizer,
+        visualizerBoost = if (visualizer) PULSE_BOOST else null,
+    )
+}
+
+/**
+ * The player's style and lyric effect, and whether the picker is up. One place, so the player's
+ * long-press, its menu and the Settings row open the same picker and read the same choice.
  */
 internal object DesktopNowPlayingStyle {
+    private const val KEY_STYLE = "now_playing_style"
     private const val KEY_LAYOUT = "now_playing_layout"
+    private const val KEY_LYRICS_EFFECT = "lyrics_effect"
     private val persistence by lazy { DesktopPersistence() }
 
-    private val _layout = MutableStateFlow(
-        NowPlayingLayout.entries.firstOrNull { it.name == persistence.string(KEY_LAYOUT, NowPlayingLayout.DEFAULT.name) }
-            ?: NowPlayingLayout.DEFAULT,
+    // Before there were five styles the choice was saved as a layout; that carries over.
+    private val _style = MutableStateFlow(
+        DesktopPlayerStyle.entries.firstOrNull { it.name == persistence.string(KEY_STYLE) }
+            ?: when (persistence.string(KEY_LAYOUT)) {
+                NowPlayingLayout.VINYL.name -> DesktopPlayerStyle.VINYL
+                NowPlayingLayout.POSTER.name -> DesktopPlayerStyle.POSTER
+                else -> DesktopPlayerStyle.CLASSIC
+            },
     )
+    val style: StateFlow<DesktopPlayerStyle> = _style
+
+    private val _layout = MutableStateFlow(_style.value.layout)
     val layout: StateFlow<NowPlayingLayout> = _layout
+    val vinylAppearance = MutableStateFlow(_style.value.vinyl)
+    val vinylFullDisc = MutableStateFlow(_style.value.fullDisc)
+    val posterVisualizer = MutableStateFlow(_style.value.visualizer)
+
+    val lyricsEffect = MutableStateFlow(
+        LyricsStyle.entries.firstOrNull { it.name == persistence.string(KEY_LYRICS_EFFECT) } ?: LyricsStyle.DEFAULT,
+    )
 
     val pickerOpen = MutableStateFlow(false)
 
-    fun set(layout: NowPlayingLayout) {
-        persistence.saveString(KEY_LAYOUT, layout.name)
-        _layout.value = layout
+    fun set(style: DesktopPlayerStyle) {
+        persistence.saveString(KEY_STYLE, style.name)
+        _style.value = style
+        _layout.value = style.layout
+        vinylAppearance.value = style.vinyl
+        vinylFullDisc.value = style.fullDisc
+        posterVisualizer.value = style.visualizer
+    }
+
+    fun setLyricsEffect(effect: LyricsStyle) {
+        persistence.saveString(KEY_LYRICS_EFFECT, effect.name)
+        lyricsEffect.value = effect
     }
 }
 
-/** The phone's skin picker, in a desktop dialog. */
+internal fun LyricsStyle.effectLabel(): String = when (this) {
+    LyricsStyle.DEFAULT -> "Glow"
+    LyricsStyle.MOTION -> "Motion"
+    LyricsStyle.WAVE -> "Wave"
+    LyricsStyle.LIFT -> "Lift"
+    LyricsStyle.PLAIN -> "Plain"
+}
+
+private fun LyricsStyle.effectBlurb(): String = when (this) {
+    LyricsStyle.DEFAULT -> "Each word lifts and glows as it is sung"
+    LyricsStyle.MOTION -> "Lines glide in with a soft, tight glow"
+    LyricsStyle.WAVE -> "A shimmer runs through the words, no lift"
+    LyricsStyle.LIFT -> "Words rise as they are sung, without glow"
+    LyricsStyle.PLAIN -> "Just the highlight, no motion"
+}
+
+/** The style picker, at a PC window's shape: the style large, the five below, the lyric effect. */
 @Composable
 internal fun DesktopNowPlayingStylePicker(artwork: String?) {
     val open by DesktopNowPlayingStyle.pickerOpen.collectAsState()
     if (!open) return
-    val selected by DesktopNowPlayingStyle.layout.collectAsState()
+    val saved by DesktopNowPlayingStyle.style.collectAsState()
+    val savedEffect by DesktopNowPlayingStyle.lyricsEffect.collectAsState()
+    var style by remember(open) { mutableStateOf(saved) }
+    var effect by remember(open) { mutableStateOf(savedEffect) }
     val dismiss = { DesktopNowPlayingStyle.pickerOpen.value = false }
-    DesktopDialogPanel(onDismiss = dismiss, maxWidth = 520) {
-        NowPlayingLayoutPicker(
-            selected = selected,
-            onApply = {
-                DesktopNowPlayingStyle.set(it)
-                dismiss()
-            },
-            onDismiss = dismiss,
-            artwork = artwork,
-            availableHeight = 680.dp,
-            modifier = Modifier.heightIn(max = 680.dp),
+    DesktopDialogPanel(onDismiss = dismiss, maxWidth = 780) {
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
+            Text(
+                DesktopStrings["d_player_style", "Player style"],
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(14.dp))
+            // A maximized window's shape, so the preview is the player as it will look here.
+            Crossfade(style, animationSpec = tween(220), label = "stylePreview") { shown ->
+                NowPlayingStylePreview(
+                    layout = shown.layout,
+                    artwork = artwork,
+                    look = shown.look,
+                    title = shown.label,
+                    highlighted = true,
+                    stageWidth = 1_120.dp,
+                    stageHeight = 620.dp,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1120f / 620f),
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DesktopPlayerStyle.entries.forEach { option ->
+                    StyleChoice(
+                        title = option.label,
+                        selected = option == style,
+                        onClick = { style = option },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Text(
+                style.blurb,
+                style = MaterialTheme.typography.bodyMedium,
+                color = DesktopSecondary,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                DesktopStrings["d_lyrics_effect", "Lyrics effect"],
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                DesktopStrings["d_lyrics_effect_subtitle", "How the sung words light up, in every style"],
+                style = MaterialTheme.typography.bodySmall,
+                color = DesktopSecondary,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LyricsStyle.entries.forEach { option ->
+                    StyleChoice(
+                        title = option.effectLabel(),
+                        selected = option == effect,
+                        onClick = { effect = option },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Text(
+                effect.effectBlurb(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = DesktopSecondary,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextButton(onClick = dismiss) { Text(DesktopStrings["cancel", "Cancel"]) }
+                Button(onClick = {
+                    DesktopNowPlayingStyle.set(style)
+                    DesktopNowPlayingStyle.setLyricsEffect(effect)
+                    dismiss()
+                }) { Text(DesktopStrings["apply", "Apply"]) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StyleChoice(title: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier
+            .clip(shape)
+            .background(
+                when {
+                    selected -> DesktopAccent.copy(alpha = 0.22f)
+                    hovered -> Color.White.copy(alpha = 0.08f)
+                    else -> Color.White.copy(alpha = 0.04f)
+                },
+            )
+            .border(BorderStroke(1.dp, if (selected) DesktopAccent else Color.White.copy(alpha = 0.08f)), shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(vertical = 11.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.75f),
+            textAlign = TextAlign.Center,
         )
     }
 }

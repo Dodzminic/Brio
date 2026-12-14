@@ -78,6 +78,12 @@ internal object DesktopPlayerHost : PlayerHost {
 
     override fun setMusicVideoQuality(height: Int?) = DesktopMusicVideo.setQuality(height)
 
+    override fun setVisualizerActive(active: Boolean) {
+        DesktopSpectrum.active = active
+    }
+
+    override fun readVisualizerSpectrum(out: FloatArray): Boolean = DesktopSpectrum.read(out)
+
     // Local files carry their art on the row already; there is no remote store to ask.
     @Composable
     override fun rememberRemoteArtworkUrl(song: Song?): String? = song?.thumbnailUrl
@@ -207,6 +213,11 @@ internal object DesktopPlayerSettings : PlayerSettingsSource {
     override val audioQualityWifi = MutableStateFlow(AudioQuality.LOSSLESS)
     override val canvasOverCellular = MutableStateFlow(true)
     override val fullBleedArtwork = MutableStateFlow(false)
+    // Each PC player style carries its own record and rim; see [DesktopPlayerStyle].
+    override val vinylAppearance get() = DesktopNowPlayingStyle.vinylAppearance
+    override val vinylLandscapeFullDisc get() = DesktopNowPlayingStyle.vinylFullDisc
+    override val posterVisualizer get() = DesktopNowPlayingStyle.posterVisualizer
+    override val lyricsStyle get() = DesktopNowPlayingStyle.lyricsEffect
     override val hideSongStatus = MutableStateFlow(false)
     override val showQueueHistory = MutableStateFlow(false)
     override val hideVolumeBar = MutableStateFlow(false)

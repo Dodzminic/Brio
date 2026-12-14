@@ -192,7 +192,7 @@ internal fun VinylArtwork(
     wholeDisc: Boolean = landscape,
 ) {
     val saved by PlayerSettings.vinylAppearance.collectAsStateWithLifecycle()
-    val style = appearance ?: saved
+    val style = appearance ?: LocalPlayerLookOverride.current?.vinylAppearance ?: saved
     val reduced by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val blurReduced by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     var seeking by remember { mutableStateOf(false) }

@@ -287,18 +287,60 @@ private val STAGE_LONG_SIDE = 776.dp
 private val PORTRAIT_PREVIEW_RATIO = STAGE_SHORT_SIDE / STAGE_LONG_SIDE
 private val LANDSCAPE_PREVIEW_RATIO = STAGE_LONG_SIDE / STAGE_SHORT_SIDE
 
+/**
+ * A player style's own vinyl and poster options, standing in for the saved ones: how a host with
+ * more styles than layouts (the PC's Turntable and Pulse) previews and plays each of them.
+ */
+data class PlayerLookOverride(
+    val vinylAppearance: com.music.bitchord.data.settings.VinylAppearance? = null,
+    val vinylFullDisc: Boolean? = null,
+    val posterVisualizer: Boolean? = null,
+    /** How much longer the poster's rim bars run than the phone's; a monitor needs them bolder. */
+    val visualizerBoost: Float? = null,
+)
+
+val LocalPlayerLookOverride = androidx.compose.runtime.compositionLocalOf<PlayerLookOverride?> { null }
+
+/**
+ * One style drawn as a screen of [stageWidth] by [stageHeight] and scaled into its card — the
+ * PC's picker draws its styles at a desktop window's shape rather than a phone's.
+ */
+@Composable
+fun NowPlayingStylePreview(
+    layout: NowPlayingLayout,
+    artwork: Any?,
+    modifier: Modifier = Modifier,
+    look: PlayerLookOverride? = null,
+    highlighted: Boolean = false,
+    stageWidth: androidx.compose.ui.unit.Dp = STAGE_LONG_SIDE,
+    stageHeight: androidx.compose.ui.unit.Dp = STAGE_SHORT_SIDE,
+    /** The name the preview's player shows; the layout's own name when null. */
+    title: String? = null,
+) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalPlayerLookOverride provides look) {
+        LayoutPreview(
+            layout = layout, artwork = artwork, hideVolume = null, fullBleed = null, playerTheme = null,
+            modifier = modifier, landscape = true, highlighted = highlighted,
+            stageLong = stageWidth, stageShort = stageHeight, title = title,
+        )
+    }
+}
+
 @Composable
 private fun LayoutPreview(
     layout: NowPlayingLayout, artwork: Any?, hideVolume: Boolean?,
     fullBleed: Boolean?, playerTheme: PlayerTheme?, modifier: Modifier,
     landscape: Boolean = false, highlighted: Boolean = false,
+    stageLong: androidx.compose.ui.unit.Dp = STAGE_LONG_SIDE,
+    stageShort: androidx.compose.ui.unit.Dp = STAGE_SHORT_SIDE,
+    title: String? = null,
 ) {
     val savedHideVolume by PlayerSettings.hideVolumeBarFor(layout).collectAsStateWithLifecycle()
     val volumeHidden = hideVolume ?: savedHideVolume
     val shape = RoundedCornerShape(22.dp)
     val tint = MaterialTheme.colorScheme.primary
     val ink = MaterialTheme.colorScheme.onSurface
-    val track = Song("layout-preview", nowPlayingLayoutLabel(layout), "", artwork as? String)
+    val track = Song("layout-preview", title ?: nowPlayingLayoutLabel(layout), "", artwork as? String)
     val palette = rememberArtworkPlayerAnalysis(track.thumbnailUrl).accent ?: tint
     val line = stringResource(Res.string.lyrics_style_sample)
     Layout(
@@ -364,8 +406,8 @@ private fun LayoutPreview(
             }
         },
     ) { children, bounds ->
-        val height = (if (landscape) STAGE_SHORT_SIDE else STAGE_LONG_SIDE).roundToPx()
-        val longestWidth = (if (landscape) STAGE_LONG_SIDE else STAGE_SHORT_SIDE).roundToPx()
+        val height = (if (landscape) stageShort else stageLong).roundToPx()
+        val longestWidth = (if (landscape) stageLong else stageShort).roundToPx()
         val width = minOf(longestWidth, (height * bounds.maxWidth.toFloat() / bounds.maxHeight).toInt())
             .coerceAtLeast(1)
         val stage = children.single().measure(Constraints.fixed(width, height))

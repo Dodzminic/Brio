@@ -507,7 +507,7 @@ internal fun DesktopSongMenu(
             DesktopMenuRow(
                 icon = Icons.Rounded.Palette,
                 label = DesktopStrings["d_player_style", "Player style"],
-                value = com.music.bitchord.ui.player.nowPlayingLayoutLabel(DesktopNowPlayingStyle.layout.value),
+                value = DesktopNowPlayingStyle.style.value.label,
             ) {
                 onDismiss()
                 DesktopNowPlayingStyle.pickerOpen.value = true

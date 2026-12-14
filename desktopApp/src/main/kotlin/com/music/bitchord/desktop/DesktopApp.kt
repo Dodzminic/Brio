@@ -3573,6 +3573,11 @@ fun BitChordDesktopApp() {
                                 )
                             }
                             ?: current
+                        // The style's own record, rim and bar size; see [DesktopPlayerStyle].
+                        CompositionLocalProvider(
+                            com.music.bitchord.ui.player.LocalPlayerLookOverride provides
+                                DesktopNowPlayingStyle.style.collectAsState().value.look,
+                        ) {
                         NowPlayingScreen(
                             song = playerSong,
                             isPlaying = playback.isPlaying,
@@ -3682,6 +3687,7 @@ fun BitChordDesktopApp() {
                             playerTranslateToggle = playerTranslateToggle,
                             playerShowingTranslation = playerShowingTranslation,
                         )
+                        }
                         // The sheet's own origin in the window, so the menu below can be
                         // placed on the "…" button the player reports in window terms.
                         val sheetOrigin = remember { mutableStateOf(Offset.Zero) }
@@ -6794,9 +6800,8 @@ private fun DesktopSettingsScreen(
                     )
                     SettingsNavigationRow(
                         title = DesktopStrings["d_player_style", "Player style"],
-                        subtitle = com.music.bitchord.ui.player.nowPlayingLayoutLabel(
-                            DesktopNowPlayingStyle.layout.collectAsState().value,
-                        ),
+                        subtitle = DesktopNowPlayingStyle.style.collectAsState().value.label +
+                            " · " + DesktopNowPlayingStyle.lyricsEffect.collectAsState().value.effectLabel(),
                         onClick = { DesktopNowPlayingStyle.pickerOpen.value = true },
                     )
                     SettingsToggle(

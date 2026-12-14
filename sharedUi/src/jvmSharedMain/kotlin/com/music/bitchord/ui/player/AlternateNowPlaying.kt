@@ -446,11 +446,15 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
         }
     }
     val smoothBackdrop by backdropAnim.asState()
-    val vinylStyle by PlayerSettings.vinylAppearance.collectAsStateWithLifecycle()
-    val vinylLandscapeFullDisc by PlayerSettings.vinylLandscapeFullDisc.collectAsStateWithLifecycle()
+    val look = LocalPlayerLookOverride.current
+    val savedVinylStyle by PlayerSettings.vinylAppearance.collectAsStateWithLifecycle()
+    val vinylStyle = look?.vinylAppearance ?: savedVinylStyle
+    val savedVinylFullDisc by PlayerSettings.vinylLandscapeFullDisc.collectAsStateWithLifecycle()
+    val vinylLandscapeFullDisc = look?.vinylFullDisc ?: savedVinylFullDisc
     val lessBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val foreground = com.music.bitchord.ui.rememberIsForeground()
-    val posterVisualizerEnabled by PlayerSettings.posterVisualizer.collectAsStateWithLifecycle()
+    val savedPosterVisualizer by PlayerSettings.posterVisualizer.collectAsStateWithLifecycle()
+    val posterVisualizerEnabled = look?.posterVisualizer ?: savedPosterVisualizer
     val visualizerActive = foreground && !vinyl && !preview && posterVisualizerEnabled && pane == PlayerPane.Main && video == null
     val visualizerLevels = remember { FloatArray(24) }
     val visualizerRaw = remember { FloatArray(24) }
@@ -1911,14 +1915,15 @@ internal fun PosterArtwork(
             onDragging = { seeking = it },
         )
         if (visualizer && visualizerLevels != null) {
+            val boost = LocalPlayerLookOverride.current?.visualizerBoost ?: 1f
             Box(
                 Modifier.fillMaxSize().graphicsLayer {}.drawWithCache {
                     val arc = seekArc(size)
                     val measure = PathMeasure().apply { setPath(arc.path, false) }
                     val anchors = buildRimBarAnchors(measure, visualizerLevels().size, outwardSign = 1f)
-                    val maxBarPx = 18.dp.toPx()
+                    val maxBarPx = 18.dp.toPx() * boost
                     val baseOffsetPx = 5.dp.toPx()
-                    val barStrokePx = 3.dp.toPx()
+                    val barStrokePx = 3.dp.toPx() * (1f + (boost - 1f) * 0.35f)
                     onDrawBehind {
                         visualizerTick?.invoke()
                         drawCurvedRimVisualizer(
@@ -2094,14 +2099,15 @@ private fun PosterArtworkSideways(
             onDragging = { seeking = it },
         )
         if (visualizer && visualizerLevels != null) {
+            val boost = LocalPlayerLookOverride.current?.visualizerBoost ?: 1f
             Box(
                 Modifier.fillMaxSize().clipToBounds().graphicsLayer {}.drawWithCache {
                     val arc = seekArc(size)
                     val measure = PathMeasure().apply { setPath(arc.path, false) }
                     val anchors = buildRimBarAnchors(measure, visualizerLevels().size, outwardSign = 1f)
-                    val maxBarPx = 15.dp.toPx()
+                    val maxBarPx = 15.dp.toPx() * boost
                     val baseOffsetPx = 5.dp.toPx()
-                    val barStrokePx = 2.8.dp.toPx()
+                    val barStrokePx = 2.8.dp.toPx() * (1f + (boost - 1f) * 0.35f)
                     onDrawBehind {
                         visualizerTick?.invoke()
                         drawCurvedRimVisualizer(
