@@ -280,6 +280,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bitchord.desktopapp.generated.resources.Res
 import bitchord.desktopapp.generated.resources.logo
+import bitchord.desktopapp.generated.resources.wordmark
 import bitchord.desktopapp.generated.resources.inter_bold
 import bitchord.desktopapp.generated.resources.inter_extrabold
 import bitchord.desktopapp.generated.resources.inter_medium
@@ -4870,26 +4871,16 @@ private fun DesktopSidebar(
         Column(
             Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = if (inlineCaption) 4.dp else 16.dp, bottom = 16.dp),
         ) {
-            // Brio's name at the head of the sidebar; a click goes home, as an app's logo does.
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) }
-                    .padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            // Brio's wordmark, centered at the head of the sidebar; a click goes home, as an app's logo does.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Image(
-                    painter = painterResource(Res.drawable.logo),
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    "Brio",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.4).sp,
+                    painter = painterResource(Res.drawable.wordmark),
+                    contentDescription = "Brio",
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .height(42.dp),
                 )
             }
             Spacer(Modifier.height(14.dp))
