@@ -72,6 +72,14 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit, onOpenPipeline: () 
                 chosen = false,
                 onClick = onOpenPipeline,
             )
+            DesktopPlayerHost.openEqualizer?.let { openEq ->
+                OutputRow(
+                    name = DesktopStrings["audio_effects", "Equalizer & effects"],
+                    description = DesktopStrings["audio_effects_subtitle", "Shape the sound with the equalizer"],
+                    chosen = false,
+                    onClick = openEq,
+                )
+            }
         }
     }
 }

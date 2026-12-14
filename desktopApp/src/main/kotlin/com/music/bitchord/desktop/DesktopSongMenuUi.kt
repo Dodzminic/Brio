@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -468,6 +470,24 @@ internal fun DesktopSongMenu(
             }
         }
 
+        // The player's own look and sound, as popups over the player rather than trips to Settings.
+        if (onSwitchLyricsQueue != null) {
+            DesktopMenuDivider()
+            DesktopMenuRow(
+                icon = Icons.Rounded.Palette,
+                label = DesktopStrings["d_player_style", "Player style"],
+                value = com.music.bitchord.ui.player.nowPlayingLayoutLabel(DesktopNowPlayingStyle.layout.value),
+            ) {
+                onDismiss()
+                DesktopNowPlayingStyle.pickerOpen.value = true
+            }
+            DesktopPlayerHost.openEqualizer?.let { openEq ->
+                DesktopMenuRow(Icons.Rounded.GraphicEq, DesktopStrings["audio_effects", "Equalizer & effects"]) {
+                    onDismiss()
+                    openEq()
+                }
+            }
+        }
         DesktopMenuDivider()
         DesktopMenuRow(
             icon = Icons.Rounded.Bedtime,

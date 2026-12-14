@@ -275,15 +275,18 @@ fun AudioOutputOptionRow(
 private fun CastRow(cast: CastUi, enabled: Boolean = true, onClick: () -> Unit) {
     val haptics = rememberHaptics()
     val casting = cast.connectedName != null
+    val interaction = remember { MutableInteractionSource() }
+    val hover by rememberHoverLevel(interaction)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .pointerPop(interaction, hoverScale = 1.01f, pressScale = 0.98f)
             .alpha(if (enabled) 1f else 0.38f)
             .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = if (casting) 0.10f else 0.05f))
+            .background(Color.White.copy(alpha = (if (casting) 0.10f else 0.05f) + 0.05f * hover))
             .clickable(
                 enabled = enabled,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
             ) {
                 haptics.play(Haptic.Select)
@@ -350,13 +353,16 @@ private fun CastRow(cast: CastUi, enabled: Boolean = true, onClick: () -> Unit) 
 private fun WatchRow(watch: WatchOutputUi, onClick: () -> Unit) {
     val haptics = rememberHaptics()
     val active = watch.active
+    val interaction = remember { MutableInteractionSource() }
+    val hover by rememberHoverLevel(interaction)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .pointerPop(interaction, hoverScale = 1.01f, pressScale = 0.98f)
             .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = if (active) 0.10f else 0.05f))
+            .background(Color.White.copy(alpha = (if (active) 0.10f else 0.05f) + 0.05f * hover))
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
                 enabled = !active,
             ) {
@@ -423,13 +429,16 @@ private fun OutputRow(
 ) {
     val haptics = rememberHaptics()
     val active = device.isActive
+    val interaction = remember { MutableInteractionSource() }
+    val hover by rememberHoverLevel(interaction)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .pointerPop(interaction, hoverScale = 1.01f, pressScale = 0.98f)
             .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = if (active) 0.10f else 0.05f))
+            .background(Color.White.copy(alpha = (if (active) 0.10f else 0.05f) + 0.05f * hover))
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
                 enabled = !active,
             ) {

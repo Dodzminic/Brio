@@ -1,5 +1,10 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
+import androidx.compose.animation.Crossfade
 import com.music.bitchord.ui.replay.ReplayCreditCard
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -395,19 +400,26 @@ internal fun DesktopMesh(url: String?) {
                 ?.let { DesktopArtworkMesh.of(it, seed = url.hashCode()) }
         }
     }
-    val texture = mesh
-    if (texture == null) {
-        Box(Modifier.fillMaxSize().background(DesktopBackground))
-        return
-    }
-    Canvas(Modifier.fillMaxSize()) {
-        drawImage(
-            image = texture,
-            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-            filterQuality = FilterQuality.Low,
-        )
+    // The last mesh stays up while the next one loads, then the two crossfade, so a new cover
+    // eases in instead of flashing the plain ground between them.
+    var last by remember { mutableStateOf<ImageBitmap?>(null) }
+    SideEffect { mesh?.let { last = it } }
+    Crossfade(targetState = mesh ?: last, animationSpec = tween(MESH_CROSSFADE_MS), label = "mesh") { texture ->
+        if (texture == null) {
+            Box(Modifier.fillMaxSize().background(DesktopBackground))
+        } else {
+            Canvas(Modifier.fillMaxSize()) {
+                drawImage(
+                    image = texture,
+                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    filterQuality = FilterQuality.Low,
+                )
+            }
+        }
     }
 }
+
+private const val MESH_CROSSFADE_MS = 650
 
 // ── Rows and cards, derived from a summary ──────────────────────────────────
 

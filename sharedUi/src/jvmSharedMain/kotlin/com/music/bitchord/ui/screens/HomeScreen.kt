@@ -1261,16 +1261,29 @@ internal fun ShelfCard(
     if (reportArt != null) {
         LaunchedEffect(hovered) { if (hovered) item.thumbnailUrl?.let(reportArt) }
     }
+    // On the PC (the only place [reportArt] is set) the card takes Spotify's hover instead: an even
+    // padded highlight behind art and text alike, rather than a shadow that boxed in the text.
+    val padded = reportArt != null
     Column(
         modifier = modifier
             .hoverable(hover)
-            .graphicsLayer {
-                scaleX = 1f + grow * lift
-                scaleY = 1f + grow * lift
-            }
-            .shadow(18.dp * lift, RoundedCornerShape(12.dp))
+            .then(
+                if (padded) {
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.08f * lift))
+                } else {
+                    Modifier
+                        .graphicsLayer {
+                            scaleX = 1f + grow * lift
+                            scaleY = 1f + grow * lift
+                        }
+                        .shadow(18.dp * lift, RoundedCornerShape(12.dp))
+                },
+            )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
-            .contextClick(onLongPress),
+            .contextClick(onLongPress)
+            .then(if (padded) Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 10.dp) else Modifier),
     ) {
         when (item.browseId) {
             "local:downloads" -> {

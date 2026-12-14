@@ -93,7 +93,8 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
 
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 560) {
         Row(
-            Modifier.fillMaxWidth().padding(start = panelInset(22.dp), end = panelInset(18.dp), top = 18.dp, bottom = 4.dp),
+            // The end leaves room for the panel's X, so the switch never sits under it.
+            Modifier.fillMaxWidth().padding(start = panelInset(22.dp), end = 56.dp, top = 18.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {

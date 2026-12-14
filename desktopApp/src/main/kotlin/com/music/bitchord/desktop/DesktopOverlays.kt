@@ -21,6 +21,9 @@ internal class DesktopOverlays {
     /** Which device playback is sent to. */
     var audioOutput by mutableStateOf(false)
 
+    /** The equalizer as a popup over whatever is on screen, the player included. */
+    var equalizer by mutableStateOf(false)
+
     /** The party this device is listening with. */
     var listenTogether by mutableStateOf(false)
     var songMenu by mutableStateOf(false)

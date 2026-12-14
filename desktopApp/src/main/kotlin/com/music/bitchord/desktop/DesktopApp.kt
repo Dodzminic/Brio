@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.music.bitchord.ui.components.LocalCardHoverArt
 import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.ui.screens.MixesScreen
@@ -3090,8 +3091,8 @@ fun BitChordDesktopApp() {
             persistence.saveString("volume", it.toString())
         }
         DesktopPlayerHost.openEqualizer = {
-            openSettings()
-            overlays.settingsPage = DesktopSettingsPage.EQUALIZER
+            overlays.audioOutput = false
+            overlays.equalizer = true
         }
     }
 
@@ -3923,6 +3924,9 @@ fun BitChordDesktopApp() {
                                 overlays.pipeline = true
                             },
                         )
+                    }
+                    if (overlays.equalizer) {
+                        DesktopEqualizerDialog(onDismiss = { overlays.equalizer = false })
                     }
                     DesktopNowPlayingStylePicker(artwork = selectedSong?.thumbnailUrl)
                     if (overlays.pipeline) {
@@ -5424,22 +5428,50 @@ private fun DesktopPageBackdrop(artworkUrl: String?, transparentBase: Boolean) {
         var shownUrl by remember { mutableStateOf(artworkUrl) }
         if (artworkUrl != null) shownUrl = artworkUrl
         val presence by animateFloatAsState(if (artworkUrl != null) 1f else 0f, tween(450), label = "backdropPresence")
-        val url = shownUrl ?: return@Box
-        if (presence == 0f) return@Box
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = presence }) { DesktopMesh(url) }
-        Box(
-            Modifier.fillMaxSize().graphicsLayer { alpha = presence }.background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.Black.copy(alpha = 0.30f),
-                        Color.Black.copy(alpha = 0.72f),
-                        Color.Black.copy(alpha = 0.88f),
+        val url = shownUrl
+        if (url != null && presence > 0f) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = presence }) { DesktopMesh(url) }
+            Box(
+                Modifier.fillMaxSize().graphicsLayer { alpha = presence }.background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.30f),
+                            Color.Black.copy(alpha = 0.72f),
+                            Color.Black.copy(alpha = 0.88f),
+                        ),
                     ),
                 ),
+            )
+        }
+        val grain by DesktopAppearanceSettings.grain.collectAsState()
+        if (grain) DesktopGrain()
+    }
+}
+
+/** A fine, still film grain over the page — the sandy texture that keeps flat colour from looking plastic. */
+@Composable
+private fun DesktopGrain() {
+    val brush = remember {
+        val size = 192
+        val random = java.util.Random(7)
+        val image = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until size) for (x in 0 until size) {
+            val light = random.nextBoolean()
+            val alpha = random.nextInt(256)
+            image.setRGB(x, y, (alpha shl 24) or (if (light) 0xFFFFFF else 0x000000))
+        }
+        androidx.compose.ui.graphics.ShaderBrush(
+            androidx.compose.ui.graphics.ImageShader(
+                image.toComposeImageBitmap(),
+                androidx.compose.ui.graphics.TileMode.Repeated,
+                androidx.compose.ui.graphics.TileMode.Repeated,
             ),
         )
     }
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(brush, alpha = GRAIN_ALPHA) }
 }
+
+private const val GRAIN_ALPHA = 0.045f
 
 /** What the mesh is averaged from — coarse by design. */
 /** Whether AutoPlay may offer a song this session has already played or suggested. */
@@ -6504,6 +6536,13 @@ private fun DesktopSettingsScreen(
                             TextButton(onClick = DesktopAppearanceSettings::resetGlass) { Text("Reset glass to default") }
                         }
                     }
+                    val grainTexture by DesktopAppearanceSettings.grain.collectAsState()
+                    SettingsToggle(
+                        DesktopStrings["d_grain_texture", "Grain texture"],
+                        DesktopStrings["d_grain_texture_subtitle", "A fine, sandy grain over the page background"],
+                        grainTexture,
+                        DesktopAppearanceSettings::setGrain,
+                    )
                     val panelLayout by DesktopAppearanceSettings.panels.collectAsState()
                     SettingsToggle(
                         DesktopStrings["d_panel_layout", "Panel layout"],

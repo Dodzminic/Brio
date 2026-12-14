@@ -20,6 +20,12 @@ internal object DesktopAppearanceSettings {
     private val _ambientBackdrop = flag(KEY_AMBIENT_BACKDROP, false)
     private val _liquidGlass = flag(KEY_LIQUID_GLASS, true)
     private val _panels = flag(KEY_PANELS, true)
+    private val _grain = flag(KEY_GRAIN, true)
+
+    /** A fine grain drawn over the page background. */
+    val grain: StateFlow<Boolean> = _grain
+
+    fun setGrain(value: Boolean) = write(KEY_GRAIN, value, _grain)
 
     /** Sidebar and page as separate rounded panels on a darker ground, Spotify's way. */
     val panels: StateFlow<Boolean> = _panels
@@ -112,6 +118,7 @@ internal object DesktopAppearanceSettings {
     internal const val KEY_AMBIENT_BACKDROP = "ambient_backdrop"
     internal const val KEY_LIQUID_GLASS = "liquid_glass"
     internal const val KEY_PANELS = "panel_layout"
+    internal const val KEY_GRAIN = "grain_texture"
     internal const val KEY_GLASS_BLUR = "glass_blur"
     internal const val KEY_GLASS_TINT = "glass_tint"
     internal const val KEY_GLASS_SHINE = "glass_shine"
