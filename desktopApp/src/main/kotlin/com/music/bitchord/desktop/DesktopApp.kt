@@ -143,6 +143,16 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -5969,23 +5979,27 @@ private fun DesktopLibraryGroupingContent(
     }
 }
 
-/** Mobile's section order, with desktop-only groups placed beside their closest mobile counterpart. */
+/**
+ * Grouped by what the listener came to change: who they are and how it looks, then how it plays and
+ * sounds, then what plays alongside, then files, then the rarely touched. Desktop-only groups sit
+ * next to their closest neighbour.
+ */
 private enum class DesktopSettingsSection {
     ACCOUNT,
-    LISTEN_TOGETHER,
-    SOURCES,
-    AUDIO_QUALITY,
-    DOWNLOADS,
-    OUTPUT_PRECISION,
-    AUDIO_OUTPUT,
+    APPEARANCE,
+    LANGUAGE,
     PLAYBACK,
     DESKTOP_PLAYBACK,
-    APPEARANCE,
+    AUDIO_QUALITY,
+    AUDIO_OUTPUT,
+    OUTPUT_PRECISION,
     LYRICS,
+    LISTEN_TOGETHER,
+    DOWNLOADS,
     LOCAL_MUSIC,
     STORAGE,
+    SOURCES,
     MISCELLANEOUS,
-    LANGUAGE,
     ADVANCED,
 }
 
@@ -6114,7 +6128,7 @@ private fun DesktopSettingsScreen(
                 ) {
             DesktopSettingsSection.entries.forEach { section ->
             if (section == DesktopSettingsSection.PLAYBACK) item {
-                    SettingsGroup(DesktopStrings["playback", "Playback"]) {
+                    SettingsGroup(DesktopStrings["playback", "Playback"], Icons.Rounded.PlayCircle) {
                     if (!automix) {
                         if (settingsRowVisible(DesktopStrings["crossfade", "Crossfade"])) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
@@ -6247,7 +6261,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.DESKTOP_PLAYBACK) item {
-                SettingsGroup(DesktopStrings["d_desktop_playback", "Desktop playback"]) {
+                SettingsGroup(DesktopStrings["d_desktop_playback", "Desktop playback"], Icons.Rounded.DesktopWindows) {
                     SettingsToggle(
                         DesktopStrings["autoplay", "Autoplay"],
                         DesktopStrings["d_keep_the_music_going_with_similar_songs", "Keep the music going with similar songs"],
@@ -6291,7 +6305,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.LYRICS) item {
-                SettingsGroup(DesktopStrings["open_lyrics", "Lyrics"]) {
+                SettingsGroup(DesktopStrings["open_lyrics", "Lyrics"], Icons.Rounded.Lyrics) {
                     SettingsToggle(
                         DesktopStrings["synced_lyrics", "Synced lyrics"],
                         DesktopStrings["synced_lyrics_subtitle", "Lights up the words on the player as they're sung"],
@@ -6324,7 +6338,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.LANGUAGE) item {
-                SettingsGroup(DesktopStrings["language", "Language"]) {
+                SettingsGroup(DesktopStrings["language", "Language"], Icons.Rounded.Language) {
                     var languageMenuOpen by remember { mutableStateOf(false) }
                     val chosen by DesktopStrings.language.collectAsState()
                     Box {
@@ -6353,7 +6367,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.STORAGE) item {
-                SettingsGroup(DesktopStrings["storage", "Storage"]) {
+                SettingsGroup(DesktopStrings["storage", "Storage"], Icons.Rounded.Storage) {
                     var limitMb by remember { mutableStateOf(DesktopMediaCache.limitMb()) }
                     var cleared by remember { mutableStateOf<String?>(null) }
                     if (settingsRowVisible(DesktopStrings["song_cache_limit", "Song cache limit"])) {
@@ -6401,7 +6415,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.LOCAL_MUSIC) item {
-                SettingsGroup(DesktopStrings["local_music", "Local Music"]) {
+                SettingsGroup(DesktopStrings["local_music", "Local Music"], Icons.Rounded.LibraryMusic) {
                     var folderLabel by remember { mutableStateOf(DesktopLocalMusic.folderLabel()) }
                     SettingsRow(
                         Icons.Rounded.Folder,
@@ -6433,7 +6447,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.APPEARANCE) item {
-                SettingsGroup(DesktopStrings["appearance", "Appearance"]) {
+                SettingsGroup(DesktopStrings["appearance", "Appearance"], Icons.Rounded.Palette) {
                     val reduceDynamicBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
                     SettingsToggle(
                         DesktopStrings["reduce_dynamic_blur", "Reduce dynamic blur"],
@@ -6557,7 +6571,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.MISCELLANEOUS) item {
-                SettingsGroup(DesktopStrings["miscellaneous", "Miscellaneous"]) {
+                SettingsGroup(DesktopStrings["miscellaneous", "Miscellaneous"], Icons.Rounded.Tune) {
                     SettingsToggle(
                         DesktopStrings["d_dont_repeat_songs_in_current_session", "Don\u2019t repeat songs in current session"],
                         DesktopStrings["d_autoplay_wont_suggest_a_song_already_played_or_suggested", "AutoPlay won\u2019t suggest a song already played or suggested this session"],
@@ -6585,7 +6599,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.AUDIO_QUALITY) item {
-                SettingsGroup(DesktopStrings["audio_quality", "Audio quality"]) {
+                SettingsGroup(DesktopStrings["audio_quality", "Audio quality"], Icons.Rounded.HighQuality) {
                     if (settingsRowVisible(DesktopStrings["audio_quality", "Audio quality"])) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -6611,7 +6625,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.LISTEN_TOGETHER) item {
-                SettingsGroup(DesktopStrings["listen_together", "Listen together"]) {
+                SettingsGroup(DesktopStrings["listen_together", "Listen together"], Icons.Rounded.Groups) {
                     SettingsNavigationRow(
                         DesktopStrings["listen_together", "Listen together"],
                         DesktopStrings["listen_together_create_subtitle", "Start a party and share the code."],
@@ -6619,7 +6633,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.AUDIO_OUTPUT) item {
-                SettingsGroup(DesktopStrings["audio_output", "Audio output"]) {
+                SettingsGroup(DesktopStrings["audio_output", "Audio output"], Icons.Rounded.Speaker) {
                     SettingsNavigationRow(
                         DesktopStrings["pipeline_output_device", "Output device"],
                         DesktopAudioDevices.label(),
@@ -6627,7 +6641,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.OUTPUT_PRECISION) item {
-                SettingsGroup(DesktopStrings["d_output_precision", "Output precision"]) {
+                SettingsGroup(DesktopStrings["d_output_precision", "Output precision"], Icons.Rounded.GraphicEq) {
                     if (settingsRowVisible(DesktopStrings["d_output_precision", "Output precision"])) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -6654,7 +6668,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.DOWNLOADS) item {
-                SettingsGroup(DesktopStrings["download_channel_name", "Downloads"]) {
+                SettingsGroup(DesktopStrings["download_channel_name", "Downloads"], Icons.Rounded.Download) {
                     if (settingsRowVisible(DesktopStrings["download_channel_name", "Downloads"])) {
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -6673,7 +6687,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.SOURCES) item {
-                SettingsGroup(DesktopStrings["sources_order_header", "Sources · tried in this order"]) {
+                SettingsGroup(DesktopStrings["sources_order_header", "Sources · tried in this order"], Icons.Rounded.Hub) {
                     val sourcesHeading = DesktopStrings["sources_order_header", "Sources · tried in this order"]
                     val userAddedIds = sourceConfigs.inSourceOrder()
                         .filter(DesktopSourceConfig::isUserAdded)
@@ -6720,7 +6734,7 @@ private fun DesktopSettingsScreen(
                 // One row rather than the four groups this used to be. Every
                 // integration option Android has lives behind it; inline, the
                 // list was longer than the rest of Settings put together.
-                SettingsGroup(DesktopStrings["d_account", "Account"]) {
+                SettingsGroup(DesktopStrings["d_account", "Account"], Icons.Rounded.AccountCircle) {
                     SettingsRow(
                         Icons.Rounded.Share,
                         DesktopStrings["account_integrations", "Account & integrations"],
@@ -6730,7 +6744,7 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.ADVANCED) item {
-                SettingsGroup(DesktopStrings["advanced_options", "Advanced options"]) {
+                SettingsGroup(DesktopStrings["advanced_options", "Advanced options"], Icons.Rounded.Build) {
                     SettingsToggle(
                         DesktopStrings["show_nerd_stats", "Show stats for nerds"],
                         DesktopStrings["show_nerd_stats_subtitle", "Codec, bitrate and sample rate on the player"],
@@ -8000,7 +8014,12 @@ private fun DesktopEmptyPage(icon: androidx.compose.ui.graphics.vector.ImageVect
 
 /** A titled block of settings rows. */
 @Composable
-private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+private fun SettingsGroup(
+    title: String,
+    /** Marks the group at a glance while scrolling; licence groups have none. */
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    content: @Composable () -> Unit,
+) {
     val query = LocalSettingsQuery.current
     // A group whose own name matches shows whole; otherwise only its matching rows do, and the
     // heading goes with them when none are left.
@@ -8011,13 +8030,17 @@ private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
     // still left its 18dp behind and the surviving ones sat under a band of empty space.
     Column(if (visible) Modifier.padding(bottom = 20.dp) else Modifier) {
         if (visible) {
-            Text(
-                title.uppercase(),
-                color = DesktopSecondary,
-                style = MaterialTheme.typography.labelSmall,
+            Row(
                 // In line with the rows' own text, now that no card sets them in.
-                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
-            )
+                Modifier.padding(top = 10.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (icon != null) {
+                    Icon(icon, contentDescription = null, tint = DesktopSecondary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(title.uppercase(), color = DesktopSecondary, style = MaterialTheme.typography.labelSmall)
+            }
         }
         Column {
             CompositionLocalProvider(
