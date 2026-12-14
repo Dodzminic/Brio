@@ -2,7 +2,6 @@ package com.music.bitchord.desktop
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -28,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.music.bitchord.ui.components.LocalReduceMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,12 +52,17 @@ internal fun DesktopSidePanelColumn(
     // Held through the exit, so the column slides out with what it had in it rather than empty.
     var shown by remember { mutableStateOf(panel) }
     if (panel != null) shown = panel
+    // Opened tens of times a day: a strong ease-out answers the click at once. With Windows'
+    // animations off the page does not slide aside; the column only fades.
+    val reduceMotion = LocalReduceMotion.current
     AnimatedVisibility(
         visible = panel != null,
-        enter = expandHorizontally(tween(SLIDE_MS, easing = FastOutSlowInEasing), expandFrom = Alignment.Start) +
-            fadeIn(tween(SLIDE_MS)),
-        exit = shrinkHorizontally(tween(SLIDE_MS, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Start) +
-            fadeOut(tween(SLIDE_MS / 2)),
+        enter = if (reduceMotion) fadeIn(tween(FADE_ONLY_MS)) else
+            expandHorizontally(tween(OPEN_MS, easing = DesktopEaseOut), expandFrom = Alignment.Start) +
+                fadeIn(tween(OPEN_MS, easing = DesktopEaseOut)),
+        exit = if (reduceMotion) fadeOut(tween(FADE_ONLY_MS)) else
+            shrinkHorizontally(tween(CLOSE_MS, easing = DesktopEaseOut), shrinkTowards = Alignment.Start) +
+                fadeOut(tween(CLOSE_MS / 2)),
     ) {
         Row(Modifier.width(SIDE_PANEL_WIDTH).fillMaxHeight()) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(DesktopDivider))
@@ -120,5 +125,7 @@ internal fun DesktopSidePanelColumn(
 private val SIDE_PANEL_WIDTH = 360.dp
 private val HEADER_HEIGHT = 46.dp
 private val QUEUE_HEADER_HEIGHT = 30.dp
-private const val SLIDE_MS = 260
+private const val OPEN_MS = 220
+private const val CLOSE_MS = 200
+private const val FADE_ONLY_MS = 120
 private const val CROSSFADE_MS = 180

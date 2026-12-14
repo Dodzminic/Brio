@@ -64,6 +64,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import com.music.bitchord.ui.components.LocalReduceMotion
 import androidx.compose.runtime.remember
@@ -1187,20 +1188,24 @@ internal fun ShelfCard(
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
 ) {
-    // With a mouse the picture leans in under the pointer, inside its frame; touch never hovers.
+    // With a mouse the card lifts under the pointer, the same lift as the PC app's own shelves
+    // (desktopHoverLift in DesktopHover.kt); touch never hovers. No growth with animations off.
     val hover = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
-    val artScale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (hovered && !LocalReduceMotion.current) 1.04f else 1f,
-        animationSpec = androidx.compose.animation.core.tween(
-            200,
-            easing = androidx.compose.animation.core.CubicBezierEasing(0.23f, 1f, 0.32f, 1f),
-        ),
-        label = "shelfArtHover",
+    val lift by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (hovered) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(140),
+        label = "shelfCardHover",
     )
+    val grow = if (LocalReduceMotion.current) 0f else 0.035f
     Column(
         modifier = modifier
             .hoverable(hover)
+            .graphicsLayer {
+                scaleX = 1f + grow * lift
+                scaleY = 1f + grow * lift
+            }
+            .shadow(18.dp * lift, RoundedCornerShape(12.dp))
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
@@ -1261,10 +1266,7 @@ internal fun ShelfCard(
                         model = rememberBrowseArtworkRequest(item.thumbnailUrl.artworkAt(CARD_ART_PX), CARD_ART_PX),
                         contentDescription = null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = artScale
-                            scaleY = artScale
-                        },
+                        modifier = Modifier.fillMaxSize(),
                     )
                     if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
                 }

@@ -1,7 +1,8 @@
 package com.music.bitchord.desktop
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.ui.player.LocalPlayerDock
 import kotlinx.coroutines.launch
 
@@ -60,7 +63,12 @@ internal fun DesktopPlayerSheet(
         val windowHeight = maxHeight
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
         val offset = remember { Animatable(heightPx) }
+        // A spring started at speed can overshoot by a little; the sheet never leaves the window.
+        SideEffect { offset.updateBounds(0f, heightPx) }
         val scope = rememberCoroutineScope()
+        val reduceMotion = LocalReduceMotion.current
+        // Speed of the drag that dismissed the sheet, carried into the close so a flick keeps going.
+        var releaseVelocity by remember { mutableStateOf(0f) }
         // The two ends of the phone's movement: how open the sheet is, and over what distance.
         desktopPlayerDock.sheetTravel = heightPx
         DisposableEffect(Unit) {
@@ -69,12 +77,18 @@ internal fun DesktopPlayerSheet(
         }
 
         LaunchedEffect(visible) {
-            if (visible) {
-                offset.animateTo(0f, tween(SHEET_OPEN_MS, easing = FastOutSlowInEasing))
-            } else {
-                offset.animateTo(heightPx, tween(SHEET_CLOSE_MS, easing = FastOutSlowInEasing))
-                mounted = false
+            val target = if (visible) 0f else heightPx
+            when {
+                reduceMotion -> offset.snapTo(target)
+                !visible && releaseVelocity > 0f ->
+                    offset.animateTo(target, sheetSpring, initialVelocity = releaseVelocity)
+                else -> offset.animateTo(
+                    target,
+                    tween(if (visible) SHEET_OPEN_MS else SHEET_CLOSE_MS, easing = DesktopEaseDrawer),
+                )
             }
+            releaseVelocity = 0f
+            if (!visible) mounted = false
         }
 
         val dragState = rememberDraggableState { delta ->
@@ -89,9 +103,11 @@ internal fun DesktopPlayerSheet(
                     orientation = Orientation.Vertical,
                     onDragStopped = { velocity ->
                         if (offset.value > heightPx * DISMISS_FRACTION || velocity > DISMISS_VELOCITY) {
+                            releaseVelocity = velocity.coerceAtLeast(0f)
                             onDismiss()
                         } else {
-                            offset.animateTo(0f, tween(SHEET_SETTLE_MS, easing = FastOutSlowInEasing))
+                            // Springs carry the release speed, so a flick back up keeps its momentum.
+                            offset.animateTo(0f, sheetSpring, initialVelocity = velocity)
                         }
                     },
                 ),
@@ -118,7 +134,8 @@ internal fun DesktopPlayerSheet(
 
 private const val SHEET_OPEN_MS = 360
 private const val SHEET_CLOSE_MS = 280
-private const val SHEET_SETTLE_MS = 220
+/** Critically damped: follows the hand's speed without overshooting the window edge. */
+private val sheetSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 private const val DISMISS_FRACTION = 0.25f
 private const val DISMISS_VELOCITY = 1_600f
 private const val HANDLE_HIT_WIDTH_FRACTION = 0.2f

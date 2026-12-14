@@ -40,10 +40,12 @@ internal fun Modifier.desktopHoverLift(
         animationSpec = tween(HOVER_MS),
         label = "hoverLift",
     )
+    // With Windows' animations off the card still shows its shadow, but does not grow.
+    val growth = if (com.music.bitchord.ui.components.LocalReduceMotion.current) 0f else scale - 1f
     this
         .hoverable(interaction)
         .graphicsLayer {
-            val grown = 1f + (scale - 1f) * lift
+            val grown = 1f + growth * lift
             scaleX = grown
             scaleY = grown
         }

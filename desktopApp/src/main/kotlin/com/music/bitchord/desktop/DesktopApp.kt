@@ -3880,7 +3880,9 @@ fun BitChordDesktopApp() {
                 val pageIn = remember { Animatable(1f) }
                 val reduceMotion = com.music.bitchord.ui.components.LocalReduceMotion.current
                 LaunchedEffect(pageKey) {
-                    if (reduceMotion) return@LaunchedEffect pageIn.snapTo(1f)
+                    // Keyboard navigation happens many times a day and should feel instant.
+                    val fromKeyboard = System.currentTimeMillis() - DesktopKeys.lastKeyDownMs < KEY_NAV_WINDOW_MS
+                    if (reduceMotion || fromKeyboard) return@LaunchedEffect pageIn.snapTo(1f)
                     pageIn.snapTo(0f)
                     pageIn.animateTo(1f, tween(PAGE_IN_MS, easing = DesktopEaseOut))
                 }
@@ -8387,5 +8389,11 @@ private fun DesktopCloseActionSetting() {
 /** How long a new page takes to settle in. */
 private const val PAGE_IN_MS = 180
 
+/** A page change this soon after a key press came from the keyboard. */
+private const val KEY_NAV_WINDOW_MS = 250L
+
 /** A strong ease-out: quick to respond, soft to land. */
 internal val DesktopEaseOut = androidx.compose.animation.core.CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
+/** iOS-like drawer curve: moves at once and glides in, for the full-window player sheet. */
+internal val DesktopEaseDrawer = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)

@@ -122,6 +122,7 @@ private fun desktopMain() = application {
         resizable = true,
         // Ctrl+Q quits from anywhere in the window, as on most Windows media players.
         onPreviewKeyEvent = { event ->
+            if (event.type == KeyEventType.KeyDown) DesktopKeys.lastKeyDownMs = System.currentTimeMillis()
             val quit = event.type == KeyEventType.KeyDown && event.isCtrlPressed && event.key == Key.Q
             if (quit) DesktopWindowVisibility.quit()
             // Space, arrows, Ctrl+F and the rest; see [DesktopKeys].

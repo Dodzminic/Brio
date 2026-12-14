@@ -58,6 +58,10 @@ internal object DesktopKeys {
 
     val typing = AtomicInteger(0)
 
+    /** When a key last went down; a page opened by the keyboard appears at once, without the fade. */
+    @Volatile
+    var lastKeyDownMs = 0L
+
     /** Plays files and folders dropped on the window; the app fills it in. */
     @Volatile
     var playFiles: (List<java.nio.file.Path>) -> Unit = {}
