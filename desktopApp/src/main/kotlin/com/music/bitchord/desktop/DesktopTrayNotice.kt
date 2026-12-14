@@ -11,10 +11,10 @@ internal object DesktopTrayNotice {
         if (shown) return
         shown = true
         DesktopAwtTray.notify(
-            DesktopStrings["d_still_playing_title", "ReChord is still playing"],
+            DesktopStrings["d_still_playing_title", "Brio is still playing"],
             DesktopStrings[
                 "d_still_playing_body",
-                "Click the ReChord icon by the clock to open it, or right-click it and choose Quit. Ctrl+Q quits from the window.",
+                "Click the Brio icon by the clock to open it, or right-click it and choose Quit. Ctrl+Q quits from the window.",
             ],
         )
     }

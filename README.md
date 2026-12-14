@@ -1,21 +1,22 @@
 <div align="center">
-  <img src="docs/screenshots/rechord-banner.jpg" alt="ReChord" width="880" />
+  <img src="docs/brio-icon.png" alt="Brio" width="120" />
+  <h1>Brio</h1>
+  <p><b>A free music player for Windows: the PC version of <a href="https://github.com/dabestakoh/ReChord">ReChord</a>.</b></p>
   <p>
-    <a href="https://github.com/dabestakoh/ReChord/releases"><img src="https://img.shields.io/github/v/release/dabestakoh/ReChord?style=flat-square&color=8B5CF6" alt="Latest Release" /></a>
+    <a href="https://github.com/Dodzminic/ReChord-PC/releases"><img src="https://img.shields.io/github/v/release/Dodzminic/ReChord-PC?include_prereleases&style=flat-square&color=8B5CF6&label=Brio" alt="Latest Brio release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-F43F5E?style=flat-square" alt="License GPL-3.0" /></a>
-    <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-1F2937?style=flat-square" alt="Android 8.0+" />
-    <a href="https://github.com/dabestakoh/ReChord/actions/workflows/preview-apk.yml"><img src="https://img.shields.io/badge/Preview-Develop%20APK-374151?style=flat-square" alt="Develop Preview APK" /></a>
+    <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20(64--bit)-1F2937?style=flat-square" alt="Windows 10 / 11" />
   </p>
   <p>
-    <a href="#highlights">Highlights</a> · <a href="#download">Download</a> · <a href="#credits">Credits</a> · <a href="#license">License</a> · <a href="#build-from-source">Build</a> · <a href="#support">Support</a>
+    <a href="#brio-for-windows">Download</a> · <a href="https://github.com/Dodzminic/ReChord-PC/issues">Report a bug</a> · <a href="#credits">Credits</a> · <a href="#license">License</a> · <a href="#support">Support</a>
   </p>
 </div>
 
-> [!IMPORTANT]
-> **Built on [BitChord](https://github.com/kushagrasinghx/BitChord).** ReChord is a free, open-source fork of **BitChord** by [**Kushagra Singh (`@kushagrasinghx`)**](https://github.com/kushagrasinghx) and [contributors](MAINTAINERS.md). BitChord is the foundation of everything in ReChord; all core architecture and original credit belong to the upstream creator and contributors. Maintained in 2026 by [@dabestakoh](https://github.com/dabestakoh) with audiophile audio, local Hi-Res tools, Now Playing skins, and DAP/car layouts.
-
 > [!NOTE]
-> **ReChord for PC (beta) — unofficial Windows version.** This fork by [@Dodzminic](https://github.com/Dodzminic) brings ReChord to Windows, made with the permission of ReChord's author [@dabestakoh](https://github.com/dabestakoh). It is not an official ReChord release: please report PC bugs [here](https://github.com/Dodzminic/ReChord-PC/issues), not upstream. **[Download for Windows ↓](#windows-pc-beta)**
+> **Brio is the PC version of [ReChord](https://github.com/dabestakoh/ReChord)**: a fork of ReChord, which is itself a fork of [BitChord](https://github.com/kushagrasinghx/BitChord). It is made with the permission of ReChord's author [@dabestakoh](https://github.com/dabestakoh) and maintained independently by [@Dodzminic](https://github.com/Dodzminic). Brio is not an official ReChord release: **please report Brio bugs [here](https://github.com/Dodzminic/ReChord-PC/issues), not to ReChord.**
+
+> [!IMPORTANT]
+> **ReChord is built on [BitChord](https://github.com/kushagrasinghx/BitChord).** ReChord is a free, open-source fork of **BitChord** by [**Kushagra Singh (`@kushagrasinghx`)**](https://github.com/kushagrasinghx) and [contributors](MAINTAINERS.md). BitChord is the foundation of everything in ReChord and Brio; all core architecture and original credit belong to the upstream creator and contributors. ReChord is maintained in 2026 by [@dabestakoh](https://github.com/dabestakoh) with audiophile audio, local Hi-Res tools, Now Playing skins, and DAP/car layouts. The screenshots and Android sections below describe ReChord, the app Brio is built from.
 
 ## Screenshots
 
@@ -80,13 +81,15 @@ Get signed APKs from [Releases](https://github.com/dabestakoh/ReChord/releases) 
 
 Every APK is built from this repository, where complete **Corresponding Source** is freely available under **GNU GPL-3.0**.
 
-### Windows (PC beta)
+<a id="brio-for-windows"></a>
+### Brio for Windows
 
-Download the latest `ReChord-x.y.z.exe` from **[Releases](https://github.com/Dodzminic/ReChord-PC/releases)** and run it. Windows 10 or 11, 64-bit.
+Download the latest `Brio-x.y.z.exe` from **[Releases](https://github.com/Dodzminic/ReChord-PC/releases)** and run it. Windows 10 or 11, 64-bit.
 
 - **"Windows protected your PC"?** The installer isn't code-signed yet. Click **More info → Run anyway**.
-- **Updates:** ReChord tells you when a new PC build is out.
-- **What's in it:** the phone's player, skins (Default, Vinyl, Poster), lyrics, Automix, EQ, ReplayGain/Normalize, bit-perfect WASAPI output with the Fidelity Score and audio pipeline, media keys, and a mini player (Glass, Card, Vinyl) when you close or minimize the window.
+- **Coming from ReChord for PC?** Just install Brio over it, no need to uninstall first. Your settings, sign-in, library and downloads carry over.
+- **Updates:** Brio tells you when a new version is out and can install it in one click.
+- **What's in it:** ReChord's player, skins (Default, Vinyl, Poster), lyrics, Automix, EQ, ReplayGain/Normalize, bit-perfect WASAPI output with the Fidelity Score and audio pipeline, media keys, and a mini player (Glass, Card, Vinyl) when you close or minimize the window.
 - **Not on PC yet:** SMB/WebDAV network music, the tag editor, some lyrics styles and a few phone-only settings.
 
 ## Build from Source
@@ -100,6 +103,7 @@ Requires Android Studio, Android SDK, NDK 27, and JDK 17 ([CONTRIBUTING.md](CONT
 
 ## Credits
 
+- **[ReChord](https://github.com/dabestakoh/ReChord)** by **[@dabestakoh](https://github.com/dabestakoh)** *(GPL-3.0)* — **Brio is the PC version of ReChord**, made with its author's permission.
 - **[BitChord](https://github.com/kushagrasinghx/BitChord)** by **[Kushagra Singh (`@kushagrasinghx`)](https://github.com/kushagrasinghx)** and [contributors](MAINTAINERS.md) *(GPL-3.0)* — **Code foundation of ReChord** (core architecture, playback, lyrics, AutoMix, Listen Together, and upstream releases).
 - **[Mochy Music](https://github.com/realidkroo/Mochy-Music)** by **[@realidkroo](https://github.com/realidkroo)** *(GPL-3.0)* — **Original design inspiration** for the **Vinyl (black)** and **Poster** skin concepts. ReChord keeps full credit intact and stays free with no paywalls.
 - **[Auris](https://github.com/OreoMuncher45/Auris)** by **[@OreoMuncher45](https://github.com/OreoMuncher45)** *(GPL-3.0)* — **Behavioral inspiration & adapted components** for the **Audio Fidelity UI & score**, **skeleton loading**, and **startup optimization**.
@@ -110,12 +114,15 @@ Requires Android Studio, Android SDK, NDK 27, and JDK 17 ([CONTRIBUTING.md](CONT
 Licensed as a whole under **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 - **Derivative Work:** Modified from [BitChord](https://github.com/kushagrasinghx/BitChord) (© BitChord / Kushagra Singh & contributors); ReChord changes © 2026 [@dabestakoh](https://github.com/dabestakoh) & contributors.
+- **Brio:** the Windows version, modified from ReChord; Brio changes © 2026 [@Dodzminic](https://github.com/Dodzminic).
 - **Copyleft:** Free to use, study, share, and modify under GPL-3.0 while preserving credits, marking changes, and sharing Corresponding Source under GPL-3.0.
 - **No Warranty:** Provided **"as is"**, without warranty of any kind.
 - **Independence:** Not affiliated with YouTube, Google, Spotify, Apple, Qobuz, or any music service. Hosts no copyrighted media; users are responsible for local laws and service terms.
 
 ## Support
 
-ReChord is free and open-source forever — please also consider starring or supporting upstream **[BitChord](https://github.com/kushagrasinghx/BitChord#support)**. To support ReChord's ongoing updates and test hardware:
+Brio is free and open-source. It is maintained independently, so if it's useful to you, you can buy its maintainer a coffee:
 
-<a href="https://buymeacoffee.com/dabestakoh"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20ReChord-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000" alt="Buy Me a Coffee" /></a>
+<a href="https://buymeacoffee.com/arcangelesk"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20Brio-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000" alt="Buy Me a Coffee for Brio" /></a>
+
+Brio exists thanks to ReChord and BitChord, so please also consider supporting them: [ReChord](https://buymeacoffee.com/dabestakoh) · [BitChord](https://github.com/kushagrasinghx/BitChord#support).

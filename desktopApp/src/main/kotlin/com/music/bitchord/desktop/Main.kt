@@ -109,7 +109,7 @@ private fun desktopMain() = application {
     Window(
         onCloseRequest = { if (DesktopWindowVisibility.onCloseRequest()) exitApplication() },
         visible = visible,
-        title = "ReChord",
+        title = "Brio",
         icon = painterResource(Res.drawable.logo),
         state = state,
         // No system title bar on Windows, where the application draws its own instead — see
@@ -168,7 +168,7 @@ private fun desktopMain() = application {
                 (openingSize.width.value * transform.scaleX).roundToInt(),
                 (openingSize.height.value * transform.scaleY).roundToInt(),
             )
-            if (DesktopPlatform.isWindows && DesktopWindowsFrame.install("ReChord")) {
+            if (DesktopPlatform.isWindows && DesktopWindowsFrame.install("Brio")) {
                 DesktopWindowBackdrop.apply()
                 launch { DesktopTaskbarButtons.run() }
             } else if (DesktopPlatform.isMac && DesktopMacFrame.install(composeWindow)) {

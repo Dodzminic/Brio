@@ -200,7 +200,7 @@ internal fun DesktopMiniPlayerWindow(mainVisible: Boolean) {
                 isTransparent = true
                 isResizable = false
                 isAlwaysOnTop = true
-                title = "ReChord"
+                title = "Brio"
                 setSize(pixels.width.value.toInt(), pixels.height.value.toInt())
                 location = DesktopMiniPlayer.startingCorner(size)
                 addComponentListener(object : java.awt.event.ComponentAdapter() {
@@ -281,9 +281,9 @@ private fun MiniPlayerSurface(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 CornerButton(Icons.Rounded.Palette, "Change look") { DesktopMiniPlayer.nextStyle() }
-                CornerButton(Icons.Rounded.OpenInFull, "Open ReChord", onRestore)
+                CornerButton(Icons.Rounded.OpenInFull, "Open Brio", onRestore)
                 CornerButton(Icons.Rounded.Close, "Close mini player", onClose)
-                CornerButton(Icons.Rounded.PowerSettingsNew, "Quit ReChord") { DesktopWindowVisibility.quit() }
+                CornerButton(Icons.Rounded.PowerSettingsNew, "Quit Brio") { DesktopWindowVisibility.quit() }
             }
         }
     }

@@ -105,7 +105,7 @@ internal fun DesktopShortcutsDialog(onDismiss: () -> Unit) {
         "Alt + ←" to DesktopStrings["d_shortcut_back", "Go back"],
         "Esc" to DesktopStrings["d_shortcut_close", "Close the player or panel"],
         "F11" to DesktopStrings["d_shortcut_fullscreen", "Full screen"],
-        "$mod + Q" to DesktopStrings["d_shortcut_quit", "Quit ReChord"],
+        "$mod + Q" to DesktopStrings["d_shortcut_quit", "Quit Brio"],
         "?" to DesktopStrings["d_shortcut_list", "This list"],
     )
     // Opened outside the app's theme scope, like the close prompt, so it brings the theme along.

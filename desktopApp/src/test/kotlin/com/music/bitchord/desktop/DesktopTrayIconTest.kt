@@ -9,7 +9,7 @@ class DesktopTrayIconTest {
     /** The tray glyph must still be mostly ink at the tray's 16 px, not a speck. */
     @Test
     fun theTrayIconIsLegibleAtSixteenPixels() {
-        val svg = File("src/main/composeResources/drawable/tray_icon.svg").readBytes()
+        val svg = File("src/main/composeResources/drawable/tray_icon.png").readBytes()
         for (size in listOf(16, 32)) {
             val image = renderSvg(svg, size)!!.toImage()
             System.getenv("TRAY_ICON_DUMP")?.let { ImageIO.write(image, "png", File(it, "tray$size.png")) }

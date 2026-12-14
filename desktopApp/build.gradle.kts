@@ -26,7 +26,7 @@ val isArm64 = hostArch == "aarch64" || hostArch == "arm64"
 // Windows installer metadata requires MAJOR.MINOR.BUILD even though the app's public version is
 // intentionally displayed without a patch number (1.7 rather than 1.7.0).
 // The build number is the desktop version code; it also keeps "-beta1" out of the numeric installer version.
-val desktopVersionCode = 38
+val desktopVersionCode = 39
 val nativePackageVersion = appVersion.substringBefore('-').split('.').take(2).joinToString(".") + ".$desktopVersionCode"
 
 // FFmpeg decodes audio; see DesktopAudioDecoder.
@@ -575,11 +575,11 @@ compose.desktop {
                 TargetFormat.Deb,
                 TargetFormat.Rpm,
             )
-            packageName = "ReChord"
+            packageName = "Brio"
             packageVersion = nativePackageVersion
-            description = if (targetOs == "windows") "ReChord" else "Hi-res music player"
-            vendor = "ReChord contributors"
-            copyright = "Copyright © 2026 ReChord and BitChord contributors"
+            description = if (targetOs == "windows") "Brio" else "Hi-res music player"
+            vendor = "Brio"
+            copyright = "Copyright © 2026 Brio (Dodzminic). Based on ReChord and BitChord."
 
             modules(
                 "java.base",
@@ -632,9 +632,9 @@ compose.desktop {
             windows {
                 iconFile.set(project.file("packaging/icons/AppIcon.ico"))
                 upgradeUuid = "3b7e9a52-1c4d-4f86-a0e2-7d5c9b14e6f3"
-                menuGroup = "ReChord"
+                menuGroup = "Brio"
                 shortcut = true
-                // No folder choice: always AppData\Local\ReChord. Picking a shared folder such as
+                // No folder choice: always AppData\Local\Brio. Picking a shared folder such as
                 // AppData\Local put ReChord's files among other apps' (see harden-installer.ps1).
                 dirChooser = false
                 perUserInstall = true
@@ -653,9 +653,11 @@ tasks.matching { it.name in setOf("packageExe", "packageMsi", "packageReleaseExe
     doLast {
         outputs.files.asFileTree.matching { include("*.exe", "*.msi") }.files.forEach { installer ->
             execOps.exec {
+                // The registry key is ReChord's on purpose: forgetting it is what keeps an update
+                // from a 1.21.35/1.21.37 install in a shared folder from wiping that folder.
                 commandLine(
                     "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script.absolutePath,
-                    "-Path", installer.absolutePath, "-RegistryKey", "Software\\ReChord contributors\\ReChord", "-ProductName", "ReChord",
+                    "-Path", installer.absolutePath, "-RegistryKey", "Software\\ReChord contributors\\ReChord", "-ProductName", "Brio",
                 )
             }.result.get().assertNormalExitValue()
         }

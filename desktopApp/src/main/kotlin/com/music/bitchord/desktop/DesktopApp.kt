@@ -2568,11 +2568,9 @@ fun BitChordDesktopApp() {
         // The logo travels to the tray as pixels: a themed icon name would be whatever the user's
         // theme draws for a generic music player.
         // Windows gets a glyph drawn for the taskbar's 16 px, in the taskbar's own contrast.
-        val trayArt = if (DesktopPlatform.isWindows) "drawable/tray_icon.svg" else "drawable/logo.svg"
-        val light = DesktopPlatform.isWindows && withContext(Dispatchers.IO) { windowsTaskbarIsLight() }
-        runCatching { Res.readBytes(trayArt) }
-            .map { if (light) it.decodeToString().replace("#FFFFFF", "#1C1C1C").encodeToByteArray() else it }
-            .onSuccess(tray::setIcon)
+        // The Brio logo carries its own white outline, so it reads on light and dark taskbars alike.
+        val trayArt = if (DesktopPlatform.isWindows) "drawable/tray_icon.png" else "drawable/logo.png"
+        runCatching { Res.readBytes(trayArt) }.onSuccess(tray::setIcon)
     }
     DisposableEffect(Unit) {
         DesktopWindowVisibility.quit = {
@@ -4568,7 +4566,7 @@ private fun DesktopTopBar(
                 // The mark leads the player's own controls, now that the sidebar runs to the top.
                 Image(
                     painter = painterResource(Res.drawable.logo_mark),
-                    contentDescription = "ReChord",
+                    contentDescription = "Brio",
                     modifier = Modifier.size(22.dp),
                 )
                 Spacer(Modifier.width(14.dp))
@@ -6773,7 +6771,10 @@ private fun DesktopSettingsScreen(
     }
 }
 
-/** The line at the foot of the settings sheet, as Android has it. */
+/**
+ * The line at the foot of the settings sheet: Brio's own links (bugs come here, not to ReChord), a
+ * quiet support link, and the credit its maintainers asked for.
+ */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
     val version = remember { System.getProperty("bitchord.version") ?: "1.21.1" }
@@ -6782,23 +6783,21 @@ private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
     )
     Text(
         text = buildAnnotatedString {
-            append("rechord $version  ")
-            withLink(LinkAnnotation.Url("https://github.com/dabestakoh/ReChord", linkStyles)) {
-                append("GitHub")
-            }
+            append("brio $version  ")
+            withLink(LinkAnnotation.Url(BRIO_REPO_URL, linkStyles)) { append("GitHub") }
             append("  ")
-            withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
-                append("Developer")
-            }
+            withLink(LinkAnnotation.Url("$BRIO_REPO_URL/issues", linkStyles)) { append("Report a bug") }
             append("  ")
-            withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
-                append("Discord")
-            }
+            withLink(LinkAnnotation.Url("https://buymeacoffee.com/arcangelesk", linkStyles)) { append("Buy me a coffee") }
             append("  ")
-            withLink(LinkAnnotation.Clickable("licenses", linkStyles) { onLicenses() }) {
-                append("Licenses")
-            }
-            append("\n~YouTube Music Backend")
+            withLink(LinkAnnotation.Clickable("licenses", linkStyles) { onLicenses() }) { append("Licenses") }
+            append("\nThe PC version of ")
+            withLink(LinkAnnotation.Url("https://github.com/dabestakoh/ReChord", linkStyles)) { append("ReChord") }
+            append(", a fork of ReChord, itself a fork of ")
+            withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx/BitChord", linkStyles)) { append("BitChord") }
+            append(". Maintained independently by ")
+            withLink(LinkAnnotation.Url("https://github.com/Dodzminic", linkStyles)) { append("Dodzminic") }
+            append(".\n~YouTube Music Backend")
         },
         style = MaterialTheme.typography.labelSmall,
         color = DesktopSecondary,
@@ -6806,6 +6805,9 @@ private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp),
     )
 }
+
+/** Where Brio lives; bug reports go here rather than to ReChord. */
+private const val BRIO_REPO_URL = "https://github.com/Dodzminic/ReChord-PC"
 
 /** Everything this build is assembled from, and the terms each part came under. A page of Settings. */
 @Composable
@@ -6818,7 +6820,7 @@ private fun DesktopLicensesPage(onDismiss: () -> Unit) {
             modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
         )
         Text(
-            DesktopStrings["d_bitchord_is_free_software_and_so_is_everything_it_is_bui", "ReChord is free software, and so is everything it is built on."],
+            DesktopStrings["d_bitchord_is_free_software_and_so_is_everything_it_is_bui", "Brio is free software, and so is everything it is built on."],
             color = DesktopSecondary,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -8141,7 +8143,7 @@ private fun DesktopMiniPlayerSettings() {
     val style by DesktopMiniPlayer.style.collectAsState()
     SettingsToggle(
         DesktopStrings["d_mini_player", "Mini player"],
-        DesktopStrings["d_mini_player_subtitle", "Closing or minimizing ReChord while music plays leaves a small player on top"],
+        DesktopStrings["d_mini_player_subtitle", "Closing or minimizing Brio while music plays leaves a small player on top"],
         enabled,
         DesktopMiniPlayer::setEnabled,
     )
@@ -8323,15 +8325,6 @@ private fun formatCollectionDuration(totalSeconds: Long): String {
 
 private fun formatSleepTimer(ms: Long): String = formatTime(ms)
 
-/** Whether the Windows taskbar is light, so the tray icon is drawn dark on it. */
-private fun windowsTaskbarIsLight(): Boolean = runCatching {
-    val out = ProcessBuilder(
-        "reg", "query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-        "/v", "SystemUsesLightTheme",
-    ).redirectErrorStream(true).start().inputStream.bufferedReader().readText()
-    out.contains("0x1")
-}.getOrDefault(false)
-
 /** "Keep playing or quit?", asked the first time the window is closed while ReChord could stay. */
 @Composable
 private fun DesktopClosePrompt() {
@@ -8348,7 +8341,7 @@ private fun DesktopClosePrompt() {
                 Text(
                     DesktopStrings[
                         "d_close_prompt_body",
-                        "ReChord can keep playing after the window closes, in the mini player and the tray icon " +
+                        "Brio can keep playing after the window closes, in the mini player and the tray icon " +
                             "by the clock. Or quit to stop the music.",
                     ],
                 )

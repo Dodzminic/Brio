@@ -115,7 +115,7 @@ internal object DesktopUpdateChecker {
      * size is unknown), and returns the file. GitHub redirects to its file host; that is followed.
      */
     fun downloadInstaller(url: String, onProgress: (Float?) -> Unit): java.io.File {
-        require(isTrustedInstaller(url)) { "Not a ReChord release file: $url" }
+        require(isTrustedInstaller(url)) { "Not a Brio release file: $url" }
         val name = url.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
         val target = java.nio.file.Files.createTempDirectory("rechord-update-").resolve(name).toFile()
         val client = java.net.http.HttpClient.newBuilder()

@@ -207,19 +207,19 @@ internal class DesktopStatusNotifierController(
 
     private fun icons(): List<TrayPixmap> = synchronized(lock) { iconPixmaps }
 
-    private fun tooltipTitle(): String = synchronized(lock) { nowPlaying } ?: "ReChord"
+    private fun tooltipTitle(): String = synchronized(lock) { nowPlaying } ?: "Brio"
 
     private fun itemProperties(): Map<String, Variant<*>> = mapOf(
         "Category" to Variant("ApplicationStatus"),
         "Id" to Variant("bitchord"),
-        "Title" to Variant("ReChord"),
+        "Title" to Variant("Brio"),
         "Status" to Variant("Active"),
         // The logo itself when it has been rendered, and a themed name as the fallback for a host
         // that ignores pixmaps.
         "IconName" to Variant(if (icons().isEmpty()) "multimedia-player" else ""),
         "IconPixmap" to Variant(icons(), "a(iiay)"),
         "ToolTip" to Variant(
-            ToolTip("", icons(), "ReChord", tooltipTitle()),
+            ToolTip("", icons(), "Brio", tooltipTitle()),
         ),
         // Where the host reads the menu from.
         "Menu" to Variant(DBusPath(DesktopTrayMenu.OBJECT_PATH), "o"),
@@ -285,18 +285,32 @@ internal fun TrayPixmap.toImage(): java.awt.image.BufferedImage {
     return image
 }
 
+/** Draws the tray art at [size]: an SVG, or a PNG such as the Brio logo, which is a picture. */
 internal fun renderSvg(svg: ByteArray, size: Int): TrayPixmap? = runCatching {
-    val dom = SVGDOM(Data.makeFromBytes(svg))
-    dom.setContainerSize(size.toFloat(), size.toFloat())
     val surface = Surface.makeRasterN32Premul(size, size)
-    // The container size alone does not resize an SVG that declares absolute width and height.
-    // A relative one (an SVG with only a viewBox reads as width 100%) already fills the container:
-    // taking its 100 as pixels shrank the tray icon to a speck.
-    val intrinsic = dom.root?.width
-        ?.takeIf { it.unit != SVGLengthUnit.PERCENTAGE }
-        ?.value?.takeIf { it > 0f } ?: size.toFloat()
-    surface.canvas.scale(size / intrinsic, size / intrinsic)
-    dom.render(surface.canvas)
+    if (isPng(svg)) {
+        val image = org.jetbrains.skia.Image.makeFromEncoded(svg)
+        // Mipmapped, so a large picture shrinks to the tray's 16 px without going ragged.
+        surface.canvas.drawImageRect(
+            image,
+            org.jetbrains.skia.Rect.makeWH(image.width.toFloat(), image.height.toFloat()),
+            org.jetbrains.skia.Rect.makeWH(size.toFloat(), size.toFloat()),
+            org.jetbrains.skia.FilterMipmap(org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.MipmapMode.LINEAR),
+            null,
+            true,
+        )
+    } else {
+        val dom = SVGDOM(Data.makeFromBytes(svg))
+        dom.setContainerSize(size.toFloat(), size.toFloat())
+        // The container size alone does not resize an SVG that declares absolute width and height.
+        // A relative one (an SVG with only a viewBox reads as width 100%) already fills the container:
+        // taking its 100 as pixels shrank the tray icon to a speck.
+        val intrinsic = dom.root?.width
+            ?.takeIf { it.unit != SVGLengthUnit.PERCENTAGE }
+            ?.value?.takeIf { it > 0f } ?: size.toFloat()
+        surface.canvas.scale(size / intrinsic, size / intrinsic)
+        dom.render(surface.canvas)
+    }
     val bitmap = Bitmap()
     bitmap.allocPixels(ImageInfo.makeN32Premul(size, size))
     if (!surface.readPixels(bitmap, 0, 0)) return@runCatching null
@@ -322,3 +336,7 @@ private val ICON_SIZES = listOf(22, 32, 48)
 
 private fun isLinuxSession(): Boolean =
     DesktopPlatform.isLinux
+
+/** PNG files start with these eight bytes. */
+internal fun isPng(bytes: ByteArray): Boolean = bytes.size > 8 &&
+    bytes[0] == 0x89.toByte() && bytes[1] == 'P'.code.toByte() && bytes[2] == 'N'.code.toByte() && bytes[3] == 'G'.code.toByte()

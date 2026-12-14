@@ -83,7 +83,7 @@ internal fun DesktopUpdateDialog(
         text = {
             Column(Modifier.fillMaxWidth()) {
                 Text(
-                    "ReChord ${update.version} is out. You have ${DesktopUpdateChecker.currentVersion}.",
+                    "Brio ${update.version} is out. You have ${DesktopUpdateChecker.currentVersion}.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 val notes = update.notes?.let(DesktopUpdateChecker::readableNotes).orEmpty()
@@ -109,7 +109,7 @@ internal fun DesktopUpdateDialog(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "Downloading" + (progress?.let { " ${(it * 100).toInt()}%" } ?: "…") +
-                            " ReChord will close and the installer will open.",
+                            " Brio will close and the installer will open.",
                         color = DesktopSecondary,
                         style = MaterialTheme.typography.bodySmall,
                     )
