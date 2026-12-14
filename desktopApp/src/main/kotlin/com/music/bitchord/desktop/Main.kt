@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.components.LocalPointerHover
 import com.music.bitchord.ui.components.LocalReduceMotion
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -218,7 +219,12 @@ private fun desktopMain() = application {
                     kotlinx.coroutines.delay(5_000)
                 }
             }
-            CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+            val animations by DesktopAppearanceSettings.animations.collectAsState()
+            val hoverEffects by DesktopAppearanceSettings.hoverEffects.collectAsState()
+            CompositionLocalProvider(
+                LocalReduceMotion provides (reduceMotion || !animations),
+                LocalPointerHover provides hoverEffects,
+            ) {
                 TrackTyping { DesktopFileDrop(onFiles = { DesktopKeys.playFiles(it) }) { BitChordDesktopApp() } }
             }
         }

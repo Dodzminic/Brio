@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -190,6 +191,7 @@ internal fun DesktopDialogPanel(
             }
         }
     }
+    val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Box(
@@ -234,7 +236,10 @@ internal fun DesktopDialogPanel(
                         scaleY = scale
                     }
                 }
-                .desktopCard(shape),
+                .then(
+                    if (liquidGlass) Modifier.desktopLiquidGlass(shape, Color(0xFF1C1C1F).copy(alpha = 0.78f))
+                    else Modifier.desktopCard(shape),
+                ),
         ) {
             // Behind the content rather than around it, so it swallows clicks on the panel's own
             // background without eating the rows' own.

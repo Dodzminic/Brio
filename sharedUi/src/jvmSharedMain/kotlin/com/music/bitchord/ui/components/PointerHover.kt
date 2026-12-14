@@ -8,9 +8,13 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+
+/** Off, buttons keep still under the mouse (a desktop setting); the press-in stays. */
+val LocalPointerHover = staticCompositionLocalOf { true }
 
 /**
  * A mouse pointer's acknowledgement for a player button: a slight grow while pointed at, a slight
@@ -27,11 +31,12 @@ fun Modifier.pointerPop(
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
     val still = LocalReduceMotion.current
+    val hoverOn = LocalPointerHover.current
     val scale by animateFloatAsState(
         targetValue = when {
             still -> 1f
             pressed -> pressScale
-            hovered -> hoverScale
+            hovered && hoverOn -> hoverScale
             else -> 1f
         },
         animationSpec = tween(if (pressed) 90 else 160),

@@ -1,5 +1,10 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.components.LocalPointerHover
+import com.music.bitchord.ui.player.rememberArtworkColors
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.collectAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -88,15 +93,27 @@ internal fun DesktopPlayerBar(
     onOpenLyrics: () -> Unit,
     onOpenQueue: () -> Unit,
 ) {
+    val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
+    // The glass takes a little of the cover's colour, changing gently with the song.
+    val cover = rememberArtworkColors(song.thumbnailUrl).colors.firstOrNull() ?: Color(0xFF1A1A1A)
+    val glassTint by animateColorAsState(
+        lerp(Color(0xFF151515), cover, 0.28f).copy(alpha = 0.64f),
+        tween(600),
+        label = "barGlassTint",
+    )
+    val glassShape = RoundedCornerShape(22.dp)
     Box(
         Modifier
             .fillMaxWidth()
+            .then(if (liquidGlass) Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp) else Modifier)
             .height(PLAYER_BAR_HEIGHT)
             // Slides up into place when the first song starts.
             .desktopPopIn(fromScale = 1f)
-            .desktopWindowGlass(),
+            .then(if (liquidGlass) Modifier.desktopLiquidGlass(glassShape, glassTint) else Modifier.desktopWindowGlass()),
     ) {
-        HorizontalDivider(Modifier.align(Alignment.TopCenter), thickness = 1.dp, color = desktopChromeDivider())
+        if (!liquidGlass) {
+            HorizontalDivider(Modifier.align(Alignment.TopCenter), thickness = 1.dp, color = desktopChromeDivider())
+        }
         Row(
             Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -241,7 +258,7 @@ private fun PlayButton(isPlaying: Boolean, isLoading: Boolean, onClick: () -> Un
         targetValue = when {
             still -> 1f
             pressed -> 0.94f
-            hovered -> 1.06f
+            hovered && LocalPointerHover.current -> 1.06f
             else -> 1f
         },
         animationSpec = tween(140),

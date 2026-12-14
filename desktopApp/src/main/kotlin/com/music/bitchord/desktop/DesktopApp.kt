@@ -1,5 +1,8 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.data.model.KeyedMix
+import com.music.bitchord.ui.screens.MixesScreen
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.foundation.lazy.LazyListState
 import com.music.bitchord.ui.components.LocalShelfRowChrome
 import com.music.bitchord.ui.components.ShelfRowChrome
@@ -372,7 +375,7 @@ internal val DesktopGlassStrong = Color(0xCC0D0D0F)
 private val DesktopBarGlass = Color(0xB324242A)
 
 /** The backdrop the floating bars blur. */
-private val LocalDesktopHaze = staticCompositionLocalOf<HazeState?> { null }
+internal val LocalDesktopHaze = staticCompositionLocalOf<HazeState?> { null }
 
 /** How much a page's scrollable should keep clear of the floating bars. */
 private val LocalDesktopBottomInset = staticCompositionLocalOf { 0.dp }
@@ -496,6 +499,7 @@ internal fun desktopTypography(): Typography {
 private enum class DesktopDestination(val id: String, val label: String) {
     LISTEN_NOW("listen-now", "Home"),
     EXPLORE("explore", "Explore"),
+    RADIO("radio", "Radio"),
     LIBRARY("library", "Library"),
     SEARCH("search", "Search"),
     HISTORY("history", "History"),
@@ -605,6 +609,9 @@ fun BitChordDesktopApp() {
     // Bumped by a retry so the loaders below re-run without the state they are keyed on having to
     // change to something and back again.
     var exploreReloads by remember { mutableStateOf(0) }
+    var radioState by remember { mutableStateOf<UiState<List<KeyedMix>>>(UiState.Loading) }
+    var radioReloads by remember { mutableStateOf(0) }
+    val radioListState = rememberLazyListState()
     var moodGenreReloads by remember { mutableStateOf(0) }
     var moodGenreShelves by remember { mutableStateOf<UiState<List<HomeShelf>>>(UiState.Loading) }
     var selectedSong by remember { mutableStateOf<Song?>(null) }
@@ -2682,6 +2689,18 @@ fun BitChordDesktopApp() {
         )
     }
 
+    // Radio mixes are personal, so they need a signed-in YouTube Music account.
+    LaunchedEffect(destination, radioReloads, youtubeSignedIn) {
+        if (destination != DesktopDestination.RADIO || !youtubeSignedIn) return@LaunchedEffect
+        if (radioState !is UiState.Success || radioReloads > 0) {
+            radioState = UiState.Loading
+            radioState = YtMusicRepository.mixedForYouKeyed().fold(
+                onSuccess = { UiState.Success(it) },
+                onFailure = { UiState.Error(it.message ?: "Could not load Radio") },
+            )
+        }
+    }
+
     LaunchedEffect(destination, exploreReloads) {
         if (destination == DesktopDestination.EXPLORE &&
             (exploreState is UiState.Loading || exploreReloads > 0)
@@ -4305,6 +4324,21 @@ fun BitChordDesktopApp() {
                             onLoadMore = ::loadMoreHome,
                             loadingMore = homeLoadingMore,
                             recentlyPlayedLoading = homeRecentsLoading,
+                            radioTitle = "Radio",
+                            onRadioClick = { destination = DesktopDestination.RADIO },
+                        )
+                        destination == DesktopDestination.RADIO -> MixesScreen(
+                            title = null,
+                            state = radioState,
+                            signedIn = youtubeSignedIn,
+                            listState = radioListState,
+                            onItemClick = { item -> openShelfItem(item, "Radio") },
+                            onRetry = { radioReloads++ },
+                            onSignIn = { overlays.accounts = true },
+                            refreshing = false,
+                            onRefresh = { radioReloads++ },
+                            pullState = rememberPullToRefreshState(),
+                            contentPadding = sharedPagePadding,
                         )
                         destination == DesktopDestination.EXPLORE && selectedMoodGenre != null -> Column(Modifier.fillMaxSize()) {
                             MoodGenrePlaylistsScreen(
@@ -4798,6 +4832,9 @@ private fun DesktopSidebar(
             DesktopSidebarItem(BitChordIcons.Explore, "Explore", destination == DesktopDestination.EXPLORE) {
                 onDestinationSelected(DesktopDestination.EXPLORE)
             }
+            DesktopSidebarItem(Icons.Rounded.Radio, "Radio", destination == DesktopDestination.RADIO) {
+                onDestinationSelected(DesktopDestination.RADIO)
+            }
             DesktopSidebarItem(BitChordIcons.Library, "Library", destination == DesktopDestination.LIBRARY) {
                 onDestinationSelected(DesktopDestination.LIBRARY)
             }
@@ -5223,6 +5260,8 @@ private fun DesktopFrame(
     val materialBehindApp = glass && appBackground
     val maximized by DesktopWindowMode.maximized.collectAsState()
     val roundCorners = DesktopPlatform.isMac && !maximized
+    // Liquid glass: the bar floats over the page and blurs it, instead of sitting under it.
+    val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
     CompositionLocalProvider(LocalDesktopHaze provides haze) {
         Box(
             modifier
@@ -5268,12 +5307,18 @@ private fun DesktopFrame(
                                                 end = 0.dp,
                                                 // Room for the bar that floats over this, so the
                                                 // last row can still be scrolled clear of it.
-                                                bottom = if (compact) 128.dp else 16.dp,
+                                                bottom = when {
+                                                    compact -> 128.dp
+                                                    liquidGlass -> PLAYER_BAR_HEIGHT + 32.dp
+                                                    else -> 16.dp
+                                                },
                                             ),
                                         )
                                     }
                                     if (compact) {
                                         Box(Modifier.align(Alignment.BottomCenter)) { bottomBar(true) }
+                                    } else if (liquidGlass) {
+                                        Box(Modifier.align(Alignment.BottomCenter)) { playerBar() }
                                     }
                                 }
                                 Box(
@@ -5290,7 +5335,7 @@ private fun DesktopFrame(
                             }
                             }
                         }
-                        if (!compact) playerBar()
+                        if (!compact && !liquidGlass) playerBar()
                         }
                     }
                     overlay()
@@ -5737,7 +5782,8 @@ private fun DesktopLocalMusicPage(
                         DesktopLibrarySort.TITLE_ASC -> DesktopLibrarySort.TITLE_DESC
                         DesktopLibrarySort.TITLE_DESC -> DesktopLibrarySort.DATE_ADDED
                         DesktopLibrarySort.DATE_ADDED -> DesktopLibrarySort.DATE_MODIFIED
-                        DesktopLibrarySort.DATE_MODIFIED -> DesktopLibrarySort.TITLE_ASC
+                        DesktopLibrarySort.DATE_MODIFIED -> DesktopLibrarySort.TRACK_NUMBER
+                        DesktopLibrarySort.TRACK_NUMBER -> DesktopLibrarySort.TITLE_ASC
                     }
                     persistence.saveString("${persistenceKey}_sort", sort.name)
                 }) {
@@ -5780,6 +5826,7 @@ private fun DesktopLibrarySort.label(): String = when (this) {
     DesktopLibrarySort.TITLE_DESC -> "Z–A"
     DesktopLibrarySort.DATE_ADDED -> "Added"
     DesktopLibrarySort.DATE_MODIFIED -> "Modified"
+    DesktopLibrarySort.TRACK_NUMBER -> "Track"
 }
 
 @Composable
@@ -6354,6 +6401,33 @@ private fun DesktopSettingsScreen(
                         DesktopStrings["reduce_dynamic_blur_subtitle", "Swaps frosted glass for solid fills across the app"],
                         reduceDynamicBlur,
                         DesktopAppearanceSettings::setReduceDynamicBlur,
+                    )
+                    val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
+                    SettingsToggle(
+                        DesktopStrings["d_liquid_glass", "Liquid glass"],
+                        DesktopStrings[
+                            "d_liquid_glass_subtitle",
+                            "The player bar floats over the page as frosted glass tinted by the cover, and panels are frosted",
+                        ],
+                        liquidGlass,
+                        DesktopAppearanceSettings::setLiquidGlass,
+                    )
+                    val hoverEffects by DesktopAppearanceSettings.hoverEffects.collectAsState()
+                    SettingsToggle(
+                        DesktopStrings["d_hover_effects", "Hover effects"],
+                        DesktopStrings["d_hover_effects_subtitle", "Player buttons grow a little under the mouse"],
+                        hoverEffects,
+                        DesktopAppearanceSettings::setHoverEffects,
+                    )
+                    val animations by DesktopAppearanceSettings.animations.collectAsState()
+                    SettingsToggle(
+                        DesktopStrings["d_animations", "Animations"],
+                        DesktopStrings[
+                            "d_animations_subtitle",
+                            "Popups, pages and buttons move. Off, they fade or switch at once, as with Windows' animation effects off",
+                        ],
+                        animations,
+                        DesktopAppearanceSettings::setAnimations,
                     )
                     // Window furniture belongs beside the visual settings it changes, rather than
                     // interrupting playback controls. These rows remain Windows-only.

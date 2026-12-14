@@ -188,7 +188,10 @@ internal object DesktopDiscordRpc {
             }
             // The socket first, and the gateway only if there is no socket:
             // publishing through both would put the same presence up twice.
-            val activity = ipcActivity(song, title, now - elapsed, now + remaining, quality)
+            val art = DesktopDiscordArtwork.forSong(
+                song.artworkAt(ART_PX), song.title, song.artist, DesktopDiscordSettings.artworkSource.value,
+            )
+            val activity = ipcActivity(song, title, now - elapsed, now + remaining, quality, art)
             val held = ipc
             val local = held ?: reconnect("track")
             if (local != null) {
@@ -225,9 +228,7 @@ internal object DesktopDiscordRpc {
                     detailsUrl = watchUrl(song),
                     // No usable artwork sends none, and Discord draws the
                     // BitChord application's icon instead.
-                    largeImage = song.artworkAt(ART_PX)
-                        ?.takeIf { it.startsWith("http") }
-                        ?.let(RpcImage::ExternalImage),
+                    largeImage = art?.let(RpcImage::ExternalImage),
                     smallImage = null,
                     largeText = quality,
                     buttons = buttonLabels(song).takeIf { it.isNotEmpty() },
@@ -276,6 +277,7 @@ internal object DesktopDiscordRpc {
         startMs: Long,
         endMs: Long,
         quality: String?,
+        art: String?,
     ): JsonObject = buildJsonObject {
         put("type", DesktopDiscordSettings.activityNumber(DesktopDiscordSettings.activityType.value))
         DesktopDiscordSettings.activityName.value.takeIf(String::isNotBlank)?.let { put("name", it) }
@@ -289,7 +291,7 @@ internal object DesktopDiscordRpc {
             put("end", endMs)
         }
         putJsonObject("assets") {
-            song.artworkAt(ART_PX)?.takeIf { it.startsWith("http") }?.let { put("large_image", it) }
+            art?.let { put("large_image", it) }
             quality?.let { put("large_text", it) }
         }
         val labels = buttonLabels(song)

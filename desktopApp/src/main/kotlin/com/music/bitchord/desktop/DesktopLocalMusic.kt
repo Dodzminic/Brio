@@ -128,6 +128,7 @@ object DesktopLocalMusic {
         val added = attributes?.creationTime()?.toInstant() ?: modified ?: Instant.now()
         val identity = absolutePath.toString()
         val parsed = parseFileName(nameWithoutExtension)
+        val tags = DesktopLocalTags.forFile(absolutePath, attributes?.size() ?: 0L, modified?.toEpochMilli() ?: 0L)
         val codec = extension.lowercase(Locale.ROOT).let { value ->
             when (value) {
                 "flac" -> "FLAC"
@@ -140,8 +141,12 @@ object DesktopLocalMusic {
         }
         return Song(
             videoId = "local:$identity",
-            title = parsed.title,
-            artist = parsed.artist,
+            // The file's own tags win; the name is the fallback for untagged files.
+            title = tags.title ?: parsed.title,
+            artist = tags.artist ?: parsed.artist,
+            albumName = tags.album,
+            // shortcut: disc is folded in (disc*1000+track) because Song has no disc field; split it if a screen ever shows the number.
+            trackNumber = tags.track?.let { track -> (tags.disc ?: 0) * 1000 + track },
             thumbnailUrl = DesktopLocalArtwork.urlFor(
                 absolutePath,
                 attributes?.size() ?: 0L,
@@ -172,6 +177,7 @@ enum class DesktopLibrarySort {
     TITLE_DESC,
     DATE_ADDED,
     DATE_MODIFIED,
+    TRACK_NUMBER,
 }
 
 enum class DesktopLibraryView {
@@ -184,6 +190,13 @@ fun List<Song>.sortedForDesktopLibrary(sort: DesktopLibrarySort): List<Song> = w
     DesktopLibrarySort.TITLE_DESC -> sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER, Song::title))
     DesktopLibrarySort.DATE_ADDED -> sortedWith(
         compareByDescending<Song> { it.localDateAddedSeconds ?: Long.MIN_VALUE }
+            .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title),
+    )
+    // Album, then disc and track (folded into trackNumber as disc*1000+track); untagged files last.
+    DesktopLibrarySort.TRACK_NUMBER -> sortedWith(
+        compareBy<Song> { it.trackNumber == null }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.albumName.orEmpty() }
+            .thenBy { it.trackNumber ?: 0 }
             .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title),
     )
     DesktopLibrarySort.DATE_MODIFIED -> sortedWith(

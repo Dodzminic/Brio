@@ -188,6 +188,7 @@ private fun DiscordSection(
     val button2Text by DesktopDiscordSettings.button2Text.collectAsState()
     val button2Visible by DesktopDiscordSettings.button2Visible.collectAsState()
     val showAudioQuality by DesktopDiscordSettings.showAudioQuality.collectAsState()
+    val artworkSource by DesktopDiscordSettings.artworkSource.collectAsState()
     val nerdStats by NerdStats.current.collectAsState()
     LaunchedEffect(Unit) { DesktopDiscordRpc.refreshLocalClient() }
 
@@ -234,6 +235,21 @@ private fun DiscordSection(
             enabled = connected && rpcEnabled,
             onCheckedChange = DesktopDiscordSettings::setShowAudioQuality,
         )
+        DesktopCardRule()
+        PanelValueRow("Album artwork source", DesktopDiscordSettings.artworkSourceLabel(artworkSource)) {
+            onChoose(
+                DiscordChoice(
+                    title = DesktopStrings["discord_artwork_source", "Album artwork source"],
+                    message = DesktopStrings[
+                        "discord_artwork_source_message",
+                        "Discord can't show a cover from your computer, so local files get a matching cover from an online catalog.",
+                    ],
+                    options = DesktopDiscordSettings.artworkSources,
+                    selected = { artworkSource },
+                    onSelect = DesktopDiscordSettings::setArtworkSource,
+                ),
+            )
+        }
     }
 
     if (connected && rpcEnabled && advanced) {

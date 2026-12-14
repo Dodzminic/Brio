@@ -18,6 +18,22 @@ internal object DesktopAppearanceSettings {
     private val _reduceDynamicBlur = flag(KEY_REDUCE_DYNAMIC_BLUR, false)
     private val _hideVolumeBar = flag(KEY_HIDE_VOLUME_BAR, false)
     private val _ambientBackdrop = flag(KEY_AMBIENT_BACKDROP, false)
+    private val _liquidGlass = flag(KEY_LIQUID_GLASS, true)
+    private val _hoverEffects = flag(KEY_HOVER_EFFECTS, true)
+    private val _animations = flag(KEY_ANIMATIONS, true)
+
+    /** The player bar floats over the page as frosted glass tinted by the cover, and dialogs are frosted. */
+    val liquidGlass: StateFlow<Boolean> = _liquidGlass
+
+    /** Buttons grow a little under the mouse. */
+    val hoverEffects: StateFlow<Boolean> = _hoverEffects
+
+    /** Popups, pages and buttons animate. Off acts as Windows' own "Animation effects" off. */
+    val animations: StateFlow<Boolean> = _animations
+
+    fun setLiquidGlass(value: Boolean) = write(KEY_LIQUID_GLASS, value, _liquidGlass)
+    fun setHoverEffects(value: Boolean) = write(KEY_HOVER_EFFECTS, value, _hoverEffects)
+    fun setAnimations(value: Boolean) = write(KEY_ANIMATIONS, value, _animations)
 
     /** Freezes the main player's gradient instead of drifting. */
     val reduceAnimation: StateFlow<Boolean> = _reduceAnimation
@@ -48,4 +64,7 @@ internal object DesktopAppearanceSettings {
     internal const val KEY_REDUCE_DYNAMIC_BLUR = "reduce_dynamic_blur"
     internal const val KEY_HIDE_VOLUME_BAR = "hide_volume_bar"
     internal const val KEY_AMBIENT_BACKDROP = "ambient_backdrop"
+    internal const val KEY_LIQUID_GLASS = "liquid_glass"
+    internal const val KEY_HOVER_EFFECTS = "hover_effects"
+    internal const val KEY_ANIMATIONS = "ui_animations"
 }
