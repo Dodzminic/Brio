@@ -37,6 +37,8 @@ import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.painterResource
 
 fun main() {
+    // First: later code opens ReChord's own settings, which this fills from the shared ones once.
+    DesktopDataHome.migrateLegacyPreferences()
     // Launched again while running: the running one comes forward instead.
     if (!DesktopSingleInstance.claim()) exitProcess(0)
     // Before any WebView exists, so the sign-in window can start over with an empty jar.

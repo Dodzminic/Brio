@@ -81,7 +81,7 @@ internal object DesktopSingleInstance {
     private fun defaultDirectory(): Path {
         val state = System.getenv("XDG_STATE_HOME")?.takeIf { it.isNotBlank() }
             ?: "${System.getProperty("user.home")}/.local/state"
-        return Path.of(state, "bitchord")
+        return Path.of(state, DesktopDataHome.FOLDER)
     }
 
     private const val SHOW = "show"
