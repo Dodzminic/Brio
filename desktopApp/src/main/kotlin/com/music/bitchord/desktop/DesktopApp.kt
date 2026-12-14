@@ -1886,7 +1886,13 @@ fun BitChordDesktopApp() {
     // and a track half a minute in then showed a skeleton and arrived mid-song.
     var lyrics by remember { mutableStateOf<DesktopLyrics?>(null) }
     // The provider picked for this track in the player's lyrics drawer, if any.
-    var lyricsOnly by remember(selectedSong?.videoId) { mutableStateOf<String?>(null) }
+    // The provider picked for this song, remembered across launches (DesktopLyricsMemory).
+    var lyricsOnly by remember(selectedSong?.videoId) {
+        mutableStateOf(selectedSong?.videoId?.let(DesktopLyricsMemory::chosen))
+    }
+    var lyricsHidden by remember(selectedSong?.videoId) {
+        mutableStateOf(selectedSong?.videoId?.let { DesktopLyricsMemory.wrong(it).size } ?: 0)
+    }
     // A title and artist typed into the song menu's lyrics search, overriding the
     // track's own credits for the lookup — for a cover or a mislabelled upload.
     var lyricsQuery by remember(selectedSong?.videoId) { mutableStateOf<Pair<String, String>?>(null) }
@@ -3736,8 +3742,26 @@ fun BitChordDesktopApp() {
                                     showingTranslation = playerShowingTranslation.value,
                                     translateEnabled = !sharedLyrics.isNullOrEmpty(),
                                     lyricsProviders = menuLyricsProviders,
-                                    onSelectLyricsProvider = { label -> lyricsOnly = label },
+                                    onSelectLyricsProvider = { label ->
+                                        lyricsOnly = label
+                                        DesktopLyricsMemory.choose(current.videoId, label)
+                                    },
                                     onSearchLyrics = { title, artist -> searchLyrics(title, artist) },
+                                    onWrongLyrics = lyrics?.source?.let { shown ->
+                                        {
+                                            DesktopLyricsMemory.markWrong(current.videoId, shown)
+                                            lyricsHidden = DesktopLyricsMemory.wrong(current.videoId).size
+                                            lyricsOnly = null
+                                            lyricsSearchTick++
+                                            DesktopPlayerHost.showMessage("Looking for other lyrics\u2026")
+                                        }
+                                    }.takeIf { lyricsQuery == null },
+                                    hiddenLyrics = lyricsHidden,
+                                    onRestoreLyrics = {
+                                        DesktopLyricsMemory.clearWrong(current.videoId)
+                                        lyricsHidden = 0
+                                        lyricsSearchTick++
+                                    },
                                     lyricsOffsetMs = lyricsOffsetMs,
                                     onSetLyricsOffset = { DesktopPlayerSettings.setLyricsOffsetMs(it) },
                                     onDismiss = { playerMenuOpen = false },
@@ -4006,10 +4030,18 @@ fun BitChordDesktopApp() {
                     when {
                         // Settings and its pages stand in for the page, held to the width the
                         // Settings card had. Its prompts are still cards, over the page.
+                        // The main list runs to the window's foot and pads itself clear of the player
+                        // bar, so its last card scrolls into view instead of being sliced off; the
+                        // sub-pages, whose bodies can't pad themselves, keep the reserved space.
                         overlays.settingsPage != null -> Box(
-                            Modifier.fillMaxSize().padding(bottom = contentPadding.calculateBottomPadding()),
+                            Modifier.fillMaxSize().padding(
+                                bottom = if (overlays.settingsPage == DesktopSettingsPage.MAIN) 0.dp else contentPadding.calculateBottomPadding(),
+                            ),
                         ) {
-                            CompositionLocalProvider(LocalDesktopPanelIsPage provides true) {
+                            CompositionLocalProvider(
+                                LocalDesktopPanelIsPage provides true,
+                                LocalDesktopBottomInset provides contentPadding.calculateBottomPadding(),
+                            ) {
                             when (overlays.settingsPage!!) {
                                 DesktopSettingsPage.MAIN -> DesktopSettingsScreen(
                                     query = settingsQuery,
@@ -6280,7 +6312,7 @@ private fun DesktopSettingsScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     state = listState,
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+                    contentPadding = pagePadding(top = 12.dp, bottom = 28.dp),
                 ) {
             DesktopSettingsSection.entries.forEach { section ->
             if (section == DesktopSettingsSection.PLAYBACK) item {

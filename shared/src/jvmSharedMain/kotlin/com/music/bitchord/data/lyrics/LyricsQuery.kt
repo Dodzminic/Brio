@@ -60,4 +60,9 @@ private val CREDITS = listOf(
         RegexOption.IGNORE_CASE,
     ),
     Regex("""\s*[(\[]\s*official\s*[)\]]""", RegexOption.IGNORE_CASE),
+    // Edits of the same recording: the words are the original's.
+    Regex(
+        """\s*[(\[][^)\]]*\b(slowed|sped\s*up|speed\s*up|nightcore|reverb|8d\s*audio|remaster(ed)?)\b[^)\]]*[)\]]""",
+        RegexOption.IGNORE_CASE,
+    ),
 )

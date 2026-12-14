@@ -59,7 +59,12 @@ object LyricsRepository {
                     val hit = if (known == null && source == LyricsSource.BINI_LYRICS) {
                         identify(videoId, searchTitle, searchArtist, durationMs, album, sequence)
                     } else null
-                    val lines = fetch(source, videoId, title, artist, durationMs, album, known, hit, documents::get)
+                    // Every provider is asked with the cleaned title and lead artist first; the raw
+                    // credits only when that finds nothing, for the catalogue filed under them.
+                    val lines = fetch(source, videoId, searchTitle, searchArtist, durationMs, album, known, hit, documents::get)
+                        ?: if (searchTitle != title || searchArtist != artist) {
+                            fetch(source, videoId, title, artist, durationMs, album, known, hit, documents::get)
+                        } else null
                     timedOut = false
                     lines
                 }
@@ -86,7 +91,9 @@ object LyricsRepository {
             val candidates = sequence.filter { it in LyricsSource.standard && it != LyricsSource.YOUTUBE_AUTO_CAPTIONS }
                 .map { source -> async(Dispatchers.IO) { attempt(source) } }
                 .awaitAll().filterNotNull()
-            chooseLyrics(title, artist, album, candidates)
+            // A result still singing after the song has ended is another recording's (an extended
+            // mix, a live take); it only wins when nothing that fits came back.
+            chooseLyrics(title, artist, album, candidates.filter { fitsDuration(it.lines, durationMs) }.ifEmpty { candidates })
                 ?: LyricsSource.YOUTUBE_AUTO_CAPTIONS.takeIf { it in sequence && YOUTUBE_ID.matches(videoId) }
                     ?.let { withContext(Dispatchers.IO) { attempt(it) } }
                 ?: sequence.filterNot { it in LyricsSource.standard }

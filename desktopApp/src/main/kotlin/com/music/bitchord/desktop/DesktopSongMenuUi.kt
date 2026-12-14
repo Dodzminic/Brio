@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.foundation.background
@@ -186,6 +188,11 @@ internal fun DesktopSongMenuFor(
      * below the search box updates as the race resolves.
      */
     onSearchLyrics: ((title: String, artist: String) -> Unit)? = null,
+    /** Hides the lyrics on screen for this song and looks again; null hides the row. */
+    onWrongLyrics: (() -> Unit)? = null,
+    /** How many results were marked wrong for this song, offered back by [onRestoreLyrics]. */
+    hiddenLyrics: Int = 0,
+    onRestoreLyrics: (() -> Unit)? = null,
     /**
      * The player's current lyrics offset and the means to change it. Passing a
      * setter adds a "Lyrics offset" row that opens a stepper; the offset shifts
@@ -236,6 +243,9 @@ internal fun DesktopSongMenuFor(
         lyricsProviders = lyricsProviders,
         onSelectLyricsProvider = onSelectLyricsProvider,
         onSearchLyrics = onSearchLyrics,
+        onWrongLyrics = onWrongLyrics,
+        hiddenLyrics = hiddenLyrics,
+        onRestoreLyrics = onRestoreLyrics,
         lyricsOffsetMs = lyricsOffsetMs,
         onSetLyricsOffset = onSetLyricsOffset,
         onDismiss = close,
@@ -283,6 +293,11 @@ internal fun DesktopSongMenu(
     onSelectLyricsProvider: ((String) -> Unit)? = null,
     /** Manual title+artist lookup across the enabled providers; null hides the search box. */
     onSearchLyrics: ((title: String, artist: String) -> Unit)? = null,
+    /** Hides the lyrics on screen for this song and looks again; null hides the row. */
+    onWrongLyrics: (() -> Unit)? = null,
+    /** How many results were marked wrong for this song, offered back by [onRestoreLyrics]. */
+    hiddenLyrics: Int = 0,
+    onRestoreLyrics: (() -> Unit)? = null,
     /** The player's lyrics offset and its setter; a null setter hides the "Lyrics offset" row. */
     lyricsOffsetMs: Int = 0,
     onSetLyricsOffset: ((Int) -> Unit)? = null,
@@ -424,7 +439,7 @@ internal fun DesktopSongMenu(
         // named for whichever is not on screen; the translation the overflow used
         // to hold lives here, and "Lyrics provider" opens the search box and the
         // providers with what each turned up. Only the player's menu passes them.
-        if (onSwitchLyricsQueue != null || onTranslate != null || onSelectLyricsProvider != null || onSetLyricsOffset != null) {
+        if (onSwitchLyricsQueue != null || onTranslate != null || onSelectLyricsProvider != null || onSetLyricsOffset != null || onWrongLyrics != null) {
             DesktopMenuDivider()
             onSwitchLyricsQueue?.let {
                 if (queueShowing) {
@@ -448,6 +463,22 @@ internal fun DesktopSongMenu(
                     label = DesktopStrings["d_lyrics_provider", "Lyrics provider"],
                     value = lyricsProviders.firstOrNull { it.current }?.label.orEmpty(),
                 ) { pickingLyricsProvider = true }
+            }
+            onWrongLyrics?.let { markWrong ->
+                DesktopMenuRow(Icons.Rounded.ReportProblem, DesktopStrings["d_wrong_lyrics", "Wrong lyrics"]) {
+                    onDismiss()
+                    markWrong()
+                }
+            }
+            if (hiddenLyrics > 0 && onRestoreLyrics != null) {
+                DesktopMenuRow(
+                    icon = Icons.Rounded.Restore,
+                    label = DesktopStrings["d_restore_lyrics", "Show hidden lyrics"],
+                    value = hiddenLyrics.toString(),
+                ) {
+                    onDismiss()
+                    onRestoreLyrics()
+                }
             }
             if (onSetLyricsOffset != null) {
                 DesktopMenuRow(

@@ -76,16 +76,22 @@ object DesktopLyricsClient {
         }
         val configured = enabledSources(persistence.lyricsSourceOrder(), persistence.lyricsEnabledSources())
             .mapNotNull(::lyricsSourceNamed)
-        val asked = only?.let(::lyricsSourceNamed)?.let(::listOf) ?: configured
+        // Sources whose answer the listener marked wrong for this song sit out its automatic lookup.
+        val wrong = if (only == null) DesktopLyricsMemory.wrong(song.videoId) else emptySet()
+        val asked = only?.let(::lyricsSourceNamed)?.let(::listOf) ?: configured.filterNot { it.label in wrong }
         // Every source unticked is a state the listener can reach, and it means the same thing as
         // the feature being off.
-        if (asked.isEmpty()) return Result.failure(IllegalStateException("No lyrics sources are enabled"))
+        if (asked.isEmpty()) {
+            return Result.failure(
+                IllegalStateException(if (wrong.isNotEmpty()) "No other lyrics found" else "No lyrics sources are enabled"),
+            )
+        }
 
         // The title and artist are part of the key, not just the video id: the
         // player's manual search asks the same track's providers under a typed
         // query, and a cache keyed only on the id would hand back the earlier
         // automatic answer and look as though the search had done nothing.
-        val cacheKey = "${song.videoId}|$durationMs|${song.title}|${song.artist}|${only.orEmpty()}"
+        val cacheKey = "${song.videoId}|$durationMs|${song.title}|${song.artist}|${only.orEmpty()}|${wrong.sorted()}"
         cache[cacheKey]?.takeIf { System.currentTimeMillis() - it.createdAt < CACHE_TTL_MS }?.let { return it.result }
 
         // A downloaded or local file carries its own words; asking servers for a string already
@@ -124,4 +130,31 @@ object DesktopLyricsClient {
         // The same last pass the network sources get, as on the phone.
         return LrcLib.parseLrc(raw).takeIf { lines -> lines.any { it.text.isNotBlank() } }?.withBackgroundVocals()
     }
+}
+
+
+/**
+ * What the listener told Brio about one song's lyrics, kept across launches: the providers whose
+ * answer was wrong for it, and the provider they picked instead.
+ *
+ * Keyed by a hash of the song's id, since a local file's id is its whole path and preference keys
+ * are short.
+ */
+internal object DesktopLyricsMemory {
+    private fun key(kind: String, songId: String) = "lyrics_${kind}_${Integer.toHexString(songId.hashCode())}"
+
+    fun wrong(songId: String): Set<String> =
+        DesktopPersistence().string(key("wrong", songId)).split('\n').filter(String::isNotBlank).toSet()
+
+    fun markWrong(songId: String, sourceLabel: String) {
+        DesktopPersistence().saveString(key("wrong", songId), (wrong(songId) + sourceLabel).joinToString("\n"))
+        // A provider marked wrong can't stay the chosen one.
+        if (chosen(songId) == sourceLabel) choose(songId, null)
+    }
+
+    fun clearWrong(songId: String) = DesktopPersistence().saveString(key("wrong", songId), "")
+
+    fun chosen(songId: String): String? = DesktopPersistence().string(key("pick", songId)).takeIf(String::isNotBlank)
+
+    fun choose(songId: String, sourceLabel: String?) = DesktopPersistence().saveString(key("pick", songId), sourceLabel.orEmpty())
 }

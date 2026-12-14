@@ -33,6 +33,21 @@ private data class Candidate(
 }
 
 /** Evidence from the recording and its lyric candidates, with input order as the final tiebreaker. */
+/**
+ * Whether synced [lines] could belong to a recording [durationMs] long: the last sung line must
+ * start before the song ends, give or take [DURATION_SLACK_MS]. Unsynced lyrics, and an unknown
+ * length, always fit — there is nothing to measure.
+ */
+internal fun fitsDuration(lines: List<LyricLine>, durationMs: Long): Boolean {
+    if (durationMs <= 0L) return true
+    val lastStart = lines.filterNot { it.isGap }.maxOfOrNull { it.timeMs } ?: return true
+    if (lastStart <= 0L) return true
+    return lastStart <= durationMs + DURATION_SLACK_MS
+}
+
+/** How far past the end a last line may start: rounding, and a fade the player cuts early. */
+internal const val DURATION_SLACK_MS = 5_000L
+
 internal fun chooseLyrics(
     title: String,
     artist: String,
