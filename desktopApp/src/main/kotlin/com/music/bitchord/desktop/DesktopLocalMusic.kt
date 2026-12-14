@@ -12,7 +12,8 @@ import kotlin.io.path.nameWithoutExtension
 
 /** Finds ordinary audio files without requiring an Android MediaStore. */
 object DesktopLocalMusic {
-    private val supportedExtensions = setOf("aac", "flac", "m4a", "mp3", "ogg", "wav", "webm")
+    // FFmpeg decodes every one of these; the list only decides what the scan picks up.
+    private val supportedExtensions = setOf("aac", "aif", "aiff", "ape", "flac", "m4a", "mp3", "ogg", "opus", "wav", "webm", "wma", "wv")
 
     fun scan(): List<Song> {
         val filterNonMusic = DesktopPersistence().boolean(KEY_FILTER_NON_MUSIC_AUDIO, false)
@@ -178,6 +179,24 @@ enum class DesktopLibrarySort {
     DATE_ADDED,
     DATE_MODIFIED,
     TRACK_NUMBER,
+    DATE_ADDED_OLDEST,
+    ARTIST_ASC,
+    ALBUM_ASC,
+    FILENAME_ASC,
+    FOLDER_ASC,
+}
+
+/** The folder a local file sits in, or null for a song that isn't a file on this computer. */
+internal fun Song.localFolder(): String? = localPath?.let { runCatching { Paths.get(it).parent?.toString() }.getOrNull() }
+
+/** A folder as the Folders tab names it: under the home folder it drops that prefix, so it stays short. */
+internal fun folderDisplayName(folder: String): String {
+    val home = System.getProperty("user.home")
+    return if (folder.startsWith(home, ignoreCase = true) && folder.length > home.length) {
+        folder.substring(home.length).trimStart('\\', '/')
+    } else {
+        folder
+    }
 }
 
 enum class DesktopLibraryView {
@@ -202,5 +221,28 @@ fun List<Song>.sortedForDesktopLibrary(sort: DesktopLibrarySort): List<Song> = w
     DesktopLibrarySort.DATE_MODIFIED -> sortedWith(
         compareByDescending<Song> { it.localDateModifiedSeconds ?: Long.MIN_VALUE }
             .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title),
+    )
+    DesktopLibrarySort.DATE_ADDED_OLDEST -> sortedWith(
+        compareBy<Song> { it.localDateAddedSeconds ?: Long.MAX_VALUE }
+            .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title),
+    )
+    DesktopLibrarySort.ARTIST_ASC -> sortedWith(
+        compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.artist }.thenBy(String.CASE_INSENSITIVE_ORDER, Song::title),
+    )
+    // Album, then the album's own track order.
+    DesktopLibrarySort.ALBUM_ASC -> sortedWith(
+        compareBy<Song> { it.albumName.isNullOrBlank() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.albumName.orEmpty() }
+            .thenBy { it.trackNumber ?: Int.MAX_VALUE }
+            .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title),
+    )
+    DesktopLibrarySort.FILENAME_ASC -> sortedWith(
+        compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { song ->
+            song.localPath?.substringAfterLast('\\')?.substringAfterLast('/') ?: song.title
+        },
+    )
+    DesktopLibrarySort.FOLDER_ASC -> sortedWith(
+        compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.localFolder().orEmpty() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.localPath.orEmpty() },
     )
 }

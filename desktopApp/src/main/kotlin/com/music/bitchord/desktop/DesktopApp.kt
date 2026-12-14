@@ -5922,10 +5922,17 @@ private fun DesktopLocalMusicPage(
     var drillDown by remember(persistenceKey) { mutableStateOf<Pair<String, List<Song>>?>(null) }
     val filteredSongs = remember(songs, sort, searchQuery) {
         songs.sortedForDesktopLibrary(sort).filter { song ->
+            // The path too, so a folder or file name finds its songs.
             searchQuery.isBlank() || song.title.contains(searchQuery, true) || song.artist.contains(searchQuery, true) ||
-                song.albumName.orEmpty().contains(searchQuery, true)
+                song.albumName.orEmpty().contains(searchQuery, true) || song.localPath.orEmpty().contains(searchQuery, true)
         }
     }
+    val folders = remember(filteredSongs) {
+        filteredSongs.filter { it.localFolder() != null }
+            .groupBy { folderDisplayName(it.localFolder()!!) }
+            .entries.sortedBy { it.key.lowercase() }
+    }
+    var sortMenu by remember { mutableStateOf(false) }
     val artists = remember(filteredSongs) {
         filteredSongs.groupBy { it.artist.ifBlank { "On This Computer" } }
             .entries.sortedBy { it.key.lowercase() }
@@ -5947,17 +5954,28 @@ private fun DesktopLocalMusicPage(
                     placeholder = DesktopStrings["d_search_your_music", "Search your music"],
                 )
                 Spacer(Modifier.width(10.dp))
-                TextButton(onClick = {
-                    sort = when (sort) {
-                        DesktopLibrarySort.TITLE_ASC -> DesktopLibrarySort.TITLE_DESC
-                        DesktopLibrarySort.TITLE_DESC -> DesktopLibrarySort.DATE_ADDED
-                        DesktopLibrarySort.DATE_ADDED -> DesktopLibrarySort.DATE_MODIFIED
-                        DesktopLibrarySort.DATE_MODIFIED -> DesktopLibrarySort.TRACK_NUMBER
-                        DesktopLibrarySort.TRACK_NUMBER -> DesktopLibrarySort.TITLE_ASC
+                // Every order the phone offers that a file here can answer, picked from a list
+                // rather than cycled through one press at a time.
+                Box {
+                    TextButton(onClick = { sortMenu = true }) {
+                        Text(sort.label())
+                        Icon(Icons.Rounded.ExpandMore, null, modifier = Modifier.size(18.dp))
                     }
-                    persistence.saveString("${persistenceKey}_sort", sort.name)
-                }) {
-                    Text(sort.label())
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        DesktopLibrarySort.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.menuLabel()) },
+                                trailingIcon = if (option == sort) {
+                                    { Icon(BitChordIcons.Check, null, tint = DesktopAccent, modifier = Modifier.size(18.dp)) }
+                                } else null,
+                                onClick = {
+                                    sort = option
+                                    sortMenu = false
+                                    persistence.saveString("${persistenceKey}_sort", option.name)
+                                },
+                            )
+                        }
+                    }
                 }
                 IconButton(onClick = {
                     view = if (view == DesktopLibraryView.LIST) DesktopLibraryView.GRID else DesktopLibraryView.LIST
@@ -5968,8 +5986,8 @@ private fun DesktopLocalMusicPage(
             }
             Spacer(Modifier.height(10.dp))
             TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent) {
-                listOf("Songs", "Artists", "Albums").forEachIndexed { index, label ->
-                    Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(label) })
+                listOf("Songs", "Artists", "Albums", "Folders").forEachIndexed { index, label ->
+                    Tab(selected = selectedTab == index, onClick = { selectedTab = index; drillDown = null }, text = { Text(label) })
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -5985,7 +6003,9 @@ private fun DesktopLocalMusicPage(
             } else when (selectedTab) {
                 0 -> DesktopLibrarySongContent(filteredSongs, view, { onSongClick(filteredSongs, it) }, menu)
                 1 -> DesktopLibraryGroupingContent(artists, view, onGroupClick = { drillDown = it })
-                else -> DesktopLibraryGroupingContent(albums, view, onGroupClick = { drillDown = it })
+                2 -> DesktopLibraryGroupingContent(albums, view, onGroupClick = { drillDown = it })
+                // Each folder that holds music, opened to just its songs: the one place to pick a folder.
+                else -> DesktopLibraryGroupingContent(folders, view, onGroupClick = { drillDown = it })
             }
         }
     }
@@ -5997,6 +6017,25 @@ private fun DesktopLibrarySort.label(): String = when (this) {
     DesktopLibrarySort.DATE_ADDED -> "Added"
     DesktopLibrarySort.DATE_MODIFIED -> "Modified"
     DesktopLibrarySort.TRACK_NUMBER -> "Track"
+    DesktopLibrarySort.DATE_ADDED_OLDEST -> "Oldest"
+    DesktopLibrarySort.ARTIST_ASC -> "Artist"
+    DesktopLibrarySort.ALBUM_ASC -> "Album"
+    DesktopLibrarySort.FILENAME_ASC -> "File name"
+    DesktopLibrarySort.FOLDER_ASC -> "Folder"
+}
+
+/** The sort menu's longer wording. */
+private fun DesktopLibrarySort.menuLabel(): String = when (this) {
+    DesktopLibrarySort.TITLE_ASC -> "Title (A–Z)"
+    DesktopLibrarySort.TITLE_DESC -> "Title (Z–A)"
+    DesktopLibrarySort.DATE_ADDED -> "Recently added"
+    DesktopLibrarySort.DATE_ADDED_OLDEST -> "Oldest added"
+    DesktopLibrarySort.DATE_MODIFIED -> "Recently modified"
+    DesktopLibrarySort.ARTIST_ASC -> "Artist"
+    DesktopLibrarySort.ALBUM_ASC -> "Album"
+    DesktopLibrarySort.TRACK_NUMBER -> "Track number"
+    DesktopLibrarySort.FILENAME_ASC -> "File name"
+    DesktopLibrarySort.FOLDER_ASC -> "Folder"
 }
 
 @Composable
