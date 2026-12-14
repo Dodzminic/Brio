@@ -631,11 +631,30 @@ compose.desktop {
                 upgradeUuid = "3b7e9a52-1c4d-4f86-a0e2-7d5c9b14e6f3"
                 menuGroup = "ReChord"
                 shortcut = true
-                // Shows the setup wizard (welcome, folder, progress, finish) instead of a silent install.
-                dirChooser = true
+                // No folder choice: always AppData\Local\ReChord. Picking a shared folder such as
+                // AppData\Local put ReChord's files among other apps' (see harden-installer.ps1).
+                dirChooser = false
                 perUserInstall = true
             }
         }
     }
 
+}
+
+// jpackage's MSI deletes its whole install folder on uninstall; see harden-installer.ps1 for why
+// that wiped other apps' data and what the patch changes. Applied to every Windows installer built.
+val hardenInstallerScript = layout.projectDirectory.file("packaging/windows/harden-installer.ps1")
+tasks.matching { it.name in setOf("packageExe", "packageMsi", "packageReleaseExe", "packageReleaseMsi") }.configureEach {
+    val script = hardenInstallerScript.asFile
+    val execOps = project.providers
+    doLast {
+        outputs.files.asFileTree.matching { include("*.exe", "*.msi") }.files.forEach { installer ->
+            execOps.exec {
+                commandLine(
+                    "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script.absolutePath,
+                    "-Path", installer.absolutePath, "-RegistryKey", "Software\\ReChord contributors\\ReChord", "-ProductName", "ReChord",
+                )
+            }.result.get().assertNormalExitValue()
+        }
+    }
 }
