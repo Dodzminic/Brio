@@ -1,5 +1,9 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.ui.window.WindowExceptionHandlerFactory
+import androidx.compose.ui.window.WindowExceptionHandler
+import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
+import androidx.compose.ui.ExperimentalComposeUiApi
 import com.music.bitchord.ui.components.LocalPointerHover
 import com.music.bitchord.ui.components.LocalReduceMotion
 import androidx.compose.runtime.produceState
@@ -40,6 +44,7 @@ import org.jetbrains.compose.resources.painterResource
 fun main() {
     // First: later code opens ReChord's own settings, which this fills from the shared ones once.
     DesktopDataHome.migrateLegacyPreferences()
+    DesktopCrashReport.install()
     // Launched again while running: the running one comes forward instead.
     if (!DesktopSingleInstance.claim()) exitProcess(0)
     // Before any WebView exists, so the sign-in window can start over with an empty jar.
@@ -81,6 +86,7 @@ fun main() {
     desktopMain()
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 private fun desktopMain() = application {
     // Closing puts the window away rather than ending the process, while there is a tray icon to
     // bring it back from — see [DesktopWindowVisibility].
@@ -107,6 +113,24 @@ private fun desktopMain() = application {
             DesktopMacFrame.updateCornerRadius(maximized)
         }
     }
+    // An error inside the window would otherwise close Brio with nothing on screen and nothing on
+    // disk; this writes it down and says where, then closes.
+    CompositionLocalProvider(
+        LocalWindowExceptionHandlerFactory provides WindowExceptionHandlerFactory { window ->
+            WindowExceptionHandler { error ->
+                val file = DesktopCrashReport.write(error, "window")
+                javax.swing.JOptionPane.showMessageDialog(
+                    window,
+                    "Brio ran into a problem and has to close.\n\n" +
+                        (file?.let { "The details were saved to:\n$it\n\nPlease send this file with your report." }
+                            ?: "${error::class.simpleName}: ${error.message}"),
+                    "Brio",
+                    javax.swing.JOptionPane.ERROR_MESSAGE,
+                )
+                exitProcess(1)
+            }
+        },
+    ) {
     Window(
         onCloseRequest = { if (DesktopWindowVisibility.onCloseRequest()) exitApplication() },
         visible = visible,
@@ -230,6 +254,7 @@ private fun desktopMain() = application {
         }
     }
     DesktopMiniPlayerWindow(mainVisible = visible)
+    }
 }
 
 private const val MIN_WINDOW_WIDTH_DP = 900.0
