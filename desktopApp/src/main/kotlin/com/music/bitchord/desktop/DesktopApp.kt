@@ -535,27 +535,18 @@ fun BitChordDesktopApp() {
     var personalPlayingStash by remember { mutableStateOf(false) }
     val persistence = remember { DesktopPersistence() }
     var availableUpdate by remember { mutableStateOf<DesktopUpdateChecker.UpdateInfo?>(null) }
-    LaunchedEffect(Unit) { availableUpdate = DesktopUpdateChecker.check() }
+    LaunchedEffect(Unit) {
+        // A version the listener chose to skip stays quiet; a newer one asks again.
+        availableUpdate = DesktopUpdateChecker.check()
+            ?.takeUnless { it.version == persistence.string(SKIPPED_UPDATE_KEY) }
+    }
     availableUpdate?.let { update ->
-        AlertDialog(
-            onDismissRequest = { availableUpdate = null },
-            title = { Text(DesktopStrings["d_update_available", "Update available"]) },
-            text = {
-                Text(
-                    "ReChord ${update.version} is out — you have ${DesktopUpdateChecker.currentVersion}." +
-                        (update.notes?.takeIf { it.isNotBlank() }?.let { "\n\n${it.take(600)}" } ?: ""),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    DesktopExternalLinks.open(update.downloadUrl ?: update.releaseUrl)
-                    availableUpdate = null
-                }) { Text(DesktopStrings["d_download", "Download"]) }
-            },
-            dismissButton = {
-                TextButton(onClick = { availableUpdate = null }) {
-                    Text(DesktopStrings["d_later", "Later"])
-                }
+        DesktopUpdateDialog(
+            update = update,
+            onLater = { availableUpdate = null },
+            onSkip = {
+                persistence.saveString(SKIPPED_UPDATE_KEY, update.version)
+                availableUpdate = null
             },
         )
     }
@@ -8411,6 +8402,9 @@ private fun DesktopCloseActionSetting() {
 
 /** How long a new page takes to settle in. */
 private const val PAGE_IN_MS = 180
+
+/** The update version the listener said to skip. */
+private const val SKIPPED_UPDATE_KEY = "skipped_update_version"
 
 /** A page change this soon after a key press came from the keyboard. */
 private const val KEY_NAV_WINDOW_MS = 250L

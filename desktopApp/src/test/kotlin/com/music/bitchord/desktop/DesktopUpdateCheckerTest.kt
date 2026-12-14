@@ -4,7 +4,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DesktopUpdateCheckerTest {
     private fun releases(vararg entries: String) =
@@ -33,5 +35,22 @@ class DesktopUpdateCheckerTest {
     fun saysNothingWhenAlreadyUpToDate() {
         assertNull(DesktopUpdateChecker.newestInstallable(releases(release("v1.21.34", "ReChord-1.21.34.exe")), "1.21.34"))
         assertNull(DesktopUpdateChecker.newestInstallable(releases(), "1.21.34"))
+    }
+
+    @Test
+    fun updatesNowOnlyFromGitHubReleaseInstallers() {
+        assertTrue(DesktopUpdateChecker.isTrustedInstaller("https://github.com/Dodzminic/ReChord/releases/download/v1.21.39/ReChord-1.21.39.exe"))
+        assertFalse(DesktopUpdateChecker.isTrustedInstaller("http://github.com/Dodzminic/ReChord/releases/download/v1/ReChord.exe"))
+        assertFalse(DesktopUpdateChecker.isTrustedInstaller("https://github.com.evil.example/x/releases/download/v1/ReChord.exe"))
+        assertFalse(DesktopUpdateChecker.isTrustedInstaller("https://github.com/Dodzminic/ReChord/releases/download/v1/ReChord.zip"))
+        assertFalse(DesktopUpdateChecker.isTrustedInstaller("not a url"))
+    }
+
+    @Test
+    fun releaseNotesReadAsPlainLines() {
+        val notes = DesktopUpdateChecker.readableNotes(
+            "## What's new\n\n- **Faster** sign-in\n* Settings `icons`\n\n\n\nSee [the release](https://x)",
+        )
+        assertEquals("What's new\n\n• Faster sign-in\n• Settings icons\n\nSee the release", notes)
     }
 }

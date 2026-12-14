@@ -103,6 +103,77 @@ internal object DesktopUpdateChecker {
         return null
     }
 
+    /** Whether [url] is a release file on GitHub: the only place "Update now" downloads from. */
+    internal fun isTrustedInstaller(url: String): Boolean = runCatching {
+        val uri = java.net.URI(url)
+        uri.scheme == "https" && uri.host == "github.com" &&
+            uri.path.contains("/releases/download/") && uri.path.endsWith(".exe", ignoreCase = true)
+    }.getOrDefault(false)
+
+    /**
+     * Downloads the installer at [url] into a fresh temp folder, reporting 0..1 (or null when the
+     * size is unknown), and returns the file. GitHub redirects to its file host; that is followed.
+     */
+    fun downloadInstaller(url: String, onProgress: (Float?) -> Unit): java.io.File {
+        require(isTrustedInstaller(url)) { "Not a ReChord release file: $url" }
+        val name = url.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val target = java.nio.file.Files.createTempDirectory("rechord-update-").resolve(name).toFile()
+        val client = java.net.http.HttpClient.newBuilder()
+            .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+            .connectTimeout(java.time.Duration.ofSeconds(15))
+            .build()
+        val response = client.send(
+            java.net.http.HttpRequest.newBuilder(java.net.URI(url)).GET().build(),
+            java.net.http.HttpResponse.BodyHandlers.ofInputStream(),
+        )
+        check(response.statusCode() == 200) { "The download answered ${response.statusCode()}." }
+        val total = response.headers().firstValueAsLong("content-length").orElse(-1L)
+        var written = 0L
+        response.body().use { input ->
+            target.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException("download cancelled")
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    written += read
+                    onProgress(if (total > 0) written.toFloat() / total else null)
+                }
+            }
+        }
+        // A cut-off download would start a broken installer.
+        check(total <= 0 || written == total) { "The download stopped early ($written of $total bytes)." }
+        return target
+    }
+
+    /** Starts the downloaded installer; the app quits right after, so no file of it is in use. */
+    fun launchInstaller(file: java.io.File) {
+        ProcessBuilder(file.absolutePath).directory(file.parentFile).start()
+    }
+
+    /**
+     * GitHub's release text is Markdown; the popup shows it as plain lines: headings as they are,
+     * list items as bullets, links as their words, and no `**` or backticks.
+     */
+    internal fun readableNotes(markdown: String): String = markdown.lines()
+        .map { it.trimEnd() }
+        .map { line ->
+            val trimmed = line.trimStart()
+            val text = when {
+                trimmed.startsWith("#") -> trimmed.trimStart('#').trim()
+                trimmed.startsWith("- ") || trimmed.startsWith("* ") -> "• " + trimmed.drop(2).trim()
+                else -> line
+            }
+            text.replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
+                .replace("**", "")
+                .replace("__", "")
+                .replace("`", "")
+        }
+        .joinToString("\n")
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+
     private class Parsed(val parts: List<Int>, val preRelease: Boolean)
 
     private fun parse(raw: String): Parsed {
