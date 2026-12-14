@@ -539,7 +539,7 @@ private fun formatDay(iso: String): String = runCatching {
 /** How far down each chart the page goes. A top five is a result; a top ten is a list. */
 private const val CHART_LENGTH = 5
 
-private const val ROW_ART_PX = 120
+internal const val ROW_ART_PX = 120
 private const val MESH_SOURCE_PX = 120
 /** The page margin, shared with every other page — see [DesktopPageGutter]. */
 private val GUTTER = DesktopPageGutter
