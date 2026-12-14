@@ -19,6 +19,12 @@ internal object DesktopAppearanceSettings {
     private val _hideVolumeBar = flag(KEY_HIDE_VOLUME_BAR, false)
     private val _ambientBackdrop = flag(KEY_AMBIENT_BACKDROP, false)
     private val _liquidGlass = flag(KEY_LIQUID_GLASS, true)
+    private val _panels = flag(KEY_PANELS, true)
+
+    /** Sidebar and page as separate rounded panels on a darker ground, Spotify's way. */
+    val panels: StateFlow<Boolean> = _panels
+
+    fun setPanels(value: Boolean) = write(KEY_PANELS, value, _panels)
     private val _hoverEffects = flag(KEY_HOVER_EFFECTS, true)
     private val _animations = flag(KEY_ANIMATIONS, true)
 
@@ -32,6 +38,46 @@ internal object DesktopAppearanceSettings {
     val animations: StateFlow<Boolean> = _animations
 
     fun setLiquidGlass(value: Boolean) = write(KEY_LIQUID_GLASS, value, _liquidGlass)
+
+    // The liquid glass's own dials, each 0..1 (corners in dp), saved when a slider is let go.
+    private fun level(key: String, default: Float) = MutableStateFlow(DesktopPersistence().float(key, default))
+    private val _glassBlur = level(KEY_GLASS_BLUR, 0.5f)
+    private val _glassTint = level(KEY_GLASS_TINT, 0.45f)
+    private val _glassShine = level(KEY_GLASS_SHINE, 0.5f)
+    private val _glassCorners = level(KEY_GLASS_CORNERS, 22f)
+
+    /** How strongly the page behind is blurred. */
+    val glassBlur: StateFlow<Float> = _glassBlur
+
+    /** How much of the cover's colour the glass takes. */
+    val glassTint: StateFlow<Float> = _glassTint
+
+    /** How bright the rim and the shine across the top are. */
+    val glassShine: StateFlow<Float> = _glassShine
+
+    /** The floating bar's corner radius, in dp. */
+    val glassCorners: StateFlow<Float> = _glassCorners
+
+    fun previewGlass(blur: Float? = null, tint: Float? = null, shine: Float? = null, corners: Float? = null) {
+        blur?.let { _glassBlur.value = it }
+        tint?.let { _glassTint.value = it }
+        shine?.let { _glassShine.value = it }
+        corners?.let { _glassCorners.value = it }
+    }
+
+    fun saveGlass() {
+        val store = DesktopPersistence()
+        store.saveFloat(KEY_GLASS_BLUR, _glassBlur.value)
+        store.saveFloat(KEY_GLASS_TINT, _glassTint.value)
+        store.saveFloat(KEY_GLASS_SHINE, _glassShine.value)
+        store.saveFloat(KEY_GLASS_CORNERS, _glassCorners.value)
+    }
+
+    fun resetGlass() {
+        previewGlass(0.5f, 0.45f, 0.5f, 22f)
+        val store = DesktopPersistence()
+        listOf(KEY_GLASS_BLUR, KEY_GLASS_TINT, KEY_GLASS_SHINE, KEY_GLASS_CORNERS).forEach(store::remove)
+    }
     fun setHoverEffects(value: Boolean) = write(KEY_HOVER_EFFECTS, value, _hoverEffects)
     fun setAnimations(value: Boolean) = write(KEY_ANIMATIONS, value, _animations)
 
@@ -65,6 +111,11 @@ internal object DesktopAppearanceSettings {
     internal const val KEY_HIDE_VOLUME_BAR = "hide_volume_bar"
     internal const val KEY_AMBIENT_BACKDROP = "ambient_backdrop"
     internal const val KEY_LIQUID_GLASS = "liquid_glass"
+    internal const val KEY_PANELS = "panel_layout"
+    internal const val KEY_GLASS_BLUR = "glass_blur"
+    internal const val KEY_GLASS_TINT = "glass_tint"
+    internal const val KEY_GLASS_SHINE = "glass_shine"
+    internal const val KEY_GLASS_CORNERS = "glass_corners"
     internal const val KEY_HOVER_EFFECTS = "hover_effects"
     internal const val KEY_ANIMATIONS = "ui_animations"
 }

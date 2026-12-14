@@ -96,12 +96,14 @@ internal fun DesktopPlayerBar(
     val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
     // The glass takes a little of the cover's colour, changing gently with the song.
     val cover = rememberArtworkColors(song.thumbnailUrl).colors.firstOrNull() ?: Color(0xFF1A1A1A)
+    val tintAmount by DesktopAppearanceSettings.glassTint.collectAsState()
+    val corners by DesktopAppearanceSettings.glassCorners.collectAsState()
     val glassTint by animateColorAsState(
-        lerp(Color(0xFF151515), cover, 0.28f).copy(alpha = 0.64f),
+        lerp(Color(0xFF151515), cover, 0.62f * tintAmount).copy(alpha = 0.64f),
         tween(600),
         label = "barGlassTint",
     )
-    val glassShape = RoundedCornerShape(22.dp)
+    val glassShape = RoundedCornerShape(corners.dp)
     Box(
         Modifier
             .fillMaxWidth()

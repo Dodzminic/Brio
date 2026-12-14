@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.music.bitchord.ui.components.ListScrollbar
 import com.music.bitchord.ui.graphics.rememberBrowseArtworkRequest
 import com.music.bitchord.ui.components.uniqueKeys
 
@@ -129,6 +131,10 @@ fun SearchScreen(
     onHistoryClear: () -> Unit,
     /** Long-press handler for typeahead rows — opens the song actions sheet. */
     onTypeaheadLongPress: ((Song) -> Unit)? = null,
+    /** Songs like the top result, listed under the results with [similarTitle] as their heading. */
+    similarTitle: String? = null,
+    similar: List<Song> = emptyList(),
+    onSimilarClick: (List<Song>, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues,
     /**
@@ -282,9 +288,10 @@ fun SearchScreen(
             }
         }
 
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
         ) {
             when {
@@ -416,6 +423,27 @@ fun SearchScreen(
                             }
                         }
                     }
+                    if (similarTitle != null && similar.isNotEmpty()) {
+                        item(key = "search-similar-title") {
+                            Text(
+                                text = similarTitle,
+                                modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 22.dp, bottom = 6.dp),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        itemsIndexed(similar, key = { _, song -> "similar:${song.videoId}" }) { index, song ->
+                            SongRow(
+                                song = song,
+                                onClick = { onSimilarClick(similar, index) },
+                                onLongPress = { onSongLongPress(song) },
+                                onSwipeToQueue = { onSongSwipe(song) },
+                                isCurrent = isCurrentRow(song),
+                                isPlaying = isPlaying && isCurrentRow(song),
+                                searchPlayingStyle = true,
+                            )
+                        }
+                    }
                     if (loadingMore) {
                         songListSkeleton(
                             count = 3,
@@ -425,6 +453,8 @@ fun SearchScreen(
                     }
                 }
             }
+        }
+        ListScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp))
         }
     }
 }

@@ -27,6 +27,8 @@ import dev.chrisbanes.haze.HazeTint
 internal fun Modifier.desktopLiquidGlass(shape: Shape, tint: Color): Modifier {
     val haze = LocalDesktopHaze.current
     val reduceBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
+    val blur by DesktopAppearanceSettings.glassBlur.collectAsState()
+    val shine by DesktopAppearanceSettings.glassShine.collectAsState()
     val solid = tint.copy(alpha = 0.97f)
     val surface = if (haze != null && !reduceBlur) {
         Modifier.clip(shape).optimizedHazeEffect(
@@ -34,7 +36,7 @@ internal fun Modifier.desktopLiquidGlass(shape: Shape, tint: Color): Modifier {
             HazeStyle(
                 backgroundColor = Color(0xFF101010),
                 tints = listOf(HazeTint(tint)),
-                blurRadius = 30.dp,
+                blurRadius = (8f + 44f * blur).dp,
                 noiseFactor = 0.03f,
                 fallbackTint = HazeTint(solid),
             ),
@@ -49,14 +51,16 @@ internal fun Modifier.desktopLiquidGlass(shape: Shape, tint: Color): Modifier {
             drawContent()
             drawRect(
                 Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = 0.07f),
+                    0f to Color.White.copy(alpha = 0.14f * shine),
                     0.45f to Color.Transparent,
                 ),
             )
         }
         .border(
             1.dp,
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.05f))),
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.04f + 0.4f * shine), Color.White.copy(alpha = 0.02f + 0.06f * shine)),
+            ),
             shape,
         )
 }

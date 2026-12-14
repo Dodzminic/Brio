@@ -7,7 +7,8 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.playback.QueueBuilder
 
 /** Most Autoplay-suggested tracks kept queued ahead of the current one at once. */
-const val MAX_QUEUED_AUTOPLAY = 10
+/** Songs AutoPlay keeps waiting in the queue; the station offers about 50. */
+const val MAX_QUEUED_AUTOPLAY = 25
 
 /** The station that keeps playing when the queue runs out. */
 internal object DesktopAutoplay {
@@ -72,6 +73,27 @@ internal object DesktopAutoplay {
         DesktopTrackLog.log("autoplay: station for '${seedSong.title}' offered ${related.size} tracks")
         val extra = QueueBuilder.extend(existing, related, limit)
         if (extra.isEmpty()) return Result.success(emptyList())
-        return Result.success(extra.map { it.copy(queueTier = QueueTier.AUTOPLAY, radioName = seedSong.radioName) })
+        return Result.success(
+            spreadArtists(extra, after = existing.lastOrNull())
+                .map { it.copy(queueTier = QueueTier.AUTOPLAY, radioName = seedSong.radioName) },
+        )
+    }
+
+    /**
+     * The same songs, reordered so no artist plays twice in a row where another order allows it:
+     * each pick is the first remaining song whose lead artist differs from the one before.
+     */
+    internal fun spreadArtists(songs: List<Song>, after: Song? = null): List<Song> {
+        fun lead(song: Song) = song.artist.substringBefore(',').substringBefore('&').trim().lowercase()
+        val left = songs.toMutableList()
+        val out = ArrayList<Song>(songs.size)
+        var previous = after?.let(::lead)
+        while (left.isNotEmpty()) {
+            val index = left.indexOfFirst { lead(it) != previous }.takeIf { it >= 0 } ?: 0
+            val next = left.removeAt(index)
+            out += next
+            previous = lead(next)
+        }
+        return out
     }
 }

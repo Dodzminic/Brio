@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.components.LocalCardHoverArt
 import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.ui.screens.MixesScreen
 import androidx.compose.material.icons.rounded.Radio
@@ -496,6 +497,9 @@ internal fun desktopTypography(): Typography {
     )
 }
 
+/** How many "Similar to …" songs search lists under the results. */
+private const val SIMILAR_IN_SEARCH = 15
+
 private enum class DesktopDestination(val id: String, val label: String) {
     LISTEN_NOW("listen-now", "Home"),
     EXPLORE("explore", "Explore"),
@@ -559,6 +563,9 @@ fun BitChordDesktopApp() {
     var query by remember { mutableStateOf("") }
     var searchFilter by remember { mutableStateOf(SearchFilter.ALL) }
     var searchRows by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
+    var searchSimilar by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var homeHoverArt by remember { mutableStateOf<String?>(null) }
+    var searchSimilarTo by remember { mutableStateOf<String?>(null) }
     // What has been searched before, and what YouTube thinks is being typed.
     val searchHistory by DesktopSearchHistory.recent.collectAsState()
     // Whether anything has been searched for since the field was last emptied: until then the
@@ -2270,6 +2277,24 @@ fun BitChordDesktopApp() {
                 DesktopMusicSources.search(query, searchFilter).fold(
                     onSuccess = { rows ->
                         searchRows = rows
+                        searchSimilar = emptyList()
+                        searchSimilarTo = null
+                        // "Similar to …": the top song's radio, minus what the results already show.
+                        val top = rows.firstNotNullOfOrNull { (it as? SearchResult.TopTrack)?.song ?: (it as? SearchResult.Track)?.song }
+                        if (searchFilter == SearchFilter.ALL && top != null) {
+                            val forQuery = query
+                            scope.launch {
+                                val shown = rows.mapNotNull { (it as? SearchResult.Track)?.song?.videoId ?: (it as? SearchResult.TopTrack)?.song?.videoId }.toSet()
+                                val seed = DesktopAutoplay.youtubeSeedFor(top) ?: return@launch
+                                val related = DesktopSearchClient.radio(seed).getOrNull().orEmpty()
+                                    .filter { it.videoId !in shown && it.videoId != seed && !it.isVideo }
+                                    .take(SIMILAR_IN_SEARCH)
+                                if (query == forQuery) {
+                                    searchSimilar = DesktopAutoplay.spreadArtists(related, after = top)
+                                    searchSimilarTo = top.title
+                                }
+                            }
+                        }
                         if (typedHit == null) {
                             rows.firstNotNullOfOrNull { row ->
                                 when (row) {
@@ -3270,10 +3295,13 @@ fun BitChordDesktopApp() {
         typography = desktopTypography(),
     ) {
         val ambientBackdrop by DesktopAppearanceSettings.ambientBackdrop.collectAsState()
+        val hoverEffectsOn by DesktopAppearanceSettings.hoverEffects.collectAsState()
         val windowActions = LocalDesktopWindowActions.current
         CompositionLocalProvider(
             LocalContentColor provides Color.White,
             LocalNowPlaying provides selectedSong,
+            // Home tints itself to the cover under the mouse; the last one stays until another.
+            LocalCardHoverArt provides { url: String -> homeHoverArt = url },
         ) {
             DesktopFrame(
                 // The phone's page is black, not the near-black of its cards.
@@ -3282,6 +3310,7 @@ fun BitChordDesktopApp() {
                 backdrop = { transparentBase ->
                     val ambientArtworkUrl = replaySummary.songs.firstOrNull()?.song?.thumbnailUrl
                         .takeIf { overlays.replay }
+                        ?: homeHoverArt.takeIf { destination == DesktopDestination.LISTEN_NOW && hoverEffectsOn }
                         ?: selectedSong?.thumbnailUrl.takeIf { ambientBackdrop }
                     DesktopPageBackdrop(
                         artworkUrl = ambientArtworkUrl,
@@ -4421,6 +4450,13 @@ fun BitChordDesktopApp() {
                                 emptyList()
                             },
                             typeaheadResults = if (searchTyping && query.isNotBlank()) searchTypeahead else emptyList(),
+                            similarTitle = searchSimilarTo?.let { "Similar to $it" },
+                            similar = if (searchCommitted && !searchLoading) searchSimilar else emptyList(),
+                            onSimilarClick = { songs, index ->
+                                songs.getOrNull(index)?.let { song ->
+                                    playSong(song, source = DesktopQueueSource(DesktopStrings["search", "Search"], PlaybackSourceType.SEARCH))
+                                }
+                            },
                             onSubmit = ::search,
                             onSuggestionClick = ::runSearch,
                             onHistoryClick = { entity ->
@@ -5262,16 +5298,26 @@ private fun DesktopFrame(
     val roundCorners = DesktopPlatform.isMac && !maximized
     // Liquid glass: the bar floats over the page and blurs it, instead of sitting under it.
     val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
+    val panels by DesktopAppearanceSettings.panels.collectAsState()
     CompositionLocalProvider(LocalDesktopHaze provides haze) {
         Box(
             modifier
                 .fillMaxSize()
                 .then(if (roundCorners) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier)
-                .then(if (glass) Modifier else Modifier.background(containerColor)),
+                .then(
+                    when {
+                        glass -> Modifier
+                        // Panels sit on a darker ground, so their edges read without lines.
+                        panels -> Modifier.background(DesktopSurface)
+                        else -> Modifier.background(containerColor)
+                    },
+                ),
         ) {
             // Both sources of the same state: the chrome blurs the backdrop behind it, and the
             // floating bottom bar blurs the page scrolling under it.
-            if (!glass) Box(Modifier.fillMaxSize().hazeSource(haze)) { backdrop(false) }
+            // With panels the backdrop is drawn inside the page's panel instead (below), so the dark
+            // ground stays visible in the gaps.
+            if (!glass && !panels) Box(Modifier.fillMaxSize().hazeSource(haze)) { backdrop(false) }
             Column(Modifier.fillMaxSize()) {
                 // Above everything, and outside the box the rest of the window is drawn in, because
                 // that is what a title bar is.
@@ -5282,9 +5328,25 @@ private fun DesktopFrame(
                         // The sidebar runs the full height of the window, its head the window's
                         // caption; the player's bar and the page share the column beside it.
                         Column(Modifier.fillMaxSize()) {
+                        val panelled = panels && !compact
+                        val panelShape = RoundedCornerShape(12.dp)
+                        val panelFill = if (glass) Color.White.copy(alpha = 0.035f) else containerColor
                         Row(Modifier.fillMaxWidth().weight(1f)) {
-                            if (!compact) sidebar()
-                            Column(Modifier.weight(1f).fillMaxHeight()) {
+                            if (!compact) {
+                                Box(
+                                    if (panelled) {
+                                        Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp).clip(panelShape).background(panelFill)
+                                    } else {
+                                        Modifier
+                                    },
+                                ) { sidebar() }
+                            }
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .then(if (panelled) Modifier.padding(8.dp).clip(panelShape).background(panelFill) else Modifier),
+                            ) {
                             topBar(compact)
                             Row(Modifier.fillMaxWidth().weight(1f)) {
                                 Box(
@@ -5300,7 +5362,7 @@ private fun DesktopFrame(
                                         ),
                                 ) {
                                     Box(Modifier.fillMaxSize().hazeSource(haze)) {
-                                        if (glass) backdrop(materialBehindApp)
+                                        if (glass) backdrop(materialBehindApp) else if (panels) backdrop(false)
                                         content(
                                             PaddingValues(
                                                 start = 0.dp,
@@ -5358,10 +5420,15 @@ private fun DesktopPageBackdrop(artworkUrl: String?, transparentBase: Boolean) {
             .fillMaxSize()
             .then(if (transparentBase) Modifier else Modifier.background(DesktopBackground)),
     ) {
-        if (artworkUrl == null) return@Box
-        DesktopMesh(artworkUrl)
+        // Remembered through a null, so the tint fades out instead of vanishing.
+        var shownUrl by remember { mutableStateOf(artworkUrl) }
+        if (artworkUrl != null) shownUrl = artworkUrl
+        val presence by animateFloatAsState(if (artworkUrl != null) 1f else 0f, tween(450), label = "backdropPresence")
+        val url = shownUrl ?: return@Box
+        if (presence == 0f) return@Box
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = presence }) { DesktopMesh(url) }
         Box(
-            Modifier.fillMaxSize().background(
+            Modifier.fillMaxSize().graphicsLayer { alpha = presence }.background(
                 Brush.verticalGradient(
                     listOf(
                         Color.Black.copy(alpha = 0.30f),
@@ -6411,6 +6478,38 @@ private fun DesktopSettingsScreen(
                         ],
                         liquidGlass,
                         DesktopAppearanceSettings::setLiquidGlass,
+                    )
+                    if (liquidGlass) {
+                        val glassBlur by DesktopAppearanceSettings.glassBlur.collectAsState()
+                        val glassTint by DesktopAppearanceSettings.glassTint.collectAsState()
+                        val glassShine by DesktopAppearanceSettings.glassShine.collectAsState()
+                        val glassCorners by DesktopAppearanceSettings.glassCorners.collectAsState()
+                        SettingsSlider("Glass blur", "How softly the page shows through", glassBlur, "${(glassBlur * 100).roundToInt()}%") {
+                            DesktopAppearanceSettings.previewGlass(blur = it)
+                        }
+                        SettingsSlider("Cover color", "How much of the album's color the glass takes", glassTint, "${(glassTint * 100).roundToInt()}%") {
+                            DesktopAppearanceSettings.previewGlass(tint = it)
+                        }
+                        SettingsSlider("Edge glow", "The light along the glass's edge and top", glassShine, "${(glassShine * 100).roundToInt()}%") {
+                            DesktopAppearanceSettings.previewGlass(shine = it)
+                        }
+                        SettingsSlider(
+                            "Corner roundness",
+                            "How round the floating player bar is",
+                            glassCorners,
+                            "${glassCorners.roundToInt()} dp",
+                            range = 6f..42f,
+                        ) { DesktopAppearanceSettings.previewGlass(corners = it) }
+                        if (settingsRowVisible("Reset glass", "Back to Brio's defaults")) {
+                            TextButton(onClick = DesktopAppearanceSettings::resetGlass) { Text("Reset glass to default") }
+                        }
+                    }
+                    val panelLayout by DesktopAppearanceSettings.panels.collectAsState()
+                    SettingsToggle(
+                        DesktopStrings["d_panel_layout", "Panel layout"],
+                        DesktopStrings["d_panel_layout_subtitle", "The sidebar and the page as separate rounded panels, as in Spotify"],
+                        panelLayout,
+                        DesktopAppearanceSettings::setPanels,
                     )
                     val hoverEffects by DesktopAppearanceSettings.hoverEffects.collectAsState()
                     SettingsToggle(
@@ -8199,6 +8298,35 @@ private fun DesktopVolumeLevelingSettings() {
             DesktopStrings["d_prevent_clipping_subtitle", "Holds the boost back when a song's peak would distort"],
             preventClipping,
             DesktopVolumeLeveling::setPreventClipping,
+        )
+    }
+}
+
+/** A titled slider; the value shows on the right, and it is saved once the slider is let go. */
+@Composable
+private fun SettingsSlider(
+    title: String,
+    subtitle: String,
+    value: Float,
+    valueLabel: String,
+    range: ClosedFloatingPointRange<Float> = 0f..1f,
+    onChange: (Float) -> Unit,
+) {
+    if (!settingsRowVisible(title, subtitle)) return
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(valueLabel, color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium)
+        }
+        DesktopBareSlider(
+            value = value,
+            onValueChange = onChange,
+            onValueChangeFinished = DesktopAppearanceSettings::saveGlass,
+            valueRange = range,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

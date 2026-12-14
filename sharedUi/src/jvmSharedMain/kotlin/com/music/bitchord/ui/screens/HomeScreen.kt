@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.material.icons.rounded.PlayArrow
+import com.music.bitchord.ui.components.LocalCardHoverArt
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import coil3.compose.LocalPlatformContext
@@ -1255,6 +1257,10 @@ internal fun ShelfCard(
         label = "shelfCardHover",
     )
     val grow = if (LocalReduceMotion.current) 0f else 0.035f
+    val reportArt = LocalCardHoverArt.current
+    if (reportArt != null) {
+        LaunchedEffect(hovered) { if (hovered) item.thumbnailUrl?.let(reportArt) }
+    }
     Column(
         modifier = modifier
             .hoverable(hover)
@@ -1326,6 +1332,31 @@ internal fun ShelfCard(
                         modifier = Modifier.fillMaxSize(),
                     )
                     if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
+                    // A song card's play button, risen into the corner under the mouse; a card that
+                    // opens a page keeps its plain lift. The whole card is the click, as before.
+                    if (item.videoId != null && reportArt != null && !(isCurrent && isPlaying)) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(10.dp)
+                                .graphicsLayer {
+                                    alpha = lift
+                                    translationY = (1f - lift) * 10.dp.toPx()
+                                }
+                                .size(44.dp)
+                                .shadow(10.dp, CircleShape)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.Black,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

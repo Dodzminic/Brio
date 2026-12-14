@@ -98,6 +98,8 @@ class DesktopPersistence {
 
     fun saveFloat(key: String, value: Float) = preferences.putFloat(key, value)
 
+    fun remove(key: String) = preferences.remove(key)
+
     fun sourceEnabled(sourceId: String): Boolean = boolean("source_${sourceId}_enabled", true)
 
     fun saveSourceEnabled(sourceId: String, enabled: Boolean) =
