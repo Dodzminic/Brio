@@ -1,5 +1,14 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
@@ -103,19 +112,30 @@ internal val DesktopSettingsPageWidth = 840.dp
 @Composable
 internal fun DesktopSettingsPageFrame(
     maxWidth: Dp = DesktopSettingsPageWidth,
+    /** A sub-page's way back, drawn beside its title rather than far off in the top bar. */
+    onBack: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
+        Row(
             Modifier
-                .widthIn(max = maxWidth)
+                .widthIn(max = maxWidth + if (onBack != null) BACK_SLOT else 0.dp)
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .padding(horizontal = DesktopSettingsPageGutter),
-            content = content,
-        )
+        ) {
+            if (onBack != null) {
+                DesktopToolbarButton(onClick = onBack, size = 34.dp, modifier = Modifier.padding(top = 12.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, DesktopStrings["back", "Back"], modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(BACK_SLOT - 34.dp))
+            }
+            Column(Modifier.weight(1f).fillMaxHeight(), content = content)
+        }
     }
 }
+
+private val BACK_SLOT = 46.dp
 
 /**
  * The part of a panel that scrolls. On a card it stops at [cardMax] so the card stays a card; on a
@@ -129,7 +149,22 @@ internal fun ColumnScope.desktopPanelBody(
     cardMin: Dp = 0.dp,
     fill: Boolean = false,
 ): Modifier = if (LocalDesktopPanelIsPage.current) {
-    Modifier.weight(1f, fill = fill)
+    // The rows fade out at the foot of the page rather than being sliced off by the actions below.
+    Modifier
+        .weight(1f, fill = fill)
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val fade = 22.dp.toPx()
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color.Black,
+                    ((size.height - fade) / size.height).coerceIn(0f, 1f) to Color.Black,
+                    1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
 } else {
     Modifier.heightIn(min = cardMin, max = cardMax)
 }
@@ -148,11 +183,8 @@ internal fun panelInset(card: Dp): Dp = if (LocalDesktopPanelIsPage.current) 0.d
 @Composable
 internal fun Modifier.desktopRowClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val interaction = remember { MutableInteractionSource() }
-    return if (LocalDesktopPanelIsPage.current) {
-        clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
-    } else {
-        clickable(enabled = enabled, onClick = onClick)
-    }
+    // Every row answers the mouse now, on a page too, with the app's rounded fading highlight.
+    return clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
 }
 
 /**
@@ -172,6 +204,7 @@ internal fun DesktopDialogPanel(
     if (!popup && LocalDesktopPanelIsPage.current) {
         DesktopSettingsPageFrame(
             maxWidth = maxOf(maxWidth.dp, DesktopSettingsPageWidth),
+            onBack = onDismiss,
             content = content,
         )
         return

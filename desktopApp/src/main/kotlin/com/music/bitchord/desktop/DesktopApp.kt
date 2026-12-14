@@ -3110,8 +3110,10 @@ fun BitChordDesktopApp() {
             ?.let(::setOf)
             .orEmpty()
     }
+    // Off the UI thread: reading the output device's name goes into Windows' audio stack, and on
+    // the UI thread that call could stall and freeze the whole window on a song change.
     LaunchedEffect(playback.streamFormat, playback.isPlaying) {
-        DesktopPlayerHost.pipeline.value = playbackEngine.pipeline()
+        DesktopPlayerHost.pipeline.value = withContext(Dispatchers.IO) { playbackEngine.pipeline() }
     }
     DesktopPlayerHost.pipelineDialog = { onDismiss ->
         DesktopAudioPipelineDialog(
@@ -3119,7 +3121,7 @@ fun BitChordDesktopApp() {
             sourceName = playback.streamSourceId?.let { id ->
                 sourceConfigs.firstOrNull { it.id == id }?.displayName
             },
-            pipeline = playbackEngine.pipeline(),
+            pipeline = DesktopPlayerHost.pipeline.collectAsState().value,
             onDismiss = onDismiss,
         )
     }
@@ -3318,7 +3320,7 @@ fun BitChordDesktopApp() {
                 backdrop = { transparentBase ->
                     val ambientArtworkUrl = replaySummary.songs.firstOrNull()?.song?.thumbnailUrl
                         .takeIf { overlays.replay }
-                        ?: homeHoverArt.takeIf { destination == DesktopDestination.LISTEN_NOW && hoverEffectsOn }
+                        ?: homeHoverArt.takeIf { hoverEffectsOn }
                         ?: selectedSong?.thumbnailUrl.takeIf { ambientBackdrop }
                     DesktopPageBackdrop(
                         artworkUrl = ambientArtworkUrl,
@@ -3942,7 +3944,7 @@ fun BitChordDesktopApp() {
                             sourceName = playback.streamSourceId?.let { id ->
                                 sourceConfigs.firstOrNull { it.id == id }?.displayName
                             },
-                            pipeline = playbackEngine.pipeline(),
+                            pipeline = DesktopPlayerHost.pipeline.collectAsState().value,
                             onDismiss = { overlays.pipeline = false },
                         )
                     }
@@ -4586,7 +4588,9 @@ fun BitChordDesktopApp() {
                         destination == DesktopDestination.DOWNLOADS -> Box(Modifier.fillMaxSize()) {
                             DesktopDownloadsPage(
                                 downloads = downloads,
-                                onSongClick = { playSong(it, source = DesktopQueueSource(DesktopStrings["downloads", "Downloads"], PlaybackSourceType.BROWSE)) },
+                                onSongClick = { list, song ->
+                                    playSongs(list, list.indexOf(song).coerceAtLeast(0), DesktopQueueSource(DesktopStrings["downloads", "Downloads"], PlaybackSourceType.BROWSE))
+                                },
                                 contentPadding = contentPadding,
                                 menu = { song -> songMenu(song) },
                             )
@@ -4604,7 +4608,11 @@ fun BitChordDesktopApp() {
                         }
                         destination == DesktopDestination.LOCAL_MUSIC -> DesktopLocalMusicPage(
                             songs = localSongs,
-                            onSongClick = { playSong(it, source = DesktopQueueSource(DesktopStrings["local_music", "Local Music"], PlaybackSourceType.BROWSE)) },
+                            // The list as shown (sort and filter) is the queue, so Next moves through it:
+                            // a lone file left Next with nothing, since AutoPlay can't build on a local file.
+                            onSongClick = { list, song ->
+                                playSongs(list, list.indexOf(song).coerceAtLeast(0), DesktopQueueSource(DesktopStrings["local_music", "Local Music"], PlaybackSourceType.BROWSE))
+                            },
                             contentPadding = contentPadding,
                             menu = { song -> songMenu(song) },
                         )
@@ -5000,10 +5008,25 @@ private fun DesktopSidebarItem(
     onClick: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    // A playlist row tints the page to its cover under the mouse, as Home's cards do.
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val reportArt = LocalCardHoverArt.current
+    if (artwork != null && reportArt != null) {
+        LaunchedEffect(hovered) {
+            if (hovered) {
+                reportArt(artwork, true)
+            } else {
+                kotlinx.coroutines.delay(160)
+                reportArt(artwork, false)
+            }
+        }
+    }
     Box {
         Row(
             Modifier
                 .fillMaxWidth()
+                .hoverable(hover)
                 .desktopHoverFill()
                 .clip(RoundedCornerShape(7.dp))
                 .background(if (selected) Color.White.copy(alpha = 0.12f) else Color.Transparent)
@@ -5846,7 +5869,7 @@ private fun DesktopHistoryPage(
 @Composable
 private fun DesktopDownloadsPage(
     downloads: List<Song>,
-    onSongClick: (Song) -> Unit,
+    onSongClick: (List<Song>, Song) -> Unit,
     contentPadding: PaddingValues,
     menu: (@Composable (Song) -> Unit)? = null,
 ) {
@@ -5867,7 +5890,7 @@ private fun DesktopDownloadsPage(
 @Composable
 private fun DesktopLocalMusicPage(
     songs: List<Song>,
-    onSongClick: (Song) -> Unit,
+    onSongClick: (List<Song>, Song) -> Unit,
     contentPadding: PaddingValues,
     title: String = "Local Music",
     subtitle: String = "Audio files found in Music and Downloads",
@@ -5958,9 +5981,9 @@ private fun DesktopLocalMusicPage(
                     Text(drillDown!!.first, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(6.dp))
-                DesktopLibrarySongContent(drillDown!!.second, view, onSongClick, menu)
+                DesktopLibrarySongContent(drillDown!!.second, view, { onSongClick(drillDown!!.second, it) }, menu)
             } else when (selectedTab) {
-                0 -> DesktopLibrarySongContent(filteredSongs, view, onSongClick, menu)
+                0 -> DesktopLibrarySongContent(filteredSongs, view, { onSongClick(filteredSongs, it) }, menu)
                 1 -> DesktopLibraryGroupingContent(artists, view, onGroupClick = { drillDown = it })
                 else -> DesktopLibraryGroupingContent(albums, view, onGroupClick = { drillDown = it })
             }
