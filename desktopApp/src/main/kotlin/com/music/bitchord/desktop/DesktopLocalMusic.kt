@@ -84,7 +84,10 @@ object DesktopLocalMusic {
                 files.filter(Files::isRegularFile)
                     .filter { it.extension.lowercase() in supportedExtensions }
                     .filter { !filterNonMusic || isMusic(it) }
-                    .forEach { path -> add(path.toSong()) }
+                    .toList()
+                    // Parallel: the first scan of a library opens every file once for its cover.
+                    .parallelStream().map { it.toSong() }.toList()
+                    .forEach(::add)
             }
         }
     }
@@ -139,7 +142,11 @@ object DesktopLocalMusic {
             videoId = "local:$identity",
             title = parsed.title,
             artist = parsed.artist,
-            thumbnailUrl = null,
+            thumbnailUrl = DesktopLocalArtwork.urlFor(
+                absolutePath,
+                attributes?.size() ?: 0L,
+                modified?.toEpochMilli() ?: 0L,
+            ),
             localUri = absolutePath.toUri().toString(),
             localPath = absolutePath.toString(),
             localDateAddedSeconds = added.epochSecond,

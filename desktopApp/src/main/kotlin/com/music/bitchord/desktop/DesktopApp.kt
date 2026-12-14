@@ -280,7 +280,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bitchord.desktopapp.generated.resources.Res
 import bitchord.desktopapp.generated.resources.logo
-import bitchord.desktopapp.generated.resources.logo_mark
 import bitchord.desktopapp.generated.resources.inter_bold
 import bitchord.desktopapp.generated.resources.inter_extrabold
 import bitchord.desktopapp.generated.resources.inter_medium
@@ -4563,13 +4562,6 @@ private fun DesktopTopBar(
                     .padding(start = 14.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // The mark leads the player's own controls, now that the sidebar runs to the top.
-                Image(
-                    painter = painterResource(Res.drawable.logo_mark),
-                    contentDescription = "Brio",
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(Modifier.width(14.dp))
                 DesktopToolbarButton(onClick = onBack, enabled = canGoBack, size = 32.dp) {
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
@@ -4878,6 +4870,29 @@ private fun DesktopSidebar(
         Column(
             Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = if (inlineCaption) 4.dp else 16.dp, bottom = 16.dp),
         ) {
+            // Brio's name at the head of the sidebar; a click goes home, as an app's logo does.
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) }
+                    .padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    painter = painterResource(Res.drawable.logo),
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Brio",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.4).sp,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
             DesktopSearchField(
                 query = query,
                 onQueryChange = onQueryChange,
@@ -6781,6 +6796,12 @@ private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Image(
+        painter = painterResource(Res.drawable.logo),
+        contentDescription = "Brio",
+        modifier = Modifier.padding(top = 28.dp).size(48.dp),
+    )
     Text(
         text = buildAnnotatedString {
             append("brio $version  ")
@@ -6802,8 +6823,9 @@ private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
         style = MaterialTheme.typography.labelSmall,
         color = DesktopSecondary,
         textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp),
     )
+    }
 }
 
 /** Where Brio lives; bug reports go here rather than to ReChord. */
