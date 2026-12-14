@@ -626,6 +626,9 @@ compose.desktop {
                 rpmLicenseType = "GPL-3.0"
             }
 
+            // Shown in the installer, which also gives the Windows setup its Welcome/Finish screens.
+            licenseFile.set(rootProject.file("LICENSE"))
+
             windows {
                 iconFile.set(project.file("packaging/icons/AppIcon.ico"))
                 upgradeUuid = "3b7e9a52-1c4d-4f86-a0e2-7d5c9b14e6f3"

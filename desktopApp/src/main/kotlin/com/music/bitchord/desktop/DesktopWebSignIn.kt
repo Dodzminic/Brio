@@ -10,6 +10,9 @@ import javafx.geometry.Insets
 import javafx.scene.Scene
 import javafx.scene.control.Button
 import javafx.scene.control.Label
+import javafx.scene.control.ProgressBar
+import javafx.scene.layout.VBox
+import javafx.stage.Screen
 import javafx.scene.layout.BorderPane
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Priority
@@ -93,6 +96,15 @@ internal object DesktopWebSignIn {
         private val confirm = Button("Use this profile")
         // The page's host, since the window has no address bar to show it.
         private val where = Label().apply { style = "-fx-text-fill: #aaaaaa;" }
+        // What to do next, in words: the listener should never have to guess the window is waiting on them.
+        private val hint = Label().apply {
+            isWrapText = true
+            style = "-fx-font-size: 13px; -fx-padding: 10 12 10 12; -fx-background-color: #1f1f1f; -fx-text-fill: #ffffff;"
+            maxWidth = Double.MAX_VALUE
+        }
+        // Google's page is heavy for Java's built-in browser; a moving bar shows it is loading, not stuck.
+        private val progress = ProgressBar().apply { maxWidth = Double.MAX_VALUE; prefHeight = 4.0 }
+        private var loadStartedMs = 0L
         private var view: WebView? = null
         private var storage: Path? = null
         private var done = false
@@ -107,8 +119,11 @@ internal object DesktopWebSignIn {
                 confirm.setOnAction { youtubeSession()?.let { complete(Result.success(it)) } }
                 bar.children += confirm
             }
+            root.top = VBox(hint, progress)
             root.bottom = bar
-            stage.scene = Scene(root, 480.0, 760.0)
+            // Tall enough for Google's whole form, but never taller than the screen.
+            val screen = Screen.getPrimary().visualBounds
+            stage.scene = Scene(root, 520.0, minOf(840.0, screen.height - 40.0))
             // Closing the window is the listener cancelling.
             stage.setOnHidden { cancel() }
             load()
@@ -132,10 +147,31 @@ internal object DesktopWebSignIn {
             val engine = next.engine
             engine.userDataDirectory = folder.toFile()
             engine.locationProperty().addListener { _, _, url -> where.text = hostOf(url) }
+            progress.progressProperty().bind(engine.loadWorker.progressProperty())
             engine.loadWorker.stateProperty().addListener { _, _, state ->
-                if (state == Worker.State.SUCCEEDED && view === next) onPage(engine.location.orEmpty())
+                if (view !== next) return@addListener
+                when (state) {
+                    Worker.State.RUNNING -> {
+                        loadStartedMs = System.currentTimeMillis()
+                        progress.isVisible = true
+                    }
+                    Worker.State.SUCCEEDED, Worker.State.FAILED -> {
+                        progress.isVisible = false
+                        DesktopTrackLog.log(
+                            "sign-in: ${hostOf(engine.location.orEmpty())} ${state.name.lowercase()} " +
+                                "in ${System.currentTimeMillis() - loadStartedMs} ms",
+                        )
+                        if (state == Worker.State.SUCCEEDED) onPage(engine.location.orEmpty())
+                    }
+                    else -> Unit
+                }
             }
             confirm.isDisable = true
+            hint.text = when (service) {
+                Service.YOUTUBE_MUSIC -> "Step 1 of 2: sign in with your Google account. " +
+                    "It can take a few seconds to load."
+                Service.SPOTIFY -> "Sign in to Spotify. This window closes by itself once you're in."
+            }
             root.center = next
             engine.load(service.startUrl)
         }
@@ -144,8 +180,20 @@ internal object DesktopWebSignIn {
             when (service) {
                 // Reaching YouTube Music only enables confirming: a multi-channel login may still be
                 // choosing its identity on this page.
-                Service.YOUTUBE_MUSIC ->
-                    confirm.isDisable = !url.startsWith("https://music.youtube.com") || youtubeSession() == null
+                Service.YOUTUBE_MUSIC -> {
+                    val ready = url.startsWith("https://music.youtube.com") && youtubeSession() != null
+                    confirm.isDisable = !ready
+                    // Lit up once it can be pressed, so the last step is impossible to miss.
+                    confirm.style = if (ready) {
+                        "-fx-background-color: #ff0033; -fx-text-fill: white; -fx-font-weight: bold;"
+                    } else {
+                        ""
+                    }
+                    if (ready) {
+                        hint.text = "Step 2 of 2: you're signed in. Pick a channel on the page if you have " +
+                            "more than one, then press \"Use this profile\" below."
+                    }
+                }
                 Service.SPOTIFY -> if (url.startsWith("https://open.spotify.com")) {
                     spotifySession()?.let { complete(Result.success(it)) }
                 }
