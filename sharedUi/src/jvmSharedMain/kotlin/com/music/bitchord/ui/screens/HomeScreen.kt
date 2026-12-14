@@ -714,7 +714,8 @@ fun CompactTrackRow(
             .fillMaxWidth()
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress)
-            .padding(vertical = 4.dp),
+            // With a mouse the hover highlight wraps the row, so the art gets room inside it.
+            .padding(horizontal = if (LocalCardHoverArt.current != null) 6.dp else 0.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.trackArtSize(48.dp, isVideo)) {

@@ -3303,6 +3303,7 @@ fun BitChordDesktopApp() {
             LocalNowPlaying provides selectedSong,
             // Home tints itself to the cover under the mouse; the last one stays until another.
             LocalCardHoverArt provides { url: String -> homeHoverArt = url },
+            androidx.compose.foundation.LocalIndication provides DesktopIndication,
         ) {
             DesktopFrame(
                 // The phone's page is black, not the near-black of its cards.
