@@ -3045,6 +3045,10 @@ fun BitChordDesktopApp() {
             volume = it
             persistence.saveString("volume", it.toString())
         }
+        DesktopPlayerHost.openEqualizer = {
+            openSettings()
+            overlays.settingsPage = DesktopSettingsPage.EQUALIZER
+        }
     }
 
     // The engine's measured stream, as the player's quality badge and stats line read it.
@@ -4680,10 +4684,11 @@ internal fun DesktopToolbarButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     size: Dp = 36.dp,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     Box(
-        Modifier
+        modifier
             .size(size)
             .clip(CircleShape)
             .desktopHoverWash()

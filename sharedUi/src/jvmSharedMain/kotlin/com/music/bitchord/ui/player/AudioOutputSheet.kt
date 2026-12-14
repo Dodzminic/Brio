@@ -1,5 +1,9 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.components.pointerPop
+import com.music.bitchord.ui.components.rememberHoverLevel
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -151,6 +155,15 @@ internal fun AudioOutputSheet(
         Spacer(Modifier.height(10.dp))
         VolumeRow(routeKey = outputs)
 
+        PlayerPlatform.host.openEffects?.let { openEffects ->
+            Spacer(Modifier.height(6.dp))
+            AudioOutputOptionRow(
+                icon = Icons.Rounded.Equalizer,
+                title = stringResource(Res.string.audio_effects),
+                subtitle = stringResource(Res.string.audio_effects_subtitle),
+                onClick = openEffects,
+            )
+        }
         Spacer(Modifier.height(6.dp))
         AudioPipelineRow(onClick = onOpenPipeline)
     }
@@ -186,15 +199,18 @@ fun AudioOutputOptionRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val hover by rememberHoverLevel(interaction)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.38f)
+            .pointerPop(interaction, hoverScale = 1.01f, pressScale = 0.98f)
             .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = if (active) 0.10f else 0.05f))
+            .background(Color.White.copy(alpha = (if (active) 0.10f else 0.05f) + 0.05f * hover))
             .clickable(
                 enabled = enabled,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
             ) {
                 haptics.play(Haptic.Select)

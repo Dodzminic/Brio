@@ -168,6 +168,9 @@ interface PlayerHost {
     @Composable
     fun AudioPipelineDialog(hazeState: HazeState, isPlaying: Boolean, onDismiss: () -> Unit)
 
+    /** Opens the platform's equalizer and sound effects from the output drawer; null hides the row. */
+    val openEffects: (() -> Unit)? get() = null
+
     /** The platform's existing spatial-audio setting, shown in the output drawer. */
     @Composable
     fun SpatialAudioControl() = Unit

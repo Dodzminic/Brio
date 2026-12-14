@@ -1,6 +1,29 @@
 package com.music.bitchord.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import com.music.bitchord.ui.components.LocalReduceMotion
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -141,6 +164,8 @@ internal fun DesktopDialogPanel(
     onDismiss: () -> Unit,
     maxWidth: Int,
     popup: Boolean = false,
+    /** The X in the corner; off for a panel whose own header already has one. */
+    showClose: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!popup && LocalDesktopPanelIsPage.current) {
@@ -150,16 +175,49 @@ internal fun DesktopDialogPanel(
         )
         return
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // Closing plays the arrival backwards, faster, and only then takes the panel away.
+    val scope = rememberCoroutineScope()
+    val shown = remember { Animatable(1f) }
+    val still = LocalReduceMotion.current
+    var closing by remember { mutableStateOf(false) }
+    val currentDismiss by rememberUpdatedState(onDismiss)
+    val close: () -> Unit = {
+        if (!closing) {
+            closing = true
+            scope.launch {
+                shown.animateTo(0f, tween(if (still) 90 else 150, easing = PopInEasing))
+                currentDismiss()
+            }
+        }
+    }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Box(
+        Modifier
+            .fillMaxSize()
+            // Escape closes it the same animated way; preview, so a text field inside still gets it last.
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    close()
+                    true
+                } else {
+                    false
+                }
+            }
+            .focusRequester(focus)
+            .focusable(),
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .desktopFadeIn()
+                .graphicsLayer { alpha = shown.value }
                 .background(DesktopScrim)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onDismiss,
+                    onClick = close,
                 ),
         )
         val shape = RoundedCornerShape(20.dp)
@@ -168,6 +226,14 @@ internal fun DesktopDialogPanel(
                 .widthIn(max = maxWidth.dp)
                 .fillMaxWidth()
                 .desktopPopIn()
+                .graphicsLayer {
+                    alpha = shown.value
+                    if (!still) {
+                        val scale = 0.96f + 0.04f * shown.value
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                }
                 .desktopCard(shape),
         ) {
             // Behind the content rather than around it, so it swallows clicks on the panel's own
@@ -188,6 +254,16 @@ internal fun DesktopDialogPanel(
                 // A prompt opened from a page is a card, and so is anything it opens in turn.
                 CompositionLocalProvider(LocalDesktopPanelIsPage provides false) {
                     content()
+                }
+            }
+            if (showClose) {
+                DesktopToolbarButton(onClick = close, size = 32.dp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp)) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        DesktopStrings["close", "Close"],
+                        tint = DesktopSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }

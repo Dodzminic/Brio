@@ -85,7 +85,7 @@ internal fun DesktopListenTogetherDialog(autoplayEnabled: Boolean, onDismiss: ()
         if (serverDraft == server || serverDraft.isBlank()) serverDraft = server
     }
 
-    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 920) {
+    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 920, showClose = false) {
         Column(desktopPanelBody(cardMax = 760.dp, cardMin = 560.dp, fill = true)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = panelInset(28.dp), end = panelInset(18.dp), top = 22.dp, bottom = 16.dp),

@@ -89,6 +89,10 @@ internal object DesktopPlayerHost : PlayerHost {
     @Volatile
     var onVolumeChange: (Float) -> Unit = { volumeLevel.value = it }
 
+    /** Set by the app: opens Settings at the equalizer. */
+    var openEqualizer: (() -> Unit)? = null
+    override val openEffects: (() -> Unit)? get() = openEqualizer
+
     override val volume: SystemVolume = object : SystemVolume {
         override val level: StateFlow<Float> = volumeLevel.asStateFlow()
         override fun set(level: Float) = onVolumeChange(level.coerceIn(0f, 1f))
