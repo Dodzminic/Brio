@@ -32,7 +32,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
+import androidx.compose.ui.unit.DpSize
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
 import bitchord.desktopapp.generated.resources.Res
 import bitchord.desktopapp.generated.resources.logo
 import java.awt.Dimension
@@ -87,12 +92,36 @@ fun main() {
     desktopMain()
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 private fun desktopMain() = application {
     // Closing puts the window away rather than ending the process, while there is a tray icon to
     // bring it back from — see [DesktopWindowVisibility].
     val visible by DesktopWindowVisibility.visible.collectAsState()
-    val state = rememberWindowState(width = 1_220.dp, height = 780.dp)
+    // The way it was left; see [DesktopWindowMemory]. A first start opens maximized.
+    val remembered = remember { DesktopWindowMemory.load() }
+    val state = remember {
+        WindowState(
+            position = remembered?.bounds?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition.PlatformDefault,
+            size = remembered?.bounds?.let { DpSize(it.width.dp, it.height.dp) } ?: DpSize(1_220.dp, 780.dp),
+        )
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { Triple(state.placement, state.position, state.size) }
+            .debounce(600)
+            .collect { (placement, position, size) ->
+                if (state.isMinimized || DesktopWindowMode.fullScreen.value) return@collect
+                val maximized = placement == WindowPlacement.Maximized
+                val bounds = if (!maximized && position is WindowPosition.Absolute) {
+                    Rectangle(
+                        position.x.value.roundToInt(), position.y.value.roundToInt(),
+                        size.width.value.roundToInt(), size.height.value.roundToInt(),
+                    )
+                } else {
+                    null
+                }
+                DesktopWindowMemory.save(bounds, maximized)
+            }
+    }
     LaunchedEffect(visible) {
         if (visible && state.isMinimized) {
             state.isMinimized = false
@@ -197,7 +226,11 @@ private fun desktopMain() = application {
                 openingSize.width.value.roundToInt().coerceAtMost(usable.width),
                 openingSize.height.value.roundToInt().coerceAtMost(usable.height),
             )
-            if (DesktopPlatform.isWindows && DesktopWindowsFrame.install("Brio")) {
+            val nativeFrame = DesktopPlatform.isWindows && DesktopWindowsFrame.install("Brio")
+            if (remembered?.maximized != false && !DesktopWindowMode.maximized.value) {
+                if (!DesktopWindowsFrame.toggleMaximize()) DesktopWindowMode.toggleMaximized()
+            }
+            if (nativeFrame) {
                 DesktopWindowBackdrop.apply()
                 launch { DesktopTaskbarButtons.run() }
             } else if (DesktopPlatform.isMac && DesktopMacFrame.install(composeWindow)) {

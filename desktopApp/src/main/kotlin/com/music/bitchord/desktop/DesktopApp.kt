@@ -5503,13 +5503,23 @@ private fun DesktopFrame(
                                     },
                                 ) { sidebar() }
                             }
+                            Column(Modifier.weight(1f).fillMaxHeight()) {
+                            // With panels the bar sits on the ground above the page, as Spotify's
+                            // does, so the window buttons meet the window's own corner, not a gap.
+                            if (panelled) topBar(compact)
                             Column(
                                 Modifier
+                                    .fillMaxWidth()
                                     .weight(1f)
-                                    .fillMaxHeight()
-                                    .then(if (panelled) Modifier.padding(8.dp).clip(panelShape).background(panelFill) else Modifier),
+                                    .then(
+                                        if (panelled) {
+                                            Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(panelShape).background(panelFill)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                             ) {
-                            topBar(compact)
+                            if (!panelled) topBar(compact)
                             Row(Modifier.fillMaxWidth().weight(1f)) {
                                 Box(
                                     Modifier
@@ -5556,6 +5566,7 @@ private fun DesktopFrame(
                                             },
                                         ),
                                 ) { trailing() }
+                            }
                             }
                             }
                         }
