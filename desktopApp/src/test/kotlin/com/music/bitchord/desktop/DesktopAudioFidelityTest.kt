@@ -301,5 +301,11 @@ class DesktopAudioPipelineFidelityTest {
         assertEquals(RouteKind.HDMI, routeKind("LG TV (NVIDIA High Definition Audio)"))
         assertEquals(RouteKind.OTHER, routeKind("Primary Sound Driver"))
         assertEquals(RouteKind.OTHER, routeKind(null))
+        // Windows' own answer wins over a name that gives nothing away.
+        assertEquals(RouteKind.USB, routeKind("Speakers (FiiO K3)", "USB"))
+        assertEquals(RouteKind.BLUETOOTH, routeKind("Headphones", "BTHENUM"))
+        assertEquals(RouteKind.BLUETOOTH, routeKind("Headset", "BTHHFENUM"))
+        assertEquals(RouteKind.HDMI, routeKind("LG TV (NVIDIA High Definition Audio)", "HDAUDIO"))
+        assertEquals(RouteKind.OTHER, routeKind("Speakers (Realtek(R) Audio)", "HDAUDIO"))
     }
 }

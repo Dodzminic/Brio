@@ -157,6 +157,10 @@ internal class DesktopAudioSink {
             }
         }.getOrNull()
 
+    /** How Windows reaches the device; see [DesktopWindowsAudio.deviceBus]. */
+    val deviceBus: String?
+        get() = if (windowsOutput) DesktopWindowsAudio.deviceBus() else null
+
     /** The device's own format, past the Windows mixer; see [DesktopWindowsAudio.deviceFormat]. */
     val deviceFormat: DesktopWindowsAudio.DeviceFormat?
         get() = if (windowsOutput) runCatching { DesktopWindowsAudio.deviceFormat() }.getOrNull() else null

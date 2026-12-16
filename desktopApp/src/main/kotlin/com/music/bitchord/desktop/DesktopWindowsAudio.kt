@@ -79,6 +79,10 @@ internal object DesktopWindowsAudio {
     fun deviceName(): String? =
         if (available) nativeDeviceName().takeIf(String::isNotBlank) else null
 
+    /** How Windows reaches the open device: "USB", "HDAUDIO", "BTHENUM" and so on; null if unknown. */
+    fun deviceBus(): String? =
+        if (available) runCatching { nativeDeviceBus() }.getOrNull()?.takeIf(String::isNotBlank) else null
+
     /**
      * The active render endpoints, keyed by their endpoint id; null when the native library is
      * missing, so the caller can fall back to Java Sound's mixers.
@@ -103,6 +107,7 @@ internal object DesktopWindowsAudio {
     ): Int
 
     @JvmStatic private external fun nativeDevices(): Array<String>
+    @JvmStatic private external fun nativeDeviceBus(): String
     @JvmStatic private external fun nativeWrite(samples: FloatArray, count: Int, gain: Float): Int
     @JvmStatic private external fun nativeFramesPlayed(): Long
     @JvmStatic private external fun nativePause()

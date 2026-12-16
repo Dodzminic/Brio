@@ -1969,6 +1969,7 @@ class DesktopPlaybackEngine(
             outputIsFloat = out.isFloat.takeIf { sink.isOpen },
             outputBytesPerSample = out.bytesPerSample.takeIf { sink.isOpen },
             deviceName = sink.deviceName,
+            deviceBus = sink.deviceBus,
             outputApi = sink.outputApi,
             device = sink.deviceFormat.takeIf { sink.isOpen },
             bufferBytes = sink.bufferBytes,

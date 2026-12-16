@@ -450,6 +450,8 @@ uint64_t g_audio_played_offset = 0;
 std::wstring g_audio_wanted;
 std::wstring g_audio_endpoint_id;
 std::wstring g_audio_device_name;
+// How Windows reaches the device ("USB", "HDAUDIO", "BTHENUM"...), whatever the user named it.
+std::wstring g_audio_device_bus;
 // The format Windows set for the device in Sound settings ("16 bit, 48000 Hz"): shared mode mixes
 // every app and converts the result to this before the DAC. Zero when Windows did not say.
 int g_audio_device_rate = 0;
@@ -594,6 +596,7 @@ void release_client_locked() {
     g_audio_buffer_frames = 0;
     g_audio_endpoint_id.clear();
     g_audio_device_name.clear();
+    g_audio_device_bus.clear();
 }
 
 void release_audio_locked() {
@@ -780,6 +783,10 @@ bool start_client_locked(IMMDevice* device) {
     }
     g_audio_endpoint_id = endpoint_id(device);
     g_audio_device_name = property_string(device, PKEY_Device_FriendlyName);
+    // PKEY_Device_EnumeratorName, spelled out like the format key below.
+    static const PROPERTYKEY enumerator_key = {
+        {0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 24};
+    g_audio_device_bus = property_string(device, enumerator_key);
     read_device_format_locked(device);
     return true;
 }
@@ -1250,6 +1257,14 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeDeviceName(JNIEnv* env
     return env->NewString(
         reinterpret_cast<const jchar*>(g_audio_device_name.c_str()),
         static_cast<jsize>(g_audio_device_name.size()));
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeDeviceBus(JNIEnv* env, jclass) {
+    std::lock_guard<std::mutex> guard(g_audio_mutex);
+    return env->NewString(
+        reinterpret_cast<const jchar*>(g_audio_device_bus.c_str()),
+        static_cast<jsize>(g_audio_device_bus.size()));
 }
 
 JNIEXPORT jstring JNICALL

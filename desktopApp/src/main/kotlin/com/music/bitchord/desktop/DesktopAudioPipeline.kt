@@ -19,6 +19,8 @@ internal data class DesktopAudioPipeline(
     val outputIsFloat: Boolean? = null,
     val outputBytesPerSample: Int? = null,
     val deviceName: String? = null,
+    /** How Windows reaches the device ("USB", "HDAUDIO", "BTHENUM"…); beats guessing from its name. */
+    val deviceBus: String? = null,
     val outputApi: String? = null,
     /**
      * What reaches the DAC after the Windows mixer, which converts every app's audio to the format
@@ -50,7 +52,7 @@ internal data class DesktopAudioPipeline(
         if (equalizerEnabled) add("Equalizer is on")
         if (spatialAudio) add("Spatial audio is on")
         levelingDb?.takeIf { it != 0f }?.let { add("Volume leveling %+.1f dB".format(it)) }
-        if (routeKind(deviceName) == DesktopAudioFidelity.RouteKind.BLUETOOTH) add("Bluetooth re-encodes it")
+        if (routeKind(deviceName, deviceBus) == DesktopAudioFidelity.RouteKind.BLUETOOTH) add("Bluetooth re-encodes it")
     }
 
     /** A lossy source is never the studio master, however exactly it is played. */
@@ -73,7 +75,7 @@ internal data class DesktopAudioPipeline(
         val deviceExact = device?.let { carries(it.isFloat, it.bits) } ?: true
         return DesktopAudioFidelity.assess(
             DesktopAudioFidelity.Inputs(
-                routeKind = routeKind(deviceName),
+                routeKind = routeKind(deviceName, deviceBus),
                 // The decoder hands over float samples: only float output, or integer output at
                 // least as wide as a lossless source, carries them through untouched.
                 outputExact = appExact && deviceExact,
@@ -109,7 +111,14 @@ internal data class DesktopAudioPipeline(
  * Windows tells us only the device's name, so this reads the giveaways in it. Anything unclear,
  * the default "Primary Sound Driver" included, is OTHER rather than a guess.
  */
-internal fun routeKind(deviceName: String?): DesktopAudioFidelity.RouteKind {
+internal fun routeKind(deviceName: String?, bus: String? = null): DesktopAudioFidelity.RouteKind {
+    // What Windows says first: a USB DAC is often named only "Speakers (FiiO K3)", and Bluetooth
+    // headphones only "Headphones". HDAUDIO covers both the built-in jack and HDMI, so the name
+    // still tells those apart.
+    when {
+        bus.equals("USB", ignoreCase = true) -> return DesktopAudioFidelity.RouteKind.USB
+        bus?.startsWith("BTH", ignoreCase = true) == true -> return DesktopAudioFidelity.RouteKind.BLUETOOTH
+    }
     val name = deviceName?.lowercase() ?: return DesktopAudioFidelity.RouteKind.OTHER
     return when {
         listOf("bluetooth", "hands-free", "a2dp").any { it in name } -> DesktopAudioFidelity.RouteKind.BLUETOOTH
