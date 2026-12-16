@@ -29,7 +29,36 @@ FFmpeg and every library come through Gradle. Languages in the repo: **Kotlin** 
 (native bridge), Gradle Kotlin scripts. The Android, TV, Go backend and web folders are ReChord's
 and are not part of Brio's build.
 
-Check the setup in PowerShell: `git --version`, `java -version` (must say 21).
+### Install commands (PowerShell, one at a time)
+
+`winget` comes with Windows 10/11. Accept any prompts; the Build Tools one takes a while.
+
+```powershell
+winget install --id Git.Git -e --source winget
+```
+```powershell
+winget install --id EclipseAdoptium.Temurin.21.JDK -e --source winget --override "ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome /quiet"
+```
+```powershell
+winget install --id Microsoft.VisualStudio.2022.BuildTools -e --source winget --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+```powershell
+winget install --id GitHub.cli -e --source winget
+```
+
+Then **close and reopen PowerShell** so the new tools are found, and check:
+
+```powershell
+git --version
+```
+```powershell
+java -version
+```
+```powershell
+gh auth login
+```
+
+`java -version` must say 21. `gh auth login` signs you in to GitHub so pushes work.
 
 ### First build
 
