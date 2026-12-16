@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import kotlin.math.roundToInt
+
 /**
  * The playback signal chain as it stands right now — what the engine can say about each stage
  * between the stream arriving and the samples reaching the device.
@@ -29,7 +31,34 @@ internal data class DesktopAudioPipeline(
     val spatialAudio: Boolean = false,
     /** ReplayGain or volume normalization, in dB; null when neither touches this track. */
     val levelingDb: Float? = null,
+    /** Brio's own volume, applied to the samples before Windows gets them; 1 is untouched. */
+    val appVolume: Float = 1f,
 ) {
+    /**
+     * Everything known to change the decoded samples on their way to the device, in plain words.
+     * Bit-perfect needs this to be empty, and on Windows it never is: Brio plays through the
+     * shared-mode mixer, which handles every app's audio. The score below weighs these; this
+     * only answers yes or no.
+     */
+    fun bitPerfectBlockers(): List<String> = buildList {
+        if (outputApi == null) return@buildList
+        add("Windows mixes the audio (shared mode)")
+        if (appVolume < 0.999f) add("Brio's volume is at ${(appVolume * 100).roundToInt()}%")
+        if (resampling) add("Brio resamples ${khz(decodedSampleRateHz)} → ${khz(outputSampleRateHz)}")
+        if (windowsResampling) add("Windows resamples ${khz(outputSampleRateHz)} → ${khz(device?.sampleRateHz)}")
+        device?.takeIf { !it.isFloat }?.let { add("Windows converts it to ${it.bits}-bit for the device") }
+        if (equalizerEnabled) add("Equalizer is on")
+        if (spatialAudio) add("Spatial audio is on")
+        levelingDb?.takeIf { it != 0f }?.let { add("Volume leveling %+.1f dB".format(it)) }
+        if (routeKind(deviceName) == DesktopAudioFidelity.RouteKind.BLUETOOTH) add("Bluetooth re-encodes it")
+    }
+
+    /** A lossy source is never the studio master, however exactly it is played. */
+    val lossySource: Boolean
+        get() = sourceFormat?.let { it.codec != null && !it.isLossless } == true
+
+    private fun khz(hz: Int?) = hz?.let { "${it / 1000.0} kHz" } ?: "?"
+
     /** The phone's Fidelity Score, from what this chain is actually doing. */
     fun fidelity(): DesktopAudioFidelity.Assessment {
         val source = sourceFormat

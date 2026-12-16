@@ -1977,6 +1977,7 @@ class DesktopPlaybackEngine(
             // As the processor itself decides: Atmos streams are never widened.
             spatialAudio = spatialEnabled && track?.stream?.isDolbyAtmos != true,
             levelingDb = track?.let { DesktopVolumeLeveling.gainDb(it.replayGain, it.song.videoId) },
+            appVolume = volume,
         )
     }
 

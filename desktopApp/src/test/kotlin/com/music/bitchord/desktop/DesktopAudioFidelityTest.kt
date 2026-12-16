@@ -234,6 +234,39 @@ class DesktopAudioPipelineFidelityTest {
         deviceName = "Primary Sound Driver",
     )
 
+    @Test fun windowsSharedModeIsNeverBitPerfect() {
+        // Even the cleanest path through the Windows mixer is named for what it is.
+        val clean = opusOn16Bit.copy(outputIsFloat = true, outputBytesPerSample = 4, outputApi = "Windows mixer (shared)")
+        assertEquals(listOf("Windows mixes the audio (shared mode)"), clean.bitPerfectBlockers())
+        assertTrue(clean.lossySource)
+    }
+
+    @Test fun everyChangeOnTheWayIsListed() {
+        val busy = opusOn16Bit.copy(
+            outputApi = "Windows mixer (shared)",
+            outputSampleRateHz = 48_000,
+            device = DesktopWindowsAudio.DeviceFormat(44_100, 16, isFloat = false),
+            appVolume = 0.6f,
+            equalizerEnabled = true,
+        )
+        assertEquals(
+            listOf(
+                "Windows mixes the audio (shared mode)",
+                "Brio's volume is at 60%",
+                "Windows resamples 48.0 kHz → 44.1 kHz",
+                "Windows converts it to 16-bit for the device",
+                "Equalizer is on",
+            ),
+            busy.bitPerfectBlockers(),
+        )
+    }
+
+    @Test fun noVerdictBeforeAnythingPlays() {
+        assertEquals(emptyList(), DesktopAudioPipeline().bitPerfectBlockers())
+        val lossless = opusOn16Bit.copy(sourceFormat = DesktopStreamFormat(codec = "flac", sampleRateHz = 44_100, bitDepth = 16))
+        assertEquals(false, lossless.lossySource)
+    }
+
     @Test fun lossyStreamOn16BitOutputLosesPrecisionPoints() {
         val a = opusOn16Bit.fidelity()
         assertEquals(88, a.score)

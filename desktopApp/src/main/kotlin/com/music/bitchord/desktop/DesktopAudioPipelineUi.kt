@@ -57,6 +57,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -95,15 +101,20 @@ internal fun DesktopAudioPipelineDialog(
             )
             val fidelity = pipeline.fidelity()
             DesktopFidelitySummary(fidelity)
+            Spacer(Modifier.height(10.dp))
+            BitPerfectVerdict(pipeline)
             Spacer(Modifier.height(18.dp))
             val still = LocalReduceMotion.current
-            // One clock for the dot travelling down every link, so the chain reads as one signal.
-            val flow = if (still) remember { mutableFloatOf(0.5f) } else rememberInfiniteTransition(label = "signal")
-                .animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "signalDot")
+            // One signal for the whole chain: a pulse that leaves Source and runs, at one steady
+            // speed, through every stage to Output, with a second one half a lap behind it.
+            val flow = if (still) remember { mutableFloatOf(-1f) } else rememberInfiniteTransition(label = "signal")
+                .animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart), label = "signalPulse")
             val linkColor = scoreColor(fidelity.score)
+            val line = remember(flow) { SignalLine(flow) }
+            Column(Modifier.signalLine(line, linkColor)) {
             // The engine's own copy, so Source and Decoder cannot disagree while an upgrade lands.
             val source = pipeline.sourceFormat ?: format
-            PipelineStage(DesktopStrings["pipeline_source", "Source"], Icons.Rounded.CloudDownload, 0, flow, linkColor) {
+            PipelineStage(DesktopStrings["pipeline_source", "Source"], Icons.Rounded.CloudDownload, 0, line, linkColor) {
                 PipelineRow(DesktopStrings["pipeline_format", "Format"], source?.codecLabel)
                 PipelineRow(DesktopStrings["pipeline_bitrate", "Bitrate"], source?.kbps?.let { "$it kbps" })
                 PipelineRow(
@@ -114,7 +125,7 @@ internal fun DesktopAudioPipelineDialog(
                 PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(source?.channels))
                 PipelineRow(DesktopStrings["source", "Source"], sourceName)
             }
-            PipelineStage(DesktopStrings["pipeline_decoder", "Decoder"], Icons.Rounded.Memory, 1, flow, linkColor) {
+            PipelineStage(DesktopStrings["pipeline_decoder", "Decoder"], Icons.Rounded.Memory, 1, line, linkColor) {
                 PipelineRow(DesktopStrings["pipeline_decoder_name", "Decoder"], pipeline.decoderLabel)
                 PipelineRow(
                     DesktopStrings["pipeline_io_rate", "Decoded rate"],
@@ -122,7 +133,7 @@ internal fun DesktopAudioPipelineDialog(
                 )
                 PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.decodedChannels))
             }
-            PipelineStage(DesktopStrings["pipeline_resampler", "Resampler"], Icons.Rounded.GraphicEq, 2, flow, linkColor) {
+            PipelineStage(DesktopStrings["pipeline_resampler", "Resampler"], Icons.Rounded.GraphicEq, 2, line, linkColor) {
                 PipelineRow(
                     DesktopStrings["pipeline_resampler", "Resampler"],
                     // Shared mode is never bit-perfect: Windows mixes and may convert after this.
@@ -136,7 +147,7 @@ internal fun DesktopAudioPipelineDialog(
                     },
                 )
             }
-            PipelineStage(DesktopStrings["pipeline_dsp", "DSP"], Icons.Rounded.Equalizer, 3, flow, linkColor) {
+            PipelineStage(DesktopStrings["pipeline_dsp", "DSP"], Icons.Rounded.Equalizer, 3, line, linkColor) {
                 PipelineRow(
                     DesktopStrings["equalizer", "Equalizer"],
                     if (pipeline.equalizerEnabled) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
@@ -154,7 +165,7 @@ internal fun DesktopAudioPipelineDialog(
                     if (pipeline.skipSilence) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
                 )
             }
-            PipelineStage(DesktopStrings["pipeline_output_device", "Output"], Icons.Rounded.Speaker, 4, flow, linkColor, last = true) {
+            PipelineStage(DesktopStrings["pipeline_output_device", "Output"], Icons.Rounded.Speaker, 4, line, linkColor, last = true) {
                 PipelineRow(DesktopStrings["pipeline_output_api", "Output API"], pipeline.outputApi ?: "—")
                 PipelineRow(DesktopStrings["pipeline_device_name", "Device"], pipeline.deviceName)
                 PipelineRow(
@@ -179,6 +190,7 @@ internal fun DesktopAudioPipelineDialog(
                     pipeline.bufferBytes.takeIf { it > 0 }?.let { "${it / 1024} KB" },
                 )
             }
+            }
         }
     }
 }
@@ -192,7 +204,7 @@ private fun PipelineStage(
     title: String,
     icon: ImageVector,
     index: Int,
-    flow: State<Float>,
+    line: SignalLine,
     lineColor: Color,
     last: Boolean = false,
     content: @Composable () -> Unit,
@@ -214,31 +226,24 @@ private fun PipelineStage(
                 translationY = (1f - shown.value) * 10.dp.toPx()
             },
     ) {
-        // The signal line: the stage's icon, then the link down to the next stage.
+        // The stage's node on the signal line; the line itself is drawn once, behind every stage,
+        // by [signalLine], so the pulse runs through the nodes instead of restarting at each.
         Column(Modifier.width(28.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier
                     .size(26.dp)
+                    .onGloballyPositioned { line.nodes[index] = it.positionInRoot().y + it.size.height / 2f }
+                    .drawBehind {
+                        // Lights up as the pulse passes through.
+                        val lit = line.glow(index, SIGNAL_TAIL.toPx(), 22.dp.toPx())
+                        if (lit > 0f) drawCircle(lineColor.copy(alpha = 0.30f * lit), radius = size.minDimension / 2f + 5.dp.toPx() * lit)
+                    }
                     .clip(CircleShape)
                     .background(lineColor.copy(alpha = 0.14f))
                     .border(1.dp, lineColor.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, null, tint = lineColor, modifier = Modifier.size(14.dp))
-            }
-            if (!last) {
-                Canvas(Modifier.width(2.dp).weight(1f)) {
-                    drawLine(
-                        lineColor.copy(alpha = 0.22f),
-                        Offset(size.width / 2f, 4.dp.toPx()),
-                        Offset(size.width / 2f, size.height - 2.dp.toPx()),
-                        strokeWidth = size.width,
-                        cap = StrokeCap.Round,
-                    )
-                    val y = 4.dp.toPx() + (size.height - 6.dp.toPx()) * flow.value
-                    drawCircle(lineColor.copy(alpha = 0.25f), radius = 4.dp.toPx(), center = Offset(size.width / 2f, y))
-                    drawCircle(lineColor, radius = 2.dp.toPx(), center = Offset(size.width / 2f, y))
-                }
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -511,6 +516,126 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
                     )
                 }
             }
+        }
+    }
+}
+
+/** Where each stage's node sits, and the clock the pulse runs on, for the one line behind them. */
+private class SignalLine(val flow: State<Float>) {
+    /** Node centres, by stage, in root coordinates. */
+    val nodes = mutableStateMapOf<Int, Float>()
+
+    /** The pulse heads, in root coordinates: two, half a lap apart; none when still. */
+    fun heads(tail: Float): List<Float> {
+        val phase = flow.value
+        val ys = nodes.entries.sortedBy { it.key }.map { it.value }
+        if (phase < 0f || ys.size < 2) return emptyList()
+        val first = ys.first()
+        val span = ys.last() - first + tail
+        return listOf(phase, (phase + 0.5f) % 1f).map { first + span * it }
+    }
+
+    /** How lit node [index] is, 0 to 1, from the nearest pulse within [reach]. */
+    fun glow(index: Int, tail: Float, reach: Float): Float {
+        val y = nodes[index] ?: return 0f
+        return heads(tail).maxOfOrNull { (1f - kotlin.math.abs(it - y) / reach).coerceAtLeast(0f) } ?: 0f
+    }
+}
+
+/**
+ * Draws the signal line from the first stage's node to the last, behind the stages, with the
+ * pulses running down it at one steady speed. The line stops short of each node, so the nodes
+ * read as stations the signal passes through. Reduced motion: the line only.
+ */
+private fun Modifier.signalLine(line: SignalLine, color: Color): Modifier {
+    var top = 0f
+    return onGloballyPositioned { top = it.positionInRoot().y }.drawBehind {
+        val centres = line.nodes.entries.sortedBy { it.key }.map { it.value - top }
+        if (centres.size < 2) return@drawBehind
+        val x = 14.dp.toPx()
+        val gap = 16.dp.toPx()
+        val tail = SIGNAL_TAIL.toPx()
+        val heads = line.heads(tail).map { it - top }
+        centres.zipWithNext().forEach { (from, to) ->
+            val a = from + gap
+            val b = to - gap
+            if (b <= a) return@forEach
+            clipRect(top = a, bottom = b) {
+                drawLine(color.copy(alpha = 0.20f), Offset(x, a), Offset(x, b), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                heads.forEach { head ->
+                    // A comet: a soft tail fading up the line behind a bright head.
+                    drawLine(
+                        Brush.verticalGradient(
+                            0f to color.copy(alpha = 0f),
+                            1f to color.copy(alpha = 0.85f),
+                            startY = head - tail,
+                            endY = head,
+                        ),
+                        Offset(x, head - tail),
+                        Offset(x, head),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                    drawCircle(color.copy(alpha = 0.28f), radius = 5.dp.toPx(), center = Offset(x, head))
+                    drawCircle(Color.White.copy(alpha = 0.95f), radius = 1.8.dp.toPx(), center = Offset(x, head))
+                }
+            }
+        }
+    }
+}
+
+private val SIGNAL_TAIL = 56.dp
+
+/**
+ * The plain answer to "is this bit-perfect?", with every reason it is not. The score above says
+ * how much changes; this only says whether anything does.
+ */
+@Composable
+private fun BitPerfectVerdict(pipeline: DesktopAudioPipeline) {
+    val blockers = pipeline.bitPerfectBlockers()
+    if (pipeline.outputApi == null) return
+    val yes = blockers.isEmpty()
+    val tone = if (yes) GOOD_GREEN else Color(0xFFFBBF24)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.035f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "BIT-PERFECT",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp),
+                color = Color.White.copy(alpha = 0.5f),
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                Modifier
+                    .background(tone.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                    .border(0.5.dp, tone.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 9.dp, vertical = 2.dp),
+            ) {
+                Text(if (yes) "Yes" else "No", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = tone)
+            }
+        }
+        blockers.forEach { reason ->
+            Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(4.dp).clip(CircleShape).background(tone.copy(alpha = 0.8f)))
+                Spacer(Modifier.width(8.dp))
+                Text(reason, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp), color = Color.White.copy(alpha = 0.78f))
+            }
+        }
+        if (pipeline.lossySource) {
+            val source = pipeline.sourceFormat
+            Text(
+                "The source is lossy (${listOfNotNull(source?.codecLabel, source?.kbps?.let { "$it kbps" }).joinToString(" · ")}), " +
+                    "so even a bit-perfect path plays a compressed copy, not the studio master.",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
+                color = Color.White.copy(alpha = 0.50f),
+                modifier = Modifier.padding(top = 10.dp),
+            )
         }
     }
 }

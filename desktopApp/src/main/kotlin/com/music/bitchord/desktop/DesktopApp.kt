@@ -3138,7 +3138,7 @@ fun BitChordDesktopApp() {
     }
     // Off the UI thread: reading the output device's name goes into Windows' audio stack, and on
     // the UI thread that call could stall and freeze the whole window on a song change.
-    LaunchedEffect(playback.streamFormat, playback.isPlaying) {
+    LaunchedEffect(playback.streamFormat, playback.isPlaying, playback.volume) {
         DesktopPlayerHost.pipeline.value = withContext(Dispatchers.IO) { playbackEngine.pipeline() }
     }
     DesktopPlayerHost.pipelineDialog = { onDismiss ->
