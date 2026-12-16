@@ -1,11 +1,21 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.data.model.Song
+import com.sun.jna.platform.win32.Guid
+import com.sun.jna.platform.win32.KnownFolders
+import com.sun.jna.platform.win32.Shell32Util
+import java.io.IOException
+import java.nio.file.AccessDeniedException
+import java.nio.file.FileVisitOption
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.SimpleFileVisitor
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.attribute.BasicFileAttributes
 import java.time.Instant
+import java.util.EnumSet
 import java.util.Locale
 import kotlin.io.path.extension
 import kotlin.io.path.nameWithoutExtension
@@ -15,13 +25,27 @@ object DesktopLocalMusic {
     // FFmpeg decodes every one of these; the list only decides what the scan picks up.
     private val supportedExtensions = setOf("aac", "aif", "aiff", "ape", "flac", "m4a", "mp3", "ogg", "opus", "wav", "webm", "wma", "wv")
 
-    fun scan(): List<Song> {
+    /** What a scan found, and what it could not read. The music files themselves are only read. */
+    data class Scan(val songs: List<Song>, val skipped: List<Skipped>)
+
+    /** A folder or file the scan had to pass over, and why, in words. */
+    data class Skipped(val path: String, val reason: String)
+
+    fun scan(): Scan {
         val filterNonMusic = DesktopPersistence().boolean(KEY_FILTER_NON_MUSIC_AUDIO, false)
-        return roots()
+        val skipped = mutableListOf<Skipped>()
+        val songs = roots()
             .filter(Files::isDirectory)
-            .flatMap { scanDirectory(it, filterNonMusic) }
+            .flatMap { scanDirectory(it, filterNonMusic, skipped) }
             .distinctBy(Song::localPath)
             .sortedBy { it.title.lowercase() }
+        if (skipped.isNotEmpty()) {
+            DesktopTrackLog.log(
+                "local music: ${songs.size} songs, ${skipped.size} passed over: " +
+                    skipped.take(5).joinToString { "${it.path} (${it.reason})" },
+            )
+        }
+        return Scan(songs, skipped)
     }
 
     /**
@@ -35,7 +59,16 @@ object DesktopLocalMusic {
         val chosen = folder()
         if (chosen != null) return listOf(chosen)
         val home = Paths.get(System.getProperty("user.home"))
-        return listOf(home.resolve("Music"), home.resolve("Downloads"))
+        // Windows can move Music and Downloads (to OneDrive, another drive), and the profile's
+        // own Music folder is then empty or gone; ask Windows where they really are.
+        val music = knownFolder(KnownFolders.FOLDERID_Music) ?: home.resolve("Music")
+        val downloads = knownFolder(KnownFolders.FOLDERID_Downloads) ?: home.resolve("Downloads")
+        return listOf(music, downloads).distinct()
+    }
+
+    private fun knownFolder(id: Guid.GUID): Path? {
+        if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return null
+        return runCatching { Paths.get(Shell32Util.getKnownFolderPath(id)) }.getOrNull()
     }
 
     /** The folder the listener picked, or null for all of them. */
@@ -73,25 +106,63 @@ object DesktopLocalMusic {
      */
     fun songsFrom(paths: List<Path>): List<Song> = paths.flatMap { path ->
         when {
-            Files.isDirectory(path) -> scanDirectory(path, filterNonMusic = false).sortedBy { it.localPath.orEmpty().lowercase() }
+            Files.isDirectory(path) ->
+                scanDirectory(path, filterNonMusic = false, skipped = mutableListOf())
+                    .sortedBy { it.localPath.orEmpty().lowercase() }
             Files.isRegularFile(path) && path.extension.lowercase() in supportedExtensions -> listOf(path.toSong())
             else -> emptyList()
         }
     }
 
-    private fun scanDirectory(root: Path, filterNonMusic: Boolean): List<Song> = buildList {
-        runCatching {
-            Files.walk(root, 4).use { files ->
-                files.filter(Files::isRegularFile)
-                    .filter { it.extension.lowercase() in supportedExtensions }
-                    .filter { !filterNonMusic || isMusic(it) }
-                    .toList()
-                    // Parallel: the first scan of a library opens every file once for its cover.
-                    .parallelStream().map { it.toSong() }.toList()
-                    .forEach(::add)
+    /**
+     * Every audio file under [root], however deep. Files.walk stopped at four levels and gave up on
+     * the whole root at the first folder it could not open, so one locked folder hid every song.
+     * Here an unreadable folder or file is noted in [skipped] and the walk carries on.
+     */
+    internal fun scanDirectory(root: Path, filterNonMusic: Boolean, skipped: MutableList<Skipped>): List<Song> {
+        val found = audioFilesUnder(root, filterNonMusic, skipped)
+        // Parallel: the first scan of a library opens every file once for its cover. One file that
+        // cannot be read is passed over, not the whole list.
+        return found.parallelStream().map { file ->
+            runCatching { file.toSong() }.getOrElse {
+                synchronized(skipped) { skipped += Skipped(file.toString(), reasonFor(it)) }
+                null
             }
-        }
+        }.toList().filterNotNull()
     }
+
+    /** The audio files under [root], found without opening any of them. */
+    internal fun audioFilesUnder(root: Path, filterNonMusic: Boolean, skipped: MutableList<Skipped>): List<Path> {
+        val found = mutableListOf<Path>()
+        runCatching {
+            // Links are not followed; the depth only stops a pathological tree.
+            Files.walkFileTree(root, EnumSet.noneOf(FileVisitOption::class.java), MAX_DEPTH, object : SimpleFileVisitor<Path>() {
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (attrs.isRegularFile && file.extension.lowercase() in supportedExtensions &&
+                        (!filterNonMusic || isMusic(file))
+                    ) {
+                        found.add(file)
+                    }
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                    skipped += Skipped(file.toString(), reasonFor(exc))
+                    return FileVisitResult.CONTINUE
+                }
+            })
+        }.onFailure { skipped += Skipped(root.toString(), reasonFor(it)) }
+        return found
+    }
+
+    private fun reasonFor(failure: Throwable): String = when (failure) {
+        is AccessDeniedException -> "access denied"
+        is NoSuchFileException -> "no longer there"
+        else -> failure.message?.takeIf(String::isNotBlank) ?: failure.javaClass.simpleName
+    }
+
+    /** Deep enough for any real library; only stops a folder loop from running forever. */
+    private const val MAX_DEPTH = 32
 
     /**
      * Android reads MediaStore's `IS_MUSIC`, `IS_ALARM`, `IS_NOTIFICATION` and `IS_RINGTONE` flags
@@ -102,7 +173,8 @@ object DesktopLocalMusic {
     internal fun isMusic(path: Path): Boolean {
         if (path.extension.lowercase(Locale.ROOT) == "wav") return false
         if (runCatching { Files.size(path) }.getOrDefault(Long.MAX_VALUE) < MIN_MUSIC_BYTES) return false
-        val haystack = path.toString().lowercase(Locale.ROOT)
+        // Windows separators too, or none of the folder markers below could ever match there.
+        val haystack = path.toString().replace('\\', '/').lowercase(Locale.ROOT)
         return NON_MUSIC_MARKERS.none { it in haystack }
     }
 

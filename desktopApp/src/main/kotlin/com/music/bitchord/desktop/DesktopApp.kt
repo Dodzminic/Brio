@@ -2651,7 +2651,7 @@ fun BitChordDesktopApp() {
         // Unpacks the analyser and its models on first run.
         DesktopAnalysisRuntime.ensureStarted()
         DesktopHorizontalScroll.install()
-        localSongs = withContext(Dispatchers.IO) { DesktopLocalMusic.scan() }
+        localSongs = withContext(Dispatchers.IO) { DesktopLocalMusic.scan().songs }
         // A download record is a claim about a folder this app does not own, so it can outlive the
         // file it names. Checked once at startup rather than trusted: a stale entry showed the
         // track as downloaded, refused to fetch it again, and then would not play.
@@ -2695,7 +2695,7 @@ fun BitChordDesktopApp() {
     // Re-scanned when the filter or the folder changes, never on first composition.
     LaunchedEffect(localMusicRevision) {
         if (localMusicRevision == 0) return@LaunchedEffect
-        localSongs = withContext(Dispatchers.IO) { DesktopLocalMusic.scan() }
+        localSongs = withContext(Dispatchers.IO) { DesktopLocalMusic.scan().songs }
         DesktopLocalMusicWatcher.restart()
     }
 
@@ -2703,7 +2703,7 @@ fun BitChordDesktopApp() {
     LaunchedEffect(Unit) {
         DesktopLocalMusicWatcher.restart()
         DesktopLocalMusicWatcher.changes.collect {
-            localSongs = withContext(Dispatchers.IO) { DesktopLocalMusic.scan() }
+            localSongs = withContext(Dispatchers.IO) { DesktopLocalMusic.scan().songs }
         }
     }
 
