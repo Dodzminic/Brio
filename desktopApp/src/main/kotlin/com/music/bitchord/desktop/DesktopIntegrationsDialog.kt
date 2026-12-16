@@ -122,13 +122,17 @@ internal class DesktopSpotifyConnection(
     val onDisconnect: () -> Unit,
 )
 
-/** Android's Spotify group, with Canvas in place of the playlists the desktop does not show yet. */
+/** Android's Spotify group: Canvas, and the account's playlists in the Library. */
 @Composable
 private fun SpotifySection(spotify: DesktopSpotifyConnection) {
     PanelGroup(
         header = "Spotify",
+        // Said plainly because it is true: this rides on Spotify's web player, which Spotify does
+        // not offer to other apps, so it can stop working without notice.
         footer = spotify.error
-            ?: "Sign in to show Spotify Canvas behind your tracks. Playback uses YouTube Music.",
+            ?: "Sign in to show Spotify Canvas behind your tracks and your playlists in the Library. " +
+                "Playback uses YouTube Music. This uses Spotify's web player, not an official Spotify " +
+                "connection, so it may stop working.",
     ) {
         PanelActionRow(
             title = "Spotify",
