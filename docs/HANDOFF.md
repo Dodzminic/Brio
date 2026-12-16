@@ -15,14 +15,36 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
 
 ## Getting started on a new laptop
 
-1. Install JDK 21, Git, and Visual Studio Build Tools (C++), which the native bridge needs.
-2. `git clone https://github.com/Dodzminic/Brio.git` then
-   `git remote add origin https://github.com/dabestakoh/ReChord.git` (read only).
-3. Run from source: `./gradlew :desktopApp:run`
+### Install these (Windows 10/11, 64-bit)
+
+| What | Why | Where |
+|---|---|---|
+| **Git** | get the code, commit, push | https://git-scm.com/download/win (defaults are fine) |
+| **JDK 21** (Eclipse Temurin 21 LTS, x64 `.msi`) | Kotlin/Gradle need Java 21 to build and run Brio | https://adoptium.net — tick **"Set JAVA_HOME variable"** during setup |
+| **Visual Studio 2022 Build Tools** with the **"Desktop development with C++"** workload | compiles Brio's small C++ bridge (window + Windows audio); its bundled CMake and MSVC are what the build looks for | https://visualstudio.microsoft.com/downloads/ → "Build Tools for Visual Studio 2022" |
+| *(optional)* **GitHub CLI** `gh` | sign in to GitHub once so pushes work | https://cli.github.com, then `gh auth login` |
+
+Nothing else is needed: Gradle 8.11.1 downloads itself through `./gradlew`, and Kotlin, Compose,
+FFmpeg and every library come through Gradle. Languages in the repo: **Kotlin** (the app), **C++**
+(native bridge), Gradle Kotlin scripts. The Android, TV, Go backend and web folders are ReChord's
+and are not part of Brio's build.
+
+Check the setup in PowerShell: `git --version`, `java -version` (must say 21).
+
+### First build
+
+1. `git clone https://github.com/Dodzminic/Brio.git` and `cd Brio`
+2. `git remote rename origin fork` (so names match this guide), then
+   `git remote add origin https://github.com/dabestakoh/ReChord.git` (read only, never push).
+3. Run from source: `./gradlew :desktopApp:run` (first run downloads a lot; the window is titled "Brio").
 4. Tests: `./gradlew :desktopApp:test --console=plain -q`
 5. Installer: `./gradlew :desktopApp:packageExe` (can take up to ~30 min), then `./gradlew --stop`.
    Output: `desktopApp/build/compose/binaries/main/exe/Brio-X.Y.Z.exe`. Copy it to
    `Brio-X.Y.Z-windows-x64-setup.exe` before uploading (the update checker looks for that ending).
+6. Optional keys go in `local.properties` (never committed): `LASTFM_API_KEY`, `LASTFM_SECRET`
+   (Last.fm sign-in), `LISTEN_TOGETHER_SERVER`. Releases so far were built without them.
+7. Running a test copy uses the **same settings** as the installed Brio (same registry node).
+   Close the installed Brio before testing, and undo any setting you changed for the test.
 
 ## Rules the owner set
 
@@ -78,6 +100,22 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
   original-design devices inspired by well-known DACs (no real brand names or logos), real knobs
   and switches driving Brio's EQ, and a Home row with "None" first, then the devices.
 - Release notes of each version: `docs/releases/`.
+
+## Continue from here (in this order)
+
+1. **Owner:** publish release **v1.22.3** on GitHub (tag already pushed) with
+   `Brio-1.22.3-windows-x64-setup.exe` and the notes in `docs/releases/` (add a `brio-v1.22.3.md`
+   if missing). Skip publishing 1.22.2; 1.22.3 contains it.
+2. **Owner:** in Brio, Settings → Add a source → add **Lossless Bridge** again (start the bridge
+   app first; it runs on this PC at 127.0.0.1). Turn JioSaavn off if not wanted.
+3. **Test hi-res on a slow connection** (the owner is on a phone hotspot): play a song that
+   upgrades to FLAC, then read the log for `cue 1:` lines. Expected: either the switch happens, or
+   "arrives slower than it plays; keeping the one playing" and the player message about the slow
+   connection. If it misbehaves, fix it from what the log shows.
+4. **Fix the release workflow** `.github/workflows/desktop-release.yml` so it accepts installers
+   named `Brio-…` (it strips a `ReChord-` prefix today, so the check fails harmlessly).
+5. **Virtual DAC feature**: build it from `docs/brio-virtual-dac-plan.md`, starting with the Home
+   row ("None", then the devices) and one device end to end.
 
 ## Useful places in the code
 
