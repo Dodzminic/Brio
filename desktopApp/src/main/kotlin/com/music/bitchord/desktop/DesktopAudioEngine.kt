@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -256,9 +257,21 @@ class DesktopPlaybackEngine(
             val localUrl = DesktopDownloadManager.savedFile(song)?.toAbsolutePath()?.toString()
             val resolved = localUrl?.let { Result.success(DesktopLiveResolution(DesktopStream(it))) }
                 ?: DesktopMusicSources.resolveLive(song, audioQuality, excludedSourceId)
+            // A newer load cancelled this one while it resolved. Its result, a failure included (the
+            // cancellation itself comes back as one), is not this player's state any more: written
+            // anyway, it put the old song and a "was cancelled" error over the one now playing.
+            if (!isActive) {
+                resolved.getOrNull()?.pendingSubstitute?.cancel()
+                return@launch
+            }
             resolved.fold(
                 onSuccess = { live ->
                     val opened = openTrack(song, live.stream, startAtMs)
+                    if (!isActive) {
+                        opened.getOrNull()?.decoder?.close()
+                        live.pendingSubstitute?.cancel()
+                        return@launch
+                    }
                     opened.fold(
                         onSuccess = { track ->
                             searchingBetterFor = song.videoId.takeIf { live.pendingSubstitute != null }
