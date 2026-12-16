@@ -59,6 +59,28 @@ class DesktopDecodeAheadTest {
     }
 
     @Test
+    fun `awaitAudio says whether a copy produced sound, without taking any`() {
+        val playing = ahead(CountingSource(blocks = 3))
+        assertTrue(playing.awaitAudio(2_000))
+        // Nothing was taken: the first block is still the first one played.
+        assertEquals(0f, playing.readSamples()!![0])
+        playing.close()
+
+        // A copy that ends before any sound, as a broken stream does, is refused rather than
+        // handed over to end the song early.
+        val empty = ahead(CountingSource(blocks = 0))
+        assertEquals(false, empty.awaitAudio(2_000))
+        empty.close()
+
+        // One still waiting on the network when time runs out is refused too.
+        val stalled = CountingSource(blocks = 3).apply { stall = CountDownLatch(1) }
+        val waiting = ahead(stalled)
+        assertEquals(false, waiting.awaitAudio(50))
+        stalled.stall?.countDown()
+        waiting.close()
+    }
+
+    @Test
     fun `holds a copy, not the decoder's reused buffer`() {
         val reader = ahead(CountingSource(blocks = 3))
         val first = reader.readSamples()!!

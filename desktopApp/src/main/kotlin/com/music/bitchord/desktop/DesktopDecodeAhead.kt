@@ -87,6 +87,16 @@ internal class DesktopDecodeAhead(
         block
     }
 
+    /**
+     * Waits up to [timeoutMs] for decoded audio without taking any. False when the decoder ended or
+     * failed first, or ran out of time — a copy that would play only silence or skip straight on.
+     */
+    fun awaitAudio(timeoutMs: Long): Boolean = lock.withLock {
+        var left = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (queue.isEmpty() && !ended && !closed && left > 0) left = ready.awaitNanos(left)
+        queue.isNotEmpty()
+    }
+
     /** Moves to [micros]; whatever was decoded ahead of the old position is thrown away. */
     fun seek(micros: Long): Boolean {
         lock.withLock {

@@ -3470,8 +3470,9 @@ fun BitChordDesktopApp() {
                 },
                 playerBar = {
                     Column {
-                    // A playback problem the listener has to act on, such as a lost audio device.
-                    playback.error?.takeIf { !playback.isPlaying }?.let { DesktopPlaybackNotice(it) }
+                    // A playback problem worth knowing about, such as a lost device or a failed
+                    // switch of version; cleared when play is pressed or the next track starts.
+                    playback.error?.let { DesktopPlaybackNotice(it) }
                     val current = selectedSong
                     if (current != null) {
                         DesktopPlayerBar(
@@ -8769,7 +8770,7 @@ internal val DesktopEaseOut = androidx.compose.animation.core.CubicBezierEasing(
 /** iOS-like drawer curve: moves at once and glides in, for the full-window player sheet. */
 internal val DesktopEaseDrawer = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
-/** One line above the player bar while playback is stopped by a problem; gone once it plays. */
+/** One line above the player bar while a playback problem stands; see [DesktopPlaybackState.error]. */
 @Composable
 private fun DesktopPlaybackNotice(message: String) {
     Text(

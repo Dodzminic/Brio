@@ -382,17 +382,22 @@ class DesktopPlaybackEngine(
         scope.launch {
             openTrack(song, stream, positionMs).fold(
                 onSuccess = { track ->
+                    val cued = cueAtPlayhead(song, track, positionMs)
                     val latest = _state.value
                     if (latest.song?.videoId != song.videoId) {
                         track.decoder.close()
                         return@fold
                     }
-                    // Resolving and opening the better rendition can take a few seconds. Hand it
-                    // over at the live playhead rather than jumping back to the position at which
-                    // the upgrade was first offered.
-                    if (kotlin.math.abs(latest.positionMs - positionMs) >= UPGRADE_RESEEK_THRESHOLD_MS) {
-                        track.decoder.seek(latest.positionMs * 1_000)
-                        track.startUs = latest.positionMs * 1_000
+                    if (!cued) {
+                        // The old copy is still playing; it stays, rather than handing over to a
+                        // copy that would go silent or end the song early and skip to the next.
+                        track.decoder.close()
+                        DesktopTrackLog.log(
+                            "the copy of '${song.title}' from ${DesktopMusicSources.sourceNameFor(stream)} " +
+                                "gave no audio; keeping the one playing",
+                        )
+                        _state.update { it.copy(error = "Could not switch version: that copy would not play") }
+                        return@fold
                     }
                     commands += Command.ReplaceCurrent(track, playWhenReady = latest.isPlaying)
                 },
@@ -407,6 +412,33 @@ class DesktopPlaybackEngine(
                 },
             )
         }
+    }
+
+    /**
+     * Brings a freshly opened copy of the playing song to the live playhead with audio already
+     * decoded, so the swap is heard as a seamless change, not a gap. Resolving and opening it can
+     * take a few seconds, and reaching sound after a seek takes a network round trip of its own,
+     * so the second try aims that far ahead. False when the copy produced no audio.
+     */
+    private suspend fun cueAtPlayhead(song: Song, track: Track, openedAtMs: Long): Boolean {
+        var cuedAtMs = openedAtMs
+        var lastWaitMs = 0L
+        repeat(CUE_ATTEMPTS) { attempt ->
+            val live = _state.value
+            if (live.song?.videoId != song.videoId) return false
+            val wantedMs = live.positionMs + if (live.isPlaying) lastWaitMs else 0L
+            if (kotlin.math.abs(wantedMs - cuedAtMs) >= UPGRADE_RESEEK_THRESHOLD_MS) {
+                track.decoder.seek(wantedMs * 1_000)
+                track.startUs = wantedMs * 1_000
+                cuedAtMs = wantedMs
+            } else if (attempt > 0) {
+                return true
+            }
+            val began = System.nanoTime()
+            if (!withContext(Dispatchers.IO) { track.decoder.awaitAudio(CUE_TIMEOUT_MS) }) return false
+            lastWaitMs = (System.nanoTime() - began) / 1_000_000
+        }
+        return true
     }
 
     /** Re-opens the current track, keeping the playhead. */
@@ -1946,6 +1978,10 @@ class DesktopPlaybackEngine(
 
         /** Avoid a decoder seek for sub-tick drift while an upgraded rendition is opening. */
         private const val UPGRADE_RESEEK_THRESHOLD_MS = 250L
+        /** Tries at bringing a swapped-in copy to the playhead; see [cueAtPlayhead]. */
+        private const val CUE_ATTEMPTS = 2
+        /** How long a swapped-in copy may take to produce sound before it is given up on. */
+        private const val CUE_TIMEOUT_MS = 10_000L
         /** How long the output may fail to play before playback pauses and says so. */
         private const val DEVICE_LOST_PAUSE_MS = 3_000L
 
