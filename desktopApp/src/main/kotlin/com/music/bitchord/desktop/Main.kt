@@ -199,6 +199,13 @@ private fun desktopMain() = application {
             } else if (DesktopPlatform.isMac && DesktopMacFrame.install(composeWindow)) {
                 DesktopWindowBackdrop.apply()
             }
+            // Skia's context only exists once the first frame is drawn.
+            launch {
+                repeat(40) {
+                    if (DesktopGpuCache.limit(composeWindow)) return@launch
+                    kotlinx.coroutines.delay(250)
+                }
+            }
         }
         val actions = remember {
             DesktopWindowActions(
