@@ -62,6 +62,7 @@ fun main() {
     // The Spotify library both apps share, on the tokens the web player mints in JavaFX.
     SpotifyLibrary.auth = SpotifyLibrary.Auth {
         DesktopSpotifyToken.accessToken()?.let { SpotifyLibrary.Tokens(it, DesktopSpotifyToken.clientToken()) }
+            ?: throw IllegalStateException(DesktopSpotifyToken.failure() ?: "Spotify sign-in expired")
     }
     // Desktop follows its own language picker (zh-Hant / zh-Hans preserved).
     com.music.bitchord.data.innertube.Innertube.appLanguage = { DesktopStrings.resolvedTag() }

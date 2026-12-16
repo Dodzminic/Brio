@@ -170,7 +170,9 @@ internal object DesktopWebSignIn {
             hint.text = when (service) {
                 Service.YOUTUBE_MUSIC -> "Step 1 of 2: sign in with your Google account. " +
                     "It can take a few seconds to load."
-                Service.SPOTIFY -> "Sign in to Spotify. This window closes by itself once you're in."
+                // Facebook turns away logins from this built-in browser, so say so up front.
+                Service.SPOTIFY -> "Sign in to Spotify. This window closes by itself once you're in. " +
+                    "Facebook login doesn't work here: use your Spotify email, Google or Apple."
             }
             root.center = next
             engine.load(service.startUrl)

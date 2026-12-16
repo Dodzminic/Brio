@@ -607,6 +607,8 @@ fun BitChordDesktopApp() {
     var libraryShowAll by remember { mutableStateOf<HomeShelf?>(null) }
     /** What the Spotify grid is waiting on, or why it is empty; null once its playlists are in. */
     var spotifyLibraryStatus by remember { mutableStateOf<String?>(null) }
+    /** The Spotify grid failed because the sign-in is gone, so it offers to sign in again. */
+    var spotifyLibraryNeedsSignIn by remember { mutableStateOf(false) }
     var spotifyImportOpen by remember { mutableStateOf(false) }
     /** Where the one back button in the top bar goes: every place visited, oldest first. */
     val navHistory = remember { mutableStateListOf<DesktopNavEntry>() }
@@ -2450,6 +2452,7 @@ fun BitChordDesktopApp() {
     fun openSpotifyLibrary() {
         libraryShowAll = HomeShelf(SPOTIFY_SHELF, emptyList())
         spotifyLibraryStatus = "Loading your Spotify playlists…"
+        spotifyLibraryNeedsSignIn = false
         scope.launch {
             runCatching { SpotifyLibrary.playlists() }
                 .onSuccess { found ->
@@ -2461,6 +2464,7 @@ fun BitChordDesktopApp() {
                 .onFailure {
                     DesktopTrackLog.log("spotify: playlists failed: ${it.message}")
                     spotifyLibraryStatus = "Could not load your Spotify playlists: ${it.message}"
+                    spotifyLibraryNeedsSignIn = DesktopSpotifyToken.needsSignIn()
                 }
         }
     }
@@ -4576,6 +4580,17 @@ fun BitChordDesktopApp() {
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 12.dp),
                                 )
+                                if (spotifyLibraryNeedsSignIn && DesktopWebSignIn.available) {
+                                    TextButton(
+                                        onClick = ::signInToSpotify,
+                                        enabled = spotifySignInJob == null,
+                                        modifier = Modifier.padding(horizontal = PAGE_GUTTER - 12.dp),
+                                    ) { Text("Sign in again") }
+                                }
+                            }
+                            // A new sign-in from here, or from Settings, reloads the grid.
+                            LaunchedEffect(spotifyCanvasCookie) {
+                                if (spotifyLibraryNeedsSignIn && spotifyCanvasCookie.isNotBlank()) openSpotifyLibrary()
                             }
                             LibraryGridPage(
                                 shelf = libraryShowAll!!,

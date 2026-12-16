@@ -22,8 +22,6 @@ import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.util.Base64
 import java.util.UUID
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * Spotify's Canvas: the short looping clip shown behind a track in their own app.
@@ -318,13 +316,9 @@ private fun ByteArrayOutputStream.writeVarint(value: Long) {
 }
 
 /**
- * The bearer Spotify's own web player mints for itself.
- *
- * Android loads the real player in an offscreen WebView and reads the token it mints, because a
- * request signed here is answered with a token the downstream endpoints then refuse. A desktop
- * build has no embedded browser to do that in, so this takes the only route left: the web player's
- * own `/api/token`, signed with the TOTP it derives from a secret published in its bundle. When
- * Spotify declines, the canvas chain simply falls through to its other three sources.
+ * The bearer Spotify's own web player mints for itself, read from the real player in a hidden page
+ * as the phone does ([DesktopSpotifyWebToken]). When there is none, the canvas chain falls through
+ * to its other sources and the library says why ([failure]).
  */
 internal object DesktopSpotifyToken {
 
@@ -339,15 +333,56 @@ internal object DesktopSpotifyToken {
     @Volatile private var clientTokenExpiresAtMs = 0L
     @Volatile private var retryAfterMs = 0L
     @Volatile private var session: Pair<String, String>? = null
+    @Volatile private var lastOutcome: DesktopSpotifyWebToken.Outcome? = null
 
-    /** The listener's `sp_dc` cookie. Nothing here works without it. */
-    fun cookie(): String = DesktopPersistence().string(KEY_SPDC).trim()
+    /**
+     * The listener's `sp_dc` cookie. Nothing here works without it. Kept sealed with Windows' Data
+     * Protection where it is available; a copy saved in the clear by an older Brio is sealed on read.
+     */
+    fun cookie(): String {
+        val store = DesktopPersistence()
+        store.string(KEY_SPDC_PROTECTED).takeIf(String::isNotBlank)?.let { sealed ->
+            return runCatching { Base64.getDecoder().decode(sealed) }.getOrNull()
+                ?.let(DesktopWindowsCrypto::unprotect)
+                ?.toString(StandardCharsets.UTF_8)?.trim().orEmpty()
+        }
+        val plain = store.string(KEY_SPDC).trim()
+        if (plain.isNotEmpty() && DesktopPlatform.isWindows) save(store, plain)
+        return plain
+    }
 
     fun setCookie(value: String) {
-        DesktopPersistence().saveString(KEY_SPDC, value.trim())
+        save(DesktopPersistence(), value.trim())
         cachedAccessToken = null
         accessTokenExpiresAtMs = 0L
+        cachedClientToken = null
+        clientTokenExpiresAtMs = 0L
         retryAfterMs = 0L
+        lastOutcome = null
+    }
+
+    private fun save(store: DesktopPersistence, value: String) {
+        val sealed = value.takeIf(String::isNotEmpty)
+            ?.let { DesktopWindowsCrypto.protect(it.toByteArray(StandardCharsets.UTF_8)) }
+        if (sealed != null) {
+            store.saveString(KEY_SPDC_PROTECTED, Base64.getEncoder().encodeToString(sealed))
+            DesktopPreferenceChunks.remove(store.preferences, KEY_SPDC)
+        } else {
+            DesktopPreferenceChunks.remove(store.preferences, KEY_SPDC_PROTECTED)
+            if (value.isEmpty()) DesktopPreferenceChunks.remove(store.preferences, KEY_SPDC) else store.saveString(KEY_SPDC, value)
+        }
+    }
+
+    /** True when only signing in again can bring the token back. */
+    fun needsSignIn(): Boolean =
+        cookie().isBlank() || lastOutcome == DesktopSpotifyWebToken.Outcome.SignedOut
+
+    /** Why there is no token, in words for the listener; null when nothing has failed. */
+    fun failure(): String? = when {
+        cookie().isBlank() -> "Not signed in to Spotify"
+        lastOutcome == DesktopSpotifyWebToken.Outcome.SignedOut -> "Spotify sign-in expired"
+        lastOutcome == DesktopSpotifyWebToken.Outcome.Failed -> "Could not reach Spotify. Try again in a few minutes."
+        else -> null
     }
 
     @Synchronized
@@ -357,40 +392,20 @@ internal object DesktopSpotifyToken {
         cachedAccessToken?.let { if (now < accessTokenExpiresAtMs - 30_000) return it }
         if (now < retryAfterMs) return null
 
-        val secret = TOTP_SECRETS.maxByOrNull { it.key }
-        val code = secret?.let { totp(it.value, now / 1000) }
-        val query = buildList {
-            add("reason" to "init")
-            add("productType" to "web-player")
-            if (code != null && secret != null) {
-                add("totp" to code)
-                add("totpServer" to code)
-                add("totpVer" to secret.key.toString())
-            }
-        }.joinToString("&") { (name, value) -> "$name=${URLEncoder.encode(value, StandardCharsets.UTF_8)}" }
-
-        val body = canvasGet(
-            "$TOKEN_URL?$query",
-            mapOf(
-                "Cookie" to "sp_dc=$cookie",
-                "Referer" to "https://open.spotify.com/",
-                "App-Platform" to "WebPlayer",
-            ),
-        )
-        val root = body?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
-        val token = root?.get("accessToken")?.jsonPrimitive?.contentOrNull
-        if (token.isNullOrBlank()) {
-            // Backed off rather than retried per track: if Spotify has changed the shape, asking on
-            // every skip fixes nothing and makes every canvas lookup pay for the round trip.
+        val outcome = DesktopSpotifyWebToken.harvest(cookie)
+        lastOutcome = outcome
+        if (outcome !is DesktopSpotifyWebToken.Outcome.Token) {
+            // Backed off rather than retried per track: every canvas lookup would otherwise pay
+            // for loading the web player again.
             retryAfterMs = now + RETRY_MS
-            DesktopTrackLog.log("canvas: Spotify would not mint an access token")
+            DesktopTrackLog.log("spotify: no access token (${outcome.javaClass.simpleName})")
             return null
         }
-        cachedAccessToken = token
-        accessTokenExpiresAtMs = root["accessTokenExpirationTimestampMs"]
-            ?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: (now + 3_600_000)
-        cachedClientId = root["clientId"]?.jsonPrimitive?.contentOrNull
-        return token
+        val harvested = outcome.value
+        cachedAccessToken = harvested.token
+        accessTokenExpiresAtMs = harvested.expiresAtMs
+        harvested.clientId?.let { cachedClientId = it }
+        return harvested.token
     }
 
     /**
@@ -457,39 +472,8 @@ internal object DesktopSpotifyToken {
         return (clientVersion to UUID.randomUUID().toString()).also { session = it }
     }
 
-    /**
-     * The six digits the web player sends with a token request.
-     *
-     * Standard TOTP over SHA-1, thirty-second steps, from a secret the bundle carries obfuscated as
-     * a byte array XORed against its own index.
-     */
-    internal fun totp(secret: IntArray, epochSeconds: Long): String? = runCatching {
-        val cleaned = secret.mapIndexed { index, value -> value xor (index % 33 + 9) }
-            .joinToString("")
-            .toByteArray(StandardCharsets.UTF_8)
-        val counter = epochSeconds / 30
-        val message = ByteArray(8) { index -> (counter ushr (56 - index * 8)).toByte() }
-        val mac = Mac.getInstance("HmacSHA1").apply { init(SecretKeySpec(cleaned, "HmacSHA1")) }
-        val hash = mac.doFinal(message)
-        val offset = hash[hash.size - 1].toInt() and 0x0F
-        val binary = ((hash[offset].toInt() and 0x7F) shl 24) or
-            ((hash[offset + 1].toInt() and 0xFF) shl 16) or
-            ((hash[offset + 2].toInt() and 0xFF) shl 8) or
-            (hash[offset + 3].toInt() and 0xFF)
-        "%06d".format(binary % 1_000_000)
-    }.getOrNull()
-
-    /**
-     * The secrets the web player has shipped, newest last.
-     *
-     * Kept as a table rather than scraped: the bundle's shape changes more often than the secret
-     * does, and an unknown version simply means the request goes out unsigned.
-     */
-    private val TOTP_SECRETS: Map<Int, IntArray> = mapOf(
-        12 to intArrayOf(107, 81, 49, 57, 67, 93, 87, 81, 69, 67, 40, 93, 48, 50, 46, 91, 94, 113, 41, 47),
-    )
-
-    private const val RETRY_MS = 30L * 60 * 1000
+    private const val RETRY_MS = 5L * 60 * 1000
 
     internal const val KEY_SPDC = "spotify_spdc_token"
+    private const val KEY_SPDC_PROTECTED = "spotify_spdc_token_protected"
 }
