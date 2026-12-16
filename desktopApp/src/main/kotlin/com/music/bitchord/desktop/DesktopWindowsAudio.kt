@@ -35,6 +35,12 @@ internal object DesktopWindowsAudio {
 
     fun framesPlayed(): Long = if (available) nativeFramesPlayed() else 0L
 
+    /** How long playback has had no working output, in ms; 0 while it has one. Never blocks. */
+    fun lostMillis(): Long = if (available) nativeLostMillis() else 0L
+
+    /** How many times a dead stream (unplugged, or a Windows format change) was rebuilt. */
+    fun rebuilds(): Int = if (available) nativeRebuilds() else 0
+
     fun pause() {
         if (available) nativePause()
     }
@@ -91,6 +97,8 @@ internal object DesktopWindowsAudio {
     @JvmStatic private external fun nativeClose()
     @JvmStatic private external fun nativeDeviceName(): String
     @JvmStatic private external fun nativeLastError(): String
+    @JvmStatic private external fun nativeLostMillis(): Long
+    @JvmStatic private external fun nativeRebuilds(): Int
 
     private const val LIBRARY = "bitchord_window"
 }

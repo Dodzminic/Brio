@@ -3469,6 +3469,9 @@ fun BitChordDesktopApp() {
                     )
                 },
                 playerBar = {
+                    Column {
+                    // A playback problem the listener has to act on, such as a lost audio device.
+                    playback.error?.takeIf { !playback.isPlaying }?.let { DesktopPlaybackNotice(it) }
                     val current = selectedSong
                     if (current != null) {
                         DesktopPlayerBar(
@@ -3503,6 +3506,7 @@ fun BitChordDesktopApp() {
                             onOpenLyrics = { overlays.toggleSidePanel(DesktopSidePanel.LYRICS) },
                             onOpenQueue = { overlays.toggleSidePanel(DesktopSidePanel.QUEUE) },
                         )
+                    }
                     }
                 },
                 bottomBar = { compact ->
@@ -8764,3 +8768,18 @@ internal val DesktopEaseOut = androidx.compose.animation.core.CubicBezierEasing(
 
 /** iOS-like drawer curve: moves at once and glides in, for the full-window player sheet. */
 internal val DesktopEaseDrawer = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+
+/** One line above the player bar while playback is stopped by a problem; gone once it plays. */
+@Composable
+private fun DesktopPlaybackNotice(message: String) {
+    Text(
+        message,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}

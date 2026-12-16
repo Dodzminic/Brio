@@ -15,6 +15,9 @@ internal class DesktopAudioSink {
 
     private var windowsBufferBytes = 0
 
+    /** The native rebuild count last logged; see [DesktopWindowsAudio.rebuilds]. */
+    private var rebuildsSeen = 0
+
     /** The selection for which [line] was opened, including the blank system-default choice. */
     private var openedForSelection: String? = null
 
@@ -160,6 +163,11 @@ internal class DesktopAudioSink {
     fun write(samples: FloatArray, count: Int): Int {
         if (windowsOutput) {
             val written = DesktopWindowsAudio.write(samples, count, gain)
+            val rebuilt = DesktopWindowsAudio.rebuilds()
+            if (rebuilt != rebuildsSeen) {
+                rebuildsSeen = rebuilt
+                DesktopTrackLog.log("audio output rebuilt after the device or its format changed ($rebuilt so far)")
+            }
             diagnose(samples, count, written)
             return written
         }
@@ -218,6 +226,9 @@ internal class DesktopAudioSink {
         buffer[at + 2] = (value shr 16).toByte()
         buffer[at + 3] = (value shr 24).toByte()
     }
+
+    /** How long the output has had nowhere to play, in ms; 0 while it is working. */
+    val lostMillis: Long get() = if (windowsOutput) DesktopWindowsAudio.lostMillis() else 0L
 
     /** Frames the device has actually rendered — the honest playback position. */
     fun framesPlayed(): Long =

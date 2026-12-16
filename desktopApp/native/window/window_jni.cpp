@@ -454,6 +454,19 @@ std::wstring g_audio_error;
 
 // Set from the notification thread; read by the playback thread on its next write.
 std::atomic<bool> g_audio_reroute{false};
+// The stream itself is dead (the device was unplugged or Windows changed its format), so the next
+// reroute rebuilds it even when the endpoint is the same one.
+std::atomic<bool> g_audio_rebuild{false};
+// GetTickCount64() when playback last lost its stream, 0 while one is running. Read without the
+// lock, so Kotlin can ask without waiting on the playback thread.
+std::atomic<uint64_t> g_audio_lost_since{0};
+// How many times a dead stream was rebuilt; Kotlin logs each one.
+std::atomic<uint32_t> g_audio_rebuilds{0};
+
+void mark_audio_lost() {
+    uint64_t expected = 0;
+    g_audio_lost_since.compare_exchange_strong(expected, GetTickCount64());
+}
 IMMDeviceEnumerator* g_audio_enumerator = nullptr;
 bool g_audio_watching = false;
 JavaVM* g_vm = nullptr;
@@ -583,6 +596,8 @@ void release_audio_locked() {
     g_audio_played_offset = 0;
     g_audio_wanted.clear();
     g_audio_reroute = false;
+    g_audio_rebuild = false;
+    g_audio_lost_since = 0;
 }
 
 std::wstring property_string(IMMDevice* device, const PROPERTYKEY& key) {
@@ -747,9 +762,14 @@ void remember_played_and_reset_locked() {
  */
 void reroute_locked() {
     g_audio_reroute = false;
+    const bool rebuild = g_audio_rebuild.exchange(false);
     if (g_audio_channels == 0) return;
     IMMDevice* device = resolve_device_locked(g_audio_wanted);
-    if (device != nullptr && g_audio_client != nullptr && endpoint_id(device) == g_audio_endpoint_id) {
+    // Same endpoint and a stream that still works: nothing to do. A dead stream on the same
+    // endpoint (a format change, the same headphones plugged back in) must be rebuilt, or every
+    // write finds it dead again and loops here forever.
+    if (!rebuild && device != nullptr && g_audio_client != nullptr &&
+        endpoint_id(device) == g_audio_endpoint_id) {
         device->Release();
         return;
     }
@@ -757,10 +777,34 @@ void reroute_locked() {
     release_client_locked();
     if (device == nullptr) {
         g_audio_error = L"Windows has no audio endpoint to play on";
+        mark_audio_lost();
         return;
     }
-    start_client_locked(device);
+    if (start_client_locked(device)) {
+        g_audio_lost_since = 0;
+        if (rebuild) g_audio_rebuilds++;
+    } else {
+        mark_audio_lost();
+    }
     device->Release();
+}
+
+/** Called with the lock held after the stream reported itself dead; see [reroute_locked]. */
+void stream_died_locked(std::unique_lock<std::mutex>& guard, int& deaths) {
+    g_audio_reroute = true;
+    g_audio_rebuild = true;
+    // Windows can keep invalidating fresh streams for a moment while it applies a new format.
+    // Wait outside the lock between tries so the window and the controls never wait on this, and
+    // after about two seconds give up on this endpoint until the next write tries again.
+    if (++deaths > 1) {
+        guard.unlock();
+        Sleep(20);
+        guard.lock();
+    }
+    if (deaths > 100) {
+        release_client_locked();
+        mark_audio_lost();
+    }
 }
 
 int open_audio(const std::wstring& wanted, int sample_rate, int channels, int bytes_per_sample, bool floating) {
@@ -792,6 +836,8 @@ int open_audio(const std::wstring& wanted, int sample_rate, int channels, int by
         return 0;
     }
     g_audio_reroute = false;
+    g_audio_rebuild = false;
+    g_audio_lost_since = 0;
     return static_cast<int>(g_audio_buffer_frames * g_audio_channels * g_audio_bytes_per_sample);
 }
 
@@ -803,8 +849,14 @@ int write_audio(const float* samples, int sample_count, float gain) {
 
     const UINT32 total_frames = static_cast<UINT32>(sample_count) / g_audio_channels;
     UINT32 frame_at = 0;
+    int deaths = 0;
+    const int channels = g_audio_channels;
     while (frame_at < total_frames) {
-        if (g_audio_reroute || g_audio_client == nullptr) reroute_locked();
+        // The lock is let go while waiting on a dead stream; if the output was closed or reopened
+        // meanwhile, this block belongs to a format that is gone.
+        if (g_audio_channels != channels) break;
+        // Past the limit, this block is let go below; the next write tries the device again.
+        if ((g_audio_reroute || g_audio_client == nullptr) && deaths <= 100) reroute_locked();
         if (g_audio_client == nullptr) {
             // Nowhere to play. Let the rest of the block pass in real time, counted as played, so
             // the track neither races ahead nor wedges this thread until a device appears.
@@ -820,8 +872,8 @@ int write_audio(const float* samples, int sample_count, float gain) {
         UINT32 padding = 0;
         HRESULT status = g_audio_client->GetCurrentPadding(&padding);
         if (status == AUDCLNT_E_DEVICE_INVALIDATED) {
-            // Unplugged between the notification and this write; move on right away.
-            g_audio_reroute = true;
+            // Unplugged, or Windows changed the device's format, since the last write.
+            stream_died_locked(guard, deaths);
             continue;
         }
         if (FAILED(status)) {
@@ -839,7 +891,7 @@ int write_audio(const float* samples, int sample_count, float gain) {
         BYTE* target = nullptr;
         status = g_audio_render->GetBuffer(frames, &target);
         if (status == AUDCLNT_E_DEVICE_INVALIDATED) {
-            g_audio_reroute = true;
+            stream_died_locked(guard, deaths);
             continue;
         }
         if (FAILED(status) || target == nullptr) {
@@ -867,6 +919,10 @@ int write_audio(const float* samples, int sample_count, float gain) {
             }
         }
         status = g_audio_render->ReleaseBuffer(frames, 0);
+        if (status == AUDCLNT_E_DEVICE_INVALIDATED) {
+            stream_died_locked(guard, deaths);
+            continue;
+        }
         if (FAILED(status)) {
             set_audio_error(L"Submitting the WASAPI buffer", status);
             break;
@@ -1048,6 +1104,19 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeFramesPlayed(JNIEnv*, 
     std::lock_guard<std::mutex> guard(g_audio_mutex);
     ComScope com;
     return static_cast<jlong>(played_frames_locked());
+}
+
+/** How many dead streams were rebuilt so far. Never locks. */
+JNIEXPORT jint JNICALL
+Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeRebuilds(JNIEnv*, jclass) {
+    return static_cast<jint>(g_audio_rebuilds.load());
+}
+
+/** How long playback has had nowhere to play, in ms; 0 while it has a stream. Never locks. */
+JNIEXPORT jlong JNICALL
+Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeLostMillis(JNIEnv*, jclass) {
+    const uint64_t since = g_audio_lost_since.load();
+    return since == 0 ? 0 : static_cast<jlong>(GetTickCount64() - since);
 }
 
 JNIEXPORT void JNICALL

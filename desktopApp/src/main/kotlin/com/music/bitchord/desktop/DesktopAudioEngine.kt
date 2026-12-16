@@ -442,7 +442,8 @@ class DesktopPlaybackEngine(
 
     fun play() {
         paused = false
-        _state.update { it.copy(isPlaying = true) }
+        // Pressing play is the answer to whatever stopped playback; the next failure says so again.
+        _state.update { it.copy(isPlaying = true, error = null) }
     }
 
     fun pause() {
@@ -858,6 +859,13 @@ class DesktopPlaybackEngine(
             )
         }
         sink.write(samples, count)
+        // The output kept failing (unplugged, or Windows changed its format and the new stream
+        // would not start). Stop rather than run the song on in silence; play tries again.
+        if (!paused && sink.lostMillis > DEVICE_LOST_PAUSE_MS) {
+            DesktopTrackLog.log("audio output lost for ${sink.lostMillis} ms; pausing")
+            pause()
+            _state.update { it.copy(error = "Lost the audio device. Press play to continue.") }
+        }
         DesktopSpectrum.feed(samples, count, sink.format.channels, sink.format.sampleRate)
         framesWritten += count / sink.format.channels.coerceAtLeast(1)
         if (count > 0 && _state.value.awaitingAudio) _state.update { it.copy(awaitingAudio = false) }
@@ -1938,6 +1946,8 @@ class DesktopPlaybackEngine(
 
         /** Avoid a decoder seek for sub-tick drift while an upgraded rendition is opening. */
         private const val UPGRADE_RESEEK_THRESHOLD_MS = 250L
+        /** How long the output may fail to play before playback pauses and says so. */
+        private const val DEVICE_LOST_PAUSE_MS = 3_000L
 
         /** Enough of a measurement on the incoming track to cue into it. */
         val MEASURED_ENOUGH_TO_ENTER_ON = setOf(
