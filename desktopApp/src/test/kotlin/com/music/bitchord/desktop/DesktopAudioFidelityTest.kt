@@ -39,6 +39,31 @@ class DesktopAudioFidelityTest {
         outputRateHz = outputRate,
     )
 
+    @Test fun sharedModeIsScoredOnWhatTheWindowsMixerSendsTheDac() {
+        // A 44.1 kHz 24-bit lossless track handed over as float, on headphones Windows has set to
+        // 16 bit, 48000 Hz: the mixer resamples it and narrows it, and the score must say so.
+        val pipeline = DesktopAudioPipeline(
+            sourceFormat = DesktopStreamFormat(codec = "flac", sampleRateHz = 44_100, bitDepth = 24),
+            decodedSampleRateHz = 44_100,
+            outputSampleRateHz = 44_100,
+            outputIsFloat = true,
+            outputBytesPerSample = 4,
+            deviceName = "Headphones (Realtek(R) Audio)",
+            device = DesktopWindowsAudio.DeviceFormat(48_000, 16, isFloat = false),
+        )
+        val a = pipeline.fidelity()
+        assertTrue(pipeline.windowsResampling)
+        assertTrue(a.deductions.any { it.label.startsWith("Resampled") }, a.deductions.toString())
+        assertTrue(a.deductions.any { it.label.contains("precision") }, a.deductions.toString())
+        assertEquals(false, a.bitPerfectVerified)
+        assertTrue(a.score < 100)
+
+        // The same track on a device set to its own format is left untouched on the way.
+        val matched = pipeline.copy(device = DesktopWindowsAudio.DeviceFormat(44_100, 24, isFloat = false)).fidelity()
+        assertEquals(100, matched.score)
+        assertEquals(false, matched.bitPerfectVerified)
+    }
+
     @Test fun verifiedDirectUsbIs100() {
         val a = DesktopAudioFidelity.assess(input(verified = true, bypass = true))
         assertEquals(100, a.score)

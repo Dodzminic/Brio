@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -80,7 +82,11 @@ internal fun DesktopAudioPipelineDialog(
     onDismiss: () -> Unit,
 ) {
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 460) {
-        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        // Scrolls: the five stages are taller than a laptop window, and the output was cut off.
+        Column(
+            desktopPanelBody(cardMax = 680.dp).verticalScroll(rememberScrollState()).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
             Text(
                 DesktopStrings["audio_pipeline", "Audio pipeline"],
                 style = MaterialTheme.typography.titleLarge,
@@ -119,10 +125,14 @@ internal fun DesktopAudioPipelineDialog(
             PipelineStage(DesktopStrings["pipeline_resampler", "Resampler"], Icons.Rounded.GraphicEq, 2, flow, linkColor) {
                 PipelineRow(
                     DesktopStrings["pipeline_resampler", "Resampler"],
-                    if (pipeline.resampling) {
-                        "${pipeline.decodedSampleRateHz?.div(1000.0)} kHz → ${pipeline.outputSampleRateHz?.div(1000.0)} kHz"
-                    } else {
-                        DesktopStrings["d_bit_perfect", "Bit-perfect · no conversion"]
+                    // Shared mode is never bit-perfect: Windows mixes and may convert after this.
+                    when {
+                        pipeline.resampling ->
+                            "${pipeline.decodedSampleRateHz?.div(1000.0)} kHz → ${pipeline.outputSampleRateHz?.div(1000.0)} kHz"
+                        pipeline.windowsResampling ->
+                            DesktopStrings["d_windows_resamples", "By Windows"] +
+                                ": ${pipeline.outputSampleRateHz?.div(1000.0)} kHz → ${pipeline.device?.sampleRateHz?.div(1000.0)} kHz"
+                        else -> DesktopStrings["d_no_rate_change", "No rate change"]
                     },
                 )
             }
@@ -158,6 +168,12 @@ internal fun DesktopAudioPipelineDialog(
                     pipeline.outputSampleRateHz?.let { "${it / 1000.0} kHz" },
                 )
                 PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.outputChannels))
+                PipelineRow(
+                    DesktopStrings["pipeline_device_format", "Windows format"],
+                    pipeline.device?.let {
+                        "${if (it.isFloat) "32-bit float" else "${it.bits}-bit"} · ${it.sampleRateHz / 1000.0} kHz"
+                    },
+                )
                 PipelineRow(
                     DesktopStrings["pipeline_buffers", "Buffer"],
                     pipeline.bufferBytes.takeIf { it > 0 }?.let { "${it / 1024} KB" },
@@ -245,7 +261,7 @@ private fun PipelineStage(
 private fun PipelineRow(label: String, value: String?) {
     if (value.isNullOrBlank()) return
     val off = value == DesktopStrings["off", "Off"]
-    val good = value == DesktopStrings["on", "On"] || value == DesktopStrings["d_bit_perfect", "Bit-perfect · no conversion"]
+    val good = value == DesktopStrings["on", "On"] || value == DesktopStrings["d_no_rate_change", "No rate change"]
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,

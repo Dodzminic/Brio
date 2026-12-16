@@ -18,6 +18,11 @@ internal data class DesktopAudioPipeline(
     val outputBytesPerSample: Int? = null,
     val deviceName: String? = null,
     val outputApi: String? = null,
+    /**
+     * What reaches the DAC after the Windows mixer, which converts every app's audio to the format
+     * set in Sound settings. Null where Windows did not say, or on the Java Sound fallback.
+     */
+    val device: DesktopWindowsAudio.DeviceFormat? = null,
     val bufferBytes: Int = 0,
     val equalizerEnabled: Boolean = false,
     val skipSilence: Boolean = false,
@@ -29,15 +34,20 @@ internal data class DesktopAudioPipeline(
     fun fidelity(): DesktopAudioFidelity.Assessment {
         val source = sourceFormat
         val outputOpen = outputBytesPerSample != null
-        val outputBits = outputBytesPerSample?.let { if (outputIsFloat == true) 32 else it * 8 }
+        val appBits = outputBytesPerSample?.let { if (outputIsFloat == true) 32 else it * 8 }
         val sourceBits = source?.bitDepth?.takeIf { it > 0 }
+        // Scored on what reaches the DAC: the device's format when Windows says what it is.
+        val outputBits = device?.let { if (it.isFloat) 32 else it.bits } ?: appBits
+        fun carries(float: Boolean?, bits: Int?) =
+            float == true || (sourceBits != null && bits != null && bits >= sourceBits)
+        val appExact = carries(outputIsFloat, appBits)
+        val deviceExact = device?.let { carries(it.isFloat, it.bits) } ?: true
         return DesktopAudioFidelity.assess(
             DesktopAudioFidelity.Inputs(
                 routeKind = routeKind(deviceName),
                 // The decoder hands over float samples: only float output, or integer output at
                 // least as wide as a lossless source, carries them through untouched.
-                outputExact = outputIsFloat == true ||
-                    (sourceBits != null && outputBits != null && outputBits >= sourceBits),
+                outputExact = appExact && deviceExact,
                 outputExactKnown = outputOpen,
                 equalizerActive = equalizerEnabled,
                 spatialActive = spatialAudio,
@@ -46,7 +56,7 @@ internal data class DesktopAudioPipeline(
                 sourceBits = sourceBits,
                 outputBits = outputBits,
                 sourceRateHz = decodedSampleRateHz,
-                outputRateHz = outputSampleRateHz,
+                outputRateHz = device?.sampleRateHz ?: outputSampleRateHz,
             ),
         )
     }
@@ -56,7 +66,11 @@ internal data class DesktopAudioPipeline(
     val decoderLabel: String?
         get() = decoderName?.let { DesktopStreamFormat(codec = it).codecLabel }
 
-    /** Whether the decoder's rate had to be converted to reach the device. */
+    /** Whether the Windows mixer converts this app's rate to the device's own; see [device]. */
+    val windowsResampling: Boolean
+        get() = device != null && outputSampleRateHz != null && device.sampleRateHz != outputSampleRateHz
+
+    /** Whether this app converts the decoder's rate before handing it to Windows. */
     val resampling: Boolean
         get() = decodedSampleRateHz != null && outputSampleRateHz != null &&
             decodedSampleRateHz != outputSampleRateHz

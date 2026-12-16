@@ -64,6 +64,18 @@ internal object DesktopWindowsAudio {
         if (available) nativeClose()
     }
 
+    /**
+     * The format Windows set for the device in Sound settings, which shared mode converts every
+     * app's mix to before the DAC; null when no stream is open or Windows did not say.
+     */
+    fun deviceFormat(): DeviceFormat? {
+        if (!available) return null
+        val values = nativeDeviceFormat() ?: return null
+        return DeviceFormat(values[0], values[1], values[2] != 0).takeIf { it.sampleRateHz > 0 && it.bits > 0 }
+    }
+
+    data class DeviceFormat(val sampleRateHz: Int, val bits: Int, val isFloat: Boolean)
+
     fun deviceName(): String? =
         if (available) nativeDeviceName().takeIf(String::isNotBlank) else null
 
@@ -99,6 +111,7 @@ internal object DesktopWindowsAudio {
     @JvmStatic private external fun nativeDrain()
     @JvmStatic private external fun nativeClose()
     @JvmStatic private external fun nativeDeviceName(): String
+    @JvmStatic private external fun nativeDeviceFormat(): IntArray?
     @JvmStatic private external fun nativeLastError(): String
     @JvmStatic private external fun nativeLostMillis(): Long
     @JvmStatic private external fun nativeRebuilds(): Int

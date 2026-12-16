@@ -43,7 +43,8 @@ internal class DesktopAudioSink {
 
     /** Which output path the samples take, for the pipeline readout. */
     val outputApi: String? get() = when {
-        windowsOutput -> "WASAPI shared"
+        // Shared mode: Windows mixes this with every other app and may convert or process it.
+        windowsOutput -> "Windows mixer (shared)"
         line != null -> "Java Sound"
         else -> null
     }
@@ -155,6 +156,10 @@ internal class DesktopAudioSink {
                 line?.let { openedOn ?: AudioSystem.getMixer(null).mixerInfo?.name?.takeIf(String::isNotBlank) }
             }
         }.getOrNull()
+
+    /** The device's own format, past the Windows mixer; see [DesktopWindowsAudio.deviceFormat]. */
+    val deviceFormat: DesktopWindowsAudio.DeviceFormat?
+        get() = if (windowsOutput) runCatching { DesktopWindowsAudio.deviceFormat() }.getOrNull() else null
 
     /** The mixer this line was actually opened on, when it was not the system default. */
     private var openedOn: String? = null

@@ -450,6 +450,11 @@ uint64_t g_audio_played_offset = 0;
 std::wstring g_audio_wanted;
 std::wstring g_audio_endpoint_id;
 std::wstring g_audio_device_name;
+// The format Windows set for the device in Sound settings ("16 bit, 48000 Hz"): shared mode mixes
+// every app and converts the result to this before the DAC. Zero when Windows did not say.
+int g_audio_device_rate = 0;
+int g_audio_device_bits = 0;
+bool g_audio_device_float = false;
 std::wstring g_audio_error;
 
 // Set from the notification thread; read by the playback thread on its next write.
@@ -620,6 +625,35 @@ std::wstring property_string(IMMDevice* device, const PROPERTYKEY& key) {
     return result;
 }
 
+/** Reads [g_audio_device_rate] and its kin from the endpoint's PKEY_AudioEngine_DeviceFormat. */
+void read_device_format_locked(IMMDevice* device) {
+    // PKEY_AudioEngine_DeviceFormat, spelled out so no extra GUID library is needed.
+    static const PROPERTYKEY device_format_key = {
+        {0xf19f064d, 0x082c, 0x4e27, {0xbc, 0x73, 0x68, 0x82, 0xa1, 0xbb, 0x8e, 0x4c}}, 0};
+    g_audio_device_rate = 0;
+    g_audio_device_bits = 0;
+    g_audio_device_float = false;
+    IPropertyStore* store = nullptr;
+    if (FAILED(device->OpenPropertyStore(STGM_READ, &store)) || store == nullptr) return;
+    PROPVARIANT value;
+    PropVariantInit(&value);
+    if (SUCCEEDED(store->GetValue(device_format_key, &value)) && value.vt == VT_BLOB &&
+        value.blob.pBlobData != nullptr && value.blob.cbSize >= sizeof(WAVEFORMATEX)) {
+        const auto* wave = reinterpret_cast<const WAVEFORMATEX*>(value.blob.pBlobData);
+        g_audio_device_rate = static_cast<int>(wave->nSamplesPerSec);
+        g_audio_device_bits = wave->wBitsPerSample;
+        g_audio_device_float = wave->wFormatTag == WAVE_FORMAT_IEEE_FLOAT;
+        if (wave->wFormatTag == WAVE_FORMAT_EXTENSIBLE && value.blob.cbSize >= sizeof(WAVEFORMATEXTENSIBLE)) {
+            const auto* extended = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(wave);
+            if (extended->Samples.wValidBitsPerSample > 0) g_audio_device_bits = extended->Samples.wValidBitsPerSample;
+            // Every KSDATAFORMAT subtype GUID carries its WAVE_FORMAT tag in Data1.
+            g_audio_device_float = extended->SubFormat.Data1 == WAVE_FORMAT_IEEE_FLOAT;
+        }
+    }
+    PropVariantClear(&value);
+    store->Release();
+}
+
 std::wstring endpoint_id(IMMDevice* device) {
     LPWSTR id = nullptr;
     std::wstring result;
@@ -746,6 +780,7 @@ bool start_client_locked(IMMDevice* device) {
     }
     g_audio_endpoint_id = endpoint_id(device);
     g_audio_device_name = property_string(device, PKEY_Device_FriendlyName);
+    read_device_format_locked(device);
     return true;
 }
 
@@ -1112,6 +1147,22 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeFramesPlayed(JNIEnv*, 
     std::lock_guard<std::mutex> guard(g_audio_mutex);
     ComScope com;
     return static_cast<jlong>(played_frames_locked());
+}
+
+/** The device's own format as {rate, bits, float 0/1}; zeros when Windows did not say. */
+JNIEXPORT jintArray JNICALL
+Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeDeviceFormat(JNIEnv* env, jclass) {
+    jint values[3];
+    {
+        std::lock_guard<std::mutex> guard(g_audio_mutex);
+        const bool open = g_audio_client != nullptr;
+        values[0] = open ? g_audio_device_rate : 0;
+        values[1] = open ? g_audio_device_bits : 0;
+        values[2] = open && g_audio_device_float ? 1 : 0;
+    }
+    jintArray result = env->NewIntArray(3);
+    if (result != nullptr) env->SetIntArrayRegion(result, 0, 3, values);
+    return result;
 }
 
 /** How many times the output ran dry mid-play so far. Never locks. */

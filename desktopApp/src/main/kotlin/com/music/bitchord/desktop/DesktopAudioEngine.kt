@@ -1957,6 +1957,7 @@ class DesktopPlaybackEngine(
             outputBytesPerSample = out.bytesPerSample.takeIf { sink.isOpen },
             deviceName = sink.deviceName,
             outputApi = sink.outputApi,
+            device = sink.deviceFormat.takeIf { sink.isOpen },
             bufferBytes = sink.bufferBytes,
             equalizerEnabled = equalizerEnabled,
             skipSilence = skipSilenceEnabled,
