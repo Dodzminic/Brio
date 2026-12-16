@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ThumbDown
@@ -434,6 +435,24 @@ internal fun DesktopSongMenu(
         DesktopMenuRow(Icons.Rounded.Radio, DesktopStrings["start_radio", "Start radio"], onClick = onStartRadio)
         DesktopMenuRow(Icons.AutoMirrored.Rounded.PlaylistPlay, DesktopStrings["play_next", "Play next"], onClick = onPlayNext)
         DesktopMenuRow(Icons.AutoMirrored.Rounded.QueueMusic, DesktopStrings["add_to_queue", "Add to queue"], onClick = onAddToQueue)
+        // A file on this computer: a local song, or a download's saved copy. One moved or deleted
+        // since the scan says so rather than opening Explorer on nothing.
+        val file = remember(song.videoId, downloaded) {
+            song.localPath?.let { runCatching { java.nio.file.Paths.get(it) }.getOrNull() }
+                ?: DesktopDownloadManager.savedFile(song).takeIf { downloaded }
+        }
+        if (file != null) {
+            val present = remember(file) { java.nio.file.Files.isRegularFile(file) }
+            DesktopMenuRow(
+                icon = Icons.Rounded.FolderOpen,
+                label = DesktopStrings["d_show_in_folder", "Show in folder"],
+                value = if (present) "" else DesktopStrings["d_file_missing", "File missing"],
+                enabled = present,
+            ) {
+                onDismiss()
+                DesktopLocalMusic.showInFolder(file)
+            }
+        }
         // What the player's content column shows, and the ways of reading the
         // lyrics: one row switches the column between the sheet and the queue,
         // named for whichever is not on screen; the translation the overflow used

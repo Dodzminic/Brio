@@ -107,6 +107,20 @@ object DesktopLocalMusic {
     }.getOrNull()
 
     /**
+     * Opens the file's folder with the file selected. Only Explorer is asked to look: the file is
+     * neither opened nor touched.
+     */
+    fun showInFolder(file: Path) {
+        runCatching {
+            if (System.getProperty("os.name").orEmpty().startsWith("Windows")) {
+                ProcessBuilder("explorer.exe", "/select,${file.toAbsolutePath()}").start()
+            } else {
+                java.awt.Desktop.getDesktop().open(file.toAbsolutePath().parent.toFile())
+            }
+        }.onFailure { DesktopTrackLog.log("could not show '$file' in its folder: ${it.message}") }
+    }
+
+    /**
      * What a drop onto the window plays: the audio files among [paths], and every one inside a
      * dropped folder, in name order within each folder and in the order they were dropped.
      */
