@@ -1,5 +1,10 @@
 @AGENTS.md
 
+> **This repo is Brio, the Windows desktop port.** Before anything else, read
+> [docs/HANDOFF.md](docs/HANDOFF.md): how to build and release Brio, the owner's rules, and what
+> is open. Desktop work happens in `:desktopApp` and `sharedUi`; the Android notes below are
+> background.
+
 # Claude Code
 
 `AGENTS.md` and `.agents/` are written for Antigravity. Everything there applies, except as overridden here. `.claude/` holds the Claude adapters; edit the rules themselves in `.agents/`.
