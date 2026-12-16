@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.metrolist.innertubex.extraction.StreamResolveException
@@ -30,7 +29,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.ColorAlphaType
-import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
@@ -174,8 +172,10 @@ internal fun DesktopMusicVideoSurface(
             val pixels = ByteArray(decoder.width * decoder.height * 4)
             val info = ImageInfo.makeN32(decoder.width, decoder.height, ColorAlphaType.OPAQUE)
             fun show() {
-                // makeRaster copies the pixels into Skia, so the array is free for the next frame.
-                frame = Image.makeRaster(info, pixels, decoder.width * 4).toComposeImageBitmap()
+                // Nothing else is given these frames, so the one replaced is freed at once.
+                val shown = frame
+                frame = DesktopVideoFrames.of(info, pixels, decoder.width * 4)
+                DesktopVideoFrames.release(shown)
             }
             fun audioNow(): Long {
                 val state = playback.value
