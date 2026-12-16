@@ -2,6 +2,7 @@ package com.music.bitchord.desktop
 
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -653,6 +654,23 @@ fun BitChordDesktopApp() {
     val overlays = remember { DesktopOverlays() }
     var downloads by remember { mutableStateOf(persistence.downloads()) }
     var localSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    // Files read out of files found while a scan runs, null otherwise; and what the last one passed over.
+    var localScanProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var localSkipped by remember { mutableStateOf<List<DesktopLocalMusic.Skipped>>(emptyList()) }
+    val localScanLock = remember { kotlinx.coroutines.sync.Mutex() }
+    // Every scan goes through here, so the page's progress and passed-over list are the latest one's.
+    suspend fun refreshLocalMusic(full: Boolean = false) = localScanLock.withLock {
+        localScanProgress = 0 to 0
+        try {
+            val result = withContext(Dispatchers.IO) {
+                DesktopLocalMusic.scan(full) { read, total -> localScanProgress = read to total }
+            }
+            localSongs = result.songs
+            localSkipped = result.skipped
+        } finally {
+            localScanProgress = null
+        }
+    }
     val downloadQueue by DesktopDownloadQueue.active.collectAsState()
     val downloadInProgress = downloadQueue.keys
     var playlists by remember { mutableStateOf(persistence.playlists()) }
@@ -2651,7 +2669,7 @@ fun BitChordDesktopApp() {
         // Unpacks the analyser and its models on first run.
         DesktopAnalysisRuntime.ensureStarted()
         DesktopHorizontalScroll.install()
-        localSongs = withContext(Dispatchers.IO) { DesktopLocalMusic.scan().songs }
+        refreshLocalMusic()
         // A download record is a claim about a folder this app does not own, so it can outlive the
         // file it names. Checked once at startup rather than trusted: a stale entry showed the
         // track as downloaded, refused to fetch it again, and then would not play.
@@ -2695,16 +2713,14 @@ fun BitChordDesktopApp() {
     // Re-scanned when the filter or the folder changes, never on first composition.
     LaunchedEffect(localMusicRevision) {
         if (localMusicRevision == 0) return@LaunchedEffect
-        localSongs = withContext(Dispatchers.IO) { DesktopLocalMusic.scan().songs }
+        refreshLocalMusic()
         DesktopLocalMusicWatcher.restart()
     }
 
     // A track dropped into the folder appears without a relaunch.
     LaunchedEffect(Unit) {
         DesktopLocalMusicWatcher.restart()
-        DesktopLocalMusicWatcher.changes.collect {
-            localSongs = withContext(Dispatchers.IO) { DesktopLocalMusic.scan().songs }
-        }
+        DesktopLocalMusicWatcher.changes.collect { refreshLocalMusic() }
     }
 
     suspend fun loadExplore() {
@@ -4651,6 +4667,11 @@ fun BitChordDesktopApp() {
                         }
                         destination == DesktopDestination.LOCAL_MUSIC -> DesktopLocalMusicPage(
                             songs = localSongs,
+                            scan = DesktopLocalScanUi(
+                                progress = localScanProgress,
+                                skipped = localSkipped,
+                                onRescan = { full -> scope.launch { refreshLocalMusic(full) } },
+                            ),
                             // The list as shown (sort and filter) is the queue, so Next moves through it:
                             // a lone file left Next with nothing, since AutoPlay can't build on a local file.
                             onSongClick = { list, song ->
@@ -5942,6 +5963,8 @@ private fun DesktopLocalMusicPage(
     emptyDescription: String = "Put audio files in your Music folder and reopen this page.",
     persistenceKey: String = "local",
     menu: (@Composable (Song) -> Unit)? = null,
+    /** The scan controls; only the Local Music page itself has them. */
+    scan: DesktopLocalScanUi? = null,
 ) {
     val persistence = remember { DesktopPersistence() }
     var selectedTab by remember(persistenceKey) { mutableStateOf(0) }
@@ -6027,6 +6050,7 @@ private fun DesktopLocalMusicPage(
                     Icon(if (view == DesktopLibraryView.LIST) BitChordIcons.GridView else BitChordIcons.ListView, "Change view")
                 }
             }
+            scan?.let { DesktopLocalScanBar(it) }
             Spacer(Modifier.height(10.dp))
             TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent) {
                 listOf("Songs", "Artists", "Albums", "Folders").forEachIndexed { index, label ->
@@ -6049,6 +6073,77 @@ private fun DesktopLocalMusicPage(
                 2 -> DesktopLibraryGroupingContent(albums, view, onGroupClick = { drillDown = it })
                 // Each folder that holds music, opened to just its songs: the one place to pick a folder.
                 else -> DesktopLibraryGroupingContent(folders, view, onGroupClick = { drillDown = it })
+            }
+        }
+    }
+}
+
+/** What the Local Music page shows of the scan, and how it asks for another. */
+internal class DesktopLocalScanUi(
+    /** Files read out of files found while a scan runs; null when none is running. */
+    val progress: Pair<Int, Int>?,
+    val skipped: List<DesktopLocalMusic.Skipped>,
+    /** True for a full scan, which reads every file's tags again. */
+    val onRescan: (full: Boolean) -> Unit,
+)
+
+/** Rescan, Full scan, how far a scan has got, and the files it had to pass over. */
+@Composable
+private fun DesktopLocalScanBar(scan: DesktopLocalScanUi) {
+    var showSkipped by remember { mutableStateOf(false) }
+    Column(Modifier.padding(top = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val running = scan.progress != null
+            TextButton(onClick = { scan.onRescan(false) }, enabled = !running) {
+                Text(DesktopStrings["d_rescan", "Rescan"])
+            }
+            TextButton(onClick = { scan.onRescan(true) }, enabled = !running) {
+                Text(DesktopStrings["d_full_scan", "Full scan"])
+            }
+            Spacer(Modifier.width(8.dp))
+            val (read, total) = scan.progress ?: (0 to 0)
+            when {
+                running && total > 0 -> Text(
+                    DesktopStrings["d_scanning_progress", "Scanning… %1\$d of %2\$d"].format(read, total),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesktopSecondary,
+                )
+                running -> Text(
+                    DesktopStrings["d_scanning", "Looking for music…"],
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesktopSecondary,
+                )
+                scan.skipped.isNotEmpty() -> TextButton(onClick = { showSkipped = !showSkipped }) {
+                    Text(
+                        DesktopStrings["d_scan_skipped", "%d passed over"].format(scan.skipped.size),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Icon(
+                        if (showSkipped) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+        if (showSkipped && scan.progress == null && scan.skipped.isNotEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 180.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                scan.skipped.forEach { item ->
+                    Text(
+                        "${item.path} — ${item.reason}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DesktopSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                }
             }
         }
     }

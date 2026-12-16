@@ -34,10 +34,13 @@ internal object DesktopLocalTags {
 
     private val fields = listOf("title", "artist", "album", "track", "disc")
 
-    /** Never throws: a file FFmpeg can't open has no tags. */
-    fun forFile(audio: Path, size: Long, modified: Long): DesktopLocalTagSet = runCatching {
+    /**
+     * Never throws: a file FFmpeg can't open has no tags. [fresh] reads the file again rather than
+     * trusting what was saved for it, for a full scan; only the saved copy is replaced.
+     */
+    fun forFile(audio: Path, size: Long, modified: Long, fresh: Boolean = false): DesktopLocalTagSet = runCatching {
         val cached = directory.resolve(key("$audio|$size|$modified") + ".tags")
-        val lines = if (Files.isRegularFile(cached)) {
+        val lines = if (!fresh && Files.isRegularFile(cached)) {
             Files.readAllLines(cached)
         } else {
             read(audio).also { values ->

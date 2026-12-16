@@ -31,12 +31,18 @@ object DesktopLocalMusic {
     /** A folder or file the scan had to pass over, and why, in words. */
     data class Skipped(val path: String, val reason: String)
 
-    fun scan(): Scan {
+    /**
+     * Reads the library. [full] re-reads every file's tags instead of the saved copies; [progress]
+     * hears how many files have been read out of how many were found, from the reading threads.
+     */
+    fun scan(full: Boolean = false, progress: (read: Int, total: Int) -> Unit = { _, _ -> }): Scan {
         val filterNonMusic = DesktopPersistence().boolean(KEY_FILTER_NON_MUSIC_AUDIO, false)
         val skipped = mutableListOf<Skipped>()
-        val songs = roots()
+        val files = roots()
             .filter(Files::isDirectory)
-            .flatMap { scanDirectory(it, filterNonMusic, skipped) }
+            .flatMap { audioFilesUnder(it, filterNonMusic, skipped) }
+            .distinct()
+        val songs = readSongs(files, skipped, full, progress)
             .distinctBy(Song::localPath)
             .sortedBy { it.title.lowercase() }
         if (skipped.isNotEmpty()) {
@@ -119,15 +125,26 @@ object DesktopLocalMusic {
      * the whole root at the first folder it could not open, so one locked folder hid every song.
      * Here an unreadable folder or file is noted in [skipped] and the walk carries on.
      */
-    internal fun scanDirectory(root: Path, filterNonMusic: Boolean, skipped: MutableList<Skipped>): List<Song> {
-        val found = audioFilesUnder(root, filterNonMusic, skipped)
+    internal fun scanDirectory(root: Path, filterNonMusic: Boolean, skipped: MutableList<Skipped>): List<Song> =
+        readSongs(audioFilesUnder(root, filterNonMusic, skipped), skipped, fresh = false) { _, _ -> }
+
+    private fun readSongs(
+        files: List<Path>,
+        skipped: MutableList<Skipped>,
+        fresh: Boolean,
+        progress: (read: Int, total: Int) -> Unit,
+    ): List<Song> {
+        val read = java.util.concurrent.atomic.AtomicInteger()
+        progress(0, files.size)
         // Parallel: the first scan of a library opens every file once for its cover. One file that
         // cannot be read is passed over, not the whole list.
-        return found.parallelStream().map { file ->
-            runCatching { file.toSong() }.getOrElse {
+        return files.parallelStream().map { file ->
+            val song = runCatching { file.toSong(fresh) }.getOrElse {
                 synchronized(skipped) { skipped += Skipped(file.toString(), reasonFor(it)) }
                 null
             }
+            progress(read.incrementAndGet(), files.size)
+            song
         }.toList().filterNotNull()
     }
 
@@ -192,7 +209,7 @@ object DesktopLocalMusic {
 
     internal const val KEY_FILTER_NON_MUSIC_AUDIO = "filter_non_music_audio"
 
-    private fun Path.toSong(): Song {
+    private fun Path.toSong(freshTags: Boolean = false): Song {
         val absolutePath = toAbsolutePath().normalize()
         val attributes = runCatching {
             Files.readAttributes(absolutePath, BasicFileAttributes::class.java)
@@ -201,7 +218,7 @@ object DesktopLocalMusic {
         val added = attributes?.creationTime()?.toInstant() ?: modified ?: Instant.now()
         val identity = absolutePath.toString()
         val parsed = parseFileName(nameWithoutExtension)
-        val tags = DesktopLocalTags.forFile(absolutePath, attributes?.size() ?: 0L, modified?.toEpochMilli() ?: 0L)
+        val tags = DesktopLocalTags.forFile(absolutePath, attributes?.size() ?: 0L, modified?.toEpochMilli() ?: 0L, freshTags)
         val codec = extension.lowercase(Locale.ROOT).let { value ->
             when (value) {
                 "flac" -> "FLAC"
