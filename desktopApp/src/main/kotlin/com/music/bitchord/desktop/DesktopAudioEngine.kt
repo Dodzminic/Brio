@@ -699,7 +699,19 @@ class DesktopPlaybackEngine(
             // Not heard yet: the incoming deck itself is replaced, with nothing to interrupt.
             if (upcoming?.song?.videoId == song.videoId && fadeRemaining <= 0 && !displaySwitched) {
                 openTrack(song, better, startAtMs = 0).fold(
-                    onSuccess = { commands += Command.ReplaceUpcoming(it) },
+                    onSuccess = { track ->
+                        val keepsUp = withContext(Dispatchers.IO) { track.decoder.awaitFilled(KEEP_UP_MS) }
+                        // As for the playing track: a copy that cannot fill its buffer in time
+                        // would stall the moment it starts, so the one already waiting stays.
+                        if (keepsUp) {
+                            DesktopTrackLog.log("incoming '${song.title}' upgraded ahead to ${better.format.summary}")
+                            commands += Command.ReplaceUpcoming(track)
+                        } else {
+                            DesktopTrackLog.log("incoming '${song.title}': better copy arrives slower than it plays; keeping the one waiting")
+                            track.decoder.close()
+                            settleIncomingSearch(song)
+                        }
+                    },
                     onFailure = { settleIncomingSearch(song) },
                 )
                 return@launch
@@ -2060,7 +2072,9 @@ class DesktopPlaybackEngine(
          * arms 4s ahead from a disk cache; an addon has a network round trip or two and a fresh
          * stream to open, and an incoming track that is not ready by the transition misses it.
          */
-        private const val ADDON_ARM_LEAD_MS = 15_000L
+        // An addon such as Lossless Bridge can take a minute to find a song and open it on a
+        // slow connection; armed this early, the next song is usually ready in its better copy.
+        private const val ADDON_ARM_LEAD_MS = 90_000L
 
         /** How long a better copy waits for the blend into its track to finish: up to a minute. */
         private const val BLEND_WAIT_POLLS = 300

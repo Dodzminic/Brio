@@ -605,7 +605,11 @@ internal object DesktopAddonSource {
         refreshPolicy(config)
         val tracks = client(config)
             .search(query, DesktopAddonClient.TIER_LOSSLESS)
-            .getOrElse { return@runCatching emptyList() }
+            .getOrElse {
+                // Otherwise a refusal (an expired link answers 401) reads as "has no copy".
+                DesktopTrackLog.log("${config.displayName} search failed: ${it.message ?: it::class.simpleName}")
+                return@runCatching emptyList()
+            }
         tracks.asSequence()
             .filter { it.id.isNotBlank() && it.title.isNotBlank() }
             .take(limit)

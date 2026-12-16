@@ -118,13 +118,26 @@ gh auth login
 
 ## Open items
 
-- **Lossless Bridge on slow connections**: the 1.22.3 check is not yet tested with a real
-  Lossless Bridge addon (it was removed from the owner's settings by the bug fixed in 1.22.2 and
-  must be added again in Settings → Add a source; it ran locally at 127.0.0.1). Next step: play a
-  song that upgrades to FLAC and read `~/.local/state/rechord/desktop.log` for lines starting
-  `cue 1:` / `cue 2:` and `arrives slower than it plays`.
-- **What emptied the saved source list** is not proven (only that Brio then saved defaults over
-  it; that path is now closed).
+- **Addons now refuse Brio (17 Dec 2026).** The owner's three addons (Lossless Bridge, Muzo Data,
+  jepa Addons) are online servers, not local. On 16 Dec late evening they began answering every
+  search with 401/403; the bridge says `This addon only works in the official BitChord app`
+  (its manifest declares `bitchordAuth: true`). They worked earlier that evening. Do **not** fake
+  the official app's headers or proof: that is bypassing their security check, which the owner's
+  rules forbid. Brio falls back to YouTube. Until then Brio logged this as "has no copy"; branch
+  `next-song-earlier` logs `<addon> search failed: HTTP 401` instead. Lossless needs an addon that
+  accepts third-party apps (or the owner asking the addon makers).
+- **Next song prepared earlier** (branch `next-song-earlier`, not merged): an addon-served next song
+  is now armed 90 s before its transition (was 15 s), and a better copy found for it is only swapped
+  in if it fills its 8 s buffer in time. Arming at 89.8 s was seen working on screen; the swap-ahead
+  itself is untested because every addon refused. Merge once an addon works and the log shows
+  `incoming '…' upgraded ahead to FLAC …`.
+- **Lossless on slow connections** (1.22.3): the keep-up check for the playing song is in place but
+  untested with a working addon. Log lines: `cue 1:` and `arrives slower than it plays`.
+- **What emptied the saved source list** is still not proven. Clue: the list that came back was
+  byte-for-byte the copy in the *old* settings store `com.music.bitchord.desktop` (copied in by
+  `DesktopDataHome.migrateLegacyPreferences`). Adding sources saves correctly, and the list
+  survived a restart on 17 Dec. If sources vanish again, compare
+  `source_configs_dpapi_v1.0` in both registry nodes right away.
 - **Virtual DAC feature** (planned, not started): see `docs/brio-virtual-dac-plan.md`. Five
   original-design devices inspired by well-known DACs (no real brand names or logos), real knobs
   and switches driving Brio's EQ, and a Home row with "None" first, then the devices.
@@ -135,12 +148,10 @@ gh auth login
 1. **Owner:** publish release **v1.22.3** on GitHub (tag already pushed) with
    `Brio-1.22.3-windows-x64-setup.exe` and the notes in `docs/releases/` (add a `brio-v1.22.3.md`
    if missing). Skip publishing 1.22.2; 1.22.3 contains it.
-2. **Owner:** in Brio, Settings → Add a source → add **Lossless Bridge** again (start the bridge
-   app first; it runs on this PC at 127.0.0.1). Turn JioSaavn off if not wanted.
-3. **Test hi-res on a slow connection** (the owner is on a phone hotspot): play a song that
-   upgrades to FLAC, then read the log for `cue 1:` lines. Expected: either the switch happens, or
-   "arrives slower than it plays; keeping the one playing" and the player message about the slow
-   connection. If it misbehaves, fix it from what the log shows.
+2. **Addons:** ask the addon makers whether third-party apps are allowed again, or find an addon
+   that accepts them. When one works, test branch `next-song-earlier` (see Open items) and the
+   slow-connection check on the hotspot, then merge it if the owner agrees.
+3. *(merged into step 2)*
 4. **Fix the release workflow** `.github/workflows/desktop-release.yml` so it accepts installers
    named `Brio-…` (it strips a `ReChord-` prefix today, so the check fails harmlessly).
 5. **Virtual DAC feature**: build it from `docs/brio-virtual-dac-plan.md`, starting with the Home
