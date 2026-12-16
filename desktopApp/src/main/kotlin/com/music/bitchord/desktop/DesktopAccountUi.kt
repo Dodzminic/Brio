@@ -292,9 +292,7 @@ internal fun DesktopSignInDialog(
     var pasted by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         profiles = withContext(Dispatchers.IO) {
-            DesktopBrowserCookies.profiles().filterNot {
-                DesktopPlatform.isWindows && it.family == DesktopBrowserCookies.Family.CHROMIUM
-            }
+            DesktopBrowserCookies.profiles()
         }
     }
 

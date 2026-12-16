@@ -183,32 +183,23 @@ internal object DesktopAccounts {
         return stored
     }
 
-    /** Reads the source browser's cookies again and saves them if they are live. */
+    /**
+     * Reads the cookies of the browser profile the account was imported from again, and saves them
+     * if they are live. Only that one profile: the person picked it, and no other browser's
+     * cookies are read behind their back.
+     */
     private suspend fun renewFromBrowser(account: DesktopGoogleAccount): DesktopYouTubeAuth.Session? {
-        val candidates = DesktopBrowserCookies.profiles()
-        // The one it came from first, then any other holding a live session for the *same account*
-        // — matched on the id the shell reports, not on the path.
-        val ordered = candidates.sortedByDescending { it.database.toString() == account.sourceProfile }
-        for (profile in ordered) {
+        val source = account.sourceProfile ?: return null
+        for (profile in DesktopBrowserCookies.profiles().filter { it.database.toString() == source }) {
             val jar = (DesktopBrowserCookies.read(profile) as? DesktopBrowserCookies.Result.Session)?.cookie
                 ?: continue
             val scope = DesktopYouTubeSession.adoptSessionScope(jar) ?: continue
-            val belongs = scope.dataSyncId == account.accountId ||
-                (account.sourceProfile != null && profile.database.toString() == account.sourceProfile)
-            if (!belongs) continue
             DesktopYouTubeAuth.adopt(scope)
             writeCookie(account.accountId, jar)
-            rememberSource(account, profile.database.toString())
             DesktopTrackLog.log("renewed the session from ${profile.label}")
             return scope
         }
         return null
-    }
-
-    /** Notes where a renewal came from, so the next one starts there. */
-    private fun rememberSource(account: DesktopGoogleAccount, source: String) {
-        if (account.sourceProfile == source) return
-        write(accounts().map { if (it.accountId == account.accountId) it.copy(sourceProfile = source) else it })
     }
 
     /** Puts the chosen account and channel into force for this process. */

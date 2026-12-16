@@ -1,13 +1,7 @@
 package com.music.bitchord.desktop
 
-import java.security.SecureRandom
-import java.security.MessageDigest
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DesktopBrowserCookiesTest {
@@ -36,20 +30,9 @@ class DesktopBrowserCookiesTest {
     }
 
     @Test
-    fun `decrypts Chromium Windows AES GCM cookies`() {
-        val random = SecureRandom()
-        val key = ByteArray(32).also(random::nextBytes)
-        val nonce = ByteArray(12).also(random::nextBytes)
-        val value = "youtube-session-value"
-        val host = ".youtube.com"
-        val hostDigest = MessageDigest.getInstance("SHA-256").digest(host.toByteArray())
-        val encrypted = Cipher.getInstance("AES/GCM/NoPadding").run {
-            init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
-            doFinal(hostDigest + value.toByteArray())
-        }
-        val sealed = "v10".toByteArray() + nonce + encrypted
-
-        assertEquals(value, DesktopBrowserCookies.decryptWindows(sealed, key, host))
-        assertNull(DesktopBrowserCookies.decryptWindows(sealed, null))
+    fun `never offers a Chrome-family browser on Windows`() {
+        // Reading those means unwrapping the browser's own key, which is what antivirus flags.
+        if (!DesktopPlatform.isWindows) return
+        assertTrue(DesktopBrowserCookies.profiles().none { it.family == DesktopBrowserCookies.Family.CHROMIUM })
     }
 }

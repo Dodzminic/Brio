@@ -8,10 +8,8 @@ import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
 import java.sql.DriverManager
-import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
@@ -25,7 +23,7 @@ internal object DesktopBrowserCookies {
     /**
      * One browser profile that could be imported from.
      * @param secretAttribute how the browser's own encryption key is filed in
-     * @param localState Chromium's browser-wide state, which holds the DPAPI-wrapped Windows key
+     * @param localState Chromium's browser-wide state, which names its profiles
      */
     data class Profile(
         val browser: String,
@@ -140,11 +138,9 @@ internal object DesktopBrowserCookies {
         } else {
             null
         }
-        val windowsKey = if (DesktopPlatform.isWindows) windowsMasterKey(profile.localState) else null
         return query(database) { connection ->
             val cookies = LinkedHashMap<String, String>()
             var undecipherable = 0
-            var appBoundSigningCookie = false
             connection.prepareStatement(
                 "SELECT host_key, name, value, encrypted_value FROM cookies WHERE host_key LIKE '%youtube.com'",
             ).use { statement ->
@@ -157,11 +153,8 @@ internal object DesktopBrowserCookies {
                         val value = when {
                             !plain.isNullOrBlank() -> plain
                             sealed == null || sealed.isEmpty() -> null
-                            else -> decrypt(sealed, host, linuxPassword, windowsKey).also {
+                            else -> decryptLinux(sealed, host, linuxPassword).also {
                                 if (it == null) undecipherable++
-                                if (name in SIGNING_COOKIES && sealed.hasPrefix(APP_BOUND_PREFIX)) {
-                                    appBoundSigningCookie = true
-                                }
                             }
                         }
                         if (!value.isNullOrBlank()) cookies[name] = value
@@ -170,10 +163,6 @@ internal object DesktopBrowserCookies {
             }
             val jar = cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
             when {
-                !hasSigningSecret(jar) && appBoundSigningCookie -> Result.Unavailable(
-                    "its YouTube sign-in is protected by Windows App-Bound Encryption. " +
-                        "Import a signed-in Firefox profile or paste the Cookie header instead",
-                )
                 cookies.isEmpty() && undecipherable > 0 -> Result.Unavailable(
                     "its cookies are encrypted with a key this session cannot reach",
                 )
@@ -182,39 +171,6 @@ internal object DesktopBrowserCookies {
         }
     }
 
-    /** Chromium's platform cookie encryption. */
-    private fun decrypt(
-        sealed: ByteArray,
-        host: String,
-        keyringPassword: ByteArray?,
-        windowsKey: ByteArray?,
-    ): String? = if (DesktopPlatform.isWindows) {
-        decryptWindows(sealed, windowsKey, host)
-    } else {
-        decryptLinux(sealed, host, keyringPassword)
-    }
-
-    /** Chromium's AES-GCM cookie format after its browser key has been unwrapped with DPAPI. */
-    internal fun decryptWindows(sealed: ByteArray, masterKey: ByteArray?, host: String = ""): String? {
-        if (!sealed.hasPrefix(CHROMIUM_V10) && !sealed.hasPrefix(CHROMIUM_V11)) {
-            return DesktopWindowsCrypto.unprotect(sealed)?.let { stripHostDigest(it, host) }
-                ?.toString(Charsets.UTF_8)
-        }
-        if (masterKey == null || sealed.size <= PREFIX_BYTES + GCM_NONCE_BYTES + GCM_TAG_BYTES) return null
-        return runCatching {
-            val nonceOffset = PREFIX_BYTES
-            val bodyOffset = nonceOffset + GCM_NONCE_BYTES
-            val nonce = sealed.copyOfRange(nonceOffset, bodyOffset)
-            val body = sealed.copyOfRange(bodyOffset, sealed.size)
-            val plain = Cipher.getInstance("AES/GCM/NoPadding").run {
-                init(Cipher.DECRYPT_MODE, SecretKeySpec(masterKey, "AES"), GCMParameterSpec(GCM_TAG_BITS, nonce))
-                doFinal(body)
-            }
-            stripHostDigest(plain, host).toString(Charsets.UTF_8)
-        }.getOrNull()
-    }
-
-    /** Chromium's cookie encryption on Linux. */
     private fun decryptLinux(sealed: ByteArray, host: String, keyringPassword: ByteArray?): String? {
         if (sealed.size <= PREFIX_BYTES) return null
         val version = String(sealed, 0, PREFIX_BYTES, Charsets.US_ASCII)
@@ -248,20 +204,6 @@ internal object DesktopBrowserCookies {
         }
     }
 
-    /** Reads and unwraps the per-browser Windows key from Chromium's Local State file. */
-    private fun windowsMasterKey(localState: Path?): ByteArray? = runCatching {
-        val state = localState?.takeIf(Files::isReadable)?.let(Files::readString) ?: return null
-        val encoded = Json.parseToJsonElement(state).jsonObject["os_crypt"]
-            ?.jsonObject
-            ?.get("encrypted_key")
-            ?.jsonPrimitive
-            ?.content
-            ?: return null
-        val wrapped = Base64.getDecoder().decode(encoded)
-        if (!wrapped.hasPrefix(DPAPI_PREFIX)) return null
-        DesktopWindowsCrypto.unprotect(wrapped.copyOfRange(DPAPI_PREFIX.size, wrapped.size))
-    }.getOrNull()
-
     private fun query(database: Path, block: (java.sql.Connection) -> Result): Result = runCatching {
         DriverManager.getConnection("jdbc:sqlite:${database.toAbsolutePath()}").use(block)
     }.getOrElse { Result.Unavailable("its cookie store could not be opened: ${it.message}") }
@@ -285,14 +227,7 @@ internal object DesktopBrowserCookies {
     private const val ITERATIONS = 1
     private const val KEY_BITS = 128
     private const val PREFIX_BYTES = 3
-    private const val GCM_NONCE_BYTES = 12
-    private const val GCM_TAG_BYTES = 16
-    private const val GCM_TAG_BITS = GCM_TAG_BYTES * 8
 
-    private val CHROMIUM_V10 = "v10".toByteArray(Charsets.US_ASCII)
-    private val CHROMIUM_V11 = "v11".toByteArray(Charsets.US_ASCII)
-    private val APP_BOUND_PREFIX = "v20".toByteArray(Charsets.US_ASCII)
-    private val DPAPI_PREFIX = "DPAPI".toByteArray(Charsets.US_ASCII)
     private val HIDDEN_CHROMIUM_PROFILES = setOf("Guest Profile", "System Profile")
 
     private fun ByteArray.hasPrefix(prefix: ByteArray): Boolean =
@@ -356,15 +291,13 @@ internal object DesktopBrowserCookies {
         LINUX_FIREFOX_ROOTS.map { (name, relative) -> name to home.resolve(relative) }
     }
 
+    /**
+     * None on Windows. Chrome-family browsers there lock their cookies to the Windows account
+     * (App-Bound Encryption), so reading them meant unwrapping the browser's key, which is what
+     * cookie-stealing malware does and what antivirus flags. Firefox and pasting still work.
+     */
     private fun chromiumRoots(): List<ChromiumRoot> = if (DesktopPlatform.isWindows) {
-        val local = System.getenv("LOCALAPPDATA")?.let(Paths::get) ?: home.resolve("AppData/Local")
-        listOf(
-            ChromiumRoot("Chrome", local.resolve("Google/Chrome/User Data"), null),
-            ChromiumRoot("Chromium", local.resolve("Chromium/User Data"), null),
-            ChromiumRoot("Edge", local.resolve("Microsoft/Edge/User Data"), null),
-            ChromiumRoot("Brave", local.resolve("BraveSoftware/Brave-Browser/User Data"), null),
-            ChromiumRoot("Vivaldi", local.resolve("Vivaldi/User Data"), null),
-        )
+        emptyList()
     } else {
         LINUX_CHROMIUM_ROOTS.map { (name, spec) ->
             ChromiumRoot(name, home.resolve(spec.first), spec.second)
