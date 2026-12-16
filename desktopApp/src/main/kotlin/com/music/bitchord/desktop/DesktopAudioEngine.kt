@@ -393,8 +393,13 @@ class DesktopPlaybackEngine(
     /** Re-opens the current track on a different stream, carrying the playhead over. */
     private fun swapStream(song: Song, stream: DesktopStream, positionMs: Long) {
         scope.launch {
+            val openStarted = System.nanoTime()
             openTrack(song, stream, positionMs).fold(
                 onSuccess = { track ->
+                    DesktopTrackLog.log(
+                        "  opened the new copy in ${(System.nanoTime() - openStarted) / 1_000_000}ms; " +
+                            "bringing it to ${_state.value.positionMs / 1000}s",
+                    )
                     val cued = cueAtPlayhead(song, track, positionMs)
                     val latest = _state.value
                     if (latest.song?.videoId != song.videoId) {
@@ -441,15 +446,24 @@ class DesktopPlaybackEngine(
             if (live.song?.videoId != song.videoId) return false
             val wantedMs = live.positionMs + if (live.isPlaying) lastWaitMs else 0L
             if (kotlin.math.abs(wantedMs - cuedAtMs) >= UPGRADE_RESEEK_THRESHOLD_MS) {
-                track.decoder.seek(wantedMs * 1_000)
+                val seekStarted = System.nanoTime()
+                val sought = track.decoder.seek(wantedMs * 1_000)
+                DesktopTrackLog.log(
+                    "  cue ${attempt + 1}: seek to ${wantedMs}ms ${if (sought) "accepted" else "refused"} " +
+                        "in ${(System.nanoTime() - seekStarted) / 1_000_000}ms",
+                )
                 track.startUs = wantedMs * 1_000
                 cuedAtMs = wantedMs
             } else if (attempt > 0) {
                 return true
             }
             val began = System.nanoTime()
-            if (!withContext(Dispatchers.IO) { track.decoder.awaitAudio(CUE_TIMEOUT_MS) }) return false
+            if (!withContext(Dispatchers.IO) { track.decoder.awaitAudio(CUE_TIMEOUT_MS) }) {
+                DesktopTrackLog.log("  cue ${attempt + 1}: no audio within ${CUE_TIMEOUT_MS / 1000}s")
+                return false
+            }
             lastWaitMs = (System.nanoTime() - began) / 1_000_000
+            DesktopTrackLog.log("  cue ${attempt + 1}: first audio after ${lastWaitMs}ms")
         }
         return true
     }

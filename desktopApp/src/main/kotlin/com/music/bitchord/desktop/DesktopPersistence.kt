@@ -151,7 +151,12 @@ class DesktopPersistence {
         val normalized = withBuiltIns.map {
             if (it.kind == DesktopSourceKind.YOUTUBE && !it.enabled) it.copy(enabled = true) else it
         }.inSourceOrder()
-        if (stored == null || normalized != stored || (DesktopPlatform.isWindows && protected == null)) {
+        // Built-in defaults alone are never written: a read that comes back empty must not save
+        // over a list that holds the user's own sources.
+        val worthSaving = protected != null || legacy != null || initial.isNotEmpty()
+        if (worthSaving &&
+            (stored == null || normalized != stored || (DesktopPlatform.isWindows && protected == null))
+        ) {
             saveSourceConfigs(normalized)
             if (DesktopPlatform.isWindows && stored == null) {
                 DesktopPreferenceChunks.remove(preferences, KEY_MODULE_INDEX_URL)

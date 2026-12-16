@@ -2230,7 +2230,9 @@ internal fun Modifier.seekArtwork(
             val bounds = Size(size.width.toFloat(), size.height.toFloat())
             if (bounds.isEmpty()) return@awaitEachGesture
             val initial = currentShown()
-            if (!currentAccepts(bounds, down.position, 23.dp.toPx(), initial)) return@awaitEachGesture
+            // Wide enough to take the rim's bars, where a pointer grabs: a near miss falls through
+            // to the player sheet, and a downward one closed the player instead of seeking back.
+            if (!currentAccepts(bounds, down.position, 40.dp.toPx(), initial)) return@awaitEachGesture
             if (claimDown) down.consume()
 
             var dragging = false
