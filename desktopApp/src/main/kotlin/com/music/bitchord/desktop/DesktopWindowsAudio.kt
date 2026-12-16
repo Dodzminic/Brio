@@ -41,6 +41,9 @@ internal object DesktopWindowsAudio {
     /** How many times a dead stream (unplugged, or a Windows format change) was rebuilt. */
     fun rebuilds(): Int = if (available) nativeRebuilds() else 0
 
+    /** How many times Windows found the output empty mid-play: each is an audible stutter. */
+    fun underruns(): Int = if (available) nativeUnderruns() else 0
+
     fun pause() {
         if (available) nativePause()
     }
@@ -99,6 +102,7 @@ internal object DesktopWindowsAudio {
     @JvmStatic private external fun nativeLastError(): String
     @JvmStatic private external fun nativeLostMillis(): Long
     @JvmStatic private external fun nativeRebuilds(): Int
+    @JvmStatic private external fun nativeUnderruns(): Int
 
     private const val LIBRARY = "bitchord_window"
 }

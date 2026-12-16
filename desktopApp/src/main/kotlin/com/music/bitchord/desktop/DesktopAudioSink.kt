@@ -18,6 +18,10 @@ internal class DesktopAudioSink {
     /** The native rebuild count last logged; see [DesktopWindowsAudio.rebuilds]. */
     private var rebuildsSeen = 0
 
+    /** Underruns last logged, and when; see [DesktopWindowsAudio.underruns]. */
+    private var underrunsSeen = 0
+    private var underrunLoggedAt = 0L
+
     /** The selection for which [line] was opened, including the blank system-default choice. */
     private var openedForSelection: String? = null
 
@@ -167,6 +171,14 @@ internal class DesktopAudioSink {
             if (rebuilt != rebuildsSeen) {
                 rebuildsSeen = rebuilt
                 DesktopTrackLog.log("audio output rebuilt after the device or its format changed ($rebuilt so far)")
+            }
+            val dry = DesktopWindowsAudio.underruns()
+            // At most once a second, so a long stall is one line with its count, not hundreds.
+            val now = System.nanoTime()
+            if (dry != underrunsSeen && now - underrunLoggedAt >= 1_000_000_000L) {
+                DesktopTrackLog.log("audio output ran dry ${dry - underrunsSeen}x — heard as a stutter ($dry so far)")
+                underrunsSeen = dry
+                underrunLoggedAt = now
             }
             diagnose(samples, count, written)
             return written

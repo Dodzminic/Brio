@@ -462,6 +462,11 @@ std::atomic<bool> g_audio_rebuild{false};
 std::atomic<uint64_t> g_audio_lost_since{0};
 // How many times a dead stream was rebuilt; Kotlin logs each one.
 std::atomic<uint32_t> g_audio_rebuilds{0};
+// Times Windows found the buffer empty mid-play: each one is heard as a click or a stutter.
+std::atomic<uint32_t> g_audio_underruns{0};
+// Whether audio has been handed over since the stream last started empty on purpose (a start,
+// flush, drain or rebuild), so an empty buffer before that is not counted as running dry.
+bool g_audio_primed = false;
 
 void mark_audio_lost() {
     uint64_t expected = 0;
@@ -571,6 +576,7 @@ IMMDeviceEnumerator* enumerator_locked() {
 
 /** Drops the stream itself; the format, request and running state survive for a rebuild. */
 void release_client_locked() {
+    g_audio_primed = false;
     if (g_audio_client != nullptr) g_audio_client->Stop();
     if (g_audio_render != nullptr) {
         g_audio_render->Release();
@@ -880,6 +886,7 @@ int write_audio(const float* samples, int sample_count, float gain) {
             set_audio_error(L"Reading WASAPI buffer state", status);
             break;
         }
+        if (padding == 0 && g_audio_primed && g_audio_started) g_audio_underruns++;
         const UINT32 available = padding < g_audio_buffer_frames ? g_audio_buffer_frames - padding : 0;
         if (available == 0) {
             guard.unlock();
@@ -919,6 +926,7 @@ int write_audio(const float* samples, int sample_count, float gain) {
             }
         }
         status = g_audio_render->ReleaseBuffer(frames, 0);
+        if (SUCCEEDED(status)) g_audio_primed = true;
         if (status == AUDCLNT_E_DEVICE_INVALIDATED) {
             stream_died_locked(guard, deaths);
             continue;
@@ -1106,6 +1114,12 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeFramesPlayed(JNIEnv*, 
     return static_cast<jlong>(played_frames_locked());
 }
 
+/** How many times the output ran dry mid-play so far. Never locks. */
+JNIEXPORT jint JNICALL
+Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeUnderruns(JNIEnv*, jclass) {
+    return static_cast<jint>(g_audio_underruns.load());
+}
+
 /** How many dead streams were rebuilt so far. Never locks. */
 JNIEXPORT jint JNICALL
 Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeRebuilds(JNIEnv*, jclass) {
@@ -1125,6 +1139,7 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativePause(JNIEnv*, jclass)
     ComScope com;
     if (!g_audio_started) return;
     g_audio_started = false;
+    g_audio_primed = false;
     if (g_audio_client != nullptr) g_audio_client->Stop();
 }
 
@@ -1147,6 +1162,7 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeFlush(JNIEnv*, jclass)
     ComScope com;
     if (g_audio_client == nullptr) return;
     g_audio_client->Stop();
+    g_audio_primed = false;
     remember_played_and_reset_locked();
     g_audio_client->Reset();
     if (g_audio_started) g_audio_client->Start();
@@ -1160,7 +1176,11 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeDrain(JNIEnv*, jclass)
             ComScope com;
             if (g_audio_client == nullptr) return;
             UINT32 padding = 0;
-            if (FAILED(g_audio_client->GetCurrentPadding(&padding)) || padding == 0) return;
+            if (FAILED(g_audio_client->GetCurrentPadding(&padding)) || padding == 0) {
+                // Emptied on purpose at the end of a track, not run dry.
+                g_audio_primed = false;
+                return;
+            }
         }
         Sleep(2);
     }
