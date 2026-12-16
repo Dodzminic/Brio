@@ -3304,6 +3304,16 @@ fun BitChordDesktopApp() {
                 shortcutsShown = true
                 true
             }
+            // Here, with the window, so it works whatever has focus; inside the page it did nothing
+            // once a click on empty space had cleared focus.
+            event.key == Key.F11 -> {
+                DesktopWindowMode.toggle()
+                true
+            }
+            event.key == Key.Escape && DesktopWindowMode.fullScreen.value -> {
+                DesktopWindowMode.exit()
+                true
+            }
             else -> false
         }
     }
@@ -3370,10 +3380,6 @@ fun BitChordDesktopApp() {
                         }
                         event.key == Key.MediaPrevious -> {
                             playPrevious()
-                            true
-                        }
-                        event.key == Key.F11 -> {
-                            DesktopWindowMode.toggle()
                             true
                         }
                         event.key == Key.DirectionLeft && event.isAltPressed && !overlays.nowPlaying -> {
@@ -5453,6 +5459,8 @@ private fun DesktopFrame(
     // Liquid glass: the bar floats over the page and blurs it, instead of sitting under it.
     val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
     val panels by DesktopAppearanceSettings.panels.collectAsState()
+    // Full screen runs the page to the screen's edges, so the panels lose their gaps there.
+    val fullScreen by DesktopWindowMode.fullScreen.collectAsState()
     CompositionLocalProvider(LocalDesktopHaze provides haze) {
         Box(
             modifier
@@ -5482,7 +5490,7 @@ private fun DesktopFrame(
                         // The sidebar runs the full height of the window, its head the window's
                         // caption; the player's bar and the page share the column beside it.
                         Column(Modifier.fillMaxSize()) {
-                        val panelled = panels && !compact
+                        val panelled = panels && !compact && !fullScreen
                         val panelShape = RoundedCornerShape(12.dp)
                         val panelFill = if (glass) Color.White.copy(alpha = 0.035f) else containerColor
                         Row(Modifier.fillMaxWidth().weight(1f)) {

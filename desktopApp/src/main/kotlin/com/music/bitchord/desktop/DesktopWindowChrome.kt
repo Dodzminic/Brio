@@ -51,7 +51,8 @@ internal fun DesktopTitleBar() {
     // Collected rather than read: [DesktopTitleBarSetting.active] is a plain call, so a composable
     // that only asks it never learns the answer changed.
     val enabled by DesktopTitleBarSetting.enabled.collectAsState()
-    if (!DesktopPlatform.drawsOwnWindowFrame || !enabled) return
+    val fullScreen by DesktopWindowMode.fullScreen.collectAsState()
+    if (!DesktopPlatform.drawsOwnWindowFrame || !enabled || fullScreen) return
     DesktopTitleBarDragArea(
         Modifier
             .fillMaxWidth()
@@ -276,6 +277,9 @@ private fun Modifier.captionPress(scope: WindowScope, actions: DesktopWindowActi
 internal fun DesktopWindowsCaptionButtons(modifier: Modifier = Modifier) {
     if (!DesktopPlatform.isWindows || !DesktopPlatform.drawsOwnWindowFrame) return
     val actions = LocalDesktopWindowActions.current ?: return
+    // Full screen is edge to edge: no window buttons; F11 or Esc leaves it.
+    val fullScreen by DesktopWindowMode.fullScreen.collectAsState()
+    if (fullScreen) return
     val maximized by DesktopWindowMode.maximized.collectAsState()
     val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     Row(modifier, verticalAlignment = Alignment.Top) {

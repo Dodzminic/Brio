@@ -178,21 +178,24 @@ private fun desktopMain() = application {
                 (composeWindow.contentPane as? javax.swing.JComponent)?.isOpaque = false
                 composeWindow.rootPane.isOpaque = false
             }
-            // AWT measures this in device pixels while Compose's window state is in dp. Keeping
-            // the scale in the conversion makes the usable minimum consistent on every display.
-            val transform = composeWindow.graphicsConfiguration.defaultTransform
-            composeWindow.minimumSize = Dimension(
-                (MIN_WINDOW_WIDTH_DP * transform.scaleX).roundToInt(),
-                (MIN_WINDOW_HEIGHT_DP * transform.scaleY).roundToInt(),
-            )
+            // AWT sizes a window in the same scaled units as Compose's dp, so they go over as they
+            // are; multiplying by the display scale again opened a 125% screen's window bigger than
+            // the screen, running off its right and bottom edges.
+            composeWindow.minimumSize = Dimension(MIN_WINDOW_WIDTH_DP.roundToInt(), MIN_WINDOW_HEIGHT_DP.roundToInt())
             // Setting AWT's minimum during the first composition can resize the native peer to
             // that minimum without updating Compose's state. Compose would then keep laying out a
             // 1220dp surface inside a 900dp window, cropping the right edge and putting its resize
             // boundary off-screen until a maximize/restore cycle synchronised the two. Re-assert
-            // the requested opening size on the native peer so both layers start in agreement.
+            // the requested opening size on the native peer so both layers start in agreement,
+            // never larger than the screen's free area.
+            val config = composeWindow.graphicsConfiguration
+            val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config)
+            val usable = config.bounds.let {
+                Dimension(it.width - insets.left - insets.right, it.height - insets.top - insets.bottom)
+            }
             composeWindow.size = Dimension(
-                (openingSize.width.value * transform.scaleX).roundToInt(),
-                (openingSize.height.value * transform.scaleY).roundToInt(),
+                openingSize.width.value.roundToInt().coerceAtMost(usable.width),
+                openingSize.height.value.roundToInt().coerceAtMost(usable.height),
             )
             if (DesktopPlatform.isWindows && DesktopWindowsFrame.install("Brio")) {
                 DesktopWindowBackdrop.apply()
