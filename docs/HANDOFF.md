@@ -123,13 +123,12 @@ gh auth login
   search with 401/403; the bridge says `This addon only works in the official BitChord app`
   (its manifest declares `bitchordAuth: true`). They worked earlier that evening. Do **not** fake
   the official app's headers or proof: that is bypassing their security check, which the owner's
-  rules forbid. Brio falls back to YouTube. Until then Brio logged this as "has no copy"; branch
-  `next-song-earlier` logs `<addon> search failed: HTTP 401` instead. Lossless needs an addon that
+  rules forbid. Brio falls back to YouTube. Until then Brio logged this as "has no copy"; Brio now logs `<addon> search failed: HTTP 401` instead. Lossless needs an addon that
   accepts third-party apps (or the owner asking the addon makers).
-- **Next song prepared earlier** (branch `next-song-earlier`, not merged): an addon-served next song
+- **Next song prepared earlier** (in main since 17 Dec, not yet in a release): an addon-served next song
   is now armed 90 s before its transition (was 15 s), and a better copy found for it is only swapped
   in if it fills its 8 s buffer in time. Arming at 89.8 s was seen working on screen; the swap-ahead
-  itself is untested because every addon refused. Merge once an addon works and the log shows
+  itself is untested because every addon refused. Confirm once an addon works: the log should show
   `incoming '…' upgraded ahead to FLAC …`.
 - **Lossless on slow connections** (1.22.3): the keep-up check for the playing song is in place but
   untested with a working addon. Log lines: `cue 1:` and `arrives slower than it plays`.
@@ -149,8 +148,8 @@ gh auth login
    `Brio-1.22.3-windows-x64-setup.exe` and the notes in `docs/releases/` (add a `brio-v1.22.3.md`
    if missing). Skip publishing 1.22.2; 1.22.3 contains it.
 2. **Addons:** ask the addon makers whether third-party apps are allowed again, or find an addon
-   that accepts them. When one works, test branch `next-song-earlier` (see Open items) and the
-   slow-connection check on the hotspot, then merge it if the owner agrees.
+   that accepts them. When one works, test the next-song preparing (see Open items) and the
+   slow-connection check on the hotspot.
 3. *(merged into step 2)*
 4. **Fix the release workflow** `.github/workflows/desktop-release.yml` so it accepts installers
    named `Brio-…` (it strips a `ReChord-` prefix today, so the check fails harmlessly).
