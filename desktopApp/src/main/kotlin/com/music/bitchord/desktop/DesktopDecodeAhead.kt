@@ -97,6 +97,16 @@ internal class DesktopDecodeAhead(
         queue.isNotEmpty()
     }
 
+    /**
+     * Waits up to [timeoutMs] for the whole decode-ahead window to fill. Filling [AHEAD_SECONDS] of
+     * audio within that many seconds means the stream arrives at least as fast as it plays.
+     */
+    fun awaitFilled(timeoutMs: Long): Boolean = lock.withLock {
+        var left = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (queuedSamples < aheadSamples && !ended && !closed && left > 0) left = ready.awaitNanos(left)
+        queuedSamples >= aheadSamples || ended
+    }
+
     /** Moves to [micros]; whatever was decoded ahead of the old position is thrown away. */
     fun seek(micros: Long): Boolean {
         lock.withLock {
@@ -172,7 +182,7 @@ internal class DesktopDecodeAhead(
         }
     }
 
-    private companion object {
+    internal companion object {
         /** Long enough to ride out a slow range request or a reconnect. */
         const val AHEAD_SECONDS = 8
 

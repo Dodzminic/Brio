@@ -1913,6 +1913,9 @@ internal fun PosterArtwork(
                 seekArc(size).project(current).first
             },
             onDragging = { seeking = it },
+            // Taken from the press: a drag that starts downward is a seek back, and must not reach
+            // the player sheet first and close the player.
+            claimDown = true,
         )
         if (visualizer && visualizerLevels != null) {
             val boost = LocalPlayerLookOverride.current?.visualizerBoost ?: 1f
@@ -2097,6 +2100,9 @@ private fun PosterArtworkSideways(
                 seekArc(size).project(current).first
             },
             onDragging = { seeking = it },
+            // Taken from the press: a drag that starts downward is a seek back, and must not reach
+            // the player sheet first and close the player.
+            claimDown = true,
         )
         if (visualizer && visualizerLevels != null) {
             val boost = LocalPlayerLookOverride.current?.visualizerBoost ?: 1f

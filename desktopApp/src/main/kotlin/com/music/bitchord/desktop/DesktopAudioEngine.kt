@@ -400,21 +400,21 @@ class DesktopPlaybackEngine(
                         "  opened the new copy in ${(System.nanoTime() - openStarted) / 1_000_000}ms; " +
                             "bringing it to ${_state.value.positionMs / 1000}s",
                     )
-                    val cued = cueAtPlayhead(song, track, positionMs)
+                    val refused = cueAtPlayhead(song, track, positionMs)
                     val latest = _state.value
                     if (latest.song?.videoId != song.videoId) {
                         track.decoder.close()
                         return@fold
                     }
-                    if (!cued) {
+                    if (refused != null) {
                         // The old copy is still playing; it stays, rather than handing over to a
-                        // copy that would go silent or end the song early and skip to the next.
+                        // copy that would go silent, stutter, or end the song early.
                         track.decoder.close()
                         DesktopTrackLog.log(
                             "the copy of '${song.title}' from ${DesktopMusicSources.sourceNameFor(stream)} " +
-                                "gave no audio; keeping the one playing",
+                                "${refused.logged}; keeping the one playing",
                         )
-                        _state.update { it.copy(error = "Could not switch version: that copy would not play") }
+                        refused.shown?.let { shown -> _state.update { it.copy(error = shown) } }
                         return@fold
                     }
                     commands += Command.ReplaceCurrent(track, playWhenReady = latest.isPlaying)
@@ -436,14 +436,15 @@ class DesktopPlaybackEngine(
      * Brings a freshly opened copy of the playing song to the live playhead with audio already
      * decoded, so the swap is heard as a seamless change, not a gap. Resolving and opening it can
      * take a few seconds, and reaching sound after a seek takes a network round trip of its own,
-     * so the second try aims that far ahead. False when the copy produced no audio.
+     * so the second try aims that far ahead. Before it is trusted, the first try also checks the
+     * copy arrives at least as fast as it plays. Null when cued, else why it was turned down.
      */
-    private suspend fun cueAtPlayhead(song: Song, track: Track, openedAtMs: Long): Boolean {
+    private suspend fun cueAtPlayhead(song: Song, track: Track, openedAtMs: Long): CueRefusal? {
         var cuedAtMs = openedAtMs
         var lastWaitMs = 0L
         repeat(CUE_ATTEMPTS) { attempt ->
             val live = _state.value
-            if (live.song?.videoId != song.videoId) return false
+            if (live.song?.videoId != song.videoId) return CueRefusal.GONE
             val wantedMs = live.positionMs + if (live.isPlaying) lastWaitMs else 0L
             if (kotlin.math.abs(wantedMs - cuedAtMs) >= UPGRADE_RESEEK_THRESHOLD_MS) {
                 val seekStarted = System.nanoTime()
@@ -455,17 +456,36 @@ class DesktopPlaybackEngine(
                 track.startUs = wantedMs * 1_000
                 cuedAtMs = wantedMs
             } else if (attempt > 0) {
-                return true
+                return null
             }
             val began = System.nanoTime()
             if (!withContext(Dispatchers.IO) { track.decoder.awaitAudio(CUE_TIMEOUT_MS) }) {
                 DesktopTrackLog.log("  cue ${attempt + 1}: no audio within ${CUE_TIMEOUT_MS / 1000}s")
-                return false
+                return CueRefusal.SILENT
             }
             lastWaitMs = (System.nanoTime() - began) / 1_000_000
             DesktopTrackLog.log("  cue ${attempt + 1}: first audio after ${lastWaitMs}ms")
+            if (attempt == 0) {
+                val fillStarted = System.nanoTime()
+                val keepsUp = withContext(Dispatchers.IO) { track.decoder.awaitFilled(KEEP_UP_MS) }
+                DesktopTrackLog.log(
+                    "  cue 1: ${DesktopDecodeAhead.AHEAD_SECONDS}s buffered " +
+                        if (keepsUp) "in ${(System.nanoTime() - fillStarted) / 1_000_000}ms" else "not reached in ${KEEP_UP_MS}ms",
+                )
+                if (!keepsUp) return CueRefusal.TOO_SLOW
+            }
         }
-        return true
+        return null
+    }
+
+    /** Why a copy was not swapped in: what the log says, and what the player shows. */
+    private enum class CueRefusal(val logged: String, val shown: String?) {
+        GONE("was ready after the song changed", null),
+        SILENT("gave no audio", "Could not switch version: that copy would not play"),
+        TOO_SLOW(
+            "arrives slower than it plays",
+            "Stayed on this version: the connection is too slow for the better copy",
+        ),
     }
 
     /** Re-opens the current track, keeping the playhead. */
@@ -2012,6 +2032,9 @@ class DesktopPlaybackEngine(
         private const val CUE_ATTEMPTS = 2
         /** How long a swapped-in copy may take to produce sound before it is given up on. */
         private const val CUE_TIMEOUT_MS = 10_000L
+
+        /** A copy must fill its decode-ahead window this fast, or it would stall while playing. */
+        private val KEEP_UP_MS = DesktopDecodeAhead.AHEAD_SECONDS * 1_000L
         /** How long the output may fail to play before playback pauses and says so. */
         private const val DEVICE_LOST_PAUSE_MS = 3_000L
 
