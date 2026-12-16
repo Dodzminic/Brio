@@ -1,5 +1,10 @@
 # ReChord Agent Instructions
 
+> **This repo is Brio, the Windows desktop port.** Before anything else, read
+> [docs/HANDOFF.md](docs/HANDOFF.md): how to build and release Brio, the owner's rules, and what
+> is open. Desktop work happens in `:desktopApp` and `sharedUi`; the Android notes below are
+> background.
+
 Canonical standards: [RECHORD-STANDARDS.md](docs/RECHORD-STANDARDS.md) · Upstream syncs: [UPSTREAM-SYNC-POLICY.md](docs/UPSTREAM-SYNC-POLICY.md).
 
 ## Architecture Map
