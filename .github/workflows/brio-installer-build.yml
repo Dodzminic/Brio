@@ -1,0 +1,48 @@
+name: Brio v1.22.5 installer
+
+on:
+  push:
+    branches: [release-build/v1.22.5]
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 88432621a56f312003d04cb78b960081dc9b2ec3
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the Windows installer
+        shell: pwsh
+        run: |
+          if ($env:WIX -and (Test-Path (Join-Path $env:WIX 'bin/candle.exe'))) {
+            $env:WIX_PATH = Join-Path $env:WIX 'bin'
+          }
+          .\gradlew.bat :desktopApp:packageExe --console=plain --max-workers=2 "-Dorg.gradle.jvmargs=-Xmx4096m" "-Dkotlin.daemon.jvm.options=-Xmx4096m"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check and stage the installer
+        shell: pwsh
+        run: |
+          $pkg = 'desktopApp/build/compose/binaries/main/exe/Brio-1.22.5.exe'
+          if (!(Test-Path -LiteralPath $pkg -PathType Leaf)) { throw 'Brio 1.22.5 installer missing' }
+          $file = Get-Item -LiteralPath $pkg
+          if ($file.Length -lt 1000000) { throw 'Installer payload is missing' }
+          New-Item -ItemType Directory -Force release-installer | Out-Null
+          $filePath = 'release-installer/Brio-1.22.5-windows-x64-setup.exe'
+          Copy-Item -LiteralPath $pkg -Destination $filePath
+          Get-FileHash -LiteralPath $filePath -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Brio-1.22.5-windows-x64-setup
+          path: release-installer/Brio-1.22.5-windows-x64-setup.exe
+          if-no-files-found: error
+          retention-days: 7
