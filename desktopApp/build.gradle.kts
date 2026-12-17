@@ -28,7 +28,7 @@ val isArm64 = hostArch == "aarch64" || hostArch == "arm64"
 // The build number is the desktop version code; it also keeps "-beta1" out of the numeric installer version.
 // Brio numbers its own releases from 1.22 on, apart from ReChord's; the build number restarts with it.
 val brioMajorMinor = "1.22"
-val desktopVersionCode = 4
+val desktopVersionCode = 5
 val nativePackageVersion = "$brioMajorMinor.$desktopVersionCode"
 
 // FFmpeg decodes audio; see DesktopAudioDecoder.
@@ -54,6 +54,8 @@ val desktopModuleIndexUrl = localProperty("MODULE_INDEX_URL")
 // Last.fm signs every request with these, so signing in from inside the app
 // needs them at hand. Supplied locally and never committed, as on Android.
 val listenTogetherServer = localProperty("LISTEN_TOGETHER_SERVER")
+    .ifBlank { providers.gradleProperty("listenTogetherDefault").get() }
+    .trim().trimEnd('/')
 val lastfmApiKey = localProperty("LASTFM_API_KEY")
 val lastfmSecret = localProperty("LASTFM_SECRET")
 
@@ -407,6 +409,10 @@ val buildWindowNative by tasks.registering {
 }
 
 tasks.named<ProcessResources>("processResources") {
+    // Keep the portable launcher and installed app on the same service without shell interpolation.
+    val partyServer = listenTogetherServer
+    inputs.property("partyServer", partyServer)
+    filesMatching("party-server.txt") { filter { _: String -> partyServer } }
     dependsOn(buildAnalysisNative, buildWindowNative)
     from(analysisNativeDir) {
         include("*.so", "*.dll", "*.dylib")
@@ -556,9 +562,6 @@ compose.desktop {
         }
         if (lastfmApiKey.isNotBlank() && lastfmSecret.isNotBlank()) {
             jvmArgs("-Dbitchord.lastfm.key=$lastfmApiKey", "-Dbitchord.lastfm.secret=$lastfmSecret")
-        }
-        if (listenTogetherServer.isNotBlank()) {
-            jvmArgs("-Dbitchord.listentogether.server=$listenTogetherServer")
         }
 
         buildTypes.release.proguard {

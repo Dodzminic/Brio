@@ -40,7 +40,7 @@ val localProps = Properties().apply {
 val listenTogetherServer: String = (
     localProps.getProperty("LISTEN_TOGETHER_SERVER")?.takeIf { it.isNotBlank() }
         ?: System.getenv("LISTEN_TOGETHER_SERVER")?.takeIf { it.isNotBlank() }
-        ?: "https://bitchord-listen-together.onrender.com"
+        ?: providers.gradleProperty("listenTogetherDefault").get()
     ).trim().trimEnd('/')
 
 // See the root build.gradle.kts: one version for the phone and its watch app.

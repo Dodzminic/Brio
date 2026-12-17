@@ -24,6 +24,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include "exclusive_pcm.h"
 
 namespace {
 
@@ -443,6 +444,9 @@ int g_audio_rate = 0;
 UINT32 g_audio_channels = 0;
 UINT32 g_audio_bytes_per_sample = 0;
 bool g_audio_float = false;
+bool g_want_exclusive = false;
+bool g_audio_exclusive = false;
+brio::Pcm g_wire{};
 // Whether playback wants the stream running — independent of there being a client right now.
 bool g_audio_started = false;
 uint64_t g_audio_submitted_frames = 0;
@@ -583,6 +587,8 @@ IMMDeviceEnumerator* enumerator_locked() {
 
 /** Drops the stream itself; the format, request and running state survive for a rebuild. */
 void release_client_locked() {
+    g_audio_exclusive = false;
+    g_wire = {};
     g_audio_primed = false;
     if (g_audio_client != nullptr) g_audio_client->Stop();
     if (g_audio_render != nullptr) {
@@ -601,6 +607,7 @@ void release_client_locked() {
 
 void release_audio_locked() {
     release_client_locked();
+    g_want_exclusive = false;
     g_audio_rate = 0;
     g_audio_channels = 0;
     g_audio_bytes_per_sample = 0;
@@ -735,8 +742,7 @@ IMMDevice* resolve_device_locked(const std::wstring& wanted) {
     return default_device(enumerator);
 }
 
-/** Builds the render stream on [device] in the stored format; starts it if playback is running. */
-bool start_client_locked(IMMDevice* device) {
+bool activate_locked(IMMDevice* device) {
     HRESULT status = device->Activate(
         __uuidof(IAudioClient), CLSCTX_ALL, nullptr,
         reinterpret_cast<void**>(&g_audio_client));
@@ -746,6 +752,44 @@ bool start_client_locked(IMMDevice* device) {
         return false;
     }
 
+    return true;
+}
+
+// Exclusive push mode uses the same padding-driven writer as shared mode. Never allow
+// auto-conversion here. Negotiate at the decoder's rate or let the shared mixer handle it.
+bool initialize_exclusive_locked(IMMDevice* device) {
+    if (g_audio_channels != 2 || !activate_locked(device)) return false;
+    WAVEFORMATEXTENSIBLE wave{};
+    const bool supported = brio::choose_pcm(g_audio_float, [&](brio::Pcm pcm) {
+        auto& fmt = wave.Format;
+        fmt.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
+        fmt.nChannels = 2;
+        fmt.nSamplesPerSec = g_audio_rate;
+        fmt.wBitsPerSample = static_cast<WORD>(pcm.bytes * 8);
+        fmt.nBlockAlign = static_cast<WORD>(2 * pcm.bytes);
+        fmt.nAvgBytesPerSec = fmt.nSamplesPerSec * fmt.nBlockAlign;
+        fmt.cbSize = sizeof(wave) - sizeof(fmt);
+        wave.Samples.wValidBitsPerSample = static_cast<WORD>(pcm.bits);
+        wave.dwChannelMask = 3; // front left and front right
+        const WORD tag = pcm.floating ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM;
+        wave.SubFormat = GUID{tag, 0, 0x0010, {0x80,0,0,0xaa,0,0x38,0x9b,0x71}};
+        if (g_audio_client->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &fmt, nullptr) != S_OK) {
+            // Some stereo drivers only accept the short WAVEFORMATEX form.
+            if (pcm.bits != pcm.bytes * 8) return false;
+            fmt.wFormatTag = tag;
+            fmt.cbSize = 0;
+            if (g_audio_client->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &fmt, nullptr) != S_OK) return false;
+        }
+        g_wire = pcm;
+        return true;
+    });
+    if (!supported) return false;
+    return SUCCEEDED(g_audio_client->Initialize(
+        AUDCLNT_SHAREMODE_EXCLUSIVE, 0, 1'000'000, 0, &wave.Format, nullptr));
+}
+
+bool initialize_shared_locked(IMMDevice* device) {
+    if (!activate_locked(device)) return false;
     WAVEFORMATEX format{};
     format.wFormatTag = g_audio_float ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM;
     format.nChannels = static_cast<WORD>(g_audio_channels);
@@ -763,14 +807,20 @@ bool start_client_locked(IMMDevice* device) {
 #endif
     const DWORD flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
     // 200 ms keeps network/decoder jitter away from the device without making controls sluggish.
-    status = g_audio_client->Initialize(
+    HRESULT status = g_audio_client->Initialize(
         AUDCLNT_SHAREMODE_SHARED, flags, 2'000'000, 0, &format, nullptr);
     if (FAILED(status)) {
         set_audio_error(L"Starting WASAPI shared mode", status);
         release_client_locked();
         return false;
     }
-    status = g_audio_client->GetBufferSize(&g_audio_buffer_frames);
+    g_wire = {static_cast<int>(g_audio_bytes_per_sample), static_cast<int>(g_audio_bytes_per_sample * 8), g_audio_float};
+    return true;
+}
+
+bool start_format_locked(IMMDevice* device, bool exclusive) {
+    if (!(exclusive ? initialize_exclusive_locked(device) : initialize_shared_locked(device))) return false;
+    HRESULT status = g_audio_client->GetBufferSize(&g_audio_buffer_frames);
     if (SUCCEEDED(status)) {
         status = g_audio_client->GetService(
             __uuidof(IAudioRenderClient), reinterpret_cast<void**>(&g_audio_render));
@@ -787,8 +837,24 @@ bool start_client_locked(IMMDevice* device) {
     static const PROPERTYKEY enumerator_key = {
         {0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 24};
     g_audio_device_bus = property_string(device, enumerator_key);
-    read_device_format_locked(device);
+    g_audio_exclusive = exclusive;
+    if (exclusive) {
+        g_audio_device_rate = g_audio_rate;
+        g_audio_device_bits = g_wire.bits;
+        g_audio_device_float = g_wire.floating;
+    } else {
+        read_device_format_locked(device);
+    }
     return true;
+}
+
+bool start_client_locked(IMMDevice* device) {
+    if (g_want_exclusive) {
+        if (start_format_locked(device, true)) return true;
+        // An IAudioClient cannot be initialized twice, even after a failed attempt.
+        release_client_locked();
+    }
+    return start_format_locked(device, false);
 }
 
 uint64_t played_frames_locked() {
@@ -855,7 +921,7 @@ void stream_died_locked(std::unique_lock<std::mutex>& guard, int& deaths) {
     }
 }
 
-int open_audio(const std::wstring& wanted, int sample_rate, int channels, int bytes_per_sample, bool floating) {
+int open_audio(const std::wstring& wanted, int sample_rate, int channels, int bytes_per_sample, bool floating, bool exclusive) {
     std::lock_guard<std::mutex> guard(g_audio_mutex);
     release_audio_locked();
     g_audio_error.clear();
@@ -876,6 +942,7 @@ int open_audio(const std::wstring& wanted, int sample_rate, int channels, int by
     g_audio_channels = static_cast<UINT32>(channels);
     g_audio_bytes_per_sample = static_cast<UINT32>(bytes_per_sample);
     g_audio_float = floating;
+    g_want_exclusive = exclusive;
     g_audio_started = true;
     const bool opened = start_client_locked(device);
     device->Release();
@@ -886,7 +953,7 @@ int open_audio(const std::wstring& wanted, int sample_rate, int channels, int by
     g_audio_reroute = false;
     g_audio_rebuild = false;
     g_audio_lost_since = 0;
-    return static_cast<int>(g_audio_buffer_frames * g_audio_channels * g_audio_bytes_per_sample);
+    return static_cast<int>(g_audio_buffer_frames * g_audio_channels * g_wire.bytes);
 }
 
 int write_audio(const float* samples, int sample_count, float gain) {
@@ -897,6 +964,7 @@ int write_audio(const float* samples, int sample_count, float gain) {
 
     const UINT32 total_frames = static_cast<UINT32>(sample_count) / g_audio_channels;
     UINT32 frame_at = 0;
+    ULONGLONG last_progress = GetTickCount64();
     int deaths = 0;
     const int channels = g_audio_channels;
     while (frame_at < total_frames) {
@@ -929,8 +997,27 @@ int write_audio(const float* samples, int sample_count, float gain) {
             break;
         }
         if (padding == 0 && g_audio_primed && g_audio_started) g_audio_underruns++;
-        const UINT32 available = padding < g_audio_buffer_frames ? g_audio_buffer_frames - padding : 0;
+        // On some exclusive endpoints filling every frame leaves GetCurrentPadding stuck
+        // at capacity. Keep a quarter of the ring free, including on large FFmpeg writes.
+        const UINT32 limit = g_audio_exclusive ? g_audio_buffer_frames - g_audio_buffer_frames / 4
+                                               : g_audio_buffer_frames;
+        const UINT32 available = padding < limit ? limit - padding : 0;
         if (available == 0) {
+            // A driver may accept the format and never advance. Do not trap pause/quit
+            // behind an endless write. Retry once through the mixer, then signal loss.
+            if (GetTickCount64() - last_progress > 600) {
+                if (!g_audio_exclusive) {
+                    mark_audio_lost();
+                    g_audio_rebuild = true;
+                    g_audio_reroute = true;
+                    return -1;
+                }
+                g_want_exclusive = false;
+                g_audio_rebuild = true;
+                g_audio_reroute = true;
+                last_progress = GetTickCount64();
+                continue;
+            }
             guard.unlock();
             Sleep(2);
             guard.lock();
@@ -949,11 +1036,13 @@ int write_audio(const float* samples, int sample_count, float gain) {
         }
         const size_t first = static_cast<size_t>(frame_at) * g_audio_channels;
         const size_t values = static_cast<size_t>(frames) * g_audio_channels;
-        if (g_audio_float) {
+        if (g_wire.floating) {
             auto* output = reinterpret_cast<float*>(target);
             for (size_t index = 0; index < values; ++index) {
                 output[index] = std::clamp(samples[first + index] * gain, -1.0f, 1.0f);
             }
+        } else if (g_audio_exclusive) {
+            brio::write_pcm(target, samples + first, values, gain, g_wire);
         } else if (g_audio_bytes_per_sample == 2) {
             auto* output = reinterpret_cast<int16_t*>(target);
             for (size_t index = 0; index < values; ++index) {
@@ -978,9 +1067,11 @@ int write_audio(const float* samples, int sample_count, float gain) {
             break;
         }
         frame_at += frames;
+        last_progress = GetTickCount64();
         g_audio_submitted_frames += frames;
     }
-    return static_cast<int>(frame_at * g_audio_channels * g_audio_bytes_per_sample);
+    if (frame_at != total_frames) return -1;
+    return static_cast<int>(frame_at * g_audio_channels * g_wire.bytes);
 }
 
 jobjectArray list_devices(JNIEnv* env) {
@@ -1115,7 +1206,8 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeOpen(
     jint sample_rate,
     jint channels,
     jint bytes_per_sample,
-    jboolean floating) {
+    jboolean floating,
+    jboolean exclusive) {
     if (g_vm == nullptr) env->GetJavaVM(&g_vm);
     const jchar* chars = env->GetStringChars(device, nullptr);
     const jsize length = env->GetStringLength(device);
@@ -1126,7 +1218,8 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeOpen(
         static_cast<int>(sample_rate),
         static_cast<int>(channels),
         static_cast<int>(bytes_per_sample),
-        floating == JNI_TRUE));
+        floating == JNI_TRUE,
+        exclusive == JNI_TRUE));
 }
 
 JNIEXPORT jobjectArray JNICALL
@@ -1156,19 +1249,22 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeFramesPlayed(JNIEnv*, 
     return static_cast<jlong>(played_frames_locked());
 }
 
-/** The device's own format as {rate, bits, float 0/1}; zeros when Windows did not say. */
+/** Device rate, valid bits, float flag, exclusive flag, container bytes and buffer capacity. */
 JNIEXPORT jintArray JNICALL
 Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeDeviceFormat(JNIEnv* env, jclass) {
-    jint values[3];
+    jint values[6];
     {
         std::lock_guard<std::mutex> guard(g_audio_mutex);
         const bool open = g_audio_client != nullptr;
         values[0] = open ? g_audio_device_rate : 0;
         values[1] = open ? g_audio_device_bits : 0;
         values[2] = open && g_audio_device_float ? 1 : 0;
+        values[3] = open && g_audio_exclusive ? 1 : 0;
+        values[4] = open ? g_wire.bytes : 0;
+        values[5] = open ? static_cast<jint>(g_audio_buffer_frames * g_audio_channels * g_wire.bytes) : 0;
     }
-    jintArray result = env->NewIntArray(3);
-    if (result != nullptr) env->SetIntArrayRegion(result, 0, 3, values);
+    jintArray result = env->NewIntArray(6);
+    if (result != nullptr) env->SetIntArrayRegion(result, 0, 6, values);
     return result;
 }
 
@@ -1228,7 +1324,8 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeFlush(JNIEnv*, jclass)
 
 JNIEXPORT void JNICALL
 Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeDrain(JNIEnv*, jclass) {
-    while (true) {
+    const auto deadline = GetTickCount64() + 1000;
+    while (GetTickCount64() < deadline) {
         {
             std::lock_guard<std::mutex> guard(g_audio_mutex);
             ComScope com;

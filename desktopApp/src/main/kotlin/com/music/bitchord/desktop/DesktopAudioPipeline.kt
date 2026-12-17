@@ -35,20 +35,40 @@ internal data class DesktopAudioPipeline(
     val levelingDb: Float? = null,
     /** Brio's own volume, applied to the samples before Windows gets them; 1 is untouched. */
     val appVolume: Float = 1f,
+    val speedChanged: Boolean = false,
+    val mixing: Boolean = false,
+    val balanceChanged: Boolean = false,
+    val measuredPcm: DesktopStreamFormat? = null,
 ) {
-    /**
-     * Everything known to change the decoded samples on their way to the device, in plain words.
-     * Bit-perfect needs this to be empty, and on Windows it never is: Brio plays through the
-     * shared-mode mixer, which handles every app's audio. The score below weighs these; this
-     * only answers yes or no.
-     */
+    /** The negotiated mode and measured decoder format are evidence. A requested mode is not. */
     fun bitPerfectBlockers(): List<String> = buildList {
         if (outputApi == null) return@buildList
-        add("Windows mixes the audio (shared mode)")
-        if (appVolume < 0.999f) add("Brio's volume is at ${(appVolume * 100).roundToInt()}%")
+        if (device?.exclusive != true) {
+            add("Windows mixes the audio (shared mode)")
+        } else {
+            val pcm = measuredPcm
+            if (pcm?.isLossless != true || pcm.codec.orEmpty().startsWith("dsd", true)) {
+                add("A lossless PCM source could not be verified")
+            }
+            if (pcm?.sampleRateHz == null || pcm.sampleRateHz != decodedSampleRateHz ||
+                outputSampleRateHz != device.sampleRateHz || device.sampleRateHz <= 0
+            ) add("The source and output rates could not be matched")
+            if (pcm?.channels != 2 || decodedChannels != 2 || outputChannels != 2) {
+                add("The original stereo channels could not be verified")
+            }
+            // The float processing path can preserve signed PCM up to 24 bits exactly.
+            if (pcm?.bitDepth == null || pcm.bitDepth !in 1..24 || pcm.bitDepth > device.bits ||
+                outputIsFloat != device.isFloat || outputBytesPerSample != device.containerBytes
+            ) add("The original sample precision could not be verified")
+        }
+        if (appVolume != 1f) add("Brio's volume is at ${(appVolume * 100).roundToInt()}%")
         if (resampling) add("Brio resamples ${khz(decodedSampleRateHz)} → ${khz(outputSampleRateHz)}")
         if (windowsResampling) add("Windows resamples ${khz(outputSampleRateHz)} → ${khz(device?.sampleRateHz)}")
-        device?.takeIf { !it.isFloat }?.let { add("Windows converts it to ${it.bits}-bit for the device") }
+        device?.takeIf { !it.exclusive && !it.isFloat }?.let { add("Windows converts it to ${it.bits}-bit for the device") }
+        if (speedChanged) add("Playback speed or tempo is changing")
+        if (mixing) add("Two tracks are being mixed")
+        if (balanceChanged) add("Channel balance is adjusted")
+        if (skipSilence) add("Skip silence is on")
         if (equalizerEnabled) add("Equalizer is on")
         if (spatialAudio) add("Spatial audio is on")
         levelingDb?.takeIf { it != 0f }?.let { add("Volume leveling %+.1f dB".format(it)) }
@@ -73,9 +93,14 @@ internal data class DesktopAudioPipeline(
             float == true || (sourceBits != null && bits != null && bits >= sourceBits)
         val appExact = carries(outputIsFloat, appBits)
         val deviceExact = device?.let { carries(it.isFloat, it.bits) } ?: true
+        val verified = outputApi != null && device?.exclusive == true && bitPerfectBlockers().isEmpty()
         return DesktopAudioFidelity.assess(
             DesktopAudioFidelity.Inputs(
                 routeKind = routeKind(deviceName, deviceBus),
+                // Only credit a verified transport. Score affected stages individually below.
+                verifiedTransportActive = verified,
+                verifiedTransportExact = verified,
+                transportDescription = outputApi,
                 // The decoder hands over float samples: only float output, or integer output at
                 // least as wide as a lossless source, carries them through untouched.
                 outputExact = appExact && deviceExact,
@@ -96,6 +121,14 @@ internal data class DesktopAudioPipeline(
     /** The decoder under its usual name, the same one the quality badge shows. */
     val decoderLabel: String?
         get() = decoderName?.let { DesktopStreamFormat(codec = it).codecLabel }
+
+    val pcmLabel: String?
+        get() = when {
+            outputIsFloat == true -> "32-bit float"
+            device?.exclusive == true -> "${device.bits}-bit PCM"
+            outputBytesPerSample != null -> "${outputBytesPerSample * 8}-bit PCM"
+            else -> null
+        }
 
     /** Whether the Windows mixer converts this app's rate to the device's own; see [device]. */
     val windowsResampling: Boolean

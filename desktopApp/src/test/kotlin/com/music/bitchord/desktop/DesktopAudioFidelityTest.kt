@@ -225,6 +225,31 @@ class DesktopAudioFidelityTest {
 }
 
 class DesktopAudioPipelineFidelityTest {
+    @Test fun exclusiveRequiresMeasuredUnchangedPcm() {
+        val flac = DesktopStreamFormat("flac", sampleRateHz = 96_000, bitDepth = 24, channels = 2)
+        val wire = DesktopWindowsAudio.DeviceFormat(96_000, 24, false, exclusive = true, containerBytes = 4)
+        val path = DesktopAudioPipeline(
+            sourceFormat = flac, measuredPcm = flac, decodedSampleRateHz = 96_000, decodedChannels = 2,
+            outputSampleRateHz = 96_000, outputChannels = 2, outputBytesPerSample = 4, outputIsFloat = false,
+            outputApi = "WASAPI Exclusive", device = wire,
+        )
+        assertTrue(path.bitPerfectBlockers().isEmpty())
+        assertEquals("24-bit PCM", path.pcmLabel)
+        assertTrue(path.fidelity().bitPerfectVerified)
+        listOf(
+            path.copy(device = wire.copy(exclusive = false)), path.copy(device = wire.copy(bits = 16)),
+            path.copy(measuredPcm = null), path.copy(measuredPcm = flac.copy(bitDepth = 32)),
+            path.copy(measuredPcm = flac.copy(codec = "opus")), path.copy(measuredPcm = flac.copy(channels = 1)),
+            path.copy(outputSampleRateHz = 48_000), path.copy(deviceBus = "BTHENUM"),
+            path.copy(appVolume = .9999f), path.copy(levelingDb = 2f), path.copy(balanceChanged = true),
+            path.copy(spatialAudio = true), path.copy(equalizerEnabled = true), path.copy(skipSilence = true),
+            path.copy(speedChanged = true), path.copy(mixing = true),
+        ).forEach {
+            assertTrue(it.bitPerfectBlockers().isNotEmpty())
+            assertFalse(it.fidelity().bitPerfectVerified)
+        }
+    }
+
     private val opusOn16Bit = DesktopAudioPipeline(
         sourceFormat = DesktopStreamFormat(codec = "opus", kbps = 148, sampleRateHz = 48_000, channels = 2),
         decodedSampleRateHz = 48_000,

@@ -170,9 +170,7 @@ internal fun DesktopAudioPipelineDialog(
                 PipelineRow(DesktopStrings["pipeline_device_name", "Device"], pipeline.deviceName)
                 PipelineRow(
                     DesktopStrings["pipeline_pcm_format", "PCM format"],
-                    pipeline.outputBytesPerSample?.let {
-                        if (pipeline.outputIsFloat == true) "32-bit float" else "${it * 8}-bit"
-                    },
+                    pipeline.pcmLabel,
                 )
                 PipelineRow(
                     DesktopStrings["pipeline_sample_rate", "Sample rate"],
@@ -594,7 +592,7 @@ private val SIGNAL_TAIL = 56.dp
 private fun BitPerfectVerdict(pipeline: DesktopAudioPipeline) {
     val blockers = pipeline.bitPerfectBlockers()
     if (pipeline.outputApi == null) return
-    val yes = blockers.isEmpty()
+    val yes = pipeline.fidelity().bitPerfectVerified
     val tone = if (yes) GOOD_GREEN else Color(0xFFFBBF24)
     Column(
         Modifier

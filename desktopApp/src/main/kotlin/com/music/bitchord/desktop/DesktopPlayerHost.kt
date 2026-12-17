@@ -286,11 +286,7 @@ private fun kindOf(name: String): AudioOutputKind {
 }
 
 private fun DesktopAudioPipeline.toOutputFormat(): OutputFormatUi {
-    val depth = when {
-        outputIsFloat == true -> "32-bit float"
-        outputBytesPerSample != null -> "${outputBytesPerSample * 8}-bit PCM"
-        else -> null
-    }
+    val depth = pcmLabel
     val rate = outputSampleRateHz?.takeIf { it > 0 }
         ?.let { "${"%.1f".format(Locale.ROOT, it / 1000f).removeSuffix(".0")} kHz" }
     return OutputFormatUi(

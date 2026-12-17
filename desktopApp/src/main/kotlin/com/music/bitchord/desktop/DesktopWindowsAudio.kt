@@ -1,7 +1,7 @@
 package com.music.bitchord.desktop
 
 /**
- * Windows' shared-mode WASAPI output.
+ * WASAPI output. An exclusive request can fall back to the shared mixer on every device change.
  *
  * Java Sound's DirectSound bridge can claim that a USB endpoint accepts ordinary PCM and then
  * either reject the line or render silence when the Windows mix format is unusually high (for
@@ -17,7 +17,7 @@ internal object DesktopWindowsAudio {
                 .isSuccess
     }
 
-    fun open(device: String, format: DesktopPcmFormat): Result<Int> = runCatching {
+    fun open(device: String, format: DesktopPcmFormat, exclusive: Boolean): Result<Int> = runCatching {
         check(available) { "native Windows audio is unavailable" }
         val bytes = nativeOpen(
             device,
@@ -25,6 +25,7 @@ internal object DesktopWindowsAudio {
             format.channels,
             format.bytesPerSample,
             format.isFloat,
+            exclusive,
         )
         check(bytes > 0) { nativeLastError().ifBlank { "WASAPI could not open the audio endpoint" } }
         bytes
@@ -71,10 +72,19 @@ internal object DesktopWindowsAudio {
     fun deviceFormat(): DeviceFormat? {
         if (!available) return null
         val values = nativeDeviceFormat() ?: return null
-        return DeviceFormat(values[0], values[1], values[2] != 0).takeIf { it.sampleRateHz > 0 && it.bits > 0 }
+        return DeviceFormat(
+            values[0], values[1], values[2] != 0, values[3] != 0, values[4], values[5],
+        ).takeIf { it.sampleRateHz > 0 && it.bits > 0 }
     }
 
-    data class DeviceFormat(val sampleRateHz: Int, val bits: Int, val isFloat: Boolean)
+    data class DeviceFormat(
+        val sampleRateHz: Int,
+        val bits: Int,
+        val isFloat: Boolean,
+        val exclusive: Boolean = false,
+        val containerBytes: Int = (bits + 7) / 8,
+        val bufferBytes: Int = 0,
+    )
 
     fun deviceName(): String? =
         if (available) nativeDeviceName().takeIf(String::isNotBlank) else null
@@ -104,6 +114,7 @@ internal object DesktopWindowsAudio {
         channels: Int,
         bytesPerSample: Int,
         floatingPoint: Boolean,
+        exclusive: Boolean,
     ): Int
 
     @JvmStatic private external fun nativeDevices(): Array<String>

@@ -27,6 +27,16 @@ internal object DesktopAudioDevices {
     /** The stored choice: a device id, or blank for the system's own default. */
     val selected: StateFlow<String> = _selected
 
+    private const val EXCLUSIVE = "wasapi_exclusive"
+    private val _exclusive = MutableStateFlow(DesktopPlatform.isWindows && DesktopPersistence().boolean(EXCLUSIVE, false))
+    val exclusive: StateFlow<Boolean> = _exclusive
+
+    fun setExclusive(enabled: Boolean) {
+        if (!DesktopPlatform.isWindows) return
+        DesktopPersistence().saveBoolean(EXCLUSIVE, enabled)
+        _exclusive.value = enabled
+    }
+
     fun select(id: String) {
         DesktopPersistence().saveString(KEY_DEVICE, id)
         _selected.value = id

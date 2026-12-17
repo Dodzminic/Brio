@@ -225,7 +225,7 @@ internal class DesktopPartySync(
         val playback = engine.state.value
 
         // A local file is this device's own business; the party has no copy of it to agree on.
-        if (playback.song?.localPath != null || playback.song?.localUri != null) return
+        if (playback.song?.partyPlayable == false) return
 
         // Before the first round trip the playhead is a guess, so the track and play/pause are
         // applied and the position is left alone.
@@ -319,7 +319,7 @@ internal class DesktopPartySync(
         // party during a load cannot seed a false pause or an incomplete current track.
         if (playback.isLoading) return
         val song = playback.song ?: return
-        if (song.localPath != null || song.localUri != null) return
+        if (!song.partyPlayable) return
         val track = song.toPartyTrack(playback.durationMs)
         val position = playback.positionMs.coerceAtLeast(0L)
         val basePlayback = party.playback.seq
@@ -456,7 +456,7 @@ internal class DesktopPartySync(
             currentDurationMs: Long,
         ): Pair<List<PartyTrack>, Int> {
             val raw = songs.withIndex()
-                .filter { (_, song) -> song.localPath == null && song.localUri == null }
+                .filter { (_, song) -> song.partyPlayable }
             val rawCurrent = raw.indexOfFirst { (originalIndex, song) ->
                 originalIndex == currentIndex && song.videoId == currentVideoId
             }.takeIf { it >= 0 } ?: raw.indexOfFirst { it.value.videoId == currentVideoId }
@@ -482,17 +482,21 @@ internal class DesktopPartySync(
                     if (queued.videoId == currentVideoId) currentDurationMs else 0L,
                 )
             }
-            return tracks to tracks.indexOfFirst { it.videoId == currentVideoId }
+            return tracks to projectedCurrent
         }
     }
 }
+
+// Downloaded catalogue songs retain their public ID. A listener's own files stay on this PC.
+private val Song.partyPlayable: Boolean
+    get() = (localPath == null && localUri == null) || DesktopSearchClient.isVideoId(videoId)
 
 /** This device's row as the party knows it — identity and artwork, not how the audio was got. */
 internal fun Song.toPartyTrack(durationMs: Long): PartyTrack = PartyTrack(
     videoId = videoId,
     title = title,
     artist = artist,
-    thumbnailUrl = thumbnailUrl,
+    thumbnailUrl = thumbnailUrl?.takeIf { it.startsWith("https://", ignoreCase = true) },
     durationMs = durationMs.takeIf { it > 0 },
     fromAutoplay = queueTier == QueueTier.AUTOPLAY,
 )

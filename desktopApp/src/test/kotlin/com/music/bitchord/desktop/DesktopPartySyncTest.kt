@@ -21,6 +21,16 @@ import kotlin.test.assertTrue
 class DesktopPartySyncTest {
 
     @Test
+    fun `catalogue downloads keep the correct duplicate and local paths never leave this PC`() {
+        val download = Song("ABCDEFGHI12", "Song", "Artist", "file:///cover", localPath = "audio.flac")
+        val local = download.copy(videoId = "local:abc")
+        val (tracks, index) = queueForPartyPublish(listOf(download, local, download), 2, download.videoId, 1000L)
+        assertEquals(2, tracks.size)
+        assertEquals(1, index)
+        assertTrue(tracks.all { it.thumbnailUrl == null })
+    }
+
+    @Test
     fun `party queue publish preserves current autoplay and drops only context tail`() {
         val past = Song("past", "Past", "Artist", null, queueTier = QueueTier.CONTEXT)
         val current = Song("current", "Current", "Artist", null, queueTier = QueueTier.AUTOPLAY)

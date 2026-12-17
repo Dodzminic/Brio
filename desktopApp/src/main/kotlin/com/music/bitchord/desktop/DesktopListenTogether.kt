@@ -122,7 +122,9 @@ internal object DesktopListenTogether {
 
     /** Where the party server lives, injected at build time like the other endpoints. */
     private val DEFAULT_SERVER: String by lazy {
-        normalizeServerUrl(System.getProperty("bitchord.listentogether.server").orEmpty())
+        val configured = System.getProperty("bitchord.listentogether.server")
+            ?: javaClass.getResourceAsStream("/party-server.txt")?.bufferedReader()?.use { it.readText() }
+        normalizeServerUrl(configured.orEmpty())
             .getOrNull()
             .orEmpty()
     }
@@ -162,17 +164,23 @@ internal object DesktopListenTogether {
     @Volatile private var effectiveIdleServerBase: String = DEFAULT_SERVER
     @Volatile private var activePartyServerBase: String? = null
 
-    init {
+    fun releaseStaleMembership() {
         // A process cannot resume the old socket safely, and leaving its token around occupies a
         // party slot until the server's grace period expires. Android hands that stale slot back
         // during init; desktop does the same before offering a new room.
         val staleCode = persistence.string(KEY_CODE)
-        val staleToken = persistence.string(KEY_TOKEN)
+        val savedToken = persistence.string(KEY_TOKEN)
+        val staleToken = if (savedToken.startsWith(PROTECTED_TOKEN)) {
+            runCatching {
+                val bytes = java.util.Base64.getDecoder().decode(savedToken.removePrefix(PROTECTED_TOKEN))
+                DesktopWindowsCrypto.unprotect(bytes)?.toString(Charsets.UTF_8)
+            }.getOrNull().orEmpty()
+        } else savedToken
         val staleServer = persistence.string(KEY_ACTIVE_SERVER).ifBlank { defaultHttpBase() }
         persistence.saveString(KEY_CODE, "")
         persistence.saveString(KEY_TOKEN, "")
         persistence.saveString(KEY_ACTIVE_SERVER, "")
-        if (staleCode.isNotBlank() && staleToken.isNotBlank()) {
+        if (staleCode.matches(Regex("[A-Z0-9]{6}")) && staleToken.isNotBlank() && staleServer.isNotBlank()) {
             scope.launch {
                 runCatching {
                     http.post("$staleServer/api/parties/$staleCode/leave") {
@@ -181,7 +189,6 @@ internal object DesktopListenTogether {
                 }
             }
         }
-        refreshServerHealth()
     }
 
     fun setCustomServerUrl(value: String): Result<Unit> = runCatching {
@@ -236,6 +243,13 @@ internal object DesktopListenTogether {
         healthJob = scope.launch { resolveIdleServer(forceProbe = true) }
     }
 
+    suspend fun testServer(value: String): Result<ServerStatus> = runCatching {
+        val base = normalizeServerUrl(value).getOrThrow().ifBlank { DEFAULT_SERVER }
+        if (base.isEmpty()) return@runCatching ServerStatus(Health.OFFLINE)
+        val (online, latency) = probeHealth(base, DEFAULT_SERVER_TIMEOUT_MS)
+        ServerStatus(if (online) Health.ONLINE else Health.OFFLINE, latency)
+    }
+
     fun nickname(): String = persistence.string(KEY_NICKNAME)
 
     fun setNickname(value: String) = persistence.saveString(KEY_NICKNAME, value.trim().take(80))
@@ -244,13 +258,11 @@ internal object DesktopListenTogether {
 
     /** Public invite for the server that actually owns the current membership. */
     fun inviteUrl(code: String): String {
-        val server = activePartyServerBase
-        return if (server.isNullOrBlank() || server == DEFAULT_SERVER) {
-            JamInvite.url(code)
-        } else {
-            "$server/invite/${code.uppercase()}"
-        }
+        val server = activePartyServerBase ?: effectiveIdleServerBase
+        return if (server == DEFAULT_SERVER) JamInvite.url(code) else "$server/invite/${code.uppercase()}"
     }
+
+    fun parseInvite(value: String) = DesktopPartyInvite.parse(value, DEFAULT_SERVER, _customServer.value)
 
     /** Whether this device can join at all — a party is joined as an account, not anonymously. */
     fun canJoin(): Boolean = identity() != null
@@ -273,14 +285,14 @@ internal object DesktopListenTogether {
         )
     }
 
-    suspend fun joinParty(code: String, nickname: String = nickname()): Result<String> {
-        val trimmed = cleanCode(code)
-        if (trimmed.length != CODE_LENGTH) {
+    suspend fun joinParty(room: RoomPreview, nickname: String = nickname()): Result<String> {
+        val trimmed = room.party.code
+        if (!trimmed.matches(Regex("[A-Z0-9]{6}"))) {
             return Result.failure(PartyException("bad_code", "A party code is six letters or digits."))
         }
         return runCatching { refuseIfRecentlyKicked(trimmed) }.fold(
             onSuccess = {
-                enter(nickname) { who, server ->
+                enter(nickname, room.server) { who, server ->
                     post(
                         "$server/api/parties/$trimmed/join",
                         JoinRequest(who.userId, who.deviceId, who.name, who.avatar),
@@ -293,6 +305,7 @@ internal object DesktopListenTogether {
 
     private suspend fun enter(
         nickname: String,
+        pinnedServer: String? = null,
         request: suspend (Identity, String) -> PartyMembership,
     ): Result<String> = withContext(Dispatchers.IO) {
         val who = identity(nickname)
@@ -304,9 +317,13 @@ internal object DesktopListenTogether {
                 PartyException("no_server", "Set the party server address first."),
             )
         }
-        val primary = resolveIdleServer()
+        val primary = pinnedServer ?: resolveIdleServer()
+        if (primary.isBlank() || primary != DEFAULT_SERVER && primary != _customServer.value) {
+            return@withContext Result.failure(PartyException("changed", "Check the party server and try again."))
+        }
         val first = runCatching { request(who, primary) }
         val attempt = if (
+            pinnedServer == null &&
             first.isFailure &&
             primary != DEFAULT_SERVER &&
             DEFAULT_SERVER.isNotBlank() &&
@@ -325,7 +342,14 @@ internal object DesktopListenTogether {
             activePartyServerBase = if (first.isSuccess) primary else DEFAULT_SERVER
             token = membership.token
             persistence.saveString(KEY_CODE, membership.code)
-            persistence.saveString(KEY_TOKEN, membership.token)
+            // The token is only needed on disk for crash recovery. Never persist it unprotected
+            // on Windows, even when the system's credential protection is unavailable.
+            val savedToken = if (DesktopPlatform.isWindows) {
+                DesktopWindowsCrypto.protect(membership.token.toByteArray())?.let {
+                    PROTECTED_TOKEN + java.util.Base64.getEncoder().encodeToString(it)
+                }.orEmpty()
+            } else membership.token
+            persistence.saveString(KEY_TOKEN, savedToken)
             persistence.saveString(KEY_ACTIVE_SERVER, activePartyServerBase.orEmpty())
             clock.reset()
             _state.value = State(
@@ -685,16 +709,15 @@ internal object DesktopListenTogether {
         return response.body()
     }
 
-    suspend fun previewParty(code: String): Result<PartyPreview> = withContext(Dispatchers.IO) {
-        val cleaned = cleanCode(code)
-        if (cleaned.length != CODE_LENGTH) {
-            return@withContext Result.failure(
-                PartyException("bad_code", "A party code is six letters or digits."),
-            )
-        }
+    data class RoomPreview(val party: PartyPreview, val server: String)
+
+    suspend fun previewParty(input: String): Result<RoomPreview> = withContext(Dispatchers.IO) {
+        val invite = parseInvite(input)
+            ?: return@withContext Result.failure(PartyException("bad_code", "Check the invite or enter the six-character party code."))
+        val cleaned = invite.code
         runCatching {
             refuseIfRecentlyKicked(cleaned)
-            val base = resolveIdleServer()
+            val base = invite.server ?: resolveIdleServer()
             if (base.isBlank()) throw PartyException("no_server", "Set the party server address first.")
             val response = http.get("$base/api/parties/$cleaned/preview")
             if (!response.status.isSuccess()) {
@@ -702,11 +725,13 @@ internal object DesktopListenTogether {
                 // Older self-hosted servers did not expose previews. The confirmation step still
                 // works there; it simply cannot show members until the join completes.
                 if (problem.statusCode == 404 && problem.code == "http_404") {
-                    return@runCatching PartyPreview(code = cleaned)
+                    return@runCatching RoomPreview(PartyPreview(code = cleaned), base)
                 }
                 throw problem
             }
-            response.body<PartyPreview>()
+            val party = response.body<PartyPreview>()
+            if (party.code != cleaned) throw PartyException("bad_code", "The party code did not match.")
+            RoomPreview(party, base)
         }.onFailure { failure ->
             DesktopTrackLog.log("listen together: preview failed: ${redact(failure.message)}")
         }
@@ -774,6 +799,7 @@ internal object DesktopListenTogether {
             }
             response.status.isSuccess() && response.bodyAsText().contains(HEALTH_OK)
         }.getOrElse { failure ->
+            if (failure is CancellationException) throw failure
             DesktopTrackLog.log("listen together: health check failed: ${redact(failure.message)}")
             false
         }
@@ -859,6 +885,7 @@ internal object DesktopListenTogether {
     private const val KEY_SERVER = "listen_together_server"
     private const val KEY_CODE = "listen_together_code"
     private const val KEY_TOKEN = "listen_together_token"
+    private const val PROTECTED_TOKEN = "dpapi:"
     private const val KEY_DEVICE = "listen_together_device"
     private const val KEY_NICKNAME = "listen_together_nickname"
     private const val KEY_ACTIVE_SERVER = "listen_together_active_server"

@@ -56,7 +56,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.music.bitchord.data.listentogether.JamInvite
 import com.music.bitchord.data.listentogether.PartyActivity
 import com.music.bitchord.data.listentogether.PartyMember
 import com.music.bitchord.data.listentogether.PartyPreview
@@ -77,10 +76,12 @@ internal fun DesktopListenTogetherDialog(autoplayEnabled: Boolean, onDismiss: ()
     var nickname by remember { mutableStateOf(DesktopListenTogether.nickname()) }
     var maxMembers by remember { mutableStateOf(5) }
     var serverDraft by remember { mutableStateOf(server) }
-    var preview by remember { mutableStateOf<PartyPreview?>(null) }
+    var preview by remember { mutableStateOf<DesktopListenTogether.RoomPreview?>(null) }
+    var draftStatus by remember(serverDraft) { mutableStateOf<DesktopListenTogether.ServerStatus?>(null) }
     var busy by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(Unit) { DesktopListenTogether.refreshServerHealth() }
     LaunchedEffect(server) {
         if (serverDraft == server || serverDraft.isBlank()) serverDraft = server
     }
@@ -125,7 +126,7 @@ internal fun DesktopListenTogetherDialog(autoplayEnabled: Boolean, onDismiss: ()
                     },
                 )
                 preview != null -> JoinConfirmation(
-                    preview = preview!!,
+                    preview = preview!!.party,
                     nickname = nickname,
                     onNicknameChange = {
                         nickname = it.take(80)
@@ -137,8 +138,9 @@ internal fun DesktopListenTogetherDialog(autoplayEnabled: Boolean, onDismiss: ()
                     onJoin = {
                         busy = true
                         localError = null
+                        val room = preview!!
                         scope.launch {
-                            DesktopListenTogether.joinParty(preview!!.code, nickname)
+                            DesktopListenTogether.joinParty(room, nickname)
                                 .onFailure { localError = it.message }
                             busy = false
                         }
@@ -157,15 +159,17 @@ internal fun DesktopListenTogetherDialog(autoplayEnabled: Boolean, onDismiss: ()
                     onMaxMembersChange = { maxMembers = it.coerceIn(2, 10) },
                     code = code,
                     onCodeChange = {
-                        code = JamInvite.parse(it)
-                            ?: it.filter(Char::isLetterOrDigit).uppercase().take(DesktopListenTogether.CODE_LENGTH)
-                        localError = null
+                        code = it.trim().take(2048)
+                        localError = if (code.length >= DesktopListenTogether.CODE_LENGTH &&
+                            DesktopListenTogether.parseInvite(code) == null
+                        ) "Check the code or save the invite’s party server first." else null
                     },
                     server = serverDraft,
-                    serverStatus = serverStatus,
+                    serverStatus = draftStatus ?: serverStatus,
                     onServerChange = { serverDraft = it },
                     onSaveServer = {
                         localError = null
+                        draftStatus = null
                         DesktopListenTogether.normalizeServerUrl(serverDraft)
                             .onSuccess { normalized ->
                                 DesktopListenTogether.setCustomServerUrl(normalized)
@@ -174,7 +178,23 @@ internal fun DesktopListenTogetherDialog(autoplayEnabled: Boolean, onDismiss: ()
                             }
                             .onFailure { localError = it.message }
                     },
-                    onRefreshServer = DesktopListenTogether::refreshServerHealth,
+                    onRefreshServer = {
+                        val draft = serverDraft
+                        localError = null
+                        if (draft == server) {
+                            draftStatus = null
+                            DesktopListenTogether.refreshServerHealth()
+                        } else {
+                            draftStatus = DesktopListenTogether.ServerStatus()
+                            scope.launch {
+                                val result = DesktopListenTogether.testServer(draft)
+                                if (draft == serverDraft) {
+                                    draftStatus = result.getOrNull()
+                                    result.onFailure { localError = it.message }
+                                }
+                            }
+                        }
+                    },
                     busy = busy,
                     error = localError ?: state.error,
                     onCreate = {
@@ -268,17 +288,18 @@ private fun PartyLanding(
                     OutlinedTextField(
                         value = code,
                         onValueChange = onCodeChange,
-                        label = { Text("Party code") },
+                        label = { Text("Party code or invite link") },
                         placeholder = { Text("ABC123") },
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 5.sp),
+                        textStyle = if (code.length > DesktopListenTogether.CODE_LENGTH) MaterialTheme.typography.bodySmall
+                            else MaterialTheme.typography.headlineSmall.copy(letterSpacing = 5.sp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(18.dp))
                     PrimaryButton(
                         label = "Look up party",
                         busy = busy,
-                        enabled = enabled && code.length == DesktopListenTogether.CODE_LENGTH,
+                        enabled = enabled && DesktopListenTogether.parseInvite(code) != null,
                         onClick = onPreview,
                     )
                 }

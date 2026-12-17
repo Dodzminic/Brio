@@ -52,6 +52,7 @@ fun main() {
     DesktopCrashReport.install()
     // Launched again while running: the running one comes forward instead.
     if (!DesktopSingleInstance.claim()) exitProcess(0)
+    DesktopListenTogether.releaseStaleMembership()
     // Before any WebView exists, so the sign-in window can start over with an empty jar.
     DesktopWebCookies.install()
     DesktopWindowVisibility.install()

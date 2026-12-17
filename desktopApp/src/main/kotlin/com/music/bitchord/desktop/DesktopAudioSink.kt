@@ -10,8 +10,9 @@ internal class DesktopAudioSink {
 
     private var line: SourceDataLine? = null
 
-    /** True while the Windows shared-mode sink owns the output instead of Java Sound. */
-    private var windowsOutput = false
+    @Volatile private var windowsOutput = false
+    @Volatile var requestedExclusive = false
+        private set
 
     private var windowsBufferBytes = 0
 
@@ -42,21 +43,24 @@ internal class DesktopAudioSink {
     val isOpen: Boolean get() = windowsOutput || line != null
 
     /** Which output path the samples take, for the pipeline readout. */
-    val outputApi: String? get() = when {
-        // Shared mode: Windows mixes this with every other app and may convert or process it.
+    fun outputApi(device: DesktopWindowsAudio.DeviceFormat?): String? = when {
+        windowsOutput && device?.exclusive == true -> "WASAPI Exclusive"
+        windowsOutput && requestedExclusive -> "Windows mixer (shared fallback)"
         windowsOutput -> "Windows mixer (shared)"
         line != null -> "Java Sound"
         else -> null
     }
 
     /** Whether the live line already belongs to the choice currently shown in the player. */
-    fun isUsingSelection(id: String): Boolean = isOpen && openedForSelection == id
+    fun isUsingSelection(id: String): Boolean =
+        isOpen && openedForSelection == id && requestedExclusive == DesktopAudioDevices.exclusive.value
 
     /** Opens the best line the mixer will give for [requested]. */
     fun open(requested: DesktopPcmFormat): Result<DesktopPcmFormat> = runCatching {
         val selectedDevice = DesktopAudioDevices.selected.value
+        requestedExclusive = DesktopAudioDevices.exclusive.value
         if (DesktopPlatform.isWindows) {
-            val native = DesktopWindowsAudio.open(selectedDevice, requested)
+            val native = DesktopWindowsAudio.open(selectedDevice, requested, requestedExclusive)
             if (native.isSuccess) {
                 val previous = line
                 line = null
@@ -71,7 +75,7 @@ internal class DesktopAudioSink {
                 closeLine(previous)
                 DesktopTrackLog.log(
                     "audio output opened: ${deviceName ?: "Windows system default"} · " +
-                        "${requested.sampleRate} Hz · ${requested.channels} ch · WASAPI shared",
+                        "${requested.sampleRate} Hz · ${requested.channels} ch · ${outputApi(deviceFormat)}",
                 )
                 return@runCatching requested
             }

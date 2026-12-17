@@ -1,6 +1,8 @@
 package com.music.bitchord.desktop
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -38,7 +41,11 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit, onOpenPipeline: () 
     val changes by DesktopAudioDevices.changes.collectAsState()
     val devices = remember(changes) { DesktopAudioDevices.available() }
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 440) {
-        Column(Modifier.padding(horizontal = panelInset(22.dp), vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            desktopPanelBody(cardMax = 680.dp).verticalScroll(rememberScrollState())
+                .padding(horizontal = panelInset(22.dp), vertical = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Text(
                 DesktopStrings["audio_output", "Audio output"],
                 style = MaterialTheme.typography.titleLarge,
@@ -50,6 +57,20 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit, onOpenPipeline: () 
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.height(10.dp))
+            if (DesktopPlatform.isWindows) {
+                val exclusive by DesktopAudioDevices.exclusive.collectAsState()
+                Row(Modifier.fillMaxWidth().padding(horizontal = panelInset(12.dp)), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text("WASAPI Exclusive")
+                        Text(
+                            "Matches the song’s sample rate when supported. Other apps may be silent. Brio uses shared mode if needed.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DesktopSecondary,
+                        )
+                    }
+                    Switch(checked = exclusive, onCheckedChange = DesktopAudioDevices::setExclusive, colors = desktopSwitchColors())
+                }
+            }
             OutputRow(
                 name = DesktopStrings["d_system_default", "System default"],
                 description = "",

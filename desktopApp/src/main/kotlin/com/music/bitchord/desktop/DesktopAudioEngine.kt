@@ -794,7 +794,8 @@ class DesktopPlaybackEngine(
 
     // ---- the audio thread -----------------------------------------------
 
-    private var current: Track? = null
+    @Volatile private var current: Track? = null
+    private var reopenAtBoundary = false
     private var upcoming: Track? = null
     private var speedProcessor: DesktopAudioSpeed? = null
     /** One widener per side of a mix, because widening is a property of a track. */
@@ -883,23 +884,44 @@ class DesktopPlaybackEngine(
     private var activePlan: TransitionPlan? = null
 
     private fun pump() {
-        while (running.get()) {
-            runCatching { step() }.onFailure { failure ->
-                if (failure is InterruptedException) return
-                DesktopTrackLog.log("audio thread recovered from: ${failure.message}")
+        try {
+            while (running.get()) {
+                runCatching { step() }.onFailure { failure ->
+                    if (failure is InterruptedException) return
+                    DesktopTrackLog.log("audio thread recovered from: ${failure.message}")
+                }
             }
+        } finally {
+            closeEverything()
         }
-        closeEverything()
     }
 
     private fun step() {
         drainCommands()
         val track = current
         if (track == null || paused) {
-            if (paused) sink.pause()
+            // Release the output for other apps. Finish the queued frames so resuming needs
+            // neither a network seek nor a jump over samples the user never heard.
+            if (sink.isOpen && sink.requestedExclusive) {
+                sink.drain()
+                sink.close()
+            } else if (paused) sink.pause()
             if (paused && fadeRemaining > 0) publishBlend(playing = false)
             Thread.sleep(20)
             return
+        }
+        // Even at 1x the incoming deck can still hold audio converted at the outgoing rate.
+        // Empty its FIFO (and any tempo easing) before the first read at the new rate.
+        if (track.tempoDrained && track.tempo?.available == 0) {
+            track.tempo = null
+            track.tempoDrained = false
+        }
+        if (!sink.isOpen || sink.requestedExclusive != DesktopAudioDevices.exclusive.value ||
+            (reopenAtBoundary && track.tempo == null)
+        ) {
+            if (sink.isOpen) sink.drain()
+            reconfigureSink()
+            if (paused || !sink.isOpen) return
         }
         sink.resume()
 
@@ -949,10 +971,10 @@ class DesktopPlaybackEngine(
                 skippedUs = skippedFrames.coerceAtLeast(0L) * 1_000_000.0 / rate * deck,
             )
         }
-        sink.write(samples, count)
+        val written = sink.write(samples, count)
         // The output kept failing (unplugged, or Windows changed its format and the new stream
         // would not start). Stop rather than run the song on in silence; play tries again.
-        if (!paused && sink.lostMillis > DEVICE_LOST_PAUSE_MS) {
+        if (!paused && (sink.lostMillis > DEVICE_LOST_PAUSE_MS || written < 0)) {
             DesktopTrackLog.log("audio output lost for ${sink.lostMillis} ms; pausing")
             pause()
             _state.update { it.copy(error = "Lost the audio device. Press play to continue.") }
@@ -1085,13 +1107,6 @@ class DesktopPlaybackEngine(
 
     /** Reads the playing deck, preserving a tempo buffer inherited from its incoming handoff. */
     private fun readCurrent(track: Track): FloatArray? {
-        // An eased-out stretch whose held audio has all been played: back on the decoder itself.
-        // Left in place, the stretcher went on windowing the track at 1x until it ended — never
-        // quite transparent, and heard as the tempo and the pitch never coming back.
-        if (track.tempoDrained && track.tempo?.available == 0) {
-            track.tempo = null
-            track.tempoDrained = false
-        }
         val tempo = track.tempo ?: run {
             val block = readSource(track)
             currentReadCount = if (block == null) 0 else sourceReadCount
@@ -1221,6 +1236,7 @@ class DesktopPlaybackEngine(
         }
         track.finished = true
         sink.drain()
+        if (sink.requestedExclusive) sink.close()
         current = null
         track.decoder.close()
         _state.update {
@@ -1273,6 +1289,10 @@ class DesktopPlaybackEngine(
         // here, so the queued audio — this track's — is counted again as it plays out.
         val handoverUs = incoming.startUs + incomingElapsedUs() - queuedSourceUs(deckRate(incoming))
         resetPlayhead(incoming, handoverUs)
+        // A blend still has one final block at the previous rate to write. Switch only after
+        // that block and the old endpoint's queued audio have finished on the audio thread.
+        reopenAtBoundary = sink.requestedExclusive &&
+            sink.format.sampleRate != incoming.decoder.outputFormat.sampleRate
         DesktopTrackLog.log(
             "transition complete: '${incoming.song.title}' resumes at " +
                 "${"%.1f".format(handoverUs / 1_000_000.0)}s " +
@@ -1423,6 +1443,8 @@ class DesktopPlaybackEngine(
                     fadeRemaining = 0
                     blendActive = false
                     sink.flush()
+                    if (sink.requestedExclusive) sink.close()
+                    reopenAtBoundary = false
                     framesWritten = sink.framesPlayed()
                     endBlend()
                 }
@@ -1490,6 +1512,7 @@ class DesktopPlaybackEngine(
     }
 
     private fun startTrack(track: Track, playWhenReady: Boolean) {
+        reopenAtBoundary = false
         // Never the one being started: a restart of the current track would otherwise close the
         // decoder it is about to read from.
         if (current !== track) current?.decoder?.close()
@@ -1533,7 +1556,13 @@ class DesktopPlaybackEngine(
     /** Reopens the output on the current decoder, keeping the track playing. */
     private fun reconfigureSink() {
         val track = current ?: return
-        val decoded = track.decoder.outputFormat
+        if (paused && !sink.isOpen) return
+        val decoded = if (reopenAtBoundary && track.tempo != null) {
+            track.decoder.outputFormat.copy(sampleRate = sink.format.sampleRate)
+        } else {
+            reopenAtBoundary = false
+            track.decoder.outputFormat
+        }
         // Where the next block written carries on from: what was queued on the old line is dropped
         // with it, and the decoder is already past it.
         val positionUs = playhead.peek(framesWritten)
@@ -1547,6 +1576,7 @@ class DesktopPlaybackEngine(
                 resetPlayhead(track, positionUs)
             }
             .onFailure { failure ->
+                if (!sink.isOpen) pause()
                 _state.update { it.copy(error = "No audio output: ${failure.message}") }
             }
     }
@@ -1989,6 +2019,8 @@ class DesktopPlaybackEngine(
         val track = current
         val decoded = track?.decoder?.outputFormat
         val out = sink.format
+        val device = sink.deviceFormat
+        val direct = device?.takeIf { it.exclusive }
         // What FFmpeg actually found in the stream wins over what its URL said: a YouTube stream's
         // URL only names the container ("webm"), not the Opus inside it.
         val advertised = track?.stream?.format
@@ -2012,13 +2044,17 @@ class DesktopPlaybackEngine(
             decodedChannels = decoded?.channels,
             outputSampleRateHz = out.sampleRate.takeIf { sink.isOpen },
             outputChannels = out.channels.takeIf { sink.isOpen },
-            outputIsFloat = out.isFloat.takeIf { sink.isOpen },
-            outputBytesPerSample = out.bytesPerSample.takeIf { sink.isOpen },
+            outputIsFloat = direct?.isFloat ?: out.isFloat.takeIf { sink.isOpen },
+            outputBytesPerSample = direct?.containerBytes ?: out.bytesPerSample.takeIf { sink.isOpen },
             deviceName = sink.deviceName,
             deviceBus = sink.deviceBus,
-            outputApi = sink.outputApi,
-            device = sink.deviceFormat.takeIf { sink.isOpen },
-            bufferBytes = sink.bufferBytes,
+            outputApi = sink.outputApi(device),
+            device = device.takeIf { sink.isOpen },
+            bufferBytes = direct?.bufferBytes ?: sink.bufferBytes,
+            speedChanged = playbackSpeed != 1f || track?.tempo != null,
+            mixing = blendActive,
+            balanceChanged = equalizerBalance != 0f,
+            measuredPcm = measured,
             equalizerEnabled = equalizerEnabled,
             skipSilence = skipSilenceEnabled,
             // As the processor itself decides: Atmos streams are never widened.

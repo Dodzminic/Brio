@@ -3138,7 +3138,14 @@ fun BitChordDesktopApp() {
     }
     // Off the UI thread: reading the output device's name goes into Windows' audio stack, and on
     // the UI thread that call could stall and freeze the whole window on a song change.
-    LaunchedEffect(playback.streamFormat, playback.isPlaying, playback.volume) {
+    val exclusiveOutput by DesktopAudioDevices.exclusive.collectAsState()
+    LaunchedEffect(playback.streamFormat, playback.isPlaying, playback.volume, exclusiveOutput, outputPrecision) {
+        // Negotiation runs on the audio thread. Refresh after it settles and while an exclusive
+        // route could fall back, even if no playback metadata changed.
+        do {
+            DesktopPlayerHost.pipeline.value = withContext(Dispatchers.IO) { playbackEngine.pipeline() }
+            kotlinx.coroutines.delay(500)
+        } while (playback.isPlaying && (exclusiveOutput || DesktopPlayerHost.pipeline.value.device?.exclusive == true))
         DesktopPlayerHost.pipeline.value = withContext(Dispatchers.IO) { playbackEngine.pipeline() }
     }
     DesktopPlayerHost.pipelineDialog = { onDismiss ->
@@ -4203,7 +4210,11 @@ fun BitChordDesktopApp() {
                                         outputPrecision = it
                                         persistence.saveString("output_precision", it)
                                     },
-                                    outputSummary = playbackEngine.outputSummary(),
+                                    outputSummary = DesktopPlayerHost.pipeline.collectAsState().value.let { pipeline ->
+                                        if (pipeline.device?.exclusive == true) {
+                                            "WASAPI Exclusive · ${pipeline.pcmLabel} · ${pipeline.device.sampleRateHz / 1000.0} kHz"
+                                        } else playbackEngine.outputSummary()
+                                    },
                                     trayIconEnabled = trayIconEnabled,
                                     onTrayIconChange = {
                                         trayIconEnabled = it
