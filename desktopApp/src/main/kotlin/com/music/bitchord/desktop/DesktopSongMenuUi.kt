@@ -309,8 +309,8 @@ internal fun DesktopSongMenu(
     var pickingLyricsOffset by remember { mutableStateOf(false) }
     val liked = likeStatus == LikeStatus.LIKE
     val disliked = likeStatus == LikeStatus.DISLIKE
-    // A local file or a finished download has no YouTube identity behind it to rate, queue into a
-    // playlist, fetch again, or share a link for.
+    // A local file or finished download can go into a local playlist. Remote-only operations
+    // such as rating, downloading and sharing still depend on the track's online identity.
     val isOffline = song.localUri != null
 
     DesktopMenuSurface(onDismiss = onDismiss) {
@@ -404,10 +404,8 @@ internal fun DesktopSongMenu(
                 onClick = onToggleDislike,
             )
         }
-        if (!isOffline) {
-            DesktopMenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, DesktopStrings["add_to_playlist", "Add to playlist"], onClick = onAddToPlaylist)
-        }
-        if (signedIn || !isOffline) DesktopMenuDivider()
+        DesktopMenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, DesktopStrings["add_to_playlist", "Add to playlist"], onClick = onAddToPlaylist)
+        DesktopMenuDivider()
 
         // A saved copy is offered its own way out whatever the track is playing from — a download
         // being played *is* a local file, and hiding the row there left no way to remove it.

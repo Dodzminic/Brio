@@ -3092,7 +3092,7 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                     dock = dock,
                     lyrics = {
                         key(song.videoId) {
-                            if (layout == NowPlayingLayout.POSTER) {
+                            if (layout == NowPlayingLayout.POSTER && LocalPlayerLookOverride.current?.artworkContent == null) {
                                 PosterLyricsSlot(
                                     spotlightLines = (if (lyricsTranslation.subLines != null) lyrics.orEmpty() else lyricsTranslation.displayedLyrics)
                                         .takeIf { syncedLyricsEnabled }.orEmpty(),

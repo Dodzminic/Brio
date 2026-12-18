@@ -322,6 +322,7 @@ internal fun DesktopRenamePlaylistDialog(
 @Composable
 internal fun DesktopDeletePlaylistDialog(
     title: String,
+    localPlaylist: Boolean,
     busy: Boolean,
     error: String?,
     onDelete: () -> Unit,
@@ -330,8 +331,8 @@ internal fun DesktopDeletePlaylistDialog(
     DesktopDialogFrame(onDismiss = onDismiss) {
         DialogHeading(
             "Delete playlist",
-            "“$title” will be removed from your YouTube Music account, on every " +
-                "device. The songs in it are not deleted.",
+            if (localPlaylist) "“$title” will be removed from your Brio library. The original Spotify playlist and downloaded songs will be kept."
+            else "“$title” will be removed from your YouTube Music account, on every device. The songs in it are not deleted.",
         )
         error?.let { DialogError(it) }
         DialogButtons(
@@ -353,6 +354,7 @@ internal fun DesktopDeletePlaylistDialog(
 @Composable
 internal fun DesktopReorderPlaylistDialog(
     browseId: String,
+    localSongs: List<Song>? = null,
     busy: Boolean,
     error: String?,
     onSave: (original: List<Song>, reordered: List<Song>) -> Unit,
@@ -360,8 +362,11 @@ internal fun DesktopReorderPlaylistDialog(
     /** The app's song menu, planted under the cursor by the host this list runs in. */
     songContextMenu: @Composable (Song, () -> Unit) -> Unit,
 ) {
-    val entries by produceState<UiState<List<Song>>>(UiState.Loading, browseId) {
-        value = DesktopSearchClient.playlistEntries(browseId).fold(
+    val entries by produceState<UiState<List<Song>>>(UiState.Loading, browseId, localSongs) {
+        value = if (localSongs != null) {
+            // Give each row a temporary identity, including repeated copies of the same song.
+            UiState.Success(localSongs.mapIndexed { index, song -> song.copy(setVideoId = index.toString()) })
+        } else DesktopSearchClient.playlistEntries(browseId).fold(
             onSuccess = { UiState.Success(it) },
             onFailure = { UiState.Error(it.message ?: "Could not load the playlist") },
         )
@@ -418,7 +423,10 @@ internal fun DesktopReorderPlaylistDialog(
             onConfirm = {
                 val original = (entries as? UiState.Success)?.data
                 val reordered = draft
-                if (original != null && reordered != null) onSave(original, reordered)
+                if (original != null && reordered != null) {
+                    if (localSongs == null) onSave(original, reordered)
+                    else onSave(localSongs, reordered.map { localSongs[it.setVideoId!!.toInt()] })
+                }
             },
             onDismiss = onDismiss,
         )

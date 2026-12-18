@@ -373,7 +373,16 @@ private class AlternateNowPlayingArgs(
     val video: (@Composable () -> Unit)?,
     val videoAspect: Float,
     val artPx: Int,
-)
+) {
+    fun artworkFrame(model: Any?, tint: Color, interactive: Boolean = pane == PlayerPane.Main) =
+        PlayerArtworkFrame(
+            song.swipeIdentity, previousSong?.swipeIdentity, nextSong?.swipeIdentity,
+            song.title, song.artist,
+            model, tint, isPlaying && !isLoading, durationMs, shown,
+            onScrub.takeIf { canSeek && interactive && !preview },
+            onScrubFinished, onScrubCanceled, reduceAnimation, preview,
+        )
+}
 
 @Composable
 private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(args) {
@@ -524,7 +533,8 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
         controlsLocked, onBlockedControl,
     )
     val textOpacity: () -> Float = {
-        (1f - abs(swipe.artworkOffset(song)) * 3.5f).coerceIn(0f, 1f)
+        if (look?.artworkContent != null) 1f
+        else (1f - abs(swipe.artworkOffset(song)) * 3.5f).coerceIn(0f, 1f)
     }
     val tracks = remember(song, previousSong, nextSong) {
         listOfNotNull(previousSong?.let { -1 to it }, 0 to song, nextSong?.let { 1 to it })
@@ -678,9 +688,11 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                             extraOffsetX = prevNudge.value.dp,
                         ) {
                             if (!reduceAnimation) {
-                                scope.launch {
-                                    prevNudge.animateTo(-4.5f, spring(dampingRatio = 0.5f, stiffness = 900f))
-                                    prevNudge.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 460f))
+                                if (look?.artworkContent == null) {
+                                    scope.launch {
+                                        prevNudge.animateTo(-4.5f, spring(dampingRatio = 0.5f, stiffness = 900f))
+                                        prevNudge.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 460f))
+                                    }
                                 }
                                 swipe.expectTrack(previousSong, 1f)
                             }
@@ -711,9 +723,11 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                             extraOffsetX = nextNudge.value.dp,
                         ) {
                             if (!reduceAnimation) {
-                                scope.launch {
-                                    nextNudge.animateTo(4.5f, spring(dampingRatio = 0.5f, stiffness = 900f))
-                                    nextNudge.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 460f))
+                                if (look?.artworkContent == null) {
+                                    scope.launch {
+                                        nextNudge.animateTo(4.5f, spring(dampingRatio = 0.5f, stiffness = 900f))
+                                        nextNudge.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 460f))
+                                    }
                                 }
                                 swipe.expectTrack(nextSong, -1f)
                             }
@@ -768,6 +782,12 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                                         ) {
                                             video?.invoke()
                                         }
+                                    } else if (look?.artworkContent != null) {
+                                        look.artworkContent.invoke(
+                                            args.artworkFrame(currentCoverModel, accent),
+                                            Modifier.fillMaxSize().padding(12.dp)
+                                                .then(gesture).then(artHold),
+                                        )
                                     } else if (vinyl) {
                                         val drag = onScrub.takeIf { canSeek && pane == PlayerPane.Main }
                                         
@@ -920,7 +940,8 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                                                                     .onGloballyPositioned { creditsTitleCoords = it }
                                                                     .graphicsLayer { alpha = textOpacity() },
                                                             ) {
-                                                                PlayerLayoutCredits(song, onOpenAlbum, onOpenArtist)
+                                                                PlayerLayoutCredits(song, onOpenAlbum, onOpenArtist,
+                                                                    marqueeEnabled = look?.artworkContent == null)
                                                             }
                                                             if (playbackOrigin != null) {
                                                                 PlaybackOriginCaption(
@@ -934,20 +955,32 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                                                             Modifier.fillMaxWidth(),
                                                             verticalArrangement = Arrangement.spacedBy(controlsSpacing),
                                                         ) {
+                                                            if (look?.artworkContent != null && !videoActive) {
+                                                                PlayerArtworkProgress(args.artworkFrame(null, accent))
+                                                            }
                                                             AdaptivePlaybackPillRow(
                                                                 buttonCount = pillCount,
                                                                 modifier = Modifier.fillMaxWidth().padding(vertical = if (shortLandscape) 0.dp else 2.dp),
                                                             ) {
                                                                 previous(); play(); next(); favorite(); menu(); rotatePill?.invoke()
                                                             }
-                                                            if (!preview) SleeveNerdStats(song, Modifier.fillMaxWidth(), reserveSpace = false)
+                                                            if (!preview) SleeveNerdStats(
+                                                                song, Modifier.fillMaxWidth(),
+                                                                reserveSpace = look?.artworkContent != null,
+                                                            )
                                                             volume?.invoke()
                                                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                                                 quality()
                                                             }
                                                         }
                                                     }
-                                                    if (vinyl) {
+                                                    if (look?.artworkContent != null) {
+                                                        ArtworkOverrideControlColumn(
+                                                            credits = creditsAndOrigin,
+                                                            lyrics = { if (active) key(song.swipeIdentity) { lyrics() } },
+                                                            controls = mainControls,
+                                                        )
+                                                    } else if (vinyl) {
                                                         Box(
                                                             Modifier.fillMaxSize(),
                                                             contentAlignment = Alignment.CenterStart,
@@ -1160,6 +1193,23 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                                                                     .background(Color.Black),
                                                             ) {
                                                                 video?.invoke()
+                                                            }
+                                                        }
+                                                    } else if (look?.artworkContent != null && !videoActive) {
+                                                        Column(
+                                                            Modifier.fillMaxSize().padding(horizontal = 16.dp)
+                                                                .windowInsetsPadding(stableStatusBarInsets())
+                                                                .padding(top = 32.dp),
+                                                        ) {
+                                                            look.artworkContent.invoke(
+                                                                args.artworkFrame(currentCoverModel, accent, active),
+                                                                Modifier.fillMaxWidth().weight(1f)
+                                                                    .then(gesture).then(artHold),
+                                                            )
+                                                            Box(Modifier.fillMaxWidth().weight(0.48f)
+                                                                .padding(end = if (compact) 0.dp else 56.dp)
+                                                                .clipToBounds()) {
+                                                                if (active) key(song.swipeIdentity) { lyrics() }
                                                             }
                                                         }
                                                     } else {
@@ -1387,6 +1437,9 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                                                     .padding(horizontal = 20.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                             ) {
+                                                if (look?.artworkContent != null && !videoActive && pane == PlayerPane.Main) {
+                                                    PlayerArtworkProgress(args.artworkFrame(null, accent))
+                                                }
                                                 if (!preview) SleeveNerdStats(song, Modifier.fillMaxWidth(), reserveSpace = true)
                                                 volume?.invoke()
                                                 quality()
@@ -1526,13 +1579,14 @@ private fun PlayerLayoutCredits(
     song: Song,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String?, String) -> Unit,
+    marqueeEnabled: Boolean = true,
 ) {
     Column {
         MarqueeText(
             text = song.title.orEmpty(),
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = LocalPlayerAccent.current,
-            enabled = true,
+            enabled = marqueeEnabled,
             modifier = Modifier.opensPage(song.albumId, onOpenAlbum),
         )
         ArtistCreditsMarquee(
@@ -1542,9 +1596,36 @@ private fun PlayerLayoutCredits(
             },
             style = MaterialTheme.typography.bodyMedium,
             color = LocalPlayerAccent.current.copy(alpha = 0.74f),
-            enabled = true,
+            enabled = marqueeEnabled,
             onOpenArtist = onOpenArtist,
         )
+    }
+}
+
+/** Keep the transport in a fixed slot even when the track title, origin or lyric changes. */
+@Composable
+private fun ArtworkOverrideControlColumn(
+    credits: @Composable () -> Unit,
+    lyrics: @Composable () -> Unit,
+    controls: @Composable () -> Unit,
+) {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.CenterStart) {
+        Column(
+            Modifier.fillMaxWidth().then(
+                if (maxHeight < 350.dp * fontScale) Modifier.verticalScroll(rememberScrollState())
+                else Modifier,
+            ),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.fillMaxWidth().height(84.dp * fontScale).clipToBounds(), contentAlignment = Alignment.CenterStart) {
+                credits()
+            }
+            Box(Modifier.fillMaxWidth().height(34.dp * fontScale).clipToBounds(), contentAlignment = Alignment.CenterStart) {
+                lyrics()
+            }
+            controls()
+        }
     }
 }
 

@@ -297,6 +297,8 @@ data class PlayerLookOverride(
     val posterVisualizer: Boolean? = null,
     /** How much longer the poster's rim bars run than the phone's; a monitor needs them bolder. */
     val visualizerBoost: Float? = null,
+    /** Optional desktop transport artwork, rendered in place of the poster. */
+    val artworkContent: (@Composable (PlayerArtworkFrame, Modifier) -> Unit)? = null,
 )
 
 val LocalPlayerLookOverride = androidx.compose.runtime.compositionLocalOf<PlayerLookOverride?> { null }

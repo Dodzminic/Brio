@@ -1139,12 +1139,31 @@ fun BitChordDesktopApp() {
         openedCollection = collection
     }
 
+    fun localPlaylistCollection(playlist: DesktopPlaylist) = DesktopCollection(
+        browseId = playlist.id,
+        title = playlist.title,
+        subtitle = "Playlist • ${playlist.songs.size} songs",
+        thumbnailUrl = playlist.songs.firstOrNull()?.thumbnailUrl,
+        type = BrowseType.PLAYLIST,
+        songs = playlist.songs,
+        owned = true,
+        localPlaylist = true,
+    )
+
+    fun openPlaylist(playlist: DesktopPlaylist) {
+        showCollection(localPlaylistCollection(playlist))
+    }
+
     /**
      * Opens an album or playlist by id straight away, with a loader where the tracks go, the way an
      * artist's page opens — rather than leaving the click with nothing to show until YouTube answers.
      * [fallback] is what the card that was clicked already knew.
      */
     fun openCollection(browseId: String, fallback: BrowseItem? = null) {
+        if (browseId.startsWith(LOCAL_PLAYLIST_PREFIX) || playlists.any { it.id == browseId }) {
+            playlists.firstOrNull { it.id == browseId.removePrefix(LOCAL_PLAYLIST_PREFIX) }?.let(::openPlaylist)
+            return
+        }
         val current = openedCollection
         if (current?.browseId == browseId && !current.loading) {
             showCollection(current)
@@ -1223,6 +1242,13 @@ fun BitChordDesktopApp() {
      * only: an artist's is a channel link, not a release.
      */
     fun shareCollection(collection: DesktopCollection) {
+        if (collection.localPlaylist) {
+            DesktopExternalLinks.copy(buildString {
+                appendLine(collection.title)
+                collection.songs.forEach { song -> appendLine("${song.title} – ${song.artist}") }
+            })
+            return
+        }
         val id = collection.browseId
         val url = when (collection.type) {
             BrowseType.PLAYLIST -> "https://music.youtube.com/playlist?list=${id.removePrefix("VL")}"
@@ -1461,6 +1487,10 @@ fun BitChordDesktopApp() {
 
         // After 10 seconds, Previous restarts the current song.
         if (positionMs > BACK_RESTARTS_AFTER_MS) {
+            if (DesktopNowPlayingStyle.style.value == DesktopPlayerStyle.REEL_TO_REEL ||
+                DesktopNowPlayingStyle.style.value == DesktopPlayerStyle.CASSETTE) {
+                selectedSong?.let { reelRestarts.tryEmit(ReelRestart(it.queueEntryId ?: it.videoId, positionMs)) }
+            }
             playbackEngine.seekTo(0L)
             partySyncHolder[0]?.onLocalIntent()
             return
@@ -1543,16 +1573,21 @@ fun BitChordDesktopApp() {
         }
     }
 
-    fun openPlaylist(playlist: DesktopPlaylist) {
-        showCollection(
-            DesktopCollection(
-                browseId = playlist.id,
-                title = playlist.title,
-                subtitle = "Playlist • ${playlist.songs.size} songs",
-                thumbnailUrl = playlist.songs.firstOrNull()?.thumbnailUrl,
-                type = BrowseType.PLAYLIST,
-                songs = playlist.songs,
-            ),
+    fun replaceLocalPlaylist(id: String, replacement: DesktopPlaylist?): Boolean {
+        if (playlists.none { it.id == id }) return false
+        val updated = playlists.mapNotNull { if (it.id == id) replacement else it }
+        return runCatching { persistence.savePlaylists(updated) }.fold(
+            onSuccess = {
+                playlists = updated
+                if (openedCollection?.browseId == id && openedCollection?.localPlaylist == true) {
+                    openedCollection = replacement?.let(::localPlaylistCollection)
+                }
+                true
+            },
+            onFailure = {
+                playlistError = "Could not save the playlist"
+                false
+            },
         )
     }
 
@@ -1599,11 +1634,10 @@ fun BitChordDesktopApp() {
 
     fun addToPlaylist(playlist: DesktopPlaylist) {
         val song = playlistTarget ?: return
-        playlists = playlists.map { current ->
-            if (current.id == playlist.id) current.copy(songs = (current.songs + song).distinctBy(Song::videoId)) else current
-        }
-        persistence.savePlaylists(playlists)
-        playlistTarget = null
+        val current = playlists.firstOrNull { it.id == playlist.id } ?: return
+        val updated = if (current.songs.any { it.videoId == song.videoId }) current
+            else current.copy(songs = current.songs + song)
+        if (replaceLocalPlaylist(current.id, updated)) closePlaylistDialogs()
     }
 
     fun addToAccountPlaylist(playlist: UserPlaylist) {
@@ -2831,6 +2865,12 @@ fun BitChordDesktopApp() {
 
     fun renameOpenPlaylist(title: String) {
         val collection = openedCollection ?: return
+        if (collection.owned != true) return
+        if (collection.localPlaylist) {
+            val playlist = playlists.firstOrNull { it.id == collection.browseId } ?: return
+            if (replaceLocalPlaylist(playlist.id, playlist.copy(title = title))) closePlaylistDialogs()
+            return
+        }
         playlistBusy = true
         playlistError = null
         scope.launch {
@@ -2857,6 +2897,11 @@ fun BitChordDesktopApp() {
 
     fun deleteOpenPlaylist() {
         val collection = openedCollection ?: return
+        if (collection.owned != true) return
+        if (collection.localPlaylist) {
+            if (replaceLocalPlaylist(collection.browseId, null)) closePlaylistDialogs()
+            return
+        }
         playlistBusy = true
         playlistError = null
         scope.launch {
@@ -2876,8 +2921,15 @@ fun BitChordDesktopApp() {
     }
 
     /** Takes one row back out of the playlist it is being read in. */
-    fun removeFromOpenPlaylist(song: Song) {
+    fun removeFromOpenPlaylist(index: Int, song: Song) {
         val collection = openedCollection ?: return
+        if (collection.owned != true) return
+        if (collection.localPlaylist) {
+            val playlist = playlists.firstOrNull { it.id == collection.browseId } ?: return
+            if (playlist.songs.getOrNull(index) != song) return
+            replaceLocalPlaylist(playlist.id, playlist.copy(songs = playlist.songs.filterIndexed { i, _ -> i != index }))
+            return
+        }
         val setVideoId = song.setVideoId ?: return
         scope.launch {
             DesktopSearchClient.removeFromPlaylist(
@@ -2903,6 +2955,16 @@ fun BitChordDesktopApp() {
      */
     fun reorderOpenPlaylist(original: List<Song>, reordered: List<Song>) {
         val collection = openedCollection ?: return
+        if (collection.owned != true) return
+        if (collection.localPlaylist) {
+            val playlist = playlists.firstOrNull { it.id == collection.browseId } ?: return
+            if (playlist.songs != original) {
+                playlistError = "The playlist changed. Reopen Edit order to try again."
+                return
+            }
+            if (replaceLocalPlaylist(playlist.id, playlist.copy(songs = reordered))) closePlaylistDialogs()
+            return
+        }
         playlistBusy = true
         playlistError = null
         scope.launch {
@@ -3017,7 +3079,10 @@ fun BitChordDesktopApp() {
         overlays.replay = entry.replay
         overlays.settingsPage = entry.settings
         collectionError = null
-        openedCollection = entry.collection
+        openedCollection = entry.collection?.let { collection ->
+            if (collection.localPlaylist) playlists.firstOrNull { it.id == collection.browseId }?.let(::localPlaylistCollection)
+            else collection
+        }
         libraryShowAll = entry.showAll
         if (entry.mood != selectedMoodGenre) {
             selectedMoodGenre = entry.mood
@@ -3614,7 +3679,7 @@ fun BitChordDesktopApp() {
                         // The style's own record, rim and bar size; see [DesktopPlayerStyle].
                         CompositionLocalProvider(
                             com.music.bitchord.ui.player.LocalPlayerLookOverride provides
-                                DesktopNowPlayingStyle.style.collectAsState().value.look,
+                                DesktopNowPlayingStyle.style.collectAsState().value.lookFor(playerPosition),
                         ) {
                         NowPlayingScreen(
                             song = playerSong,
@@ -3948,6 +4013,7 @@ fun BitChordDesktopApp() {
                     if (overlays.delete) {
                         DesktopDeletePlaylistDialog(
                             title = openedCollection?.title.orEmpty(),
+                            localPlaylist = openedCollection?.localPlaylist == true,
                             busy = playlistBusy,
                             error = playlistError,
                             onDelete = ::deleteOpenPlaylist,
@@ -3958,6 +4024,7 @@ fun BitChordDesktopApp() {
                     if (reorderCollection != null) {
                         DesktopReorderPlaylistDialog(
                             browseId = reorderCollection.browseId,
+                            localSongs = reorderCollection.songs.takeIf { reorderCollection.localPlaylist },
                             busy = playlistBusy,
                             error = playlistError,
                             onSave = ::reorderOpenPlaylist,
@@ -7514,7 +7581,7 @@ private fun DesktopCollectionPage(
     onReorder: (() -> Unit)?,
     /** Copies the release's own YouTube Music link; null for anything with no link to share. */
     onShare: (() -> Unit)?,
-    onRemoveFromPlaylist: ((Song) -> Unit)?,
+    onRemoveFromPlaylist: ((Int, Song) -> Unit)?,
     likedIds: Set<String>,
     onPlaySongs: (List<Song>, Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
@@ -7740,7 +7807,8 @@ private fun DesktopCollectionPage(
                     downloaded = song.videoId in downloadedIds,
                     downloadInProgress = song.videoId in downloadInProgress,
                     number = index + 1,
-                    onRemove = onRemoveFromPlaylist?.takeIf { song.setVideoId != null },
+                    onRemove = onRemoveFromPlaylist?.takeIf { collection.localPlaylist || song.setVideoId != null }
+                        ?.let { remove -> { row -> remove(index, row) } },
                 )
             }
             if (collection.continuation != null) {

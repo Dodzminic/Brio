@@ -185,6 +185,8 @@ data class DesktopCollection(
      * knew, drawn as a loader until the browse answers.
      */
     val loading: Boolean = false,
+    /** This collection is a device-owned playlist, identified by its persisted local id. */
+    val localPlaylist: Boolean = false,
 ) {
     /** The raw id an edit is addressed to; the browse id carries a `VL` prefix. */
     val playlistId: String get() = browseId.removePrefix("VL")

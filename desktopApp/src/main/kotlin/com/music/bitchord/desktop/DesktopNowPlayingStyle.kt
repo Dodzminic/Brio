@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.settings.LyricsStyle
 import com.music.bitchord.data.settings.NowPlayingLayout
@@ -42,6 +46,7 @@ import com.music.bitchord.data.settings.VinylColorMode
 import com.music.bitchord.data.settings.VinylFinish
 import com.music.bitchord.ui.player.NowPlayingStylePreview
 import com.music.bitchord.ui.player.PlayerLookOverride
+import com.music.bitchord.playback.PlaybackPosition
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -71,13 +76,22 @@ internal enum class DesktopPlayerStyle(
         fullDisc = true,
     ),
     PULSE("Pulse", "The poster's edge moves to the music", NowPlayingLayout.POSTER, visualizer = true),
+    CASSETTE("Cassette", "A transparent cassette with moving tape", NowPlayingLayout.POSTER),
+    REEL_TO_REEL("Reel-to-Reel", "Two clear reels passing tape through an open transport", NowPlayingLayout.POSTER),
     ;
 
-    val look get() = PlayerLookOverride(
+    val look get() = lookFor(null)
+
+    fun lookFor(position: PlaybackPosition?) = PlayerLookOverride(
         vinylAppearance = vinyl,
         vinylFullDisc = fullDisc,
         posterVisualizer = visualizer,
         visualizerBoost = if (visualizer) PULSE_BOOST else null,
+        artworkContent = when (this) {
+            CASSETTE -> { frame, modifier -> DesktopCassetteArtwork(frame, modifier, position) }
+            REEL_TO_REEL -> { frame, modifier -> DesktopReelToReelArtwork(frame, modifier, position) }
+            else -> null
+        },
     )
 }
 
@@ -156,7 +170,7 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
     var effect by remember(open) { mutableStateOf(savedEffect) }
     val dismiss = { DesktopNowPlayingStyle.pickerOpen.value = false }
     DesktopDialogPanel(onDismiss = dismiss, maxWidth = 780) {
-        Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp)) {
             Text(
                 DesktopStrings["d_player_style", "Player style"],
                 style = MaterialTheme.typography.headlineSmall,
@@ -177,14 +191,21 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
                 )
             }
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DesktopPlayerStyle.entries.forEach { option ->
-                    StyleChoice(
-                        title = option.label,
-                        selected = option == style,
-                        onClick = { style = option },
-                        modifier = Modifier.weight(1f),
-                    )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = if (maxWidth < 610.dp) 3 else 4
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DesktopPlayerStyle.entries.chunked(columns).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { option ->
+                                StyleChoice(
+                                    title = option.label,
+                                    selected = option == style,
+                                    onClick = { style = option },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Text(
@@ -260,6 +281,9 @@ private fun StyleChoice(title: String, selected: Boolean, onClick: () -> Unit, m
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) Color.White else Color.White.copy(alpha = 0.75f),
             textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
