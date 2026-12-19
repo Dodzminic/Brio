@@ -1929,7 +1929,7 @@ fun BitChordDesktopApp() {
             // gets to a reading as late as the UI is busy.
             playerPosition.report(it.positionMs, it.positionSampledAtNanos)
             playerPosition.seeks = it.seeks
-            playerPosition.advancing = !it.awaitingAudio
+            playerPosition.advancing = !it.awaitingAudio && !it.buffering
         }
     }
 
@@ -3506,7 +3506,7 @@ fun BitChordDesktopApp() {
                         compact = compact,
                         song = selectedSong,
                         isPlaying = playback.isPlaying,
-                        isLoading = playback.isLoading,
+                        isLoading = playback.isLoading || playback.buffering,
                         previousEnabled = liveQueue.hasPrevious ||
                             playback.positionMs > BACK_RESTARTS_AFTER_MS,
                         progress = if (playback.durationMs > 0L) {
@@ -3576,7 +3576,7 @@ fun BitChordDesktopApp() {
                         DesktopPlayerBar(
                             song = current,
                             isPlaying = playback.isPlaying,
-                            isLoading = playback.isLoading,
+                            isLoading = playback.isLoading || playback.buffering,
                             liked = current.videoId in likedIds,
                             previousEnabled = liveQueue.hasPrevious ||
                                 playback.positionMs > BACK_RESTARTS_AFTER_MS,
@@ -3684,7 +3684,7 @@ fun BitChordDesktopApp() {
                         NowPlayingScreen(
                             song = playerSong,
                             isPlaying = playback.isPlaying,
-                            isLoading = playback.isLoading,
+                            isLoading = playback.isLoading || playback.buffering,
                             position = playerPosition,
                             durationMs = playback.durationMs,
                             audioVersionSwitching = false,
@@ -4083,6 +4083,17 @@ fun BitChordDesktopApp() {
                             onDismiss = { overlays.pipeline = false },
                         )
                     }
+                    DesktopSlowStreamCard(
+                        playback = playback,
+                        losslessChosen = audioQuality == DesktopAudioQuality.LOSSLESS,
+                        onSwitchToOpus = {
+                            audioQuality = DesktopAudioQuality.MEDIUM
+                            persistence.saveAudioQuality(DesktopAudioQuality.MEDIUM)
+                            // Set now, not on the next recomposition: the re-open below resolves at it.
+                            playbackEngine.setAudioQuality(DesktopAudioQuality.MEDIUM.name)
+                            playbackEngine.reloadCurrent()
+                        },
+                    )
                 },
             ) { contentPadding ->
                 // Desktop pages start at the same top edge as Library. Only preserve space for the

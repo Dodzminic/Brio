@@ -58,6 +58,29 @@ internal class DesktopDecodeAhead(
     var sampleCount: Int = 0
         private set
 
+    /** How much must be back after running dry mid-play before [readable] says go again. */
+    private val rebufferSamples = minOf(
+        aheadSamples,
+        outputFormat.sampleRate * outputFormat.channels * REBUFFER_SECONDS,
+    )
+
+    /** Ran dry mid-play and is refilling up to [rebufferSamples]; a start or seek never counts. */
+    var refilling = false
+        get() = lock.withLock { field }
+        private set
+
+    /**
+     * Whether [readSamples] would return without waiting. After running dry mid-play it stays false
+     * until [REBUFFER_SECONDS] are back, so a slow connection gives one clean pause, not a stutter.
+     * A track's start and a seek need only the first block.
+     */
+    fun readable(): Boolean = lock.withLock {
+        if (ended || closed) return true
+        if (queue.isEmpty() && started) refilling = true
+        if (refilling && queuedSamples >= rebufferSamples) refilling = false
+        !refilling && queue.isNotEmpty()
+    }
+
     private val worker = Thread(::decodeLoop, name).apply {
         isDaemon = true
         // Above the UI, below the audio thread itself.
@@ -107,6 +130,31 @@ internal class DesktopDecodeAhead(
         queuedSamples >= aheadSamples || ended
     }
 
+    /** Samples (across all channels) decoded and waiting, without taking any. */
+    fun queued(): Int = lock.withLock { queuedSamples }
+
+    /**
+     * Throws away the next [samples] (across all channels) without a network seek, waiting for the
+     * decoder only if it has not got that far yet. Returns how many were dropped: fewer at the end.
+     */
+    fun skip(samples: Long): Long = lock.withLock {
+        var left = samples
+        while (left > 0) {
+            while (queue.isEmpty() && !ended && !closed) ready.await()
+            val head = queue.removeFirstOrNull() ?: break
+            if (head.size <= left) {
+                left -= head.size
+                queuedSamples -= head.size
+            } else {
+                queue.addFirst(head.copyOfRange(left.toInt(), head.size))
+                queuedSamples -= left.toInt()
+                left = 0
+            }
+            wake.signal()
+        }
+        samples - left
+    }
+
     /** Moves to [micros]; whatever was decoded ahead of the old position is thrown away. */
     fun seek(micros: Long): Boolean {
         lock.withLock {
@@ -115,6 +163,7 @@ internal class DesktopDecodeAhead(
             queuedSamples = 0
             ended = false
             started = false
+            refilling = false
             pendingSeekUs = micros
             wake.signal()
         }
@@ -185,6 +234,9 @@ internal class DesktopDecodeAhead(
     internal companion object {
         /** Long enough to ride out a slow range request or a reconnect. */
         const val AHEAD_SECONDS = 8
+
+        /** Refilled after running dry before playing on. */
+        const val REBUFFER_SECONDS = 2
 
         /** Waits shorter than this are ordinary scheduling, not a network stall worth logging. */
         const val STARVED_LOG_MS = 20L

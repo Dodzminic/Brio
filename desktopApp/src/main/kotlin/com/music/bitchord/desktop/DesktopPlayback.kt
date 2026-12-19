@@ -43,6 +43,10 @@ data class DesktopPlaybackState(
      * so this is what tells the lyrics not to run on through the wait.
      */
     val awaitingAudio: Boolean = false,
+    /** The output is stopped waiting for audio, for longer than a blink: the player shows a spinner. */
+    val buffering: Boolean = false,
+    /** A lossless stream ran dry mid-song: the connection cannot keep up, so the player offers Opus. */
+    val streamStruggling: Boolean = false,
     val durationMs: Long = 0L,
     val error: String? = null,
     val streamFormat: DesktopStreamFormat? = null,

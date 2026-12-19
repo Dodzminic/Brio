@@ -48,6 +48,18 @@ internal fun blendElapsedUs(samples: Long, channels: Int, sampleRate: Int): Long
     return (samples / channels) * 1_000_000L / sampleRate
 }
 
+/**
+ * Output frames the playing copy still has to write before a better copy cued at [spliceUs] takes
+ * over; 0 once it is due. [nextUs] is the source position the next written frame carries.
+ */
+internal fun framesUntilSplice(nextUs: Long, spliceUs: Long, usPerFrame: Double): Long =
+    if (spliceUs <= nextUs || usPerFrame <= 0.0) 0L else ceil((spliceUs - nextUs) / usPerFrame).toLong()
+
+/** Samples (across all channels) a copy cued at [spliceUs] drops to catch up with [nextUs]. */
+internal fun samplesToCatchUp(nextUs: Long, spliceUs: Long, sampleRate: Int, channels: Int): Long =
+    if (nextUs <= spliceUs || sampleRate <= 0 || channels <= 0) 0L
+    else (nextUs - spliceUs) * sampleRate / 1_000_000L * channels
+
 class DesktopPlaybackEngine(
     private val onEnded: () -> Unit,
     private val onCrossfaded: (Song) -> Unit = {},
@@ -445,7 +457,9 @@ class DesktopPlaybackEngine(
         repeat(CUE_ATTEMPTS) { attempt ->
             val live = _state.value
             if (live.song?.videoId != song.videoId) return CueRefusal.GONE
-            val wantedMs = live.positionMs + if (live.isPlaying) lastWaitMs else 0L
+            // Aimed ahead, not at a guess of when the seek lands: the audio thread plays the old
+            // copy up to this exact frame (or drops the difference) before it hands over.
+            val wantedMs = live.positionMs + if (live.isPlaying && attempt > 0) lastWaitMs + CUE_LEAD_MS else 0L
             if (kotlin.math.abs(wantedMs - cuedAtMs) >= UPGRADE_RESEEK_THRESHOLD_MS) {
                 val seekStarted = System.nanoTime()
                 val sought = track.decoder.seek(wantedMs * 1_000)
@@ -902,6 +916,12 @@ class DesktopPlaybackEngine(
         if (track == null || paused) {
             // Release the output for other apps. Finish the queued frames so resuming needs
             // neither a network seek nor a jump over samples the user never heard.
+            if (bufferingSince != 0L) {
+                // Stopped to refill: a drain would never progress, so let what is queued play out.
+                bufferingSince = 0L
+                sink.resume()
+                if (_state.value.buffering) _state.update { it.copy(buffering = false) }
+            }
             if (sink.isOpen && sink.requestedExclusive) {
                 sink.drain()
                 sink.close()
@@ -923,10 +943,56 @@ class DesktopPlaybackEngine(
             reconfigureSink()
             if (paused || !sink.isOpen) return
         }
+        // Never wait on the network here: that wedges pause and skip, and a running exclusive
+        // stream replays its last buffer meanwhile (the scratched-CD loop). Stop it and refill.
+        if ((track.tempo?.available ?: 0) == 0 && !track.decoder.readable()) {
+            if (bufferingSince == 0L) {
+                bufferingSince = System.nanoTime()
+                sink.pause()
+                DesktopTrackLog.log("waiting for audio of '${track.song.title}'; output stopped")
+                if (track.decoder.refilling && _state.value.streamFormat?.isLossless == true) {
+                    _state.update { it.copy(streamStruggling = true) }
+                }
+            }
+            pendingSwap?.let { swap ->
+                // The playing copy is stalled: the better copy takes over from right here instead,
+                // rather than after the stall plays out to its cue.
+                val nextUs = playhead.peek(framesWritten)
+                if (swap.startUs > nextUs) {
+                    swap.decoder.seek(nextUs)
+                    swap.startUs = nextUs
+                }
+                if (spliceIfDue(track, swap)) {
+                    // Re-entered on the next step, which stops the new output until its audio is in.
+                    bufferingSince = 0L
+                    return
+                }
+            }
+            if (!_state.value.buffering && System.nanoTime() - bufferingSince > SPINNER_DELAY_NANOS) {
+                _state.update { it.copy(buffering = true) }
+            }
+            Thread.sleep(20)
+            return
+        }
+        if (bufferingSince != 0L) {
+            DesktopTrackLog.log("audio ready after ${(System.nanoTime() - bufferingSince) / 1_000_000}ms; output started")
+            bufferingSince = 0L
+            if (_state.value.buffering) _state.update { it.copy(buffering = false) }
+        }
         sink.resume()
+        pendingSwap?.let { swap -> if (spliceIfDue(track, swap)) return }
 
         val block = readCurrent(track)
-        val count = currentReadCount
+        var count = currentReadCount
+        // Stop the old copy exactly where the waiting better copy starts.
+        // shortcut: frames held in the speed stretcher are not counted, so at speeds other than 1x the
+        // splice can land a few ms off; count them if anyone hears it.
+        pendingSwap?.let { swap ->
+            val channels = sink.format.channels.coerceAtLeast(1)
+            val untilSplice = framesUntilSplice(playhead.peek(framesWritten), swap.startUs, usPerFrame(track)) * channels
+            // Zero means already past it: the old copy plays on while the late one builds a cushion.
+            if (untilSplice in 1 until count) count = untilSplice.toInt()
+        }
         if (block == null) {
             if (fadeRemaining > 0 && upcoming != null) {
                 val channels = sink.format.channels.coerceAtLeast(1)
@@ -1230,6 +1296,7 @@ class DesktopPlaybackEngine(
 
     /** End of a track. */
     private fun finishTrack(track: Track) {
+        dropPendingSwap()
         if (upcoming != null) {
             promoteUpcoming()
             return
@@ -1247,6 +1314,7 @@ class DesktopPlaybackEngine(
 
     private fun promoteUpcoming() {
         val incoming = upcoming ?: return
+        dropPendingSwap()
         val plan = activePlan
         activePlan = null
         transitionEcho = null
@@ -1435,6 +1503,7 @@ class DesktopPlaybackEngine(
                     if (wasBlending) endBlend()
                 }
                 Command.Flush -> {
+                    dropPendingSwap()
                     current?.decoder?.close()
                     current = null
                     upcoming?.decoder?.close()
@@ -1495,8 +1564,59 @@ class DesktopPlaybackEngine(
             track.decoder.close()
             return
         }
-        sink.flush()
-        framesWritten = sink.framesPlayed()
+        if (current == null) {
+            startTrack(track, playWhenReady)
+            return
+        }
+        // Handed over in [spliceIfDue], on the frame the playing copy reaches this one's start.
+        dropPendingSwap()
+        pendingSwap = track
+        DesktopTrackLog.log("  new copy ready; handing over at ${track.startUs / 1_000}ms")
+    }
+
+    /** When the playing track ran dry and the output was stopped to refill; 0 while playing. */
+    private var bufferingSince = 0L
+
+    /** A better copy of the playing track, waiting for the playhead to reach its start. */
+    private var pendingSwap: Track? = null
+
+    private fun dropPendingSwap() {
+        pendingSwap?.decoder?.close()
+        pendingSwap = null
+    }
+
+    /**
+     * Hands over to [swap] once [track] has written up to the sample it starts on: nothing queued
+     * is thrown away and nothing is heard twice. A copy cued behind the playhead drops the
+     * difference from its own decoded audio rather than seeking again. True once handed over.
+     */
+    private fun spliceIfDue(track: Track, swap: Track): Boolean {
+        if (fadeRemaining > 0 || displaySwitched) {
+            DesktopTrackLog.log("  better copy of '${swap.song.title}' dropped: a transition began first")
+            dropPendingSwap()
+            return false
+        }
+        val nextUs = playhead.peek(framesWritten)
+        if (framesUntilSplice(nextUs, swap.startUs, usPerFrame(track)) > 0) return false
+        val lateUs = nextUs - swap.startUs
+        if (lateUs > MAX_SPLICE_CATCH_UP_US) {
+            DesktopTrackLog.log("  better copy of '${swap.song.title}' dropped: cued ${lateUs / 1_000}ms behind")
+            dropPendingSwap()
+            return false
+        }
+        val decoded = swap.decoder.outputFormat
+        val catchUp = samplesToCatchUp(nextUs, swap.startUs, decoded.sampleRate, decoded.channels)
+        // A late copy that has only just reached the playhead would run dry the moment it took
+        // over (seen: a 661 ms stop). The old copy plays on until the new one holds a cushion.
+        val cushion = decoded.sampleRate.toLong() * decoded.channels * DesktopDecodeAhead.REBUFFER_SECONDS
+        if (catchUp > 0 && swap.decoder.queued() < catchUp + cushion) return false
+        swap.decoder.skip(catchUp)
+        pendingSwap = null
+        swap.startUs = maxOf(swap.startUs, nextUs)
+        DesktopTrackLog.log(
+            "  handed over at ${swap.startUs / 1_000}ms" +
+                if (lateUs > 0) " (caught up ${lateUs / 1_000}ms)" else " (on the frame)",
+        )
         activePlan = null
         transitionEcho = null
         transitionBeatRepeat = null
@@ -1508,10 +1628,30 @@ class DesktopPlaybackEngine(
         textureActive = false
         outgoingFilter.open()
         incomingFilter.open()
-        startTrack(track, playWhenReady)
+        val sameOutput = sink.isOpen &&
+            sink.isUsingSelection(DesktopAudioDevices.selected.value) &&
+            sink.format.sampleRate == decoded.sampleRate &&
+            sink.format.channels == decoded.channels
+        if (!sameOutput) {
+            // The device has to change format: let the old copy finish playing first, so the
+            // reopen costs a short silence but nothing is skipped or heard twice. Resumed first
+            // in case it was stopped to refill, where a drain would never progress.
+            sink.resume()
+            sink.drain()
+            startTrack(swap, playWhenReady = !paused)
+            return true
+        }
+        // Same format: the new copy's frames queue straight behind the old one's, and the
+        // playhead carries on from where the old copy stopped.
+        track.decoder.close()
+        current = swap
+        publishTrack(swap, isPlaying = !paused, positionUs = playhead.peek(sink.framesPlayed()))
+        return true
     }
 
     private fun startTrack(track: Track, playWhenReady: Boolean) {
+        if (pendingSwap !== track) dropPendingSwap()
+        pendingSwap = null
         reopenAtBoundary = false
         // Never the one being started: a restart of the current track would otherwise close the
         // decoder it is about to read from.
@@ -1618,6 +1758,11 @@ class DesktopPlaybackEngine(
         // Past the midpoint the listener is looking at — and seeking in — the incoming song, so
         // the blend is finished on the spot and the seek lands on that one.
         if (displaySwitched && upcoming != null) promoteUpcoming()
+        // The listener moved: the waiting better copy takes the seek instead of a cue that is gone.
+        pendingSwap?.let { swap ->
+            pendingSwap = null
+            startTrack(swap, playWhenReady = !paused)
+        }
         val track = current ?: return
         val landed = track.decoder.seek(millis * 1_000)
         // TEMP seek diagnostics.
@@ -1953,6 +2098,7 @@ class DesktopPlaybackEngine(
     }
 
     private fun closeEverything() {
+        dropPendingSwap()
         current?.decoder?.close()
         upcoming?.decoder?.close()
         current = null
@@ -2078,6 +2224,12 @@ class DesktopPlaybackEngine(
         private const val UPGRADE_RESEEK_THRESHOLD_MS = 250L
         /** Tries at bringing a swapped-in copy to the playhead; see [cueAtPlayhead]. */
         private const val CUE_ATTEMPTS = 2
+        /** How far past the expected seek time the second cue aims; seeks varied 1.7–7.7 s in logs. */
+        private const val CUE_LEAD_MS = 2_000L
+        /** A wait shorter than this shows no spinner, so a brief hiccup does not flash one. */
+        private const val SPINNER_DELAY_NANOS = 400_000_000L
+        /** A cue further behind the playhead than its decode-ahead holds is given up on. */
+        private const val MAX_SPLICE_CATCH_UP_US = DesktopDecodeAhead.AHEAD_SECONDS * 1_000_000L
         /** How long a swapped-in copy may take to produce sound before it is given up on. */
         private const val CUE_TIMEOUT_MS = 10_000L
 

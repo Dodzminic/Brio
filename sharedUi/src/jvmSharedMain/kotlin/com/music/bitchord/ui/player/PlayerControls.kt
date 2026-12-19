@@ -633,7 +633,15 @@ internal fun TransportRow(
             skipPrevious = true,
         )
         if (isLoading) {
-            Box(Modifier.size(playTouch), contentAlignment = Alignment.Center) {
+            // Still the play button while it spins: a stalled stream can be paused or skipped past.
+            Box(
+                Modifier.size(playTouch).clickable(
+                    onClickLabel = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
+                    role = Role.Button,
+                    onClick = onPlayPause,
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
                 CircularProgressIndicator(
                     color = LocalPlayerAccent.current,
                     strokeWidth = 3.dp,

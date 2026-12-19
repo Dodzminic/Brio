@@ -704,7 +704,14 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                         if (isLoading) {
                             val pw = LocalPlaybackPillWidth.current
                             val ph = (pw * 0.92f).coerceIn(38.dp, 48.dp)
-                            Box(Modifier.size(pw, ph), contentAlignment = Alignment.Center) {
+                            // Still the play button while it spins: a stalled stream can be paused.
+                            Box(
+                                Modifier.size(pw, ph).clickable(
+                                    onClickLabel = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
+                                    onClick = onPlayPause,
+                                ),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 CircularProgressIndicator(Modifier.size(21.dp), color = LocalPlayerAccent.current, strokeWidth = 2.dp)
                             }
                         } else {
