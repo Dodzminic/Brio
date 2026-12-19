@@ -48,11 +48,24 @@ import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.painterResource
 
 fun main() {
+    // Before anything else, so even the first step's failure is written down.
+    DesktopCrashReport.install()
+    try {
+        startup()
+    } catch (error: Throwable) {
+        DesktopCrashReport.startupFailed(error)
+        throw error
+    }
+}
+
+private fun startup() {
+    DesktopCrashReport.stage = "settings"
     // First: later code opens ReChord's own settings, which this fills from the shared ones once.
     DesktopDataHome.migrateLegacyPreferences()
-    DesktopCrashReport.install()
+    DesktopCrashReport.stage = "single instance"
     // Launched again while running: the running one comes forward instead.
     if (!DesktopSingleInstance.claim()) exitProcess(0)
+    DesktopCrashReport.stage = "services"
     DesktopListenTogether.releaseStaleMembership()
     // Before any WebView exists, so the sign-in window can start over with an empty jar.
     DesktopWebCookies.install()
@@ -91,6 +104,7 @@ fun main() {
     )
     // The public "apps open right now" count; see Presence.
     DesktopPresence.install()
+    DesktopCrashReport.stage = "opening window"
     desktopMain()
 }
 
@@ -124,6 +138,7 @@ private fun desktopMain() = application {
                 DesktopWindowMemory.save(bounds, maximized)
             }
     }
+    LaunchedEffect(Unit) { DesktopCrashReport.stage = "running" }
     LaunchedEffect(visible) {
         if (visible && state.isMinimized) {
             state.isMinimized = false
