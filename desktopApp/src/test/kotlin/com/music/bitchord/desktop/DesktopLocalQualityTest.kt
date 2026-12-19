@@ -34,4 +34,24 @@ class DesktopLocalQualityTest {
         assertEquals("FLAC" to false, quality("flac", null))
         assertEquals("AAC" to false, quality("m4a", null))
     }
+
+    @Test
+    fun `the album artist is read from its own line and older saved tags have none`() {
+        assertEquals("Queen", DesktopLocalTags.parse(listOf("t", "a", "b", "1", "", "flac", "44100", "16", "Queen")).albumArtist)
+        assertEquals(null, DesktopLocalTags.parse(listOf("t", "a", "b", "1", "", "flac", "44100", "16")).albumArtist)
+    }
+
+    @Test
+    fun `two albums of one name by different album artists stay apart`() {
+        fun song(id: String, album: String?) = com.music.bitchord.data.model.Song(
+            videoId = id, title = id, artist = "x", thumbnailUrl = null, albumName = album, localPath = id,
+        )
+        val artists = mapOf("q1" to "Queen", "q2" to "Queen", "a1" to "ABBA", "u1" to "")
+        val songs = listOf(song("q1", "Greatest Hits"), song("a1", "Greatest Hits"), song("q2", "Greatest Hits"), song("u1", "Gold"), song("n1", null))
+
+        val albums = songs.groupedByLocalAlbum { artists[it.videoId]?.ifEmpty { null } }
+
+        assertEquals(listOf("Gold", "Greatest Hits · ABBA", "Greatest Hits · Queen", "Unknown Album"), albums.map { it.key })
+        assertEquals(listOf("q1", "q2"), albums[2].value.map { it.videoId })
+    }
 }

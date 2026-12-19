@@ -25,6 +25,12 @@ object DesktopLocalMusic {
     // FFmpeg decodes every one of these; the list only decides what the scan picks up.
     private val supportedExtensions = setOf("aac", "aif", "aifc", "aiff", "ape", "dff", "dsf", "flac", "m4a", "mka", "mp3", "ogg", "opus", "wav", "webm", "wma", "wv")
 
+    // Song has no album-artist field (it is shared with the phone), so the scan keeps it here by path.
+    private val albumArtists = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Who the album holding [song] is by, when its file's tags say so. */
+    internal fun albumArtist(song: Song): String? = song.localPath?.let(albumArtists::get)
+
     /** What a scan found, and what it could not read. The music files themselves are only read. */
     data class Scan(val songs: List<Song>, val skipped: List<Skipped>)
 
@@ -45,6 +51,7 @@ object DesktopLocalMusic {
         val songs = readSongs(files, skipped, full, progress)
             .distinctBy(Song::localPath)
             .sortedBy { it.title.lowercase() }
+        DesktopLocalTags.prune()
         if (skipped.isNotEmpty()) {
             DesktopTrackLog.log(
                 "local music: ${songs.size} songs, ${skipped.size} passed over: " +
@@ -234,6 +241,7 @@ object DesktopLocalMusic {
         val parsed = parseFileName(nameWithoutExtension)
         val tags = DesktopLocalTags.forFile(absolutePath, attributes?.size() ?: 0L, modified?.toEpochMilli() ?: 0L, freshTags)
         val (codec, hiRes) = localQuality(extension, tags)
+        tags.albumArtist?.let { albumArtists[identity] = it } ?: albumArtists.remove(identity)
         return Song(
             videoId = "local:$identity",
             // The file's own tags win; the name is the fallback for untagged files.
@@ -324,6 +332,21 @@ enum class DesktopLibrarySort {
 }
 
 /** The folder a local file sits in, or null for a song that isn't a file on this computer. */
+/**
+ * Local songs by album, A to Z. Two albums of one name by different album artists (two "Greatest
+ * Hits") stay apart, and only then is the artist added to the name. Untagged files group by name.
+ */
+internal fun List<Song>.groupedByLocalAlbum(
+    albumArtist: (Song) -> String? = DesktopLocalMusic::albumArtist,
+): List<Map.Entry<String, List<Song>>> {
+    val byAlbum = groupBy { (it.albumName?.takeIf(String::isNotBlank) ?: "Unknown Album") to albumArtist(it).orEmpty() }
+    val sameName = byAlbum.keys.groupingBy { it.first }.eachCount()
+    return byAlbum.entries.associate { (key, songs) ->
+        val (name, artist) = key
+        (if (sameName.getValue(name) > 1 && artist.isNotEmpty()) "$name · $artist" else name) to songs
+    }.entries.sortedBy { it.key.lowercase() }
+}
+
 internal fun Song.localFolder(): String? = localPath?.let { runCatching { Paths.get(it).parent?.toString() }.getOrNull() }
 
 /** A folder as the Folders tab names it: under the home folder it drops that prefix, so it stays short. */

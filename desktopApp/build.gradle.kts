@@ -649,6 +649,58 @@ compose.desktop {
 
 }
 
+// The jpackage launcher finds its Java runtime through ANSI Windows calls, so in a folder whose name
+// has letters outside the system code page (Cyrillic or Chinese on a Western PC) it exits with code 2
+// and no message. A UTF-8 activeCodePage in its manifest fixes that; jpackage offers no way to set
+// the manifest, so the app image's Brio.exe is patched with the Windows SDK's mt.exe and the
+// installers are built from that patched image.
+if (targetOs == "windows" && hostIsWindows) {
+    val distributables = mapOf(
+        "createDistributable" to listOf("packageExe", "packageMsi"),
+        "createReleaseDistributable" to listOf("packageReleaseExe", "packageReleaseMsi"),
+    )
+    distributables.forEach { (distributable, installers) ->
+        // Lazy: Compose registers these tasks after this script has run.
+        val image = provider { tasks.getByName(distributable) as org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask }
+            .flatMap { it.destinationDir.dir("Brio") }
+        tasks.matching { it.name == distributable }.configureEach {
+            val execOps = project.providers
+            doLast {
+                val launcher = image.get().file("Brio.exe").asFile
+                val mt = File(System.getenv("ProgramFiles(x86)") ?: "C:\\Program Files (x86)", "Windows Kits\\10\\bin")
+                    .listFiles().orEmpty().map { File(it, "x64\\mt.exe") }.filter { it.isFile }.maxByOrNull { it.path }
+                    ?: throw GradleException("mt.exe from the Windows SDK is needed to let Brio.exe start from non-English folder names")
+                val manifest = File(temporaryDir, "launcher.manifest")
+                fun mt(vararg args: String) =
+                    execOps.exec { commandLine(listOf(mt.absolutePath, "-nologo") + args) }.result.get().assertNormalExitValue()
+                mt("-inputresource:${launcher.absolutePath};#1", "-out:${manifest.absolutePath}")
+                val original = manifest.readText()
+                if ("activeCodePage" !in original) {
+                    val patched = original.replace(
+                        "</asmv3:windowsSettings>",
+                        "<activeCodePage xmlns=\"http://schemas.microsoft.com/SMI/2019/WindowsSettings\">UTF-8</activeCodePage></asmv3:windowsSettings>",
+                    )
+                    if (patched == original) throw GradleException("Brio.exe's manifest has no windowsSettings to add the UTF-8 code page to")
+                    manifest.writeText(patched)
+                    // jpackage leaves the launcher read-only, and mt then fails "Access is denied".
+                    launcher.setWritable(true)
+                    try {
+                        mt("-manifest", manifest.absolutePath, "-outputresource:${launcher.absolutePath};#1")
+                    } finally {
+                        launcher.setReadOnly()
+                    }
+                }
+            }
+        }
+        installers.forEach { installer ->
+            tasks.matching { it.name == installer }.configureEach {
+                dependsOn(distributable)
+                (this as org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask).appImage.set(image)
+            }
+        }
+    }
+}
+
 // jpackage's MSI deletes its whole install folder on uninstall; see harden-installer.ps1 for why
 // that wiped other apps' data and what the patch changes. Applied to every Windows installer built.
 val hardenInstallerScript = layout.projectDirectory.file("packaging/windows/harden-installer.ps1")

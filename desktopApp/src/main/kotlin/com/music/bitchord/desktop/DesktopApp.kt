@@ -6137,10 +6137,7 @@ private fun DesktopLocalMusicPage(
         filteredSongs.groupBy { it.artist.ifBlank { "On This Computer" } }
             .entries.sortedBy { it.key.lowercase() }
     }
-    val albums = remember(filteredSongs) {
-        filteredSongs.groupBy { it.albumName?.takeIf(String::isNotBlank) ?: "Unknown Album" }
-            .entries.sortedBy { it.key.lowercase() }
-    }
+    val albums = remember(filteredSongs) { filteredSongs.groupedByLocalAlbum() }
     DesktopPageScaffold(contentPadding) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = DesktopPageGutter),

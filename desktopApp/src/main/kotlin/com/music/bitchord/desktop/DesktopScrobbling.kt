@@ -52,7 +52,7 @@ object DesktopScrobbling {
     private var timerStartedAtMs = 0L
     private var remainingMs = 0L
     private var scrobbleJob: Job? = null
-    private var lastFmScrobbled = false
+    private var scrobbled = false
 
     /** Whether this build can sign in at all — no key, no login. */
     val canSignInToLastFm: Boolean
@@ -138,13 +138,13 @@ object DesktopScrobbling {
             activeStartedAtMs = System.currentTimeMillis()
             timerStartedAtMs = 0L
             remainingMs = 0L
-            lastFmScrobbled = false
+            scrobbled = false
         }
         if (!state.isPlaying) {
             pauseTimerLocked()
             return
         }
-        if (remainingMs == 0L && !lastFmScrobbled) {
+        if (remainingMs == 0L && !scrobbled) {
             val durationMs = state.durationMs.takeIf { it > 0 } ?: song.durationMillis()
             if (durationMs > DesktopScrobbleSettings.minDuration.value * 1_000L) {
                 remainingMs = min(
@@ -158,41 +158,50 @@ object DesktopScrobbling {
             val id = song.videoId
             scrobbleJob = scope.launch {
                 delay(remainingMs)
-                val shouldSend = synchronized(this@DesktopScrobbling) {
-                    if (activeSongId != id || lastFmScrobbled) false
+                val startedAt = synchronized(this@DesktopScrobbling) {
+                    if (activeSongId != id || scrobbled) null
                     else {
-                        lastFmScrobbled = true
+                        scrobbled = true
                         remainingMs = 0L
                         timerStartedAtMs = 0L
-                        true
+                        activeStartedAtMs
                     }
                 }
-                if (shouldSend && lastFmConfigured) {
-                    submitLastFm(song, activeStartedAtMs / 1_000L)
-                }
+                // Both services on the one timer (half the track or the set minutes, whichever is
+                // first), so a listen counts when it is skipped near the end, not only when it ends.
+                // Its own job: a pause or the track ending cancels this timer, never a send under way.
+                if (startedAt != null) scope.launch { send(song, startedAt, durationMs = song.durationMillis()) }
             }
         }
     }
 
-    /** Sends ListenBrainz's finished listen and avoids duplicate Last.fm sends. */
+    /** Sends a listen the timer had not sent yet, never a second one, and readies a replay of the same track. */
     fun onPlaybackEnded(song: Song) {
-        val startedAt = synchronized(this) {
+        val minDurationMs = DesktopScrobbleSettings.minDuration.value * 1_000L
+        // Decided here, under the lock: the next track resets [scrobbled] as soon as it starts.
+        val (startedAt, sendNow) = synchronized(this) {
             scrobbleJob?.cancel()
             timerStartedAtMs = 0L
-            activeStartedAtMs.takeIf { activeSongId == song.videoId } ?: System.currentTimeMillis()
+            val startedAt = activeStartedAtMs.takeIf { activeSongId == song.videoId } ?: System.currentTimeMillis()
+            // Ended before the timer fired (a track shorter than the timer's share): sent now, once.
+            val sendNow = !scrobbled && song.durationMillis() > minDurationMs
+            scrobbled = true
+            // Forgotten, so Repeat One playing it again counts as a new listen.
+            activeSongId = null
+            startedAt to sendNow
         }
-        scope.launch {
-            try {
-                val minDurationMs = DesktopScrobbleSettings.minDuration.value * 1_000L
-                if (!lastFmScrobbled && lastFmConfigured && song.durationMillis() > minDurationMs) {
-                    submitLastFm(song, startedAt / 1_000L)
-                }
-                if (listenBrainzConfigured) {
-                    submitListenBrainz(song, "single", startedAt, song.durationMillis(), System.currentTimeMillis() / 1_000L)
-                }
-            } catch (_: CancellationException) {
-                throw CancellationException()
-            }
+        if (sendNow) scope.launch { send(song, startedAt, song.durationMillis()) }
+    }
+
+    /** One listen to each service that is set up, stamped with when it started; one failing does not stop the other. */
+    private suspend fun send(song: Song, startedAtMs: Long, durationMs: Long) {
+        if (lastFmConfigured) {
+            runCatching { submitLastFm(song, startedAtMs / 1_000L) }
+                .onFailure { if (it is CancellationException) throw it; DesktopTrackLog.log("scrobble: Last.fm failed: ${it.message}") }
+        }
+        if (listenBrainzConfigured) {
+            runCatching { submitListenBrainz(song, "single", startedAtMs, durationMs, startedAtMs / 1_000L) }
+                .onFailure { if (it is CancellationException) throw it; DesktopTrackLog.log("scrobble: ListenBrainz failed: ${it.message}") }
         }
     }
 
@@ -280,7 +289,7 @@ object DesktopScrobbling {
                                     put("track_name", song.title)
                                     song.albumName?.let { put("release_name", it) }
                                     putJsonObject("additional_info") {
-                                        put("submission_client", "BitChord")
+                                        put("submission_client", "Brio")
                                         if (isPlayingNow) {
                                             put("position_ms", 0L)
                                             if (durationMs > 0) put("duration_ms", durationMs)

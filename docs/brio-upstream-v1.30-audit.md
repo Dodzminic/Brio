@@ -65,3 +65,24 @@ Each milestone: plan → your OK → build → tests → you try it → commit. 
 - No real ALAC / MKA / AIFC / DSD files were tested; format claims above come from code reading.
 - Repeat-All vs Autoplay behaviour on desktop was read in code, not tried on screen.
 - Upstream Android behaviour was read from commits and notes, not run.
+
+## Status after the second pass (not yet released)
+
+| Item | Result |
+| --- | --- |
+| Brio exits silently from a folder with non-English letters | **Fixed.** Cause: the Java launcher finds its runtime through ANSI Windows calls, so letters outside the system code page become "?" and it exits with code 2 ("could not find Java SE Runtime Environment"). Fix: the build adds `activeCodePage UTF-8` to `Brio.exe`'s manifest (Windows SDK `mt.exe`) and builds the installers from that patched app image. Checked on a copy in `Брио 音乐\Brio`: exit 2 before, full start after. |
+| Song dropped from a playlist when one entry can't be read | **Fixed.** Kept as it was and written back on the next save. |
+| Queue and its position saved as two writes | **No change.** The queue is a staged write now, and a stale position is clamped on load, so the worst case is resuming one track off. |
+| Multi-disc order | **Already done** (disc × 1000 + track). |
+| Two albums of one name (two "Greatest Hits") merged | **Fixed** for files tagged with an album artist; untagged files still group by album name. |
+| Library index / removable drives | The tag cache is the index (a rescan opens only new or changed files). Its entries unused for 30 days are pruned, by age so an unplugged drive keeps its tags. Playing a Local Music file that is gone now says so instead of searching online. |
+| Artwork cache | Downloaded covers are kept on disk (200 MB cap, oldest dropped first), and one download is shared by every tile showing the same cover. "Clear image cache" clears both. |
+| ListenBrainz | **Fixed.** It was sent only when a track played to its very end, stamped with the end time. It now uses the Last.fm timer (half the track or the set minutes), the start time, and counts Repeat One plays. The client name sent is "Brio". |
+| Swap translated lyrics on top | **Postponed.** The lyric panels receive originals and translations separately at about eight call sites (several in `NowPlayingScreen.kt`), it needs a new setting, and translated lines have no word timings for the karaoke styles. |
+| Rise-and-glow vs Word-lift | **Needs an on-screen look.** Brio's Glow and Lift are different code paths; whether they look too alike is a judgement on screen. |
+
+## SMB / WebDAV feasibility (report only, nothing built)
+
+- **SMB (Windows file shares) works today** with no code: map the share as a drive letter (File Explorer → This PC → Map network drive) or pick its `\\server\share` folder as the Local Music folder. Brio's scan walks it like any folder, and FFmpeg opens files by path.
+- Costs to know: the first scan reads every file's header over the network (cached after that); a share that is offline at start shows as missing files, which now says so instead of searching online.
+- **WebDAV** has no such path on Windows without the WebClient service (`net use` / Explorer "Add a network location"), which is slow and capped at 50 MB files by default. Native support would need an HTTP client walking `PROPFIND` listings and FFmpeg reading over `http(s)://` with credentials, plus storing the listener's password securely (Windows Credential Manager). Recommendation: document the mapped-drive route for SMB, and leave WebDAV out unless someone asks for it.

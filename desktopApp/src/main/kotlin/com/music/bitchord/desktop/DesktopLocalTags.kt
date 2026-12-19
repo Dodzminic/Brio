@@ -25,6 +25,8 @@ internal data class DesktopLocalTagSet(
     val codec: String? = null,
     val sampleRate: Int? = null,
     val bitDepth: Int? = null,
+    /** Who the whole album is by, which keeps two albums of the same name apart. */
+    val albumArtist: String? = null,
 )
 
 /**
@@ -45,9 +47,14 @@ internal object DesktopLocalTags {
      * trusting what was saved for it, for a full scan; only the saved copy is replaced.
      */
     fun forFile(audio: Path, size: Long, modified: Long, fresh: Boolean = false): DesktopLocalTagSet = runCatching {
-        // "v2": the saved copies before the codec lines were added are read again once.
-        val cached = directory.resolve(key("v2|$audio|$size|$modified") + ".tags")
+        // "v3": the saved copies before the codec and album-artist lines were added are read again once.
+        val cached = directory.resolve(key("v3|$audio|$size|$modified") + ".tags")
         val lines = if (!fresh && Files.isRegularFile(cached)) {
+            // Its date is when it was last used, which is what prune() goes by.
+            val now = System.currentTimeMillis()
+            if (now - Files.getLastModifiedTime(cached).toMillis() > DAY_MS) {
+                Files.setLastModifiedTime(cached, java.nio.file.attribute.FileTime.fromMillis(now))
+            }
             Files.readAllLines(cached)
         } else {
             read(audio).also { values ->
@@ -89,7 +96,14 @@ internal object DesktopLocalTags {
                     bits.takeIf { it > 0 }?.toString().orEmpty(),
                 )
             } ?: listOf("", "", "")
-            return tags + probe
+            // After the probe, so the line positions older code wrote stay where they were.
+            // MP3 and M4A arrive as album_artist; a FLAC or Ogg comment can keep its own spelling.
+            val albumArtist = listOf("album_artist", "albumartist", "album artist").firstNotNullOfOrNull { name ->
+                dictionaries.firstNotNullOfOrNull { dictionary ->
+                    av_dict_get(dictionary, name, null, 0)?.value()?.string?.trim()?.takeIf(String::isNotEmpty)
+                }
+            }?.replace(Regex("[\\r\\n]+"), " ").orEmpty()
+            return tags + probe + albumArtist
         } finally {
             avformat_close_input(context)
         }
@@ -102,8 +116,25 @@ internal object DesktopLocalTags {
         return DesktopLocalTagSet(
             at(0), at(1), at(2), number(3), number(4),
             codec = at(5), sampleRate = at(6)?.toIntOrNull(), bitDepth = at(7)?.toIntOrNull(),
+            albumArtist = at(8),
         )
     }
+
+    /**
+     * Deletes saved tags no scan has used for [UNUSED_DAYS] days: files since changed, renamed or
+     * deleted, and older cache versions. By age rather than by the last scan, so a drive that is
+     * only unplugged for a while keeps its saved tags. Never throws.
+     */
+    fun prune(now: Long = System.currentTimeMillis()) = runCatching {
+        Files.newDirectoryStream(directory).use { entries ->
+            entries.filter { it.fileName.toString().endsWith(".tags") || it.fileName.toString().endsWith(".part") }
+                .filter { now - Files.getLastModifiedTime(it).toMillis() > UNUSED_DAYS * DAY_MS }
+                .forEach { runCatching { Files.deleteIfExists(it) } }
+        }
+    }
+
+    private const val DAY_MS = 24L * 60 * 60 * 1000
+    private const val UNUSED_DAYS = 30L
 
     private fun key(text: String): String =
         MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)

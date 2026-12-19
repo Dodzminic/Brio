@@ -267,6 +267,17 @@ class DesktopPlaybackEngine(
             // literally named "Justin%20Bieber%20-%20…" and it answered ENOENT for a file that was
             // sitting right there.
             val localUrl = DesktopDownloadManager.savedFile(song)?.toAbsolutePath()?.toString()
+            // A file from Local Music exists nowhere else: no source can stand in for it, so a
+            // deleted file or an unplugged drive is said as such instead of searched for online.
+            if (localUrl == null && song.videoId.startsWith("local:")) {
+                DesktopTrackLog.log("local file missing for '${song.title}'")
+                _state.value = DesktopPlaybackState(
+                    song = song,
+                    volume = volume,
+                    error = "This file can't be found. If it is on a removable drive, plug it in and try again.",
+                )
+                return@launch
+            }
             val resolved = localUrl?.let { Result.success(DesktopLiveResolution(DesktopStream(it))) }
                 ?: DesktopMusicSources.resolveLive(song, audioQuality, excludedSourceId)
             // A newer load cancelled this one while it resolved. Its result, a failure included (the

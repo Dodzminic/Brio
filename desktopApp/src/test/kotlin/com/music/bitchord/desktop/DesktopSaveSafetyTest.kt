@@ -61,4 +61,18 @@ class DesktopSaveSafetyTest {
         assertEquals(listOf("Mine", "New"), store.playlists().map { it.title })
         assertEquals("$before\n%%damaged%%", DesktopPreferenceChunks.read(node, "playlists_backup"))
     }
+
+    @Test
+    fun `an unreadable song inside a playlist is kept on the next save`() {
+        val store = DesktopPersistence(node)
+        store.savePlaylists(listOf(DesktopPlaylist(id = "a", title = "Mine")))
+        DesktopPreferenceChunks.write(node, "playlists", DesktopPreferenceChunks.read(node, "playlists")!! + "damagedsong")
+
+        val read = store.playlists().single()
+        assertTrue(read.songs.isEmpty())
+        store.savePlaylists(listOf(read.copy(title = "Renamed")))
+
+        assertTrue(DesktopPreferenceChunks.read(node, "playlists")!!.endsWith("damagedsong"))
+        assertEquals(listOf("damagedsong"), store.playlists().single().unreadableSongs)
+    }
 }

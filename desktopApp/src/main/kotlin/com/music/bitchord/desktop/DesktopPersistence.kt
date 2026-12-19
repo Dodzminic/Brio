@@ -311,9 +311,10 @@ class DesktopPersistence(
         if (fields.size < 3) return null
         val id = decode(fields[0]).ifBlank { return null }
         val title = decode(fields[1]).ifBlank { return null }
-        // shortcut: one unreadable song inside a readable playlist is still dropped on the next save; keep raw songs if that is ever seen.
-        val songs = fields[2].split(SONG_DELIMITER).filter(String::isNotBlank).mapNotNull(::decodeSong)
-        return DesktopPlaylist(id, title, songs)
+        // A song this version cannot read stays in the line as it was, so the next save keeps it.
+        val (songs, unreadable) = fields[2].split(SONG_DELIMITER).filter(String::isNotBlank)
+            .map { it to decodeSong(it) }.partition { it.second != null }
+        return DesktopPlaylist(id, title, songs.map { it.second!! }, unreadable.map { it.first })
     }
 
     private fun encode(value: String): String =
@@ -348,12 +349,14 @@ data class DesktopPlaylist(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
     val songs: List<Song> = emptyList(),
+    /** Saved songs this version could not read, written back unchanged instead of being lost. */
+    val unreadableSongs: List<String> = emptyList(),
 )
 
 private fun DesktopPlaylist.toPreferenceLine(): String = listOf(
     Base64.getUrlEncoder().withoutPadding().encodeToString(id.toByteArray(StandardCharsets.UTF_8)),
     Base64.getUrlEncoder().withoutPadding().encodeToString(title.toByteArray(StandardCharsets.UTF_8)),
-    songs.joinToString(";") { song ->
+    (songs.map { song ->
         listOf(
             song.videoId,
             song.title,
@@ -376,5 +379,5 @@ private fun DesktopPlaylist.toPreferenceLine(): String = listOf(
         ).joinToString("|", transform = { field ->
             Base64.getUrlEncoder().withoutPadding().encodeToString(field.toByteArray(StandardCharsets.UTF_8))
         })
-    },
+    } + unreadableSongs).joinToString(";"),
 ).joinToString("#")
