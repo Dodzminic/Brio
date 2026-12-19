@@ -34,7 +34,7 @@ fun Song.sourceQualityBadge(): SourceQuality? = when (sourceQuality?.uppercase()
     "DOLBY" -> SourceQuality.DOLBY_ATMOS
     "HI-RES", "HIRES" -> SourceQuality.HI_RES_LOSSLESS
     // The desktop's local files carry their container here — FLAC, WAV.
-    "LOSSLESS", "FLAC", "ALAC", "WAV" ->
+    "LOSSLESS", "FLAC", "ALAC", "WAV", "AIFF", "APE", "WV", "DSD", "WMA LOSSLESS" ->
         if (sourceHiRes) SourceQuality.HI_RES_LOSSLESS else SourceQuality.LOSSLESS
     "HIGH", "320" -> SourceQuality.HIGH_QUALITY
     else -> null

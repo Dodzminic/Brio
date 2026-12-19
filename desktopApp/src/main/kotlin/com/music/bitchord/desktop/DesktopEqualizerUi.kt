@@ -789,7 +789,7 @@ private fun formatFrequency(hz: Float): String = when {
     else -> String.format(Locale.ROOT, "%.1fk", hz / 1_000f)
 }
 
-private fun presetLabel(preset: EqualizerPreset): String = when (preset) {
+internal fun presetLabel(preset: EqualizerPreset): String = when (preset) {
     EqualizerPreset.FLAT -> DesktopStrings["eq_preset_flat", "Flat"]
     EqualizerPreset.ACOUSTIC -> DesktopStrings["eq_preset_acoustic", "Acoustic"]
     EqualizerPreset.BASS_BOOST -> DesktopStrings["eq_preset_bass_boost", "Bass boost"]

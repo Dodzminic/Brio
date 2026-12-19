@@ -53,6 +53,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -531,7 +532,12 @@ internal fun DesktopSongMenu(
                 DesktopNowPlayingStyle.pickerOpen.value = true
             }
             DesktopPlayerHost.openEqualizer?.let { openEq ->
-                DesktopMenuRow(Icons.Rounded.GraphicEq, DesktopStrings["audio_effects", "Equalizer & effects"]) {
+                // Shows what is on now, as the phone's row does, so a glance says whether sound is being changed.
+                DesktopMenuRow(
+                    icon = Icons.Rounded.GraphicEq,
+                    label = DesktopStrings["audio_effects", "Equalizer & effects"],
+                    value = DesktopEqualizerState(),
+                ) {
                     onDismiss()
                     openEq()
                 }
@@ -823,7 +829,8 @@ private fun DesktopMenuRow(
             overflow = TextOverflow.Ellipsis,
         )
         if (value.isNotBlank()) {
-            Text(value, style = MaterialTheme.typography.bodySmall, color = DesktopSecondary)
+            Spacer(Modifier.width(8.dp))
+            Text(value, style = MaterialTheme.typography.bodySmall, color = DesktopSecondary, maxLines = 1, softWrap = false)
         }
         if (selected) {
             Spacer(Modifier.width(8.dp))
@@ -857,5 +864,18 @@ internal fun DesktopMoreButton(onClick: () -> Unit, modifier: Modifier = Modifie
                 )
             }
         }
+    }
+}
+
+/** What the Equalizer row says is on now: Off, Dynamic, or the preset's name. */
+@Composable
+private fun DesktopEqualizerState(): String {
+    val enabled by DesktopEqualizerSettings.enabled.collectAsState()
+    val mode by DesktopEqualizerSettings.mode.collectAsState()
+    val preset by DesktopEqualizerSettings.preset.collectAsState()
+    return when {
+        !enabled -> DesktopStrings["off", "Off"]
+        mode == DesktopEqualizerMode.DYNAMIC -> DesktopStrings["equalizer_dynamic", "Dynamic"]
+        else -> presetLabel(preset)
     }
 }

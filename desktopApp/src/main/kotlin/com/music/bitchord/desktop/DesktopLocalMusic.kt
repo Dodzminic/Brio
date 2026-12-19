@@ -23,7 +23,7 @@ import kotlin.io.path.nameWithoutExtension
 /** Finds ordinary audio files without requiring an Android MediaStore. */
 object DesktopLocalMusic {
     // FFmpeg decodes every one of these; the list only decides what the scan picks up.
-    private val supportedExtensions = setOf("aac", "aif", "aiff", "ape", "dff", "dsf", "flac", "m4a", "mp3", "ogg", "opus", "wav", "webm", "wma", "wv")
+    private val supportedExtensions = setOf("aac", "aif", "aifc", "aiff", "ape", "dff", "dsf", "flac", "m4a", "mka", "mp3", "ogg", "opus", "wav", "webm", "wma", "wv")
 
     /** What a scan found, and what it could not read. The music files themselves are only read. */
     data class Scan(val songs: List<Song>, val skipped: List<Skipped>)
@@ -233,17 +233,7 @@ object DesktopLocalMusic {
         val identity = absolutePath.toString()
         val parsed = parseFileName(nameWithoutExtension)
         val tags = DesktopLocalTags.forFile(absolutePath, attributes?.size() ?: 0L, modified?.toEpochMilli() ?: 0L, freshTags)
-        val codec = extension.lowercase(Locale.ROOT).let { value ->
-            when (value) {
-                "flac" -> "FLAC"
-                "dsf", "dff" -> "DSD"
-                "wav" -> "WAV"
-                "aac", "m4a" -> "AAC"
-                "ogg" -> "OGG"
-                "webm" -> "OPUS"
-                else -> value.uppercase(Locale.ROOT)
-            }
-        }
+        val (codec, hiRes) = localQuality(extension, tags)
         return Song(
             videoId = "local:$identity",
             // The file's own tags win; the name is the fallback for untagged files.
@@ -262,8 +252,51 @@ object DesktopLocalMusic {
             localDateAddedSeconds = added.epochSecond,
             localDateModifiedSeconds = modified?.epochSecond,
             sourceQuality = codec,
+            sourceHiRes = hiRes,
         )
     }
+
+    /**
+     * The label a local file is shown with, and whether it is Hi-Res, from the codec its header
+     * states; the extension is only the fallback for a file FFmpeg could not open. Lossless labels
+     * (FLAC, ALAC, WAV, AIFF, APE, WV, DSD) earn the lossless badge; anything lossy keeps a plain
+     * name, whatever its container. Hi-Res: lossless above 16-bit or above 48 kHz, and DSD.
+     */
+    internal fun localQuality(extension: String, tags: DesktopLocalTagSet): Pair<String, Boolean> {
+        val ext = extension.lowercase(Locale.ROOT)
+        val codec = tags.codec?.lowercase(Locale.ROOT)
+        val label = when {
+            codec == null -> when (ext) {
+                "flac" -> "FLAC"
+                "dsf", "dff" -> "DSD"
+                "wav" -> "WAV"
+                "aif", "aiff", "aifc" -> "AIFF"
+                "aac", "m4a" -> "AAC"
+                "ogg" -> "OGG"
+                "webm" -> "OPUS"
+                else -> ext.uppercase(Locale.ROOT)
+            }
+            codec == "flac" -> "FLAC"
+            codec == "alac" -> "ALAC"
+            codec.startsWith("dsd_") -> "DSD"
+            codec == "ape" -> "APE"
+            codec == "wavpack" -> "WV"
+            codec.startsWith("pcm_") -> if (ext.startsWith("aif")) "AIFF" else "WAV"
+            codec == "aac" -> "AAC"
+            codec == "mp3" -> "MP3"
+            codec == "opus" -> "OPUS"
+            codec == "vorbis" -> "OGG"
+            codec == "wmalossless" -> "WMA LOSSLESS"
+            codec.startsWith("wma") -> "WMA"
+            else -> codec.uppercase(Locale.ROOT)
+        }
+        val lossless = label in LOSSLESS_LABELS
+        val hiRes = label == "DSD" ||
+            lossless && ((tags.bitDepth ?: 0) > 16 || (tags.sampleRate ?: 0) > 48_000)
+        return label to hiRes
+    }
+
+    private val LOSSLESS_LABELS = setOf("FLAC", "ALAC", "WAV", "AIFF", "APE", "WV", "DSD", "WMA LOSSLESS")
 
     private fun parseFileName(name: String): ParsedName {
         val parts = name.split(" - ", limit = 2)

@@ -135,6 +135,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -6295,6 +6296,11 @@ private fun DesktopLibrarySort.label(): String = when (this) {
     DesktopLibrarySort.FOLDER_ASC -> "Folder"
 }
 
+/** The orders that make sense on a playlist or album: no file dates, names or folders. */
+private val COLLECTION_SORTS = listOf(
+    DesktopLibrarySort.TITLE_ASC, DesktopLibrarySort.TITLE_DESC, DesktopLibrarySort.ARTIST_ASC, DesktopLibrarySort.ALBUM_ASC,
+)
+
 /** The sort menu's longer wording. */
 private fun DesktopLibrarySort.menuLabel(): String = when (this) {
     DesktopLibrarySort.TITLE_ASC -> "Title (A–Z)"
@@ -7639,13 +7645,21 @@ private fun DesktopCollectionPage(
     // The phone's "search this list": a filter over the rows already loaded.
     var searching by remember(collection.browseId) { mutableStateOf(false) }
     var listQuery by remember(collection.browseId) { mutableStateOf("") }
-    val shownSongs = remember(songs, listQuery) {
+    // A sort for viewing only: null is the list's own order, and the saved order is never changed.
+    var listSort by remember(collection.browseId) { mutableStateOf<DesktopLibrarySort?>(null) }
+    var sortOpen by remember(collection.browseId) { mutableStateOf(false) }
+    val shownSongs = remember(songs, listQuery, listSort) {
         val needle = listQuery.trim()
-        songs.withIndex().filter { (_, song) ->
+        val matching = songs.withIndex().filter { (_, song) ->
             needle.isBlank() || song.title.contains(needle, ignoreCase = true) ||
                 song.artist.contains(needle, ignoreCase = true) ||
                 song.albumName.orEmpty().contains(needle, ignoreCase = true)
         }
+        val sort = listSort ?: return@remember matching
+        val order = matching.map { it.value }.sortedForDesktopLibrary(sort)
+        // Repeated songs keep their own rows: match each sorted song back to an unused original.
+        val pool = matching.groupBy { it.value }.mapValues { it.value.toMutableList() }
+        order.map { song -> pool.getValue(song).removeAt(0) }
     }
     var moreOpen by remember(collection.browseId) { mutableStateOf(false) }
     val subtitleParts = collection.subtitle
@@ -7768,6 +7782,27 @@ private fun DesktopCollectionPage(
                                 },
                             )
                             Box {
+                                DesktopCircleButton(
+                                    Icons.AutoMirrored.Rounded.Sort,
+                                    DesktopStrings["sort", "Sort"],
+                                    onClick = { sortOpen = true },
+                                )
+                                DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
+                                    (listOf(null) + COLLECTION_SORTS).forEach { option ->
+                                        DropdownMenuItem(
+                                            text = { Text(option?.menuLabel() ?: DesktopStrings["d_list_order", "List order"]) },
+                                            trailingIcon = if (option == listSort) {
+                                                { Icon(BitChordIcons.Check, null, tint = DesktopAccent, modifier = Modifier.size(18.dp)) }
+                                            } else null,
+                                            onClick = {
+                                                listSort = option
+                                                sortOpen = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            Box {
                                 DesktopCircleButton(Icons.Rounded.MoreHoriz, DesktopStrings["more", "More"], onClick = { moreOpen = true })
                                 DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
                                     DropdownMenuItem(
@@ -7844,7 +7879,11 @@ private fun DesktopCollectionPage(
                     isCurrent = isCurrentRow(song),
                     collectionType = collection.type,
                     liked = song.videoId in likedIds,
-                    onClick = { _ -> onPlaySongs(songs, index) },
+                    // Sorted, what plays next is what is shown next; otherwise the list's own order.
+                    onClick = { _ ->
+                        if (listSort != null) onPlaySongs(shownSongs.map { it.value }, position)
+                        else onPlaySongs(songs, index)
+                    },
                     onToggleLike = onToggleLike,
                     onDownload = onDownload,
                     onAddToPlaylist = onAddToPlaylist,

@@ -11,8 +11,10 @@ import java.util.UUID
 import java.util.prefs.Preferences
 
 /** Small OS-backed store for desktop state; no Android Context is required. */
-class DesktopPersistence {
-    internal val preferences = Preferences.userRoot().node(DesktopDataHome.PREFS_NODE)
+class DesktopPersistence(
+    // A test passes its own node, so it never touches the listener's saved data.
+    internal val preferences: Preferences = Preferences.userRoot().node(DesktopDataHome.PREFS_NODE),
+) {
     private val sourceJson = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -80,11 +82,29 @@ class DesktopPersistence {
 
     fun downloads(): List<Song> = readSongs(KEY_DOWNLOADS)
 
-    fun saveDownloads(songs: List<Song>) = writeSongs(KEY_DOWNLOADS, songs)
+    fun saveDownloads(songs: List<Song>) =
+        writeLines(KEY_DOWNLOADS, songs.map(::encodeSong) + unreadable(KEY_DOWNLOADS) { decodeSong(it) != null })
 
     fun playlists(): List<DesktopPlaylist> = readLines(KEY_PLAYLISTS).mapNotNull(::decodePlaylist)
 
-    fun savePlaylists(playlists: List<DesktopPlaylist>) = writeLines(KEY_PLAYLISTS, playlists.map(DesktopPlaylist::toPreferenceLine))
+    /**
+     * Saves [playlists], keeping any stored playlist this version could not read: a damaged or newer
+     * entry is carried along instead of being lost on the next save. The value being replaced is kept
+     * as [KEY_PLAYLISTS_BACKUP], the last-known-good copy to recover from.
+     */
+    fun savePlaylists(playlists: List<DesktopPlaylist>): Boolean {
+        val kept = unreadable(KEY_PLAYLISTS) { decodePlaylist(it) != null }
+        DesktopPreferenceChunks.read(preferences, KEY_PLAYLISTS)?.let {
+            DesktopPreferenceChunks.write(preferences, KEY_PLAYLISTS_BACKUP, it)
+        }
+        return writeLines(KEY_PLAYLISTS, playlists.map(DesktopPlaylist::toPreferenceLine) + kept)
+    }
+
+    /** Stored lines under [key] that [readable] rejects; logged, since they are kept rather than shown. */
+    private fun unreadable(key: String, readable: (String) -> Boolean): List<String> =
+        readLines(key).filterNot(readable).also {
+            if (it.isNotEmpty()) DesktopTrackLog.log("data: kept ${it.size} unreadable $key entries instead of dropping them")
+        }
 
     fun boolean(key: String, default: Boolean): Boolean = preferences.getBoolean(key, default)
 
@@ -204,8 +224,9 @@ class DesktopPersistence {
     fun string(key: String, default: String = ""): String =
         DesktopPreferenceChunks.read(preferences, key) ?: default
 
-    fun saveString(key: String, value: String) =
+    fun saveString(key: String, value: String) {
         DesktopPreferenceChunks.write(preferences, key, value)
+    }
 
     /** A configured module index, when one is still set up. */
     fun moduleIndexUrl(): String =
@@ -290,6 +311,7 @@ class DesktopPersistence {
         if (fields.size < 3) return null
         val id = decode(fields[0]).ifBlank { return null }
         val title = decode(fields[1]).ifBlank { return null }
+        // shortcut: one unreadable song inside a readable playlist is still dropped on the next save; keep raw songs if that is ever seen.
         val songs = fields[2].split(SONG_DELIMITER).filter(String::isNotBlank).mapNotNull(::decodeSong)
         return DesktopPlaylist(id, title, songs)
     }
@@ -307,6 +329,7 @@ class DesktopPersistence {
         const val KEY_QUEUE = "queue"
         const val KEY_DOWNLOADS = "downloads"
         const val KEY_PLAYLISTS = "playlists"
+        const val KEY_PLAYLISTS_BACKUP = "playlists_backup"
         const val KEY_MODULE_INDEX_URL = "module_index_url"
         private const val KEY_ORIGINAL_VERSIONS = "original_versions"
         private const val KEY_AUDIO_QUALITY = "audio_quality"
