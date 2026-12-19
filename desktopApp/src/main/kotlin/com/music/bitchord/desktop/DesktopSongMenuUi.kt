@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -699,7 +700,7 @@ private fun DesktopMenuSurface(onDismiss: () -> Unit, content: @Composable () ->
                 // A menu with every optional row on it is taller than a small window; capped and
                 // scrolled rather than run off the screen.
                 .heightIn(max = 460.dp)
-                .verticalScroll(rememberScrollState()),
+                .brioVerticalScroll(),
         ) {
             content()
         }

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.brioScrollbar
 import com.music.bitchord.ui.components.uniqueKeys
 
 import com.music.bitchord.sharedui.resources.*
@@ -134,7 +135,7 @@ fun LibraryScreen(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().brioScrollbar(listState),
             contentPadding = contentPadding,
         ) {
             if (showTitle) {
@@ -461,7 +462,7 @@ fun LibraryGridPage(
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
             verticalArrangement = Arrangement.spacedBy(20.dp),
-            modifier = Modifier.padding(horizontal = PAGE_GUTTER),
+            modifier = Modifier.brioScrollbar(gridState).padding(horizontal = PAGE_GUTTER),
         ) {
             if (onNewPlaylist != null) {
                 item(key = "leading") {

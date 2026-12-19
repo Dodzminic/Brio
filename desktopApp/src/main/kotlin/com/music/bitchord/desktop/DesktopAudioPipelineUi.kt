@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -90,7 +91,7 @@ internal fun DesktopAudioPipelineDialog(
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 460) {
         // Scrolls: the five stages are taller than a laptop window, and the output was cut off.
         Column(
-            desktopPanelBody(cardMax = 680.dp).verticalScroll(rememberScrollState()).padding(22.dp),
+            desktopPanelBody(cardMax = 680.dp).brioVerticalScroll().padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             Text(

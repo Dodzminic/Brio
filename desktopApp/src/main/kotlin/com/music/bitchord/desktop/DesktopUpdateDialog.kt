@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -97,7 +98,7 @@ internal fun DesktopUpdateDialog(
                         notes,
                         color = DesktopSecondary,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+                        modifier = Modifier.heightIn(max = 260.dp).brioVerticalScroll(),
                     )
                 }
                 if (downloading) {

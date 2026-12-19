@@ -1,7 +1,13 @@
 package com.music.bitchord.desktop
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 
 /**
  * The toggles read far from the Settings sheet that sets them.
@@ -21,9 +27,27 @@ internal object DesktopAppearanceSettings {
     private val _liquidGlass = flag(KEY_LIQUID_GLASS, true)
     private val _panels = flag(KEY_PANELS, true)
     private val _grain = flag(KEY_GRAIN, true)
+    private val _hoverEffects = flag(KEY_HOVER_EFFECTS, true)
+    private val _animations = flag(KEY_ANIMATIONS, true)
+    private val _performanceMode = flag(KEY_PERFORMANCE_MODE, false)
+
+    /**
+     * For slower PCs: glass, blur, grain, the cover glow, hover growth and animation all read as off
+     * while it is on. The owner's own choices stay saved and come back when it is turned off.
+     */
+    val performanceMode: StateFlow<Boolean> = _performanceMode
+
+    fun setPerformanceMode(value: Boolean) = write(KEY_PERFORMANCE_MODE, value, _performanceMode)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    /** [saved], or [light] while Performance mode is on. */
+    private fun eased(saved: StateFlow<Boolean>, light: Boolean): StateFlow<Boolean> =
+        combine(saved, _performanceMode) { value, performance -> if (performance) light else value }
+            .stateIn(scope, SharingStarted.Eagerly, if (_performanceMode.value) light else saved.value)
 
     /** A fine grain drawn over the page background. */
-    val grain: StateFlow<Boolean> = _grain
+    val grain: StateFlow<Boolean> = eased(_grain, light = false)
 
     fun setGrain(value: Boolean) = write(KEY_GRAIN, value, _grain)
 
@@ -31,17 +55,15 @@ internal object DesktopAppearanceSettings {
     val panels: StateFlow<Boolean> = _panels
 
     fun setPanels(value: Boolean) = write(KEY_PANELS, value, _panels)
-    private val _hoverEffects = flag(KEY_HOVER_EFFECTS, true)
-    private val _animations = flag(KEY_ANIMATIONS, true)
 
     /** The player bar floats over the page as frosted glass tinted by the cover, and dialogs are frosted. */
-    val liquidGlass: StateFlow<Boolean> = _liquidGlass
+    val liquidGlass: StateFlow<Boolean> = eased(_liquidGlass, light = false)
 
     /** Buttons grow a little under the mouse. */
-    val hoverEffects: StateFlow<Boolean> = _hoverEffects
+    val hoverEffects: StateFlow<Boolean> = eased(_hoverEffects, light = false)
 
     /** Popups, pages and buttons animate. Off acts as Windows' own "Animation effects" off. */
-    val animations: StateFlow<Boolean> = _animations
+    val animations: StateFlow<Boolean> = eased(_animations, light = false)
 
     fun setLiquidGlass(value: Boolean) = write(KEY_LIQUID_GLASS, value, _liquidGlass)
 
@@ -88,16 +110,16 @@ internal object DesktopAppearanceSettings {
     fun setAnimations(value: Boolean) = write(KEY_ANIMATIONS, value, _animations)
 
     /** Freezes the main player's gradient instead of drifting. */
-    val reduceAnimation: StateFlow<Boolean> = _reduceAnimation
+    val reduceAnimation: StateFlow<Boolean> = eased(_reduceAnimation, light = true)
 
     /** Swaps frosted glass for solid fills across the app. */
-    val reduceDynamicBlur: StateFlow<Boolean> = _reduceDynamicBlur
+    val reduceDynamicBlur: StateFlow<Boolean> = eased(_reduceDynamicBlur, light = true)
 
     /** Removes the volume slider from the main player. */
     val hideVolumeBar: StateFlow<Boolean> = _hideVolumeBar
 
     /** Diffuses current artwork colors under the window glass chrome like Apple Music. */
-    val ambientBackdrop: StateFlow<Boolean> = _ambientBackdrop
+    val ambientBackdrop: StateFlow<Boolean> = eased(_ambientBackdrop, light = false)
 
     fun setReduceAnimation(value: Boolean) = write(KEY_REDUCE_ANIMATION, value, _reduceAnimation)
 
@@ -125,4 +147,5 @@ internal object DesktopAppearanceSettings {
     internal const val KEY_GLASS_CORNERS = "glass_corners"
     internal const val KEY_HOVER_EFFECTS = "hover_effects"
     internal const val KEY_ANIMATIONS = "ui_animations"
+    internal const val KEY_PERFORMANCE_MODE = "performance_mode"
 }

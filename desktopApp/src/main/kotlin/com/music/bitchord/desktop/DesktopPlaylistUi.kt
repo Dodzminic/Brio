@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -406,7 +407,7 @@ internal fun DesktopReorderPlaylistDialog(
                 modifier = Modifier.fillMaxWidth().height(380.dp),
             ) { openContextMenu ->
                 CompositionLocalProvider(LocalDesktopContextMenu provides openContextMenu) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.fillMaxSize().brioVerticalScroll()) {
                         ReorderableSongList(
                             songs = state.data,
                             draft = draft,

@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -124,7 +125,7 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
                 .graphicsLayer { this.alpha = alpha }
                 .then(if (enabled) Modifier else Modifier.pointerInput(Unit) {})
                 .then(desktopPanelBody(cardMax = 520.dp))
-                .verticalScroll(rememberScrollState()),
+                .brioVerticalScroll(),
         ) {
             Spacer(Modifier.height(14.dp))
             ModeTabs(mode, DesktopEqualizerSettings::setMode)
@@ -536,7 +537,7 @@ private fun PresetList(selected: EqualizerPreset, modifier: Modifier = Modifier)
     val bands by DesktopEqualizerSettings.bands.collectAsState()
     // A curve saved under a name shows as that name, not as Custom too.
     val namedCustom = saved.any { it.bands == bands }
-    Column(modifier.heightIn(max = 186.dp).verticalScroll(rememberScrollState())) {
+    Column(modifier.heightIn(max = 186.dp).brioVerticalScroll()) {
         EqualizerPreset.entries.forEach { preset ->
             // Custom is a state the bands can be in, not a curve anyone can choose.
             if (preset == EqualizerPreset.CUSTOM && (selected != EqualizerPreset.CUSTOM || namedCustom)) return@forEach

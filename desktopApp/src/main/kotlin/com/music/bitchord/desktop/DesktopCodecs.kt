@@ -31,6 +31,9 @@ internal object DesktopCodecs {
         // Dolby, for the Atmos renditions sources offer at their top tier.
         "eac3",
         "ac3",
+        // DSD files (.dsf, .dff), converted to PCM.
+        "dsd_lsbf_planar",
+        "dsd_msbf",
     )
 
     /** Those of [EXPECTED] this build is missing, for a log line at startup. */

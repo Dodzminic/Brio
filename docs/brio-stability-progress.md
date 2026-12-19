@@ -41,7 +41,20 @@ Tests: all pass (588 before the cushion fix, re-run after it). New: `DesktopUpgr
 plus `DesktopDecodeAheadTest` skip and refill cases. The Gemini reviewer (`agy`) is not installed
 on this PC, so the workflow's self-audit was done instead.
 
+## Done in round 2 (19 Dec 2026, not committed)
+
+- **Network retries (item 11):** a failed or busy window read is retried 3 times (waits of 0.5, 1 and 2 s) instead of ending the song early. A refusal (4xx except 429) is still final. The per-window timeout is now 45 s, slow enough for Opus on weak Wi-Fi. Test: `a busy server is retried instead of ending the file`.
+- **Honest upgrade badge (item 04):** `swapStream` now finishes before the upgrade search returns, so "upgrading" stays on until the better copy is actually handed over or turned down.
+- **Scrollbars (item 13):** `BrioScrollbar.kt` draws a slim, draggable bar on Home, Search, Library, Explore, Mixes, the queue, Brio's own pages and every scrolling panel. Only a press on the thumb grabs it. It is off on Android (`LocalScrollbarsEnabled`).
+- **Performance mode (item 12):** Settings > Appearance > Performance mode. While it is on, glass, blur, grain, the cover glow, hover growth and animation read as off. The owner's own choices stay saved.
+- **DSD (item 18):** `.dsf` and `.dff` are found by the library scan and labelled DSD, and they count as lossless. FFmpeg converts them to PCM (the pipeline panel already says so). The codec parity test proves the decoders are in the build.
+- **ASIO (item 19):** report in `docs/brio-asio-report.md`. Not built. The recommendation is to try DoP over WASAPI Exclusive first.
+- Spotify 888 vs 350 (items 14 to 17): the owner says it is already fixed, so it was skipped.
+
 ## Known limits
+- Scrollbar length on lists with rows of different heights is an estimate, so it can shift a little while scrolling.
+- Performance mode does not stop the spectrum visualizer. That has its own switch in the player style.
+- Items 06, 08 and 10 (named playback states, network diagnosis, Adaptive quality) are not done as separate features. The buffering and slow-network work covers their visible part.
 - A network stall during a crossfade or Automix blend can still block on the incoming deck
   (`readIncoming`).
 - At playback speeds other than 1×, the splice can be a few ms off (`shortcut:` comment).

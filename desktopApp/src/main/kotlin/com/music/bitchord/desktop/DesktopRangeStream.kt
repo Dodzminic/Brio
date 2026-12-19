@@ -56,7 +56,9 @@ internal class DesktopRangeStream(
         val start = at - (at % windowBytes)
         val end = start + windowBytes - 1
         val request = HttpRequest.newBuilder(URI.create(url))
-            .timeout(Duration.ofSeconds(20))
+            // 512 KiB in 45 s is ~11 KB/s: below Opus's own rate, so a connection Opus can play on
+            // is never timed out window after window (20 s needed ~26 KB/s).
+            .timeout(Duration.ofSeconds(45))
             .header("Range", "bytes=$start-$end")
             .header("Accept", "*/*")
             // Anything else would arrive compressed and the byte offsets the caller is counting in
@@ -64,9 +66,26 @@ internal class DesktopRangeStream(
             .header("Accept-Encoding", "identity")
         headers.forEach { (name, value) -> runCatching { request.header(name, value) } }
 
-        val response = runCatching {
-            client.send(request.GET().build(), HttpResponse.BodyHandlers.ofByteArray())
-        }.getOrNull() ?: return false
+        // A failed read used to end the file there, so one slow window or a dropped connection on
+        // weak Wi-Fi ended the song early. Network failures and busy servers are retried with
+        // growing waits; a refusal is final, as before.
+        val built = request.GET().build()
+        var response: HttpResponse<ByteArray>? = null
+        for (attempt in 0 until FETCH_ATTEMPTS) {
+            response = runCatching { client.send(built, HttpResponse.BodyHandlers.ofByteArray()) }
+                .onFailure { DesktopTrackLog.log("range read at byte $start failed (try ${attempt + 1}): ${it.message}") }
+                .getOrNull()
+            val status = response?.statusCode() ?: 0
+            if (status in 200..299 || (status in 400..499 && status != 429)) break
+            if (attempt == FETCH_ATTEMPTS - 1) break
+            try {
+                Thread.sleep(RETRY_BASE_MS shl attempt)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+        if (response == null) return false
         if (response.statusCode() !in 200..299) {
             // A URL cleared before playback has been refused mid-track: tell the resolver, as the
             // phone's ChunkedDataSource does, so it forgets it and benches the client that minted it.
@@ -94,6 +113,10 @@ internal class DesktopRangeStream(
     private companion object {
         /** Comfortably inside what Google will serve. */
         const val DEFAULT_WINDOW = 512 * 1024
+
+        /** Tries at one window before the file is treated as ended: waits of 0.5, 1 and 2 s between. */
+        const val FETCH_ATTEMPTS = 4
+        const val RETRY_BASE_MS = 500L
 
         val client: HttpClient = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)

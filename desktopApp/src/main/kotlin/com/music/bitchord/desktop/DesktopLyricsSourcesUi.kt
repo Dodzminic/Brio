@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -94,7 +95,7 @@ internal fun DesktopLyricsSourcesDialog(
             Modifier
                 .fillMaxWidth()
                 .then(desktopPanelBody(cardMax = 340.dp))
-                .verticalScroll(rememberScrollState()),
+                .brioVerticalScroll(),
         ) {
             ReorderableSourceList(order, enabled, onReorder, onToggle)
         }

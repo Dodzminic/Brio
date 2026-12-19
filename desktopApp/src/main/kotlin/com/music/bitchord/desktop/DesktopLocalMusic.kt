@@ -23,7 +23,7 @@ import kotlin.io.path.nameWithoutExtension
 /** Finds ordinary audio files without requiring an Android MediaStore. */
 object DesktopLocalMusic {
     // FFmpeg decodes every one of these; the list only decides what the scan picks up.
-    private val supportedExtensions = setOf("aac", "aif", "aiff", "ape", "flac", "m4a", "mp3", "ogg", "opus", "wav", "webm", "wma", "wv")
+    private val supportedExtensions = setOf("aac", "aif", "aiff", "ape", "dff", "dsf", "flac", "m4a", "mp3", "ogg", "opus", "wav", "webm", "wma", "wv")
 
     /** What a scan found, and what it could not read. The music files themselves are only read. */
     data class Scan(val songs: List<Song>, val skipped: List<Skipped>)
@@ -236,6 +236,7 @@ object DesktopLocalMusic {
         val codec = extension.lowercase(Locale.ROOT).let { value ->
             when (value) {
                 "flac" -> "FLAC"
+                "dsf", "dff" -> "DSD"
                 "wav" -> "WAV"
                 "aac", "m4a" -> "AAC"
                 "ogg" -> "OGG"

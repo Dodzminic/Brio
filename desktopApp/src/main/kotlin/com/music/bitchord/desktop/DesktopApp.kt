@@ -1,11 +1,13 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.music.bitchord.ui.components.brioScrollbar
 import com.music.bitchord.ui.components.LocalCardHoverArt
 import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.ui.screens.MixesScreen
@@ -5106,8 +5108,10 @@ private fun DesktopSidebar(
             Spacer(Modifier.height(12.dp))
             val visibleAccount = accountPlaylists.filterNot { "account:${it.browseId}" in hiddenSidebar }
             val visibleLocal = localPlaylists.filterNot { "local:${it.id}" in hiddenSidebar }
+            val pageScroll = rememberLazyListState()
             LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                state = pageScroll,
+                modifier = Modifier.fillMaxWidth().weight(1f).brioScrollbar(pageScroll),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 items(visibleAccount, key = { "account:${it.browseId}" }) { playlist ->
@@ -5784,7 +5788,10 @@ private fun DesktopArtistPage(
                 // not buried under a hundred rows.
                 val top = artist.songs.take(MAX_ARTIST_SONGS)
                 Box(Modifier.fillMaxSize()) {
+                    val pageScroll = rememberLazyListState()
                     LazyColumn(
+                        state = pageScroll,
+                        modifier = Modifier.brioScrollbar(pageScroll),
                         contentPadding = pagePadding(bottom = 32.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -6030,7 +6037,10 @@ private fun DesktopHistoryPage(
 ) {
     DesktopPageScaffold(contentPadding) {
         val isCurrentRow = rememberPlayingRowMatcher(history)
+        val pageScroll = rememberLazyListState()
         LazyColumn(
+            state = pageScroll,
+            modifier = Modifier.brioScrollbar(pageScroll),
             contentPadding = pagePadding(start = DesktopPageGutter, end = DesktopPageGutter, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -6254,7 +6264,7 @@ private fun DesktopLocalScanBar(scan: DesktopLocalScanUi) {
                 Modifier
                     .fillMaxWidth()
                     .heightIn(max = 180.dp)
-                    .verticalScroll(rememberScrollState())
+                    .brioVerticalScroll()
                     .padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
                 scan.skipped.forEach { item ->
@@ -6309,9 +6319,11 @@ private fun DesktopLibrarySongContent(
     if (songs.isEmpty()) {
         DesktopEmptyPage(BitChordIcons.Search, "No matching music", "Try a different search.")
     } else if (view == DesktopLibraryView.GRID) {
+        val pageScroll = rememberLazyGridState()
         LazyVerticalGrid(
+            state = pageScroll,
             columns = GridCells.Adaptive(minSize = 150.dp),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().brioScrollbar(pageScroll),
             contentPadding = pagePadding(bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -6327,8 +6339,10 @@ private fun DesktopLibrarySongContent(
         }
     } else {
         val isCurrentRow = rememberPlayingRowMatcher(songs)
+        val pageScroll = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = pageScroll,
+            modifier = Modifier.fillMaxSize().brioScrollbar(pageScroll),
             contentPadding = pagePadding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -6356,9 +6370,11 @@ private fun DesktopLibraryGroupingContent(
     if (groups.isEmpty()) {
         DesktopEmptyPage(BitChordIcons.Search, "Nothing here yet", "Music will be grouped as it is added.")
     } else if (view == DesktopLibraryView.GRID) {
+        val pageScroll = rememberLazyGridState()
         LazyVerticalGrid(
+            state = pageScroll,
             columns = GridCells.Adaptive(minSize = 150.dp),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().brioScrollbar(pageScroll),
             contentPadding = pagePadding(bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -6373,8 +6389,10 @@ private fun DesktopLibraryGroupingContent(
             }
         }
     } else {
+        val pageScroll = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = pageScroll,
+            modifier = Modifier.fillMaxSize().brioScrollbar(pageScroll),
             contentPadding = pagePadding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -6539,7 +6557,7 @@ private fun DesktopSettingsScreen(
                 }
                 CompositionLocalProvider(LocalSettingsQuery provides settingsQuery.trim()) {
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).brioScrollbar(listState),
                     state = listState,
                     contentPadding = pagePadding(top = 12.dp, bottom = 28.dp),
                 ) {
@@ -6865,6 +6883,16 @@ private fun DesktopSettingsScreen(
             }
             if (section == DesktopSettingsSection.APPEARANCE) item {
                 SettingsGroup(DesktopStrings["appearance", "Appearance"], Icons.Rounded.Palette) {
+                    val performanceMode by DesktopAppearanceSettings.performanceMode.collectAsState()
+                    SettingsToggle(
+                        DesktopStrings["d_performance_mode", "Performance mode"],
+                        DesktopStrings[
+                            "d_performance_mode_subtitle",
+                            "For slower PCs: turns off glass, blur, grain, the cover glow and animations. Your choices come back when it's off",
+                        ],
+                        performanceMode,
+                        DesktopAppearanceSettings::setPerformanceMode,
+                    )
                     val reduceDynamicBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
                     SettingsToggle(
                         DesktopStrings["reduce_dynamic_blur", "Reduce dynamic blur"],
@@ -7324,8 +7352,10 @@ private fun DesktopLicensesPage(onDismiss: () -> Unit) {
             color = DesktopSecondary,
             style = MaterialTheme.typography.bodySmall,
         )
+        val pageScroll = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            state = pageScroll,
+            modifier = Modifier.weight(1f).brioScrollbar(pageScroll),
             contentPadding = PaddingValues(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -7643,7 +7673,10 @@ private fun DesktopCollectionPage(
     }.joinToString(" • ").uppercase()
     DesktopPageScaffold(contentPadding) {
         val isCurrentRow = rememberPlayingRowMatcher(songs)
+        val pageScroll = rememberLazyListState()
         LazyColumn(
+            state = pageScroll,
+            modifier = Modifier.brioScrollbar(pageScroll),
             contentPadding = pagePadding(
                 start = DesktopPageGutter,
                 top = DesktopPageGutter,

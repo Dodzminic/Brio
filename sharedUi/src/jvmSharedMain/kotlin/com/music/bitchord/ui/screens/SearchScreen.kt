@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.brioScrollbar
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.music.bitchord.ui.components.ListScrollbar
 import com.music.bitchord.ui.graphics.rememberBrowseArtworkRequest
@@ -291,7 +292,7 @@ fun SearchScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().brioScrollbar(listState),
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
         ) {
             when {

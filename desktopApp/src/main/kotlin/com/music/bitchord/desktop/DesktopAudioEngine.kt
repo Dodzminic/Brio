@@ -403,16 +403,26 @@ class DesktopPlaybackEngine(
     }
 
     /** Re-opens the current track on a different stream, carrying the playhead over. */
-    private fun swapStream(song: Song, stream: DesktopStream, positionMs: Long) {
-        scope.launch {
+    // Suspends until the copy is handed to the audio thread or turned down, so the "upgrading"
+    // badge, cleared when the upgrade search returns, stays up while the copy is still opening.
+    private suspend fun swapStream(song: Song, stream: DesktopStream, positionMs: Long) {
+        run {
             val openStarted = System.nanoTime()
-            openTrack(song, stream, positionMs).fold(
+            // Not cancelled mid-open: a copy opened and then dropped would keep its decoder thread.
+            // A cancel lands in the cue below, which closes it.
+            withContext(kotlinx.coroutines.NonCancellable) { openTrack(song, stream, positionMs) }.fold(
                 onSuccess = { track ->
                     DesktopTrackLog.log(
                         "  opened the new copy in ${(System.nanoTime() - openStarted) / 1_000_000}ms; " +
                             "bringing it to ${_state.value.positionMs / 1000}s",
                     )
-                    val refused = cueAtPlayhead(song, track, positionMs)
+                    val refused = try {
+                        cueAtPlayhead(song, track, positionMs)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        // The song changed under it (the upgrade job is cancelled on every load).
+                        track.decoder.close()
+                        throw cancelled
+                    }
                     val latest = _state.value
                     if (latest.song?.videoId != song.videoId) {
                         track.decoder.close()

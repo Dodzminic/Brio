@@ -6,6 +6,7 @@ import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
 import androidx.compose.ui.ExperimentalComposeUiApi
 import com.music.bitchord.ui.components.LocalPointerHover
 import com.music.bitchord.ui.components.LocalReduceMotion
+import com.music.bitchord.ui.components.LocalScrollbarsEnabled
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.CompositionLocalProvider
 import com.music.bitchord.ui.player.PlayerPlatform
@@ -293,6 +294,7 @@ private fun desktopMain() = application {
             CompositionLocalProvider(
                 LocalReduceMotion provides (reduceMotion || !animations),
                 LocalPointerHover provides hoverEffects,
+                LocalScrollbarsEnabled provides true,
             ) {
                 TrackTyping { DesktopFileDrop(onFiles = { DesktopKeys.playFiles(it) }) { BitChordDesktopApp() } }
             }

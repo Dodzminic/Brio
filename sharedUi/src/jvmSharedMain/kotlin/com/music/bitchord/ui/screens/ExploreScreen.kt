@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.brioScrollbar
 import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
@@ -90,7 +91,7 @@ fun ExploreScreen(
             LazyColumn(
                 state = listState,
                 contentPadding = contentPadding,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().brioScrollbar(listState),
             ) {
                 if (showTitle) {
                     item {
@@ -347,7 +348,7 @@ fun MoodGenrePlaylistsScreen(
     LazyColumn(
         state = listState,
         contentPadding = contentPadding,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().brioScrollbar(listState),
     ) {
         item {
             Text(

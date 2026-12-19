@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.brioScrollbar
 import androidx.compose.material.icons.rounded.PlayArrow
 import com.music.bitchord.ui.components.LocalCardHoverArt
 import androidx.compose.runtime.mutableStateOf
@@ -315,7 +316,7 @@ fun HomeScreen(
         val viewportWidth = maxWidth
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().brioScrollbar(listState),
             // The heading sits higher than the other tabs' first row: pull the
             // whole feed up by [HOME_TITLE_LIFT] with it.
             contentPadding = if (title != null) {

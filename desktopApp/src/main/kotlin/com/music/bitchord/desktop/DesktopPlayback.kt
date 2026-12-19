@@ -100,6 +100,8 @@ data class DesktopStreamFormat(
                 // FFmpeg names every uncompressed flavour `pcm_<layout>`, and Media3 names the same
                 // bytes `audio/raw`.
                 codecName.orEmpty().startsWith("pcm_") ||
+                // FFmpeg decodes DSD as `dsd_lsbf`, `dsd_msbf_planar` and so on.
+                codecName.orEmpty().startsWith("dsd_") ||
                 codecName == "raw"
             )
 

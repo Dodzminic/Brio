@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.components.brioScrollbar
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.music.bitchord.ui.components.ListScrollbar
 import com.music.bitchord.ui.components.trackArtSize
@@ -581,6 +582,7 @@ internal fun InlineQueue(
                 overscrollEffect = null,
                 modifier = (if (collapsePlayerOnScroll) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                     .fadingEdges(bottomInset = playerDeckInset)
+                    .brioScrollbar(listState)
                     .then(
                         if (!reduceDynamicBlur) {
                             // Composite queue rows above the sibling player artwork.

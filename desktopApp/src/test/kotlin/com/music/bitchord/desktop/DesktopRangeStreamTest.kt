@@ -55,6 +55,33 @@ class DesktopRangeStreamTest {
     }
 
     @Test
+    fun `a busy server is retried instead of ending the file`() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        var calls = 0
+        server.createContext("/busy") { exchange ->
+            calls++
+            if (calls <= 2) {
+                exchange.sendResponseHeaders(503, -1)
+                exchange.close()
+                return@createContext
+            }
+            val slice = body.copyOfRange(0, 1_000)
+            exchange.responseHeaders.add("Content-Range", "bytes 0-999/${body.size}")
+            exchange.sendResponseHeaders(206, slice.size.toLong())
+            exchange.responseBody.use { it.write(slice) }
+        }
+        server.start()
+        try {
+            val stream = DesktopRangeStream("http://127.0.0.1:${server.address.port}/busy", windowBytes = 1_000)
+            val into = ByteArray(1_000)
+            assertEquals(1_000, stream.read(into, 1_000))
+            assertEquals(3, calls)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `reads a whole file a window at a time`() = serve { url, requested ->
         val stream = DesktopRangeStream(url, windowBytes = 32 * 1024)
         val collected = ArrayList<Byte>(body.size)
