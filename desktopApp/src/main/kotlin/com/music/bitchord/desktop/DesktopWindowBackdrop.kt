@@ -31,7 +31,10 @@ internal object DesktopWindowBackdrop {
      */
     val available: Boolean =
         (DesktopPlatform.isWindows && DesktopPlatform.drawsOwnWindowFrame &&
-            System.getProperty("os.name").orEmpty().contains("11")) ||
+            System.getProperty("os.name").orEmpty().contains("11") &&
+            // Not where an earlier start found Skia drawing without Direct3D; see DesktopGraphicsCompat.
+            // shortcut: never re-tested, so a PC whose driver is later fixed stays without Mica; clear the flag on a driver change if that matters.
+            !DesktopGraphicsCompat.transparencyFailed()) ||
         DesktopPlatform.isMac
 
     private val _selected = MutableStateFlow(

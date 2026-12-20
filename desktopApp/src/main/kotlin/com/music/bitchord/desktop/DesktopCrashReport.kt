@@ -30,6 +30,10 @@ internal object DesktopCrashReport {
             DesktopTrackLog.log("startup: $value")
         }
 
+    /** Which renderer draws the window and whether it is transparent; see [DesktopGraphicsCompat]. */
+    @Volatile
+    var graphics: String = "not known yet"
+
     /** Written once: a startup error is saved by [startupFailed] and must not be saved again on the way out. */
     @Volatile
     private var lastWritten: Throwable? = null
@@ -83,6 +87,7 @@ internal object DesktopCrashReport {
                 appendLine("${System.getProperty("os.name")} ${System.getProperty("os.version")}${windowsBuild()}, Java ${System.getProperty("java.version")}")
                 appendLine("CPU: ${System.getProperty("os.arch")}, Java runtime: ${System.getProperty("java.runtime.version")} (${System.getProperty("java.vendor")})")
                 appendLine("Startup stage: $stage")
+                appendLine("Graphics: $graphics")
                 // The yes/no, not the path: the path holds the Windows user name.
                 appendLine("Install folder has non-English letters: ${System.getProperty("java.home").orEmpty().any { it.code > 127 }}")
                 appendLine()

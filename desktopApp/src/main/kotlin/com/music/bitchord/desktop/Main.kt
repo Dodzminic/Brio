@@ -63,6 +63,7 @@ private fun startup() {
     // First: later code opens ReChord's own settings, which this fills from the shared ones once.
     DesktopDataHome.migrateLegacyPreferences()
     DesktopCrashReport.stage = "single instance"
+    DesktopGraphicsCompat.awaitPreviousInstance()
     // Launched again while running: the running one comes forward instead.
     if (!DesktopSingleInstance.claim()) exitProcess(0)
     DesktopCrashReport.stage = "services"
@@ -253,6 +254,7 @@ private fun desktopMain() = application {
             } else if (DesktopPlatform.isMac && DesktopMacFrame.install(composeWindow)) {
                 DesktopWindowBackdrop.apply()
             }
+            DesktopGraphicsCompat.watch(composeWindow)
             // Skia's context only exists once the first frame is drawn.
             launch {
                 repeat(40) {
