@@ -85,15 +85,15 @@ internal enum class DesktopPlayerStyle(
 
     val look get() = lookFor(null)
 
-    fun lookFor(position: PlaybackPosition?) = PlayerLookOverride(
+    fun lookFor(position: PlaybackPosition?, cassetteSkin: CassetteSkin? = null, reelSkin: ReelSkin? = null) = PlayerLookOverride(
         vinylAppearance = vinyl,
         vinylFullDisc = fullDisc,
         posterVisualizer = visualizer,
         visualizerBoost = if (visualizer) PULSE_BOOST else null,
         landscapeHeroArt = heroArt,
         artworkContent = when (this) {
-            CASSETTE -> { frame, modifier -> DesktopCassetteArtwork(frame, modifier, position) }
-            REEL_TO_REEL -> { frame, modifier -> DesktopReelToReelArtwork(frame, modifier, position) }
+            CASSETTE -> { frame, modifier -> DesktopCassetteArtwork(frame, modifier, position, cassetteSkin) }
+            REEL_TO_REEL -> { frame, modifier -> DesktopReelToReelArtwork(frame, modifier, position, reelSkin) }
             else -> null
         },
     )
@@ -172,6 +172,8 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
     val savedEffect by DesktopNowPlayingStyle.lyricsEffect.collectAsState()
     var style by remember(open) { mutableStateOf(saved) }
     var effect by remember(open) { mutableStateOf(savedEffect) }
+    var cassetteSkin by remember(open) { mutableStateOf(DesktopAnalogSkins.cassette.value) }
+    var reelSkin by remember(open) { mutableStateOf(DesktopAnalogSkins.reel.value) }
     val dismiss = { DesktopNowPlayingStyle.pickerOpen.value = false }
     DesktopDialogPanel(onDismiss = dismiss, maxWidth = 780) {
         Column(Modifier.brioVerticalScroll().padding(horizontal = 24.dp, vertical = 20.dp)) {
@@ -182,11 +184,11 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
             )
             Spacer(Modifier.height(14.dp))
             // A maximized window's shape, so the preview is the player as it will look here.
-            Crossfade(style, animationSpec = tween(220), label = "stylePreview") { shown ->
+            Crossfade(Triple(style, cassetteSkin, reelSkin), animationSpec = tween(220), label = "stylePreview") { (shown, shownCassette, shownReel) ->
                 NowPlayingStylePreview(
                     layout = shown.layout,
                     artwork = artwork,
-                    look = shown.look,
+                    look = shown.lookFor(null, shownCassette, shownReel),
                     title = shown.label,
                     highlighted = true,
                     stageWidth = 1_120.dp,
@@ -218,6 +220,40 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
                 color = DesktopSecondary,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            // Cassette and Reel-to-Reel each keep their own skin, chosen here beside the style.
+            val skinChoices: List<Pair<String, Boolean>>? = when (style) {
+                DesktopPlayerStyle.CASSETTE -> CassetteSkin.entries.map { it.label to (it == cassetteSkin) }
+                DesktopPlayerStyle.REEL_TO_REEL -> ReelSkin.entries.map { it.label to (it == reelSkin) }
+                else -> null
+            }
+            if (skinChoices != null) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    DesktopStrings["d_player_skin", "Skin"],
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    skinChoices.forEachIndexed { index, (label, selected) ->
+                        StyleChoice(
+                            title = label,
+                            selected = selected,
+                            onClick = {
+                                if (style == DesktopPlayerStyle.CASSETTE) cassetteSkin = CassetteSkin.entries[index]
+                                else reelSkin = ReelSkin.entries[index]
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Text(
+                    if (style == DesktopPlayerStyle.CASSETTE) cassetteSkin.blurb else reelSkin.blurb,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DesktopSecondary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             Spacer(Modifier.height(14.dp))
             Text(
                 DesktopStrings["d_lyrics_effect", "Lyrics effect"],
@@ -252,6 +288,8 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
                 Button(onClick = {
                     DesktopNowPlayingStyle.set(style)
                     DesktopNowPlayingStyle.setLyricsEffect(effect)
+                    DesktopAnalogSkins.setCassette(cassetteSkin)
+                    DesktopAnalogSkins.setReel(reelSkin)
                     dismiss()
                 }) { Text(DesktopStrings["apply", "Apply"]) }
             }

@@ -1067,6 +1067,7 @@ class DesktopPlaybackEngine(
             _state.update { it.copy(error = "Lost the audio device. Press play to continue.") }
         }
         DesktopSpectrum.feed(samples, count, sink.format.channels, sink.format.sampleRate)
+        DesktopVuMeter.feed(samples, count, sink.format.channels)
         framesWritten += count / sink.format.channels.coerceAtLeast(1)
         if (count > 0 && _state.value.awaitingAudio) _state.update { it.copy(awaitingAudio = false) }
     }

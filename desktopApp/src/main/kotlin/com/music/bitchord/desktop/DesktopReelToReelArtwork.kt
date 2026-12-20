@@ -21,6 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -77,7 +80,11 @@ internal fun DesktopReelToReelArtwork(
     frame: PlayerArtworkFrame,
     modifier: Modifier = Modifier,
     position: PlaybackPosition? = null,
+    skinOverride: ReelSkin? = null,
 ) {
+    val savedSkin by DesktopAnalogSkins.reel.collectAsState()
+    val skin = skinOverride ?: savedSkin
+    val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
     val reduced = frame.reducedMotion || LocalReduceMotion.current
     val visible = rememberIsForeground()
     val live by rememberUpdatedState(frame)
@@ -202,7 +209,9 @@ internal fun DesktopReelToReelArtwork(
         }
     }
 
-    BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
+    CompositionLocalProvider(LocalReelLook provides ReelLook(skin, plain)) {
+    ReelMasterDeckFrame(skin == ReelSkin.MASTER_DECK, plain, frame.playing && !frame.preview, modifier) { frameModifier ->
+    BoxWithConstraints(frameModifier.clipToBounds(), contentAlignment = Alignment.Center) {
         val g = DesktopReelGeometry
         val width = minOf(maxWidth * 0.98f, maxHeight * 0.90f * (g.WIDTH / g.HEIGHT))
         val height = width * (g.HEIGHT / g.WIDTH)
@@ -262,6 +271,8 @@ internal fun DesktopReelToReelArtwork(
             }
         }
     }
+    }
+    }
 }
 
 @Composable
@@ -306,6 +317,11 @@ private fun OpenReelAssembly(
 
 @Composable
 private fun ClearOpenReel(frame: PlayerArtworkFrame, tint: Color, diameter: Dp, supply: Boolean) {
+    val look = LocalReelLook.current
+    if (look.skin != ReelSkin.CLEAR) {
+        MetalOpenReel(look, frame, diameter, supply)
+        return
+    }
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) { drawClearReelBack(tint) }
         Canvas(Modifier.fillMaxSize()) {
@@ -393,5 +409,56 @@ private fun Modifier.reelScrub(
                 }
             }
         }
+    }
+}
+
+/** The reel skin and Performance mode, handed down to every mounted reel. */
+internal data class ReelLook(val skin: ReelSkin, val plain: Boolean)
+
+internal val LocalReelLook = staticCompositionLocalOf { ReelLook(ReelSkin.CLEAR, false) }
+
+/** Reference, Heritage and Master Deck: spun metal reels over the same wound tape. */
+@Composable
+private fun MetalOpenReel(look: ReelLook, frame: PlayerArtworkFrame, diameter: Dp, supply: Boolean) {
+    val metal = when (look.skin) {
+        ReelSkin.HERITAGE -> heritageMetal
+        ReelSkin.MASTER_DECK -> masterMetal
+        else -> referenceMetal
+    }
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) { drawMetalReelBack(metal) }
+        Canvas(Modifier.fillMaxSize()) {
+            val radii = openReelTape.radii(frame.shown(), frame.durationMs)
+            val radius = openReelTape.normalizedRadius(if (supply) radii.supply else radii.takeUp)
+            drawOpenTapePack(radius * DesktopReelGeometry.FULL_PACK_RADIUS)
+        }
+        Canvas(Modifier.fillMaxSize()) { drawMetalReelFront(metal, look.plain) }
+        val heritage = look.skin == ReelSkin.HERITAGE
+        Box(
+            Modifier.align(Alignment.Center).size(diameter * 0.30f).clip(CircleShape)
+                .background(if (heritage) Color(0xFFEFE4CC) else Color(0xFF151517)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (heritage) {
+                // A cream label printed with the cover, ringed in burgundy.
+                if (frame.artwork != null) {
+                    AsyncImage(frame.artwork, null, Modifier.fillMaxSize(0.78f).clip(CircleShape), contentScale = ContentScale.Crop)
+                } else {
+                    Text(frame.artist, color = Color(0xFF6E1F2D), fontSize = (diameter.value * 0.035f).sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                }
+                Canvas(Modifier.fillMaxSize()) {
+                    drawCircle(Color(0xFF6E1F2D), size.minDimension * 0.41f, style = androidx.compose.ui.graphics.drawscope.Stroke(size.minDimension * 0.025f))
+                }
+            } else if (frame.artwork != null) {
+                // The cover fills the centre label, inside a thin dark rim.
+                AsyncImage(frame.artwork, null, Modifier.fillMaxSize(0.9f).clip(CircleShape), contentScale = ContentScale.Crop)
+            } else {
+                Text("BRIO", color = Color(0xFFD9D9DC), fontWeight = FontWeight.Bold,
+                    fontSize = (diameter.value * 0.042f).sp, letterSpacing = (diameter.value * 0.004f).sp,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = diameter * 0.045f))
+            }
+        }
+        Canvas(Modifier.fillMaxSize()) { drawMetalReelHub(metal) }
     }
 }

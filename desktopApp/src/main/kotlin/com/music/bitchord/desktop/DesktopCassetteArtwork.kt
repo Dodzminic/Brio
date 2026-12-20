@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -62,11 +63,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private const val CASSETTE_WIDTH = 600f
-private const val CASSETTE_HEIGHT = 354f
+internal const val CASSETTE_WIDTH = 600f
+internal const val CASSETTE_HEIGHT = 354f
 private val LEFT_HUB = Offset(177f, 174f)
 private val RIGHT_HUB = Offset(423f, 174f)
-private val cassetteTape = DesktopTapeSimulation()
+internal val cassetteTape = DesktopTapeSimulation()
 private val zeroRotation = TapeRotation(0.0, 0.0)
 
 private data class CassetteSnapshot(
@@ -87,7 +88,11 @@ internal fun DesktopCassetteArtwork(
     frame: PlayerArtworkFrame,
     modifier: Modifier = Modifier,
     position: PlaybackPosition? = null,
+    skinOverride: CassetteSkin? = null,
 ) {
+    val savedSkin by DesktopAnalogSkins.cassette.collectAsState()
+    val skin = skinOverride ?: savedSkin
+    val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
     val reduced = frame.reducedMotion || LocalReduceMotion.current
     val visible = rememberIsForeground()
     val live by rememberUpdatedState(frame)
@@ -214,7 +219,8 @@ internal fun DesktopCassetteArtwork(
         }
     }
 
-    BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
+    CassetteDeckFrame(skin == CassetteSkin.DECK, plain, frame.playing && !frame.preview, modifier) { frameModifier ->
+    BoxWithConstraints(frameModifier.clipToBounds(), contentAlignment = Alignment.Center) {
         val width = minOf(maxWidth * 0.96f, maxHeight * 0.92f * (CASSETTE_WIDTH / CASSETTE_HEIGHT))
         val height = width * (CASSETTE_HEIGHT / CASSETTE_WIDTH)
         // The receiver has the same fixed coordinate grid as the cassette and never inherits its pose.
@@ -243,7 +249,7 @@ internal fun DesktopCassetteArtwork(
                     shadowElevation = (4f + kotlin.math.abs(pose.y) * 18f) * density
                 }
             }) {
-                TransparentCassette(
+                SkinnedCassette(skin, plain,
                     old.stationaryFrame {
                         if (reduced || interruptedPose != null) old.fraction
                         else DesktopCassetteExchange.transfer(exchange.value, old.fraction, direction)
@@ -284,7 +290,7 @@ internal fun DesktopCassetteArtwork(
             val isCurrent = presentedKey == frame.trackKey
             val shownFrame = if (isCurrent) frame else history.latest.stationaryFrame()
             key(shownFrame.trackKey) {
-                TransparentCassette(
+                SkinnedCassette(skin, plain,
                     if (isCurrent) shownFrame.copy(
                         shown = { visualFraction() },
                         onScrub = shownFrame.onScrub.takeIf { seated && rewindStart == null },
@@ -296,6 +302,21 @@ internal fun DesktopCassetteArtwork(
             }
         }
     }
+    }
+}
+
+/** Deck holds the clear cassette; Studio and Classic are opaque shells over the same parts. */
+@Composable
+private fun SkinnedCassette(
+    skin: CassetteSkin,
+    plain: Boolean,
+    frame: PlayerArtworkFrame,
+    rotation: () -> TapeRotation,
+    width: Dp,
+    height: Dp,
+) = when (skin) {
+    CassetteSkin.STUDIO, CassetteSkin.CLASSIC -> OpaqueCassette(skin, plain, frame, rotation, width, height)
+    CassetteSkin.TRANSPARENT, CassetteSkin.DECK -> TransparentCassette(frame, rotation, width, height)
 }
 
 @Composable
@@ -369,7 +390,7 @@ private fun TransparentCassette(
     }
 }
 
-private fun DrawScope.roundRect(color: Color, x: Float, y: Float, w: Float, h: Float, r: Float, stroke: Float = 0f) {
+internal fun DrawScope.roundRect(color: Color, x: Float, y: Float, w: Float, h: Float, r: Float, stroke: Float = 0f) {
     drawRoundRect(color, Offset(x, y), Size(w, h), CornerRadius(r), style = if (stroke > 0) Stroke(stroke) else androidx.compose.ui.graphics.drawscope.Fill)
 }
 
@@ -496,7 +517,7 @@ private fun DrawScope.cassetteFront(tint: Color) {
     drawLine(Color.White.copy(alpha = 0.18f), Offset(25f, 19f), Offset(575f, 19f), 1f)
 }
 
-private fun DrawScope.screw(center: Offset, radius: Float, tint: Color) {
+internal fun DrawScope.screw(center: Offset, radius: Float, tint: Color) {
     drawCircle(Color.Black.copy(alpha = 0.64f), radius + 2f, center)
     drawCircle(Brush.linearGradient(listOf(Color(0xFFDDD2C5), Color(0xFF444047), tint),
         center - Offset(radius, radius), center + Offset(radius, radius)), radius, center)
@@ -508,7 +529,7 @@ private fun DrawScope.screw(center: Offset, radius: Float, tint: Color) {
     }
 }
 
-private fun DrawScope.cassetteMechanism(leftRadius: Float, rightRadius: Float, angle: TapeRotation, tint: Color) {
+internal fun DrawScope.cassetteMechanism(leftRadius: Float, rightRadius: Float, angle: TapeRotation, tint: Color) {
     val edge = lerp(Color(0xFFDBD1D4), tint, 0.28f)
     val left = LEFT_HUB
     val right = RIGHT_HUB
