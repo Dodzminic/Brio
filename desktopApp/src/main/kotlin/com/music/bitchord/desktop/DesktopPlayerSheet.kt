@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -112,8 +113,13 @@ internal fun DesktopPlayerSheet(
                     },
                 ),
         ) {
-            CompositionLocalProvider(LocalPlayerDock provides desktopPlayerDock) {
-                content(windowWidth, windowHeight)
+            // The player is a blur source layered over the page, so glass raised over it (the ⋯
+            // menu) frosts the player rather than the library hidden behind it.
+            val haze = LocalDesktopHaze.current
+            Box(if (haze != null) Modifier.fillMaxSize().hazeSource(haze, zIndex = 1f) else Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalPlayerDock provides desktopPlayerDock) {
+                    content(windowWidth, windowHeight)
+                }
             }
             // The handle the landscape player draws at its top edge, made to do
             // on a click what it promises for a drag.

@@ -4,6 +4,12 @@ import dev.chrisbanes.haze.HazeState
 import com.music.bitchord.sharedui.resources.*
 
 import androidx.compose.animation.Crossfade
+import com.music.bitchord.ui.components.LocalReduceMotion
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,6 +59,14 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -119,6 +133,51 @@ internal val LANDSCAPE_ART_CORNER = 10.dp
 /** The landscape sleeve's shape at rest, for a caller with no docking to do. */
 private val LandscapeArtShape = RoundedCornerShape(LANDSCAPE_ART_CORNER)
 
+/** The window's share the Modern player's cover region takes; the controls get the rest. */
+private const val LANDSCAPE_HERO_REGION = 0.48f
+
+/** The hero cover runs a little past its region, so its fade melts under the controls' margin. */
+private const val LANDSCAPE_HERO_ART_SHARE = 0.56f
+
+/** The margin each side of the Modern player's control column, as a share of the window. */
+private const val LANDSCAPE_HERO_MARGIN = 0.055f
+
+/**
+ * The hero cover for a look that asks for one ([PlayerLookOverride.landscapeHeroArt]): the same
+ * cover as the sleeve, cropped to fill. Null otherwise, and for a music video, which keeps its frame.
+ */
+@Composable
+internal fun rememberLandscapeHeroArt(art: PlayerArtwork, video: Boolean): (@Composable (Modifier) -> Unit)? {
+    if (video || LocalPlayerLookOverride.current?.landscapeHeroArt != true) return null
+    val current by rememberUpdatedState(art)
+    return remember { { modifier -> LandscapeHeroCover(current, modifier) } }
+}
+
+/**
+ * The hero cover, changing songs with the new cover easing in from slightly larger over the old
+ * one as it fades: the photo settles into place rather than cutting.
+ */
+@Composable
+private fun LandscapeHeroCover(art: PlayerArtwork, modifier: Modifier) {
+    val still = LocalReduceMotion.current
+    AnimatedContent(
+        targetState = art,
+        contentKey = { it.url },
+        transitionSpec = {
+            (if (still) {
+                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            } else {
+                (fadeIn(tween(420)) + scaleIn(tween(650, easing = FastOutSlowInEasing), initialScale = 1.08f)) togetherWith
+                    (fadeOut(tween(420)) + scaleOut(tween(650), targetScale = 0.97f))
+            }).using(SizeTransform(clip = true))
+        },
+        modifier = modifier,
+        label = "landscapeHeroCover",
+    ) { shown ->
+        AsyncImage(shown.request, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
+}
+
 /** Room above the landscape columns for the sheet's drag handle. */
 private val LANDSCAPE_HANDLE_STRIP = 24.dp
 
@@ -157,9 +216,38 @@ internal fun LandscapePlayerLayout(
     queuePane: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     artworkAspect: Float = 1f,
+    /** The cover drawn edge to edge down the left side in place of the sleeve; see [rememberLandscapeHeroArt]. */
+    heroArt: (@Composable (Modifier) -> Unit)? = null,
+    /** 1 with the player open, falling towards 0 as it docks into the mini player. */
+    heroOpen: () -> Float = { 1f },
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         background(Modifier.fillMaxSize())
+        if (heroArt != null) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // Full height down the left, cropped to fit, fading out to the right.
+                Box(Modifier.width(maxWidth * LANDSCAPE_HERO_ART_SHARE).fillMaxHeight()) {
+                    heroArt(
+                        Modifier
+                            .matchParentSize()
+                            .graphicsLayer { alpha = heroOpen() }
+                            // Its own layer for the fade, made here rather than by the graphics
+                            // layer: under the player's blur source an offscreen graphics layer is
+                            // not kept apart, and the fade then cut away the backdrop too.
+                            .drawWithContent {
+                                val bounds = Rect(Offset.Zero, size)
+                                drawContext.canvas.saveLayer(bounds, Paint())
+                                drawContent()
+                                drawRect(
+                                    Brush.horizontalGradient(0.6f to Color.Black, 1f to Color.Transparent),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                                drawContext.canvas.restore()
+                            },
+                    )
+                }
+            }
+        }
 
         BoxWithConstraints(
             modifier = Modifier
@@ -171,10 +259,12 @@ internal fun LandscapePlayerLayout(
         ) {
             val compact = maxHeight < LANDSCAPE_COMPACT_HEIGHT
             val gutter = if (compact) LANDSCAPE_GUTTER_COMPACT else PLAYER_GUTTER
+            val heroMargin = maxWidth * LANDSCAPE_HERO_MARGIN
 
             Row(
                 modifier = Modifier
-                    .widthIn(max = LANDSCAPE_PLAYER_MAX_WIDTH)
+                    // Modern spans the window: its regions are shares of it, not of a centred band.
+                    .then(if (heroArt == null) Modifier.widthIn(max = LANDSCAPE_PLAYER_MAX_WIDTH) else Modifier)
                     .fillMaxSize()
                     .padding(
                         top = LANDSCAPE_HANDLE_STRIP,
@@ -183,7 +273,7 @@ internal fun LandscapePlayerLayout(
             ) {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(if (heroArt != null) LANDSCAPE_HERO_REGION else 1f)
                         .fillMaxHeight()
                         .padding(horizontal = gutter),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -199,10 +289,18 @@ internal fun LandscapePlayerLayout(
                         val ratio = artworkAspect.coerceIn(0.5f, 2.5f)
                         val fitW = minOf(maxWidth, maxHeight * ratio)
                         val fitH = fitW / ratio
-                        artwork(Modifier.size(fitW, fitH))
+                        // With the hero cover, the sleeve only shows on its way into the mini player.
+                        artwork(
+                            Modifier.size(fitW, fitH).then(
+                                if (heroArt != null) Modifier.graphicsLayer { alpha = 1f - heroOpen() } else Modifier,
+                            ),
+                        )
                     }
-                    Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
-                    actions()
+                    // With the hero cover the row is drawn under the cover instead; see above.
+                    if (heroArt == null) {
+                        Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
+                        actions()
+                    }
                 }
 
                 AnimatedContent(
@@ -217,10 +315,14 @@ internal fun LandscapePlayerLayout(
                     },
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(if (heroArt != null) 1f - LANDSCAPE_HERO_REGION else 1f)
                         .fillMaxHeight(),
                     label = "landscapePane",
                 ) { shown ->
+                    if (heroArt != null) {
+                        LandscapeHeroColumn(shown, heroMargin, compact, actions, mainPane, lyricsPane, queuePane)
+                        return@AnimatedContent
+                    }
                     when (shown) {
                         PlayerPane.Main -> Box(
                             modifier = Modifier
@@ -266,6 +368,50 @@ internal fun LandscapePlayerLayout(
                     .additiveChrome(LocalPlayerChrome.current)
                     .background(chromeWhite(0.70f)),
             )
+        }
+    }
+}
+
+/**
+ * The Modern player's right region: one control column, [LANDSCAPE_HERO_MARGIN] in from each
+ * side, with the lyrics / output / queue row under whatever page it shows.
+ *
+ * The credits-and-transport group keeps its usual size and sits centred in the column; the lyric
+ * sheet and the queue take the column's full height above the row.
+ */
+@Composable
+private fun LandscapeHeroColumn(
+    pane: PlayerPane,
+    margin: Dp,
+    compact: Boolean,
+    actions: @Composable () -> Unit,
+    mainPane: @Composable (compact: Boolean) -> Unit,
+    lyricsPane: @Composable () -> Unit,
+    queuePane: @Composable () -> Unit,
+) {
+    Box(Modifier.fillMaxSize().padding(horizontal = margin)) {
+        if (pane == PlayerPane.Main) {
+            Column(
+                Modifier.align(Alignment.Center).widthIn(max = PLAYER_MAX_WIDTH).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                mainPane(compact)
+                Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
+                actions()
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (pane == PlayerPane.Lyrics) lyricsPane() else queuePane()
+                }
+                Column(
+                    Modifier.align(Alignment.CenterHorizontally).widthIn(max = PLAYER_MAX_WIDTH).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(Modifier.height(12.dp))
+                    actions()
+                }
+            }
         }
     }
 }

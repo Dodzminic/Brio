@@ -6772,6 +6772,13 @@ private fun DesktopSettingsScreen(
                             subtitle = DesktopTranslationSetting.describe(translationLanguage),
                             onClick = onOpenTranslationLanguage,
                         )
+                        val translationOnTop by DesktopTranslationSetting.onTop.collectAsState()
+                        SettingsToggle(
+                            DesktopStrings["d_translation_on_top", "Translation on top"],
+                            DesktopStrings["d_translation_on_top_subtitle", "Shows translated lyrics large, with the original lyrics smaller underneath"],
+                            translationOnTop,
+                            DesktopTranslationSetting::setOnTop,
+                        )
                     }
                 }
             }

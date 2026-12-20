@@ -66,10 +66,12 @@ internal enum class DesktopPlayerStyle(
     val vinyl: VinylAppearance = VinylAppearance(),
     val fullDisc: Boolean = false,
     val visualizer: Boolean = false,
+    val heroArt: Boolean = false,
 ) {
     CLASSIC("Classic", "Cover and controls side by side", NowPlayingLayout.DEFAULT),
     VINYL("Vinyl", "A black record on the platter", NowPlayingLayout.VINYL),
     POSTER("Poster", "The cover as a poster, lyrics beside it", NowPlayingLayout.POSTER),
+    MODERN("Modern", "The cover fills the left side and fades into the controls", NowPlayingLayout.DEFAULT, heroArt = true),
     TURNTABLE(
         "Turntable", "The whole record turning, the cover pressed into it",
         NowPlayingLayout.VINYL,
@@ -88,6 +90,7 @@ internal enum class DesktopPlayerStyle(
         vinylFullDisc = fullDisc,
         posterVisualizer = visualizer,
         visualizerBoost = if (visualizer) PULSE_BOOST else null,
+        landscapeHeroArt = heroArt,
         artworkContent = when (this) {
             CASSETTE -> { frame, modifier -> DesktopCassetteArtwork(frame, modifier, position) }
             REEL_TO_REEL -> { frame, modifier -> DesktopReelToReelArtwork(frame, modifier, position) }

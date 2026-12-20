@@ -3460,8 +3460,10 @@ private fun LyricsLoadingLine(text: String, modifier: Modifier = Modifier) {
 internal class LyricsTranslationUi(
     /** The lines the one-line strip reads: the originals, or their translation. */
     val displayedLyrics: List<LyricLine>,
-    /** Drawn small under each original line in the panel; null for none. */
+    /** Drawn small under each panel line; null for none. */
     val subLines: List<LyricLine>?,
+    /** The panel's large lines when they are not the originals (translation on top); null for the originals. */
+    val panelLines: List<LyricLine>?,
     val translationState: LyricsTranslationUiState,
     val romanizationState: LyricsTranslationUiState,
     val showingTranslation: Boolean,
@@ -3492,6 +3494,7 @@ internal fun rememberLyricsTranslation(
 ): LyricsTranslationUi {
     val reduceTranslationMotion by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val autoRomanize by PlayerSettings.autoRomanizeLyrics.collectAsStateWithLifecycle()
+    val translationOnTop by PlayerSettings.translationOnTop.collectAsStateWithLifecycle()
     val configuredLocale = appLanguageTag()
     val preferredTranslation by PlayerSettings.translationLanguage.collectAsStateWithLifecycle()
     // Settings wins where it has been set; blank means follow the app. Only the
@@ -3715,9 +3718,14 @@ internal fun rememberLyricsTranslation(
         else -> stringResource(Res.string.lyrics_saved_with_download)
     }
 
+    // Translation on top: the translation takes the large lines and the original goes small
+    // underneath. Romanization stays under the original, where it helps read it.
+    val translatedOnTop = (translationState as? LyricsTranslationUiState.Ready)?.lines
+        ?.takeIf { translationOnTop && showingTranslation && !lyrics.isNullOrEmpty() }
     return LyricsTranslationUi(
         displayedLyrics = displayedLyrics,
-        subLines = lyricsSubLines,
+        subLines = if (translatedOnTop != null) lyrics else lyricsSubLines,
+        panelLines = translatedOnTop,
         translationState = translationState,
         romanizationState = romanizationState,
         showingTranslation = showingTranslation,

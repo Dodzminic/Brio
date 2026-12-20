@@ -11,6 +11,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import com.music.bitchord.ui.components.LocalReduceMotion
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -688,20 +698,30 @@ private fun DesktopMenuSurface(onDismiss: () -> Unit, content: @Composable () ->
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = RoundedCornerShape(14.dp)
+        val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
+        val still = LocalReduceMotion.current
+        // A spring rather than a fixed curve: it grows out of the button with a little give at
+        // the end, the way Apple's menus land.
+        val open = remember { Animatable(if (still) 1f else 0f) }
+        LaunchedEffect(Unit) { open.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
         Column(
             Modifier
                 .widthIn(min = 232.dp, max = 300.dp)
                 // Grows out of the corner by the button: the top when it hangs below, the bottom
                 // when it opens upward.
-                .desktopPopIn(
-                    origin = { TransformOrigin(0f, if (position.placedAbove) 1f else 0f) },
-                    durationMs = 160,
-                    fromScale = 0.95f,
-                    rise = false,
+                .graphicsLayer {
+                    val p = open.value
+                    alpha = p.coerceIn(0f, 1f)
+                    val scale = 0.86f + 0.14f * p
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0f, if (position.placedAbove) 1f else 0f)
+                }
+                .then(
+                    if (liquidGlass) Modifier.desktopLiquidGlass(shape, Color(0xFF1C1C1F).copy(alpha = 0.72f))
+                    else Modifier.clip(shape).desktopCard(shape),
                 )
-                .clip(shape)
-                .desktopCard(shape)
                 .padding(vertical = 6.dp)
                 // A menu with every optional row on it is taller than a small window; capped and
                 // scrolled rather than run off the screen.
@@ -797,14 +817,34 @@ private fun DesktopMenuRow(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val still = LocalReduceMotion.current
+    // A soft glass pill that eases in under the pointer and brightens on press, while the row
+    // gives a little, instead of a flat hover block and a ripple.
+    val highlight by animateColorAsState(
+        when {
+            !enabled -> Color.Transparent
+            pressed -> Color.White.copy(alpha = 0.16f)
+            hovered -> Color.White.copy(alpha = 0.09f)
+            else -> Color.Transparent
+        },
+        if (still) snap() else tween(140),
+        label = "menuRowHighlight",
+    )
+    val squeeze by animateFloatAsState(
+        if (pressed && enabled && !still) 0.97f else 1f,
+        spring(dampingRatio = 0.6f, stiffness = 600f),
+        label = "menuRowPress",
+    )
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 5.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(if (hovered && enabled) DesktopRowHover else Color.Transparent)
+            .graphicsLayer { scaleX = squeeze; scaleY = squeeze }
+            .clip(RoundedCornerShape(9.dp))
+            .background(highlight)
             .hoverable(interaction, enabled = enabled)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(interaction, indication = null, enabled = enabled, onClick = onClick)
             .heightIn(min = 32.dp)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

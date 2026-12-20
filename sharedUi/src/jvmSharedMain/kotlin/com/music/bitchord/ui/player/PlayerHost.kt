@@ -354,6 +354,8 @@ interface PlayerSettingsSource {
     val spotifyCanvasAutoHide: StateFlow<Boolean>
     val syncedLyrics: StateFlow<Boolean>
     val autoRomanizeLyrics: StateFlow<Boolean> get() = DefaultFalse
+    /** Whether a shown translation takes the large lines, with the original small underneath. */
+    val translationOnTop: StateFlow<Boolean> get() = DefaultFalse
     val translationLanguage: StateFlow<String>
     val versionAlignmentInProgress: StateFlow<Boolean>
 

@@ -1790,7 +1790,7 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
     val lyricsShareEnabled = lyricsShareAvailable
     val lyricPicker = rememberLyricsPicker(
         song = song,
-        lines = lyrics,
+        lines = lyricsTranslation.panelLines ?: lyrics,
         subLines = lyricsTranslation.subLines,
         artworkUrl = remoteArt,
         haptics = haptics,
@@ -2926,7 +2926,7 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                     modifier = panelModifier,
                 ) { particleProgress ->
                     LyricsPanel(
-                        lines = lyrics.orEmpty(),
+                        lines = lyricsTranslation.panelLines ?: lyrics.orEmpty(),
                         subLines = lyricsTranslation.subLines,
                         trackKey = song.videoId,
                         playhead = lyricsPlayhead,
@@ -3094,7 +3094,7 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                         key(song.videoId) {
                             if (layout == NowPlayingLayout.POSTER && LocalPlayerLookOverride.current?.artworkContent == null) {
                                 PosterLyricsSlot(
-                                    spotlightLines = (if (lyricsTranslation.subLines != null) lyrics.orEmpty() else lyricsTranslation.displayedLyrics)
+                                    spotlightLines = (lyricsTranslation.panelLines ?: if (lyricsTranslation.subLines != null) lyrics.orEmpty() else lyricsTranslation.displayedLyrics)
                                         .takeIf { syncedLyricsEnabled }.orEmpty(),
                                     spotlightSubLines = lyricsTranslation.subLines.takeIf { syncedLyricsEnabled },
                                     subAlpha = if (lyricsTranslation.showingRomanization) 0.74f else 0.56f,
@@ -3231,6 +3231,8 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                         else -> PlayerPane.Main
                     },
                     artworkAspect = if (videoPresentation) videoAspectState.value.coerceIn(1.2f, 2.4f) else 1f,
+                    heroArt = rememberLandscapeHeroArt(art, videoPresentation),
+                    heroOpen = dockT,
                     background = { backgroundModifier ->
                         // The whole screen is the sheets' frost source: there is
                         // no full-bleed banner here to be it instead.
@@ -5069,7 +5071,7 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                                         .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = 1f) else Modifier),
                                 ) { particleProgress ->
                                     LyricsPanel(
-                                        lines = lyrics.orEmpty(),
+                                        lines = lyricsTranslation.panelLines ?: lyrics.orEmpty(),
                                         subLines = lyricsTranslation.subLines,
                                         trackKey = song.videoId,
                                         playhead = lyricsPlayhead,

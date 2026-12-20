@@ -299,6 +299,8 @@ data class PlayerLookOverride(
     val visualizerBoost: Float? = null,
     /** Optional desktop transport artwork, rendered in place of the poster. */
     val artworkContent: (@Composable (PlayerArtworkFrame, Modifier) -> Unit)? = null,
+    /** The landscape player's cover runs edge to edge down the left side, fading into the controls. */
+    val landscapeHeroArt: Boolean? = null,
 )
 
 val LocalPlayerLookOverride = androidx.compose.runtime.compositionLocalOf<PlayerLookOverride?> { null }

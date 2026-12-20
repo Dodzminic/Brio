@@ -30,6 +30,18 @@ internal object DesktopTranslationSetting {
         DesktopPersistence().saveString(KEY, tag)
     }
 
+    private const val KEY_ON_TOP = "lyrics_translation_on_top"
+
+    private val _onTop = MutableStateFlow(DesktopPersistence().boolean(KEY_ON_TOP, false))
+
+    /** Whether a shown translation takes the large lines, with the original small underneath. */
+    val onTop: StateFlow<Boolean> = _onTop
+
+    fun setOnTop(value: Boolean) {
+        _onTop.value = value
+        DesktopPersistence().saveBoolean(KEY_ON_TOP, value)
+    }
+
     /** The tag to actually send, which is the app's own language when nothing is set. */
     fun resolved(): String = _language.value.takeIf { it.isNotBlank() } ?: DesktopStrings.resolvedTag()
 

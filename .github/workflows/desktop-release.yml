@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           exe=$(ls desktopApp/build/compose/binaries/main/exe/*.exe | head -1)
-          version=$(basename "$exe" .exe); version=${version#ReChord-}
+          version=$(basename "$exe" .exe); version=${version#Brio-}
           echo "Built $exe (version $version) for tag $TAG"
           if [ "v$version" != "$TAG" ]; then
             echo "::error::The tag is $TAG but the build is $version. Bump desktopVersionCode or retag."
