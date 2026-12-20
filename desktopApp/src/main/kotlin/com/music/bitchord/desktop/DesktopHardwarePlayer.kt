@@ -76,12 +76,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -210,6 +217,8 @@ private class MachineLayout(
     val cue: Spot? = null,
     /** A raised control plate, as on the turntable's right half. */
     val panel: Spot? = null,
+    /** Where the body starts below a carrying handle, as on the boombox. */
+    val bodyTop: Float = 0f,
 )
 
 /**
@@ -297,10 +306,41 @@ private val turntableLayout = MachineLayout(
     panel = Spot(796f, 24f, 786f, 612f),
 )
 
+/**
+ * The boombox, after its mockup: a carrying handle over the body, a speaker at each end, the meters
+ * either side of the display, the function keys and source switch left of the cassette window, the
+ * transport under it, and Eject, the volume knob and Mute to its right. Shuffle and Repeat sit
+ * under the left speaker. It plays the cassette deck's mechanism. The mockup's level bars on the
+ * display are left out: Brio has no real level reading to put there.
+ */
+private val boomboxLayout = MachineLayout(
+    title = Spot(64f, 108f, 0f, 0f),
+    bay = Spot(583f, 262f, 415f, 228f),
+    mechanism = Spot(597f, 272f, 387f, 208f),
+    display = Spot(583f, 104f, 437f, 146f),
+    knob = Spot(1064f, 278f, 160f, 160f),
+    volumeLabel = Spot(1100f, 442f, 0f, 0f),
+    mute = Spot(1168f, 500f, 70f, 56f),
+    shuffle = Spot(60f, 532f, 96f, 30f),
+    shuffleLabel = Spot(62f, 504f, 0f, 0f),
+    repeat = Spot(190f, 532f, 140f, 30f),
+    repeatLabel = Spot(192f, 504f, 0f, 0f),
+    vuLeft = Spot(366f, 116f, 194f, 112f),
+    vuRight = Spot(1040f, 116f, 194f, 112f),
+    previous = Spot(592f, 502f, 124f, 60f),
+    play = Spot(722f, 502f, 148f, 60f),
+    next = Spot(876f, 502f, 124f, 60f),
+    cover = Spot(1004f, 392f, 54f, 64f),
+    utilities = List(6) { Spot(388f + (it % 2) * 90f, 256f + (it / 2) * 74f, 80f, 64f) },
+    height = 600f,
+    bodyTop = 78f,
+)
+
 private fun layoutFor(device: HardwareDevice) = when (device) {
     HardwareDevice.CASSETTE -> cassetteLayout
     HardwareDevice.REEL_TO_REEL -> reelLayout
     HardwareDevice.TURNTABLE -> turntableLayout
+    HardwareDevice.BOOMBOX -> boomboxLayout
 }
 
 @Composable
@@ -361,8 +401,8 @@ private fun Machine(
     var cassetteDoor by remember(device) { mutableStateOf(false) }
     val coverOpen = if (device == HardwareDevice.TURNTABLE) savedCover else cassetteDoor
     fun setCover(open: Boolean) { if (device == HardwareDevice.TURNTABLE) DesktopHardwareMode.setTurntableCover(open) else cassetteDoor = open }
-    LaunchedEffect(trackKey) { if (device == HardwareDevice.CASSETTE) setCover(false) }
-    LaunchedEffect(args.isPlaying) { if (args.isPlaying && device == HardwareDevice.CASSETTE) setCover(false) }
+    LaunchedEffect(trackKey) { if (device.playsCassette) setCover(false) }
+    LaunchedEffect(args.isPlaying) { if (args.isPlaying && device.playsCassette) setCover(false) }
     var showLyrics by remember { mutableStateOf(false) }
     val manualOpenState = animateFloatAsState(
         if (coverOpen) 1f else 0f, tween(if (reduced) 0 else 420, easing = FastOutSlowInEasing), label = "cover",
@@ -374,7 +414,7 @@ private fun Machine(
             val manual = manualOpenState.value
             when {
                 still -> manual
-                device == HardwareDevice.CASSETTE -> maxOf(manual, DesktopCassetteExchange.doorOpenness(exchange.value))
+                device.playsCassette -> maxOf(manual, DesktopCassetteExchange.doorOpenness(exchange.value))
                 // A closed cover lifts for a record change and comes back down once the new record is on.
                 device == HardwareDevice.TURNTABLE -> maxOf(manual, MechanicalTiming.coverOpenness(transition.progress.value))
                 else -> manual
@@ -384,12 +424,13 @@ private fun Machine(
     val doorShut by remember(doorOpen) { derivedStateOf { doorOpen() < 0.5f } }
     val toggleCover = {
         DesktopHardwareSounds.play(HardwareSound.LATCH)
-        if (!coverOpen && device == HardwareDevice.CASSETTE && args.isPlaying) args.onPlayPause()
+        if (!coverOpen && device.playsCassette && args.isPlaying) args.onPlayPause()
         setCover(!coverOpen)
     }
 
     Box(Modifier.size(width, width * (layout.height / MACHINE_W))) {
-        HardwareChassis(plain, Modifier.fillMaxSize())
+        HardwareChassis(plain, Modifier.offset(0.dp, x(layout.bodyTop)).size(width, x(layout.height - layout.bodyTop)))
+        if (device == HardwareDevice.BOOMBOX) BoomboxBody(plain, Modifier.fillMaxSize())
         layout.panel?.let { plate ->
             Canvas(plate.place()) {
                 val corner = CornerRadius(size.height * 0.035f)
@@ -407,9 +448,9 @@ private fun Machine(
             }
         }
         Row(Modifier.offset(x(layout.title.x), x(layout.title.y)), verticalAlignment = Alignment.CenterVertically) {
-            Text("BRIO", color = Color(0xFFD9D6CF), fontWeight = FontWeight.Bold, fontSize = (x(34f).value).sp, letterSpacing = (x(5f).value).sp)
+            Text("BRIO", color = Color(0xFFD9D6CF), fontWeight = FontWeight.Bold, fontStyle = if (device == HardwareDevice.BOOMBOX) FontStyle.Italic else FontStyle.Normal, fontSize = (x(34f).value).sp, letterSpacing = (x(5f).value).sp)
             // The reel deck's reels reach the top edge, so it carries the name alone, as in its mockup.
-            if (layout.bayWell) {
+            if (layout.bayWell && device != HardwareDevice.BOOMBOX) {
                 Spacer(Modifier.width(x(22f)))
                 HardwareLabel(device.title, x(26f))
             }
@@ -423,7 +464,7 @@ private fun Machine(
                 Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent), 0f, size.height * 0.25f),
                 cornerRadius = corner,
             )
-            if (device == HardwareDevice.CASSETTE) {
+            if (device.playsCassette) {
                 drawRoundRect(
                     Brush.horizontalGradient(
                         listOf(Color.Transparent, HardwareColors.amber.copy(alpha = 0.55f), Color.Transparent),
@@ -450,7 +491,7 @@ private fun Machine(
         // Nothing clips the mechanism: cassettes, reels and records leave over the open machine.
         Box(layout.mechanism.place()) {
             when (device) {
-                HardwareDevice.CASSETTE ->
+                HardwareDevice.CASSETTE, HardwareDevice.BOOMBOX ->
                     // The display shows the cover sharp; the cassette shows the title on a clear label.
                     DesktopCassetteArtwork(
                         frame.copy(artwork = null), Modifier.fillMaxSize(), args.position,
@@ -470,7 +511,7 @@ private fun Machine(
         if (doorShut) door()
         if (device.coverHinge != null) {
             // The cover's two hinges, fixed to the chassis: under the cassette bay, along the turntable's rear edge.
-            val hingeY = if (device == HardwareDevice.CASSETTE) layout.bay.y + layout.bay.h - 14f else layout.bay.y - 8f
+            val hingeY = if (device.playsCassette) layout.bay.y + layout.bay.h - 14f else layout.bay.y - 8f
             listOf(0.17f, 0.75f).forEach { at ->
                 Canvas(Spot(layout.bay.x + layout.bay.w * at, hingeY, 86f, 22f).place()) {
                     drawRoundRect(
@@ -516,6 +557,18 @@ private fun Machine(
                 },
                 "Cue lever", spot.place(), vertical = true,
             )
+        }
+        if (device == HardwareDevice.BOOMBOX) {
+            // The source switch is real: Reel and Disc turn the player into those machines.
+            val sources = listOf("Disc" to DesktopPlayerStyle.TURNTABLE, "Reel" to DesktopPlayerStyle.REEL_TO_REEL, "Cassette" to DesktopPlayerStyle.CASSETTE)
+            HardwareSwitch(
+                sources.map { it.first }, sources.lastIndex,
+                { if (it != sources.lastIndex) DesktopNowPlayingStyle.set(sources[it].second) },
+                "Source", Spot(398f, 486f, 36f, 86f).place(), vertical = true,
+            )
+            sources.reversed().forEachIndexed { row, (label, _) ->
+                HardwareLabel(label, x(20f), Modifier.offset(x(462f), x(484f + row * 28f)), color = if (row == 0) HardwareColors.amber else HardwareColors.label)
+            }
         }
         InfoDisplay(args, frame, changing, showLyrics, layout.display.place())
 
@@ -565,7 +618,7 @@ private fun Machine(
         }
 
         device.coverKey?.let { label ->
-            val eject = device == HardwareDevice.CASSETTE
+            val eject = device.playsCassette
             HardwareButton(
                 when {
                     eject && coverOpen -> "Close the cassette door"
@@ -785,19 +838,20 @@ private val HardwareDevice.title: String
         HardwareDevice.CASSETTE -> "Cassette hardware mode"
         HardwareDevice.REEL_TO_REEL -> "Reel-to-reel hardware mode"
         HardwareDevice.TURNTABLE -> "Turntable hardware mode"
+        HardwareDevice.BOOMBOX -> "Boombox hardware mode"
     }
 
 /** Where the machine's cover hinges: the cassette door at the bottom, the dust cover at the back. */
 private val HardwareDevice.coverHinge: Hinge?
     get() = when (this) {
-        HardwareDevice.CASSETTE -> Hinge.BOTTOM
+        HardwareDevice.CASSETTE, HardwareDevice.BOOMBOX -> Hinge.BOTTOM
         HardwareDevice.TURNTABLE -> Hinge.TOP
         HardwareDevice.REEL_TO_REEL -> null
     }
 
 private val HardwareDevice.coverKey: String?
     get() = when (this) {
-        HardwareDevice.CASSETTE -> "Door"
+        HardwareDevice.CASSETTE, HardwareDevice.BOOMBOX -> "Door"
         HardwareDevice.TURNTABLE -> "Cover"
         HardwareDevice.REEL_TO_REEL -> null
     }
@@ -820,6 +874,11 @@ internal fun HardwareDevice.tutorialTips(): List<String> = when (this) {
         "Raise the cue lever to pause; lower it to play on.",
         "Cover lifts or lowers the dust cover, and it stays the way you leave it.",
     )
+    HardwareDevice.BOOMBOX -> listOf(
+        "Eject pauses and opens the cassette door. Play closes it and plays on.",
+        "The source switch turns the boombox into the reel deck or the turntable.",
+        "Lyrics puts the words on the display. Standard returns to the usual player.",
+    )
 }
 
 /** A once-only guide to the machine's controls, dismissed with Got it. */
@@ -836,6 +895,7 @@ private fun HardwareTutorial(device: HardwareDevice, modifier: Modifier, onDone:
                 HardwareDevice.CASSETTE -> "Your cassette deck"
                 HardwareDevice.REEL_TO_REEL -> "Your reel-to-reel deck"
                 HardwareDevice.TURNTABLE -> "Your turntable"
+                HardwareDevice.BOOMBOX -> "Your boombox"
             },
             color = Color(0xFFEDEAE3), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
@@ -851,4 +911,78 @@ private fun HardwareTutorial(device: HardwareDevice, modifier: Modifier, onDone:
             Text("Got it", color = Color(0xFFEDEAE3), fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
     }
+}
+
+/**
+ * The boombox's fixed parts, drawn once and cached: the carrying handle, both speakers behind their
+ * grilles, the well under the transport keys, the headphone socket and the source lamps. In machine
+ * units of the 1600-wide grid.
+ */
+@Composable
+private fun BoomboxBody(plain: Boolean, modifier: Modifier) {
+    Box(
+        modifier.drawWithCache {
+            fun u(v: Float) = v / MACHINE_W * size.width
+            val chromeColors = listOf(Color(0xFFE8E7EB), Color(0xFF8B8A8F), Color(0xFF3E3D41), Color(0xFFA9A8AD))
+            // Each chrome part shades over its own height, so the handle reads as a round bar.
+            fun chrome(top: Float, bottom: Float) = Brush.verticalGradient(chromeColors, u(top), u(bottom))
+            // The handle: two posts and a bar, with a ridged rubber grip.
+            val handle = Path().apply {
+                moveTo(u(300f), u(82f)); lineTo(u(344f), u(26f)); lineTo(u(1256f), u(26f)); lineTo(u(1300f), u(82f))
+            }
+            val speakers = listOf(Offset(u(194f), u(330f)), Offset(u(1406f), u(330f)))
+            val radius = u(160f)
+            val grilles = speakers.map { c -> Path().apply { addOval(Rect(c, radius)) } }
+            val dot = u(2.6f)
+            val step = u(9f)
+            onDrawBehind {
+                drawPath(handle, Color.Black.copy(alpha = 0.5f), style = Stroke(u(22f), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(handle, chrome(18f, 34f), style = Stroke(u(16f), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                listOf(276f, 1264f).forEach { px ->
+                    drawRoundRect(chrome(66f, 86f), Offset(u(px), u(66f)), Size(u(60f), u(20f)), CornerRadius(u(4f)))
+                }
+                drawRoundRect(Color(0xFF111113), Offset(u(560f), u(8f)), Size(u(480f), u(38f)), CornerRadius(u(19f)))
+                var gx = 580f
+                while (gx < 1024f) {
+                    drawLine(Color(0xFF2C2C30), Offset(u(gx), u(12f)), Offset(u(gx), u(42f)), u(3f))
+                    gx += 12f
+                }
+                speakers.forEachIndexed { i, c ->
+                    // Chrome trim ring, then the grille with the cone glowing faintly through it.
+                    drawCircle(Brush.sweepGradient(listOf(Color(0xFF6E6D72), Color(0xFFDCDBDF), Color(0xFF5A595E), Color(0xFFC8C7CC), Color(0xFF6E6D72)), c), radius + u(12f), c)
+                    drawCircle(Color(0xFF0C0C0E), radius + u(3f), c)
+                    drawCircle(Brush.radialGradient(listOf(Color(0xFF2A2A2E), Color(0xFF101012)), c, radius), radius, c)
+                    if (!plain) clipPath(grilles[i]) {
+                        var row = 0
+                        var y = c.y - radius
+                        while (y < c.y + radius) {
+                            var x = c.x - radius + if (row % 2 == 0) 0f else step / 2
+                            while (x < c.x + radius) {
+                                drawCircle(Color.Black.copy(alpha = 0.75f), dot, Offset(x, y))
+                                x += step
+                            }
+                            y += step * 0.87f
+                            row++
+                        }
+                    }
+                    drawCircle(Color.White.copy(alpha = 0.05f), radius * 0.32f, c)
+                    for (k in 0 until 4) {
+                        val a = Math.toRadians(45.0 + k * 90.0)
+                        screw(Offset(c.x + (radius + u(6f)) * kotlin.math.cos(a).toFloat(), c.y + (radius + u(6f)) * kotlin.math.sin(a).toFloat()), u(5f), HardwareColors.edge)
+                    }
+                }
+                // The well the transport keys sit in.
+                drawRoundRect(Color(0xFF09090A), Offset(u(582f), u(494f)), Size(u(428f), u(76f)), CornerRadius(u(8f)))
+                drawRoundRect(HardwareColors.edge.copy(alpha = 0.5f), Offset(u(582f), u(494f)), Size(u(428f), u(76f)), CornerRadius(u(8f)), style = Stroke(u(2f)))
+                // Headphone socket, decorative.
+                val jack = Offset(u(1100f), u(528f))
+                drawCircle(chrome(506f, 550f), u(22f), jack)
+                drawCircle(Color(0xFF050506), u(12f), jack)
+                // Source lamps: Cassette lit.
+                listOf(0, 1, 2).forEach { row ->
+                    drawCircle(if (row == 0) HardwareColors.amber else Color(0xFF3A393D), u(5f), Offset(u(450f), u(494f + row * 28f)))
+                }
+            }
+        },
+    )
 }

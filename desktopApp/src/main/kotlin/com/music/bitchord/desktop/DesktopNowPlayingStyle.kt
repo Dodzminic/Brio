@@ -178,6 +178,7 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
     var hardwareSpeed by remember(open) { mutableStateOf(DesktopHardwareMode.speed.value) }
     var coverGlass by remember(open) { mutableStateOf(DesktopHardwareMode.glass.value) }
     var mechanicalSounds by remember(open) { mutableStateOf(DesktopHardwareMode.soundEffects.value) }
+    var boombox by remember(open) { mutableStateOf(DesktopHardwareMode.boombox.value) }
     val dismiss = { DesktopNowPlayingStyle.pickerOpen.value = false }
     DesktopDialogPanel(onDismiss = dismiss, maxWidth = 780) {
         Column(Modifier.brioVerticalScroll().padding(horizontal = 24.dp, vertical = 20.dp)) {
@@ -284,6 +285,13 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 if (displayMode == DisplayMode.HARDWARE) {
+                    if (style.hardwareDevice == HardwareDevice.CASSETTE) {
+                        HardwareChoiceRow(
+                            "Cassette machine", listOf("Deck", "Boombox"), if (boombox) 1 else 0,
+                            { boombox = it == 1 },
+                            if (boombox) "A portable stereo with speakers and a carrying handle" else "A hi-fi cassette deck",
+                        )
+                    }
                     HardwareChoiceRow(
                         "Song change", HardwareSpeed.entries.map { it.label }, hardwareSpeed.ordinal,
                         { hardwareSpeed = HardwareSpeed.entries[it] }, hardwareSpeed.blurb,
@@ -341,6 +349,7 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
                     DesktopHardwareMode.setSpeed(hardwareSpeed)
                     DesktopHardwareMode.setGlass(coverGlass)
                     DesktopHardwareMode.setSoundEffects(mechanicalSounds)
+                    DesktopHardwareMode.setBoombox(boombox)
                     dismiss()
                 }) { Text(DesktopStrings["apply", "Apply"]) }
             }

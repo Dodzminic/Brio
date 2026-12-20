@@ -24,7 +24,11 @@ internal enum class CoverGlass(val label: String, val blurb: String) {
 }
 
 /** The machines Hardware Mode can draw. */
-internal enum class HardwareDevice { CASSETTE, REEL_TO_REEL, TURNTABLE }
+internal enum class HardwareDevice { CASSETTE, REEL_TO_REEL, TURNTABLE, BOOMBOX }
+
+/** Machines that load a cassette behind a hinged door: the deck and the boombox. */
+internal val HardwareDevice.playsCassette: Boolean
+    get() = this == HardwareDevice.CASSETTE || this == HardwareDevice.BOOMBOX
 
 /** The machine a player style becomes in Hardware Mode, or null when it has none. */
 internal val DesktopPlayerStyle.hardwareDevice: HardwareDevice?
@@ -93,6 +97,21 @@ internal object DesktopHardwareMode {
         persistence.saveString(KEY_GLASS, glass.name)
         _glass.value = glass
     }
+
+    private const val KEY_BOOMBOX = "hardware_boombox"
+    private val _boombox = MutableStateFlow(persistence.string(KEY_BOOMBOX) == "on")
+
+    /** Whether the Cassette style plays on the boombox rather than the deck. */
+    val boombox: StateFlow<Boolean> = _boombox
+
+    fun setBoombox(on: Boolean) {
+        persistence.saveString(KEY_BOOMBOX, if (on) "on" else "off")
+        _boombox.value = on
+    }
+
+    /** The machine Hardware Mode draws for [style]: the Cassette style chooses between deck and boombox. */
+    fun machineFor(style: DesktopPlayerStyle, boombox: Boolean): HardwareDevice? =
+        style.hardwareDevice?.let { if (it == HardwareDevice.CASSETTE && boombox) HardwareDevice.BOOMBOX else it }
 
     private const val KEY_SOUNDS = "hardware_sounds"
     private val _soundEffects = MutableStateFlow(persistence.string(KEY_SOUNDS) == "on")

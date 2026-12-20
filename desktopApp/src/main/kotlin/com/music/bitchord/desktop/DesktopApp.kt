@@ -3684,7 +3684,10 @@ fun BitChordDesktopApp() {
                             }
                             ?: current
                         // Hardware Mode: the machine is the player, on the same engine and queue.
-                        val hardware = DesktopNowPlayingStyle.style.collectAsState().value.hardwareDevice
+                        val hardware = DesktopHardwareMode.machineFor(
+                            DesktopNowPlayingStyle.style.collectAsState().value,
+                            DesktopHardwareMode.boombox.collectAsState().value,
+                        )
                             ?.takeIf { DesktopHardwareMode.mode.collectAsState().value == DisplayMode.HARDWARE }
                         if (hardware != null) {
                             DesktopHardwarePlayer(

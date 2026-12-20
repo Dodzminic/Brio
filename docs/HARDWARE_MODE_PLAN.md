@@ -18,7 +18,7 @@ Every phase ends with build, tests, a live dev copy for the owner, and explicit 
 | 7 | First-time tutorials | Built 2026-12-20, owner to check |
 | 8 | Settings and skin integration | Built 2026-12-20, owner to check |
 | 9 | Performance and regression testing | Built 2026-12-20, owner to check |
-| 10 | Boombox (separate milestone, needs its own go-ahead) | Not authorised |
+| 10 | Boombox (separate milestone, needs its own go-ahead) | Approved 2026-12-20 |
 
 ## Approved decisions
 
@@ -231,3 +231,20 @@ explicit go.
   the options saved and restored, then put back to Authentic + Smoked.
 - Not checked: the sounds by ear (no audio capture here); WASAPI Exclusive silence (by code only);
   150 % display scaling.
+
+## Phase 10 notes: Boombox (started on the owner's "start the Boombox", 2026-12-20)
+
+- Chosen in Player style → Cassette → Display Hardware → Cassette machine: Deck / Boombox
+  (`hardware_boombox`). `DesktopHardwareMode.machineFor(style, boombox)` picks the machine.
+- Layout after the mockup (`boomboxLayout`, 1600 × 600 with the body starting at 78 under the handle):
+  chrome carrying handle with a ridged grip, a speaker at each end behind a hex grille, BRIO in
+  italics, meters either side of the display, the six function keys in two columns, the cassette
+  window with its door, the transport keys in their well, Eject, the volume knob, a headphone
+  socket (decorative) and Mute. Shuffle and Repeat sit under the left speaker.
+- It plays the cassette deck's mechanism (`HardwareDevice.playsCassette`): Eject pauses and opens
+  the door, Play closes it, songs change with the same cassette load.
+- The source switch is real: Reel and Disc switch the player style to the reel deck or turntable.
+- Left out on purpose: the mockup's level bars on the display (Brio has no real level reading for
+  them) and the second small knob (it has no honest job).
+- Checked on screen: layout against the mockup, the guide, Eject and Play, Next, the source switch.
+- Not checked: 150 % scaling; the speakers' grille in Performance mode (drawn without dots).

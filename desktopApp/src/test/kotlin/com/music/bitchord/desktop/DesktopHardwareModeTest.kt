@@ -116,6 +116,15 @@ class DesktopHardwareModeTest {
     }
 
     @Test
+    fun theCassetteStylePlaysOnTheBoomboxOnlyWhenChosen() {
+        assertEquals(HardwareDevice.CASSETTE, DesktopHardwareMode.machineFor(DesktopPlayerStyle.CASSETTE, boombox = false))
+        assertEquals(HardwareDevice.BOOMBOX, DesktopHardwareMode.machineFor(DesktopPlayerStyle.CASSETTE, boombox = true))
+        assertEquals(HardwareDevice.TURNTABLE, DesktopHardwareMode.machineFor(DesktopPlayerStyle.TURNTABLE, boombox = true))
+        assertEquals(true, HardwareDevice.BOOMBOX.playsCassette)
+        assertEquals(false, HardwareDevice.REEL_TO_REEL.playsCassette)
+    }
+
+    @Test
     fun theKnobStepsOnItsDetentsAndStopsAtBothEnds() {
         assertEquals(0.52f, KnobTravel.step(0.5f, 1, 50), 1e-4f)
         assertEquals(1f, KnobTravel.step(0.99f, 5, 50))
