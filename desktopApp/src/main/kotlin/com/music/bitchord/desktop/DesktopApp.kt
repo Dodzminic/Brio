@@ -3424,6 +3424,33 @@ fun BitChordDesktopApp() {
             },
             androidx.compose.foundation.LocalIndication provides DesktopIndication,
         ) {
+            // The lyrics or queue column, shared by the page's side panel and Hardware Mode.
+            val playerSidePanel: @Composable (DesktopSidePanel, Song) -> Unit = { which, current ->
+                when (which) {
+                    DesktopSidePanel.LYRICS -> LyricsSidePanel(
+                        song = current,
+                        isPlaying = playback.isPlaying,
+                        position = playerPosition,
+                        lyrics = sharedLyrics,
+                        lyricsSource = sharedLyricsSource,
+                        lyricsProviderStates = providerStates,
+                        onSelectLyricsProvider = { source -> lyricsOnly = source.label },
+                        lyricsUnavailable = sharedLyricsUnavailable,
+                        onSeek = ::seekPlayer,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    DesktopSidePanel.QUEUE -> QueueSidePanel(
+                        queue = liveQueue.songs,
+                        queueIndex = liveQueue.index,
+                        autoplayEnabled = DesktopAutoplay.enabled(partyState, autoplay),
+                        onJumpTo = ::playQueueIndex,
+                        onRemove = ::removeFromQueue,
+                        onMove = ::moveInQueue,
+                        onClear = ::clearQueue,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
             DesktopFrame(
                 // The phone's page is black, not the near-black of its cards.
                 containerColor = DesktopBackground,
@@ -3630,30 +3657,7 @@ fun BitChordDesktopApp() {
                         onClose = { overlays.sidePanel = null },
                     ) { which ->
                         if (current == null) return@DesktopSidePanelColumn
-                        when (which) {
-                            DesktopSidePanel.LYRICS -> LyricsSidePanel(
-                                song = current,
-                                isPlaying = playback.isPlaying,
-                                position = playerPosition,
-                                lyrics = sharedLyrics,
-                                lyricsSource = sharedLyricsSource,
-                                lyricsProviderStates = providerStates,
-                                onSelectLyricsProvider = { source -> lyricsOnly = source.label },
-                                lyricsUnavailable = sharedLyricsUnavailable,
-                                onSeek = ::seekPlayer,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            DesktopSidePanel.QUEUE -> QueueSidePanel(
-                                queue = liveQueue.songs,
-                                queueIndex = liveQueue.index,
-                                autoplayEnabled = DesktopAutoplay.enabled(partyState, autoplay),
-                                onJumpTo = ::playQueueIndex,
-                                onRemove = ::removeFromQueue,
-                                onMove = ::moveInQueue,
-                                onClear = ::clearQueue,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
+                        playerSidePanel(which, current)
                     }
                 },
                 overlay = {
@@ -3679,6 +3683,46 @@ fun BitChordDesktopApp() {
                                 )
                             }
                             ?: current
+                        // Hardware Mode: the machine is the player, on the same engine and queue.
+                        val hardware = DesktopNowPlayingStyle.style.collectAsState().value.hardwareDevice
+                            ?.takeIf { DesktopHardwareMode.mode.collectAsState().value == DisplayMode.HARDWARE }
+                        if (hardware != null) {
+                            DesktopHardwarePlayer(
+                                HardwarePlayerArgs(
+                                    song = playerSong,
+                                    queue = liveQueue.songs,
+                                    queueIndex = liveQueue.index,
+                                    isPlaying = playback.isPlaying,
+                                    isLoading = playback.isLoading || playback.buffering,
+                                    position = playerPosition,
+                                    durationMs = playback.durationMs,
+                                    liked = current.videoId in likedIds,
+                                    shuffle = shuffle,
+                                    repeat = repeatMode,
+                                    hasPrevious = liveQueue.hasPrevious,
+                                    hasNext = liveQueue.hasNext,
+                                    onPlayPause = ::togglePlayPauseFromUser,
+                                    onPrevious = ::playPrevious,
+                                    onNext = ::playNext,
+                                    onSeek = ::seekPlayer,
+                                    onToggleLike = { toggleLike(current) },
+                                    onToggleShuffle = { setShuffle(!shuffle) },
+                                    onSetRepeat = {
+                                        repeatMode = it
+                                        persistence.saveString("repeat_mode", it.name)
+                                    },
+                                    onOpenOutput = { overlays.audioOutput = true },
+                                    onOpenMenu = { bounds ->
+                                        playerMenuAnchor.value = bounds
+                                        playerMenuOpen = true
+                                    },
+                                    sidePanel = playerSidePanel,
+                                    lyrics = sharedLyrics,
+                                    lyricsUnavailable = sharedLyricsUnavailable,
+                                ),
+                                hardware,
+                            )
+                        } else
                         // The style's own record, rim and bar size; see [DesktopPlayerStyle].
                         CompositionLocalProvider(
                             com.music.bitchord.ui.player.LocalPlayerLookOverride provides

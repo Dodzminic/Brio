@@ -24,8 +24,9 @@ private val wheelCenter = Offset(deck.OUTER_RADIUS, deck.OUTER_RADIUS)
 private fun ReelPoint.offset() = Offset(x, y)
 
 /** Fixed parts of the open transport share a coordinate system with the two wheel mounts. */
-internal fun DrawScope.drawOpenReelTransport() {
+internal fun DrawScope.drawOpenReelTransport(plate: Boolean = true) {
     scale(size.width / deck.WIDTH, size.height / deck.HEIGHT, Offset.Zero) {
+        if (plate) {
         for (i in 0..4) {
             drawRoundRect(Color.Black.copy(alpha = 0.055f), Offset(65f - i, 339f + i * 2),
                 Size(590f + i * 2, 88f), CornerRadius(15f))
@@ -44,10 +45,31 @@ internal fun DrawScope.drawOpenReelTransport() {
         drawRoundRect(Color.Black.copy(alpha = 0.54f), Offset(67f, 335f), Size(586f, 91f),
             CornerRadius(11f), style = Stroke(1.3f))
         for (x in listOf(81f, 639f)) for (y in listOf(347f, 414f)) drawDeckScrew(Offset(x, y))
+        }
 
         for (hub in listOf(deck.leftHub, deck.rightHub)) drawDriveSpindle(hub.offset())
         for (guide in deck.guides) drawGuideRoller(guide.center.offset(), guide.radius)
         drawPlaybackHead()
+        // Hardware Mode's machine has no mounting plate; a lit head cover sits on its own panel instead.
+        if (!plate) drawHeadCover()
+    }
+}
+
+/** A chrome head cover with two warm lamps behind its windows, as on the Hardware Mode reel deck. */
+private fun DrawScope.drawHeadCover() {
+    drawRoundRect(Color.Black.copy(alpha = 0.5f), Offset(282f, 374f), Size(156f, 58f), CornerRadius(10f))
+    drawRoundRect(
+        Brush.verticalGradient(listOf(Color(0xFFE3E1DD), Color(0xFF9A979B), Color(0xFF4E4C52), Color(0xFF8E8B90)), 370f, 428f),
+        Offset(286f, 370f), Size(148f, 56f), CornerRadius(9f),
+    )
+    drawRoundRect(Color.White.copy(alpha = 0.45f), Offset(287f, 371f), Size(146f, 54f), CornerRadius(8f), style = Stroke(1f))
+    for (x in listOf(296f, 424f)) drawDeckScrew(Offset(x, 398f))
+    for (x in listOf(318f, 366f)) {
+        drawRoundRect(Color(0xFF120E0A), Offset(x, 400f), Size(36f, 16f), CornerRadius(3f))
+        drawRoundRect(
+            Brush.radialGradient(listOf(Color(0xFFFFD58A), Color(0xFFE59A35), Color(0x00E59A35)), Offset(x + 18f, 408f), 20f),
+            Offset(x + 2f, 402f), Size(32f, 12f), CornerRadius(2f),
+        )
     }
 }
 

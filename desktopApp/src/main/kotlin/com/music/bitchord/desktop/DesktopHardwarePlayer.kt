@@ -1,0 +1,780 @@
+package com.music.bitchord.desktop
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Eject
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.model.Song
+import com.music.bitchord.playback.PlaybackPosition
+import com.music.bitchord.ui.components.LocalReduceMotion
+import com.music.bitchord.ui.player.HardwareTurntable
+import com.music.bitchord.ui.player.PlayerArtworkFrame
+import com.music.bitchord.ui.player.PlayerArtworkSeekTrack
+import com.music.bitchord.ui.rememberIsForeground
+import java.util.Locale
+
+/** Everything the machine shows and every action it can take, wired by the window to the engine. */
+internal class HardwarePlayerArgs(
+    val song: Song,
+    val queue: List<Song>,
+    val queueIndex: Int,
+    val isPlaying: Boolean,
+    val isLoading: Boolean,
+    val position: PlaybackPosition,
+    val durationMs: Long,
+    val liked: Boolean,
+    val shuffle: Boolean,
+    val repeat: DesktopRepeatMode,
+    val hasPrevious: Boolean,
+    val hasNext: Boolean,
+    val onPlayPause: () -> Unit,
+    val onPrevious: () -> Unit,
+    val onNext: () -> Unit,
+    val onSeek: (Long) -> Unit,
+    val onToggleLike: () -> Unit,
+    val onToggleShuffle: () -> Unit,
+    val onSetRepeat: (DesktopRepeatMode) -> Unit,
+    val onOpenOutput: () -> Unit,
+    val onOpenMenu: (Rect?) -> Unit,
+    val lyrics: List<LyricLine>?,
+    val lyricsUnavailable: Boolean,
+    val sidePanel: @Composable (DesktopSidePanel, Song) -> Unit,
+)
+
+/** The machine is laid out in these units and scaled to the window, so it never stretches. */
+private const val MACHINE_W = 1600f
+private const val MACHINE_H = 660f
+
+/**
+ * Hardware Mode: the machine is the player. Its keys, switches, knob and display drive the same
+ * engine as the standard player, so switching to it changes nothing about what is playing.
+ *
+ * Phase 1 foundation: shared chassis and controls around today's cassette, reel and record
+ * drawings. Each machine's own mechanics come in its later phase.
+ */
+@Composable
+internal fun DesktopHardwarePlayer(args: HardwarePlayerArgs, device: HardwareDevice, modifier: Modifier = Modifier) {
+    val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
+    val reduced = LocalReduceMotion.current
+    var panel by remember { mutableStateOf<DesktopSidePanel?>(null) }
+    Box(
+        modifier.fillMaxSize().background(
+            Brush.radialGradient(listOf(Color(0xFF242327), Color(0xFF0C0C0E)), radius = 1_800f),
+        ),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val width = minOf(maxWidth * 0.95f, maxHeight * 0.88f * (MACHINE_W / layoutFor(device).height))
+            Machine(args, device, plain, reduced, width, panel) { panel = if (panel == it) null else it }
+        }
+        // The Queue slides over the right edge, so opening it never shrinks the machine.
+        // Keeps the last panel drawn while it slides away.
+        val shownPanel = remember { arrayOfNulls<DesktopSidePanel>(1) }.also { if (panel != null) it[0] = panel }[0]
+        AnimatedVisibility(
+                visible = panel != null,
+                modifier = Modifier.align(Alignment.CenterEnd),
+                enter = expandHorizontally() + fadeIn(),
+                exit = shrinkHorizontally() + fadeOut(),
+            ) {
+                Box(Modifier.width(380.dp).fillMaxHeight().background(Color(0xFF101012)).padding(top = 28.dp)) {
+                    shownPanel?.let { args.sidePanel(it, args.song) }
+                }
+            }
+        // Decorative, matching the standard player's sheet handle.
+        Box(
+            Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(44.dp, 5.dp)
+                .background(Color.White.copy(alpha = 0.35f), RoundedCornerShape(3.dp)),
+        )
+    }
+}
+
+/** A rectangle in machine units. */
+private class Spot(val x: Float, val y: Float, val w: Float, val h: Float)
+
+/** Where each part sits on a machine, in units of the 1600 × 660 chassis. */
+private class MachineLayout(
+    val title: Spot,
+    val bay: Spot,
+    val mechanism: Spot,
+    val display: Spot,
+    val knob: Spot,
+    val volumeLabel: Spot,
+    val mute: Spot,
+    val shuffle: Spot,
+    val shuffleLabel: Spot,
+    val repeat: Spot,
+    val repeatLabel: Spot,
+    val vuLeft: Spot,
+    val vuRight: Spot,
+    val previous: Spot,
+    val play: Spot,
+    val next: Spot,
+    val cover: Spot,
+    /** Favorite, Lyrics, Queue, Output, More, Standard. */
+    val utilities: List<Spot>,
+    /** The chassis height in units; every machine is 1600 wide. */
+    val height: Float = MACHINE_H,
+    /** False where the mechanism sits straight on the panel, as the reel deck's reels do. */
+    val bayWell: Boolean = true,
+    /** The turntable's cue lever, where the machine has one. */
+    val cue: Spot? = null,
+    /** A raised control plate, as on the turntable's right half. */
+    val panel: Spot? = null,
+)
+
+/**
+ * The cassette deck, after the approved mockup: the cassette compartment and its door on the left,
+ * the display with the function keys and transport under it, the meters and volume on the right.
+ */
+private val cassetteLayout = MachineLayout(
+    title = Spot(100f, 44f, 0f, 0f),
+    bay = Spot(92f, 108f, 648f, 448f),
+    mechanism = Spot(112f, 128f, 608f, 408f),
+    display = Spot(768f, 112f, 420f, 200f),
+    knob = Spot(1262f, 300f, 206f, 206f),
+    volumeLabel = Spot(1326f, 514f, 0f, 0f),
+    mute = Spot(1492f, 318f, 86f, 66f),
+    shuffle = Spot(226f, 574f, 96f, 40f),
+    shuffleLabel = Spot(112f, 584f, 0f, 0f),
+    repeat = Spot(478f, 574f, 140f, 40f),
+    repeatLabel = Spot(370f, 584f, 0f, 0f),
+    vuLeft = Spot(1206f, 112f, 182f, 136f),
+    vuRight = Spot(1398f, 112f, 182f, 136f),
+    previous = Spot(902f, 428f, 88f, 84f),
+    play = Spot(1000f, 428f, 100f, 84f),
+    next = Spot(1110f, 428f, 78f, 84f),
+    cover = Spot(768f, 428f, 120f, 84f),
+    utilities = List(5) { Spot(768f + it * 86f, 334f, 78f, 70f) } + Spot(1492f, 404f, 86f, 66f),
+)
+
+/**
+ * The reel deck, after the approved mockup: both reels and the lit head straight on the brushed panel,
+ * the switches and keys beside the head, the display, meters, transport and function keys on the right.
+ * The mockup's speed, EQ and bias controls are left out: they would suggest changing the music.
+ */
+private val reelLayout = MachineLayout(
+    title = Spot(40f, 20f, 0f, 0f),
+    bay = Spot(0f, 0f, 0f, 0f),
+    // Taller than the reels themselves so they fill its width; they span y 24–562.
+    mechanism = Spot(90f, -6f, 880f, 598f),
+    display = Spot(966f, 40f, 420f, 196f),
+    knob = Spot(1414f, 74f, 162f, 162f),
+    volumeLabel = Spot(1454f, 244f, 0f, 0f),
+    mute = Spot(800f, 470f, 70f, 62f),
+    shuffle = Spot(98f, 474f, 96f, 34f),
+    shuffleLabel = Spot(102f, 450f, 0f, 0f),
+    repeat = Spot(98f, 540f, 140f, 34f),
+    repeatLabel = Spot(102f, 516f, 0f, 0f),
+    vuLeft = Spot(966f, 252f, 204f, 104f),
+    vuRight = Spot(1182f, 252f, 204f, 104f),
+    previous = Spot(990f, 380f, 112f, 62f),
+    play = Spot(1120f, 380f, 136f, 62f),
+    next = Spot(1274f, 380f, 112f, 62f),
+    cover = Spot(0f, 0f, 0f, 0f),
+    utilities = List(5) { Spot(966f + it * 106f, 468f, 96f, 76f) } + Spot(880f, 470f, 70f, 62f),
+    height = 610f,
+    bayWell = false,
+)
+
+/**
+ * The turntable, after the approved mockup: the plinth and platter under a rear-hinged dust cover on
+ * the left with the tonearm and cue lever beside the record, and the control panel on the right. The
+ * mockup's 33 / 45 / 78 selector is left out: it would suggest changing the music's speed.
+ */
+private val turntableLayout = MachineLayout(
+    title = Spot(846f, 44f, 0f, 0f),
+    // The plinth under the cover; the record's own box is sized so the shared geometry gives a
+    // 258-unit record centred at (370, 330), its platter rim inside the plinth, the tonearm pivot near (656, 170).
+    bay = Spot(24f, 22f, 752f, 616f),
+    mechanism = Spot(96f, 72f, 637f, 580f),
+    display = Spot(830f, 100f, 400f, 190f),
+    knob = Spot(1306f, 236f, 226f, 226f),
+    volumeLabel = Spot(1386f, 470f, 0f, 0f),
+    mute = Spot(1306f, 552f, 104f, 60f),
+    shuffle = Spot(836f, 572f, 96f, 34f),
+    shuffleLabel = Spot(840f, 548f, 0f, 0f),
+    repeat = Spot(966f, 572f, 140f, 34f),
+    repeatLabel = Spot(970f, 548f, 0f, 0f),
+    vuLeft = Spot(1246f, 100f, 160f, 104f),
+    vuRight = Spot(1414f, 100f, 160f, 104f),
+    previous = Spot(842f, 320f, 112f, 66f),
+    play = Spot(966f, 320f, 136f, 66f),
+    next = Spot(1114f, 320f, 112f, 66f),
+    cover = Spot(1132f, 548f, 120f, 62f),
+    utilities = List(5) { Spot(836f + it * 92f, 424f, 82f, 78f) } + Spot(1426f, 552f, 104f, 60f),
+    bayWell = false,
+    cue = Spot(728f, 330f, 40f, 112f),
+    panel = Spot(796f, 24f, 786f, 612f),
+)
+
+private fun layoutFor(device: HardwareDevice) = when (device) {
+    HardwareDevice.CASSETTE -> cassetteLayout
+    HardwareDevice.REEL_TO_REEL -> reelLayout
+    HardwareDevice.TURNTABLE -> turntableLayout
+}
+
+@Composable
+private fun Machine(
+    args: HardwarePlayerArgs,
+    device: HardwareDevice,
+    plain: Boolean,
+    reduced: Boolean,
+    width: Dp,
+    panel: DesktopSidePanel?,
+    onPanel: (DesktopSidePanel) -> Unit,
+) {
+    fun x(units: Float): Dp = width * (units / MACHINE_W)
+    fun Spot.place(): Modifier = Modifier.offset(x(this.x), x(y)).size(x(w), x(h))
+    val layout = layoutFor(device)
+    val song = args.song
+    val trackKey = song.queueEntryId ?: song.videoId
+    val previousKey = args.queue.getOrNull(args.queueIndex - 1)?.let { it.queueEntryId ?: it.videoId }
+    val nextKey = args.queue.getOrNull(args.queueIndex + 1)?.let { it.queueEntryId ?: it.videoId }
+    val transition = rememberMechanicalTransition(trackKey, previousKey, nextKey, reduced)
+    // The cassette or reel exchange is the deck's clock: the door moves with the cassette it lets through.
+    val exchange = remember(device) { Animatable(1f) }
+    // Read through derivedStateOf so the 2 s exchange only recomposes the machine when this flips.
+    val changing by remember(device) {
+        derivedStateOf { if (device == HardwareDevice.TURNTABLE) transition.progress.value < 1f else exchange.value < 1f }
+    }
+    var scrub by remember(trackKey) { mutableStateOf<Float?>(null) }
+    val duration = args.durationMs
+    val frame = PlayerArtworkFrame(
+        trackKey = trackKey,
+        previousKey = previousKey,
+        nextKey = nextKey,
+        title = song.title,
+        artist = song.artist,
+        artwork = song.thumbnailUrl,
+        accent = HardwareColors.amber,
+        playing = args.isPlaying && !args.isLoading,
+        durationMs = duration,
+        shown = { scrub ?: if (duration > 0) (args.position.positionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f },
+        onScrub = { scrub = it },
+        onFinish = {
+            scrub?.let { if (duration > 0) args.onSeek((it * duration).toLong()) }
+            scrub = null
+        },
+        onCancel = { scrub = null },
+        reducedMotion = reduced,
+        preview = false,
+    )
+    // Opened by Eject (or a click on the door): playback pauses, the cassette pops up, and the track
+    // and queue stay exactly as they were. Play, or any track change, shuts it again.
+    // The turntable's dust cover is a preference: it stays where the listener left it, across songs and visits.
+    val savedCover by DesktopHardwareMode.turntableCoverOpen.collectAsState()
+    var cassetteDoor by remember(device) { mutableStateOf(false) }
+    val coverOpen = if (device == HardwareDevice.TURNTABLE) savedCover else cassetteDoor
+    fun setCover(open: Boolean) { if (device == HardwareDevice.TURNTABLE) DesktopHardwareMode.setTurntableCover(open) else cassetteDoor = open }
+    LaunchedEffect(trackKey) { if (device == HardwareDevice.CASSETTE) setCover(false) }
+    LaunchedEffect(args.isPlaying) { if (args.isPlaying && device == HardwareDevice.CASSETTE) setCover(false) }
+    var showLyrics by remember { mutableStateOf(false) }
+    val manualOpen by animateFloatAsState(
+        if (coverOpen) 1f else 0f, tween(if (reduced) 0 else 420, easing = FastOutSlowInEasing), label = "cover",
+    )
+    val doorOpen = when {
+        reduced -> manualOpen
+        device == HardwareDevice.CASSETTE -> maxOf(manualOpen, DesktopCassetteExchange.doorOpenness(exchange.value))
+        // A closed cover lifts for a record change and comes back down once the new record is on.
+        device == HardwareDevice.TURNTABLE -> maxOf(manualOpen, MechanicalTiming.coverOpenness(transition.progress.value))
+        else -> manualOpen
+    }
+    val toggleCover = {
+        if (!coverOpen && device == HardwareDevice.CASSETTE && args.isPlaying) args.onPlayPause()
+        setCover(!coverOpen)
+    }
+
+    Box(Modifier.size(width, width * (layout.height / MACHINE_W))) {
+        HardwareChassis(plain, Modifier.fillMaxSize())
+        layout.panel?.let { plate ->
+            Canvas(plate.place()) {
+                val corner = CornerRadius(size.height * 0.035f)
+                drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(0f, size.height * 0.008f), size, corner)
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(Color(0xFF2E2D31), Color(0xFF222125), Color(0xFF1A191C))),
+                    size = size, cornerRadius = corner,
+                )
+                drawRoundRect(Color.White.copy(alpha = 0.16f), size = size, cornerRadius = corner, style = androidx.compose.ui.graphics.drawscope.Stroke(size.height * 0.003f))
+                val inset = size.height * 0.028f
+                for (cx in listOf(inset, size.width - inset)) for (cy in listOf(inset, size.height - inset)) {
+                    drawCircle(Color.Black.copy(alpha = 0.6f), size.height * 0.011f, Offset(cx, cy))
+                    drawCircle(Color(0xFF8E8C91), size.height * 0.008f, Offset(cx, cy))
+                }
+            }
+        }
+        Row(Modifier.offset(x(layout.title.x), x(layout.title.y)), verticalAlignment = Alignment.CenterVertically) {
+            Text("BRIO", color = Color(0xFFD9D6CF), fontWeight = FontWeight.Bold, fontSize = (x(34f).value).sp, letterSpacing = (x(5f).value).sp)
+            // The reel deck's reels reach the top edge, so it carries the name alone, as in its mockup.
+            if (layout.bayWell) {
+                Spacer(Modifier.width(x(22f)))
+                HardwareLabel(device.title, x(26f))
+            }
+        }
+
+        // The bay: a recessed well with a warm lamp along its top edge.
+        if (layout.bayWell) Canvas(layout.bay.place()) {
+            val corner = CornerRadius(size.height * 0.03f)
+            drawRoundRect(Color(0xFF070708), cornerRadius = corner)
+            drawRoundRect(
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent), 0f, size.height * 0.25f),
+                cornerRadius = corner,
+            )
+            if (device == HardwareDevice.CASSETTE) {
+                drawRoundRect(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, HardwareColors.amber.copy(alpha = 0.55f), Color.Transparent),
+                        size.width * 0.3f, size.width * 0.7f,
+                    ),
+                    Offset(size.width * 0.3f, size.height * 0.015f), Size(size.width * 0.4f, size.height * 0.012f),
+                    CornerRadius(size.height * 0.006f),
+                )
+            }
+            drawRoundRect(HardwareColors.edge.copy(alpha = 0.55f), cornerRadius = corner, style = androidx.compose.ui.graphics.drawscope.Stroke(size.height * 0.006f))
+        }
+        val door: @Composable () -> Unit = {
+            device.coverHinge?.let { hinge ->
+                HingedCover(
+                    doorOpen, hinge, plain,
+                    Spot(layout.bay.x + 6f, layout.bay.y + 6f, layout.bay.w - 12f, layout.bay.h - 12f).place(),
+                )
+            }
+        }
+        // Open, the door folds down in front of the bay and the cassette passes over it; shut, it is in front.
+        if (doorOpen >= 0.5f) door()
+        // Nothing clips the mechanism: cassettes, reels and records leave over the open machine.
+        Box(layout.mechanism.place()) {
+            when (device) {
+                HardwareDevice.CASSETTE ->
+                    // The display shows the cover sharp; the cassette shows the title on a clear label.
+                    DesktopCassetteArtwork(
+                        frame.copy(artwork = null), Modifier.fillMaxSize(), args.position,
+                        hardware = true, exchangeClock = exchange, ejected = { manualOpen },
+                    )
+                HardwareDevice.REEL_TO_REEL ->
+                    DesktopReelToReelArtwork(frame, Modifier.fillMaxSize(), args.position, hardware = true, exchangeClock = exchange)
+                HardwareDevice.TURNTABLE -> HardwareTurntable(
+                    song.thumbnailUrl, trackKey, frame.playing, duration, frame.shown, frame.onScrub, frame.onFinish, frame.onCancel,
+                    exchange = { transition.progress.value },
+                    forward = transition.direction == TransitionDirection.FORWARD,
+                    accent = HardwareColors.amber,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        if (doorOpen < 0.5f) door()
+        if (device.coverHinge != null) {
+            // The cover's two hinges, fixed to the chassis: under the cassette bay, along the turntable's rear edge.
+            val hingeY = if (device == HardwareDevice.CASSETTE) layout.bay.y + layout.bay.h - 14f else layout.bay.y - 8f
+            listOf(0.17f, 0.75f).forEach { at ->
+                Canvas(Spot(layout.bay.x + layout.bay.w * at, hingeY, 86f, 22f).place()) {
+                    drawRoundRect(
+                        Brush.verticalGradient(listOf(Color(0xFFD5D4D8), Color(0xFF6E6D72), Color(0xFF3A393D))),
+                        cornerRadius = CornerRadius(size.height * 0.3f),
+                    )
+                    drawLine(Color.Black.copy(alpha = 0.4f), Offset(size.width * 0.5f, 0f), Offset(size.width * 0.5f, size.height), size.height * 0.08f)
+                }
+            }
+        }
+
+        // Shuffle and repeat are real switches.
+        HardwareLabel("Shuffle", x(22f), Modifier.offset(x(layout.shuffleLabel.x), x(layout.shuffleLabel.y)))
+        HardwareSwitch(
+            listOf("Off", "On"), if (args.shuffle) 1 else 0, { if ((it == 1) != args.shuffle) args.onToggleShuffle() },
+            "Shuffle", layout.shuffle.place(),
+        )
+        HardwareLabel(
+            "Repeat", x(22f),
+            Modifier.offset(x(layout.repeatLabel.x), x(layout.repeatLabel.y)),
+        )
+        HardwareSwitch(
+            listOf("Off", "All", "One"), args.repeat.ordinal, { args.onSetRepeat(DesktopRepeatMode.entries[it]) },
+            "Repeat", layout.repeat.place(),
+        )
+
+        layout.cue?.let { spot ->
+            // Raising the cue lifts the stylus and pauses; lowering it plays on from where the arm stands.
+            // A pause from the Play key leaves the lever down, so the music stays stopped until a play action.
+            var cueUp by remember { mutableStateOf(false) }
+            LaunchedEffect(args.isPlaying) { if (args.isPlaying) cueUp = false }
+            HardwareLabel("Cue", x(22f), Modifier.offset(x(spot.x + 2f), x(spot.y - 26f)))
+            Text("▲", color = HardwareColors.label, fontSize = (x(16f).value).sp, modifier = Modifier.offset(x(spot.x - 26f), x(spot.y + 8f)))
+            Text("▼", color = HardwareColors.label, fontSize = (x(16f).value).sp, modifier = Modifier.offset(x(spot.x - 26f), x(spot.y + spot.h - 30f)))
+            HardwareSwitch(
+                listOf("Down", "Up"), if (cueUp) 1 else 0,
+                { position ->
+                    val up = position == 1
+                    if (up != cueUp) {
+                        cueUp = up
+                        if (up == args.isPlaying) args.onPlayPause()
+                    }
+                },
+                "Cue lever", spot.place(), vertical = true,
+            )
+        }
+        InfoDisplay(args, frame, changing, showLyrics, layout.display.place())
+
+        val volume by DesktopPlayerHost.volume.level.collectAsState()
+        var beforeMute by remember { mutableFloatStateOf(0.6f) }
+        RotaryKnob(
+            value = volume,
+            onValueChange = { DesktopPlayerHost.volume.set(it) },
+            description = "Volume",
+            stateText = if (volume <= 0f) "Muted" else "${(volume * 100).toInt()}%",
+            plain = plain,
+            modifier = layout.knob.place(),
+        )
+        Column(Modifier.offset(x(layout.volumeLabel.x), x(layout.volumeLabel.y)), horizontalAlignment = Alignment.CenterHorizontally) {
+            HardwareLabel("Volume", x(24f))
+            Text(if (volume <= 0f) "MUTED" else "${(volume * 100).toInt()}%", color = HardwareColors.label, fontSize = (x(22f).value).sp)
+        }
+        HardwareButton(
+            if (volume <= 0f) "Unmute" else "Mute",
+            onClick = {
+                if (volume > 0f) {
+                    beforeMute = volume
+                    DesktopPlayerHost.volume.set(0f)
+                } else {
+                    DesktopPlayerHost.volume.set(beforeMute.takeIf { it > 0f } ?: 0.6f)
+                }
+            },
+            lit = volume <= 0f,
+            modifier = layout.mute.place(),
+        ) { KeyFace(Icons.AutoMirrored.Rounded.VolumeOff, "Mute", x(layout.mute.h)) }
+
+        val needles = rememberVuNeedles(args.isPlaying && !args.isLoading, plain)
+        VuMeterDial(needles.left, plain, layout.vuLeft.place())
+        VuMeterDial(needles.right, plain, layout.vuRight.place())
+        HardwareLabel("L", x(20f), Modifier.offset(x(layout.vuLeft.x + layout.vuLeft.w / 2 - 6f), x(layout.vuLeft.y + layout.vuLeft.h + 4f)))
+        HardwareLabel("R", x(20f), Modifier.offset(x(layout.vuRight.x + layout.vuRight.w / 2 - 6f), x(layout.vuRight.y + layout.vuRight.h + 4f)))
+
+        HardwareButton("Previous", args.onPrevious, layout.previous.place(), enabled = args.hasPrevious) {
+            KeyFace(Icons.Rounded.SkipPrevious, null, x(layout.previous.h))
+        }
+        HardwareButton(
+            if (args.isPlaying) "Pause" else "Play", args.onPlayPause, layout.play.place(),
+            lit = args.isPlaying && !changing,
+        ) { KeyFace(if (args.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, x(layout.play.h)) }
+        HardwareButton("Next", args.onNext, layout.next.place(), enabled = args.hasNext) {
+            KeyFace(Icons.Rounded.SkipNext, null, x(layout.next.h))
+        }
+
+        device.coverKey?.let { label ->
+            val eject = device == HardwareDevice.CASSETTE
+            HardwareButton(
+                when {
+                    eject && coverOpen -> "Close the cassette door"
+                    eject -> "Eject: pause and open the cassette door"
+                    coverOpen -> "Close the $label"
+                    else -> "Open the $label"
+                },
+                toggleCover, layout.cover.place(), lit = coverOpen,
+            ) { KeyFace(Icons.Rounded.Eject, if (eject) "Eject" else label, x(layout.cover.h)) }
+        }
+
+        var menuBounds by remember { mutableStateOf<Rect?>(null) }
+        val utilities = listOf(
+            Triple(if (args.liked) "Remove from Favorites" else "Add to Favorites", if (args.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite") to args.onToggleLike,
+            Triple(if (showLyrics) "Show the track on the display" else "Show lyrics on the display", Icons.Rounded.Lyrics, "Lyrics") to { showLyrics = !showLyrics },
+            Triple("Queue", Icons.AutoMirrored.Rounded.QueueMusic, "Queue") to { onPanel(DesktopSidePanel.QUEUE) },
+            Triple("Audio output", Icons.Rounded.Headphones, "Output") to args.onOpenOutput,
+            Triple("More options", Icons.Rounded.MoreHoriz, "More") to { args.onOpenMenu(menuBounds) },
+            Triple("Return to the standard player", Icons.Rounded.ViewAgenda, "Standard") to { DesktopHardwareMode.set(DisplayMode.STANDARD) },
+        )
+        utilities.forEachIndexed { index, (face, action) ->
+            val (description, icon, caption) = face
+            val spot = layout.utilities[index]
+            val lit = (index == 1 && showLyrics) || (index == 2 && panel == DesktopSidePanel.QUEUE) ||
+                (index == 0 && args.liked)
+            HardwareButton(
+                description, action,
+                spot.place().then(if (index == 4) Modifier.onGloballyPositioned { menuBounds = it.boundsInWindow() } else Modifier),
+                lit = lit,
+            ) { KeyFace(icon, caption, x(spot.h)) }
+        }
+    }
+}
+
+
+/** An icon with an optional engraved caption, sized to its key. */
+@Composable
+private fun KeyFace(icon: ImageVector, caption: String?, keyHeight: Dp) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = Color(0xFFE4E1DA), modifier = Modifier.size(keyHeight * (if (caption == null) 0.5f else 0.36f)))
+        if (caption != null) {
+            Spacer(Modifier.height(keyHeight * 0.05f))
+            HardwareLabel(caption, keyHeight * 0.26f)
+        }
+    }
+}
+
+/** The track display: cover, title, artist, real stream format, time and an accessible seek bar. */
+@Composable
+private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, changing: Boolean, showLyrics: Boolean, modifier: Modifier) {
+    val pipeline by DesktopPlayerHost.pipeline.collectAsState()
+    val dim by animateFloatAsState(if (changing) 0.45f else 1f, tween(240), label = "displayDim")
+    val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
+    val reduced = LocalReduceMotion.current
+    // A soft lamp sweep down the glass each time the display changes page, like a display refreshing.
+    val sweep = remember { Animatable(1f) }
+    val firstPage = remember { booleanArrayOf(true) }
+    LaunchedEffect(showLyrics) {
+        if (firstPage[0]) { firstPage[0] = false; return@LaunchedEffect }
+        if (reduced || plain) return@LaunchedEffect
+        sweep.snapTo(0f)
+        sweep.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
+    }
+    BoxWithConstraints(
+        modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF050506))
+            .padding(horizontal = 4.dp)
+            .drawWithContent {
+                drawContent()
+                val t = sweep.value
+                if (t < 1f) {
+                    val band = size.height * 0.45f
+                    val y = -band + (size.height + band) * t
+                    val strength = kotlin.math.sin(t * kotlin.math.PI).toFloat()
+                    drawRect(Color.White.copy(alpha = 0.035f * strength))
+                    drawRect(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, HardwareColors.amber.copy(alpha = 0.16f * strength), Color.Transparent),
+                            y, y + band,
+                        ),
+                    )
+                }
+            },
+    ) {
+        val u = maxWidth / 410f
+        Column(Modifier.fillMaxSize().padding(u * 18f).graphicsLayer { alpha = dim }) {
+            AnimatedContent(
+                showLyrics, Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = {
+                    if (reduced) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        // Lyrics rise in from below; the track info comes back down from above.
+                        val toward = if (targetState) 1 else -1
+                        (
+                            fadeIn(tween(340, delayMillis = 110, easing = FastOutSlowInEasing)) +
+                                slideInVertically(tween(480, easing = FastOutSlowInEasing)) { toward * it / 4 } +
+                                scaleIn(tween(480, easing = FastOutSlowInEasing), initialScale = 0.96f)
+                            ) togetherWith (
+                            fadeOut(tween(170)) +
+                                slideOutVertically(tween(260)) { -toward * it / 6 } +
+                                scaleOut(tween(260), targetScale = 0.98f)
+                            ) using SizeTransform(clip = true)
+                    }
+                },
+                label = "displayPage",
+            ) { lyricsPage ->
+                // Each page is soft-focus while it moves and sharp once it lands.
+                val focus by transition.animateFloat(label = "pageFocus") { if (it == EnterExitState.Visible) 0f else 1f }
+                Column(Modifier.fillMaxSize().then(if (plain || reduced) Modifier else Modifier.blur((focus * 6f).dp))) {
+            if (lyricsPage) {
+                LyricsReadout(args, u, Modifier.weight(1f).fillMaxWidth())
+            } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    args.song.thumbnailUrl, null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(u * 104f).clip(RoundedCornerShape(u * 6f)).background(Color(0xFF1A1A1D)),
+                )
+                Spacer(Modifier.width(u * 16f))
+                Column(Modifier.weight(1f)) {
+                    Text(args.song.title, color = Color(0xFFF1EEE8), fontSize = (u.value * 26f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(args.song.artist, color = Color(0xFFBDB9B1), fontSize = (u.value * 19f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(u * 8f))
+                    Text(
+                        if (args.isLoading) "Loading…" else pipeline.qualityLine(),
+                        color = if (args.isLoading) HardwareColors.amber else Color(0xFF9D998F),
+                        fontSize = (u.value * 15f).sp, maxLines = 1,
+                    )
+                }
+            }
+                Spacer(Modifier.weight(1f))
+            }
+                }
+            }
+            PlayerArtworkSeekTrack(frame, Modifier.fillMaxWidth().height(u * 26f))
+            Row(Modifier.fillMaxWidth()) {
+                Text(clock(args.position.positionMs), color = Color(0xFFE4E1DA), fontSize = (u.value * 15f).sp)
+                Spacer(Modifier.weight(1f))
+                Text(clock(args.durationMs), color = Color(0xFFE4E1DA), fontSize = (u.value * 15f).sp)
+            }
+        }
+    }
+}
+
+/**
+ * The lyrics on the machine's display: the sung line large, the lines either side dimmed. Timed
+ * lyrics follow the music with the same per-song offset as the lyrics panel; untimed ones scroll.
+ */
+@Composable
+private fun LyricsReadout(args: HardwarePlayerArgs, u: Dp, modifier: Modifier) {
+    val offsets by DesktopPlayerSettings.perSongLyricsOffsets.collectAsState()
+    val lines = remember(args.lyrics) { args.lyrics.orEmpty().filter { it.text.isNotBlank() } }
+    if (lines.isEmpty()) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Text(
+                if (args.lyricsUnavailable) "No lyrics found for this song" else "Looking for lyrics…",
+                color = Color(0xFF9D998F), fontSize = (u.value * 17f).sp,
+            )
+        }
+        return
+    }
+    if (lines.none { it.timeMs > 0 }) {
+        Column(modifier.verticalScroll(rememberScrollState())) {
+            lines.forEach { Text(it.text, color = Color(0xFFE4E1DA), fontSize = (u.value * 17f).sp) }
+        }
+        return
+    }
+    // A line shows once the music reaches its time plus the song's offset, as in the lyrics panel.
+    val heard = args.position.positionMs - (offsets[args.song.videoId] ?: 0)
+    val index = lines.indexOfLast { it.timeMs <= heard }
+    AnimatedContent(
+        index, modifier,
+        transitionSpec = { (slideInVertically { it / 3 } + fadeIn(tween(260))) togetherWith (slideOutVertically { -it / 3 } + fadeOut(tween(200))) },
+        label = "lyricLine",
+    ) { at ->
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+            lines.getOrNull(at - 1)?.let {
+                Text(it.text, color = Color(0xFF6F6B64), fontSize = (u.value * 15f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(
+                lines.getOrNull(at)?.text ?: "♪", color = Color(0xFFF6F2EA), fontSize = (u.value * 23f).sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                lineHeight = (u.value * 27f).sp, modifier = Modifier.padding(vertical = u * 4f),
+            )
+            lines.getOrNull(at + 1)?.let {
+                Text(it.text, color = Color(0xFF8C887F), fontSize = (u.value * 15f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** "Opus · 48 kHz · Stereo", from what the engine is actually playing; blank until it knows. */
+private fun DesktopAudioPipeline.qualityLine(): String {
+    val format = sourceFormat
+    val codec = format?.codec?.substringAfterLast('/')?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)?.let {
+        when (it) {
+            "opus" -> "Opus"
+            "flac" -> "FLAC"
+            "alac" -> "ALAC"
+            "mp4a.40.2", "aac", "mp4a" -> "AAC"
+            "mpeg", "mp3" -> "MP3"
+            else -> it.uppercase(Locale.ROOT)
+        }
+    }
+    val rate = (format?.sampleRateHz ?: decodedSampleRateHz)?.takeIf { it > 0 }
+        ?.let { "${"%.1f".format(Locale.ROOT, it / 1000f).removeSuffix(".0")} kHz" }
+    val channels = (format?.channels ?: decodedChannels)?.let { if (it == 1) "Mono" else if (it == 2) "Stereo" else "$it ch" }
+    return listOfNotNull(codec, rate, channels).joinToString(" · ")
+}
+
+private fun clock(ms: Long): String {
+    val total = (ms.coerceAtLeast(0) / 1000).toInt()
+    return "%d:%02d".format(total / 60, total % 60)
+}
+
+private val HardwareDevice.title: String
+    get() = when (this) {
+        HardwareDevice.CASSETTE -> "Cassette hardware mode"
+        HardwareDevice.REEL_TO_REEL -> "Reel-to-reel hardware mode"
+        HardwareDevice.TURNTABLE -> "Turntable hardware mode"
+    }
+
+/** Where the machine's cover hinges: the cassette door at the bottom, the dust cover at the back. */
+private val HardwareDevice.coverHinge: Hinge?
+    get() = when (this) {
+        HardwareDevice.CASSETTE -> Hinge.BOTTOM
+        HardwareDevice.TURNTABLE -> Hinge.TOP
+        HardwareDevice.REEL_TO_REEL -> null
+    }
+
+private val HardwareDevice.coverKey: String?
+    get() = when (this) {
+        HardwareDevice.CASSETTE -> "Door"
+        HardwareDevice.TURNTABLE -> "Cover"
+        HardwareDevice.REEL_TO_REEL -> null
+    }
+

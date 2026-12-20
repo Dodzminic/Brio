@@ -174,6 +174,7 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
     var effect by remember(open) { mutableStateOf(savedEffect) }
     var cassetteSkin by remember(open) { mutableStateOf(DesktopAnalogSkins.cassette.value) }
     var reelSkin by remember(open) { mutableStateOf(DesktopAnalogSkins.reel.value) }
+    var displayMode by remember(open) { mutableStateOf(DesktopHardwareMode.mode.value) }
     val dismiss = { DesktopNowPlayingStyle.pickerOpen.value = false }
     DesktopDialogPanel(onDismiss = dismiss, maxWidth = 780) {
         Column(Modifier.brioVerticalScroll().padding(horizontal = 24.dp, vertical = 20.dp)) {
@@ -254,6 +255,32 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
+            // Hardware Mode turns the chosen player into the whole machine; Standard keeps today's player.
+            if (style.hardwareDevice != null) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    DesktopStrings["d_display_mode", "Display"],
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DisplayMode.entries.forEach { option ->
+                        StyleChoice(
+                            title = option.label,
+                            selected = option == displayMode,
+                            onClick = { displayMode = option },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Text(
+                    displayMode.blurb,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DesktopSecondary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             Spacer(Modifier.height(14.dp))
             Text(
                 DesktopStrings["d_lyrics_effect", "Lyrics effect"],
@@ -290,6 +317,7 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
                     DesktopNowPlayingStyle.setLyricsEffect(effect)
                     DesktopAnalogSkins.setCassette(cassetteSkin)
                     DesktopAnalogSkins.setReel(reelSkin)
+                    DesktopHardwareMode.set(displayMode)
                     dismiss()
                 }) { Text(DesktopStrings["apply", "Apply"]) }
             }

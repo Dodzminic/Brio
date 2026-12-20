@@ -1,6 +1,7 @@
 package com.music.bitchord.desktop
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -89,6 +90,12 @@ internal fun DesktopCassetteArtwork(
     modifier: Modifier = Modifier,
     position: PlaybackPosition? = null,
     skinOverride: CassetteSkin? = null,
+    // Hardware Mode's deck: its own housing replaces the Deck skin's, the exchange runs on the 2 s
+    // timeline, and the deck reads [exchangeClock] to move its door with the cassette.
+    hardware: Boolean = false,
+    exchangeClock: Animatable<Float, AnimationVector1D>? = null,
+    // 0..1: how far the deck's eject has popped the seated cassette up out of its pocket.
+    ejected: () -> Float = { 0f },
 ) {
     val savedSkin by DesktopAnalogSkins.cassette.collectAsState()
     val skin = skinOverride ?: savedSkin
@@ -100,7 +107,8 @@ internal fun DesktopCassetteArtwork(
     var outgoing by remember { mutableStateOf<CassetteSnapshot?>(null) }
     var interruptedPose by remember { mutableStateOf<CassettePose?>(null) }
     var direction by remember { mutableStateOf(0) }
-    val exchange = remember { Animatable(1f) }
+    val ownClock = remember { Animatable(1f) }
+    val exchange = exchangeClock ?: ownClock
     var presentedKey by remember { mutableStateOf(frame.trackKey) }
     val seated by remember(reduced) {
         derivedStateOf { DesktopCassetteExchange.canSeek(exchange.value, reduced) }
@@ -174,9 +182,11 @@ internal fun DesktopCassetteArtwork(
                 exchange.snapTo(start)
                 history.latest = CassetteSnapshot(frame, frame.shown(), zeroRotation)
                 presentedKey = frame.trackKey
+                val fullMs = if (hardware) DesktopCassetteExchange.HARDWARE_MS else DesktopCassetteExchange.DURATION_MS
                 exchange.animateTo(1f, tween(
-                    ((if (reduced) 140 else DesktopCassetteExchange.DURATION_MS) * (1f - start))
-                        .toInt().coerceAtLeast(1), easing = LinearEasing,
+                    ((if (reduced) 140 else fullMs) * (1f - start)).toInt().coerceAtLeast(1),
+                    // The 2 s timeline applies to a whole exchange; one picked up midway runs straight on.
+                    easing = if (hardware && !reduced && start == 0f) DesktopCassetteExchange.hardwareEasing else LinearEasing,
                 ))
             } else {
                 history.latest = CassetteSnapshot(frame, frame.shown(), zeroRotation)
@@ -219,8 +229,9 @@ internal fun DesktopCassetteArtwork(
         }
     }
 
-    CassetteDeckFrame(skin == CassetteSkin.DECK, plain, frame.playing && !frame.preview, modifier) { frameModifier ->
-    BoxWithConstraints(frameModifier.clipToBounds(), contentAlignment = Alignment.Center) {
+    CassetteDeckFrame(!hardware && skin == CassetteSkin.DECK, plain, frame.playing && !frame.preview, modifier) { frameModifier ->
+    // In Hardware Mode the cassette can rise out of the deck's bay, so nothing clips it there.
+    BoxWithConstraints(if (hardware) frameModifier else frameModifier.clipToBounds(), contentAlignment = Alignment.Center) {
         val width = minOf(maxWidth * 0.96f, maxHeight * 0.92f * (CASSETTE_WIDTH / CASSETTE_HEIGHT))
         val height = width * (CASSETTE_HEIGHT / CASSETTE_WIDTH)
         // The receiver has the same fixed coordinate grid as the cassette and never inherits its pose.
@@ -284,6 +295,16 @@ internal fun DesktopCassetteArtwork(
                     cameraDistance = size.width * 1.4f
                     shape = RoundedCornerShape(15.dp)
                     shadowElevation = (4f + kotlin.math.abs(pose.y) * 18f) * density
+                }
+            } else {
+                val lift = ejected()
+                if (lift > 0f) {
+                    translationY = -0.075f * lift * size.height
+                    rotationX = -5f * lift
+                    transformOrigin = TransformOrigin(0.5f, 0.72f)
+                    cameraDistance = size.width * 1.4f
+                    shape = RoundedCornerShape(15.dp)
+                    shadowElevation = 6f * lift * density
                 }
             }
         }) {

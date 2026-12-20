@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -28,6 +29,26 @@ internal object DesktopReelExchange {
     const val MOUNT_START = 950f / DURATION_MS
     const val THREAD_START = 1250f / DURATION_MS
     const val SEATED_AT = 1f
+
+    /** Hardware Mode runs the same exchange over 2 s. */
+    const val HARDWARE_MS = 2_000
+
+    /**
+     * The master prompt's reel sequence over 2 s: reels coast to a stop (0–300 ms), transport releases
+     * and the tape leaves the path while the locks turn free (300–500), old reels lift off (500–850),
+     * empty spindles (850–1000), new reels mount (1000–1350), tape threads, locks turn shut and the
+     * transport engages (1350–2000).
+     */
+    val hardwareEasing: Easing = KeyframeEasing(
+        0f, 0f, 0.15f, TRANSFER_END, 0.25f, DISENGAGE_END, 0.425f, EMPTY_START,
+        0.50f, MOUNT_START, 0.675f, THREAD_START, 1f, 1f,
+    )
+
+    /** 0 locked, 1 turned free: the hub locks open before the old reels lift and close once the new ones seat. */
+    fun lockTurn(t: Float): Float {
+        if (t >= 1f) return 0f
+        return ease(t, TRANSFER_END, DISENGAGE_END) * (1f - ease(t, THREAD_START, THREAD_START + 0.1f))
+    }
     private val seated = ReelMountPose()
 
     fun outgoing(t: Float, reverse: Boolean = false, interrupted: ReelMountPose? = null): ReelMountPose {

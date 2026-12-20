@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 
 /** All travel is relative to the cassette's fixed seated bounds. */
@@ -29,6 +30,27 @@ internal object DesktopCassetteExchange {
     const val INSERT_START = 950f / DURATION_MS
     const val ENGAGE_START = 1250f / DURATION_MS
     const val SEATED_AT = 1f
+
+    /** Hardware Mode's deck runs the same exchange over 2 s, with a door to open and close. */
+    const val HARDWARE_MS = 2_000
+
+    /** The door starts to close here, once the new cassette is in; it is shut when the transport engages. */
+    const val DOOR_CLOSE_START = 0.77f
+
+    /**
+     * Spends Hardware Mode's 2 s on the master prompt's timeline: reels slow (0–200 ms), door opens
+     * while the cassette is released (200–500), old cassette out (500–850), new one in (850–1200),
+     * door closes (1200–1600), transport engages and the reels speed up (1600–2000).
+     */
+    val hardwareEasing: Easing = KeyframeEasing(0f, 0f, 0.10f, TRANSFER_END, 0.25f, RELEASE_END, 0.425f, EMPTY_START, 0.60f, DOOR_CLOSE_START, 0.80f, ENGAGE_START, 1f, 1f)
+
+    /** How far open the deck's door is during an exchange: opening on release, shut before engaging. */
+    fun doorOpenness(progress: Float): Float {
+        if (progress >= 1f) return 0f
+        val open = ease(progress, TRANSFER_END, RELEASE_END)
+        val close = ease(progress, DOOR_CLOSE_START, ENGAGE_START)
+        return open * (1f - close)
+    }
 
     private val seated = CassettePose()
 

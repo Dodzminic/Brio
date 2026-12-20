@@ -1,6 +1,12 @@
 package com.music.bitchord.desktop
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -81,6 +87,10 @@ internal fun DesktopReelToReelArtwork(
     modifier: Modifier = Modifier,
     position: PlaybackPosition? = null,
     skinOverride: ReelSkin? = null,
+    // Hardware Mode's deck: its own housing replaces the Master Deck's, the exchange runs on the 2 s
+    // timeline with visible hub locks, and the deck reads [exchangeClock] to know a change is under way.
+    hardware: Boolean = false,
+    exchangeClock: Animatable<Float, AnimationVector1D>? = null,
 ) {
     val savedSkin by DesktopAnalogSkins.reel.collectAsState()
     val skin = skinOverride ?: savedSkin
@@ -89,7 +99,8 @@ internal fun DesktopReelToReelArtwork(
     val visible = rememberIsForeground()
     val live by rememberUpdatedState(frame)
     val history = remember { ReelHistory(frame) }
-    val exchange = remember { Animatable(1f) }
+    val ownClock = remember { Animatable(1f) }
+    val exchange = exchangeClock ?: ownClock
     var outgoing by remember { mutableStateOf<ReelSnapshot?>(null) }
     var outgoingPose by remember { mutableStateOf<ReelMountPose?>(null) }
     var outgoingThread by remember { mutableStateOf(1f) }
@@ -163,9 +174,11 @@ internal fun DesktopReelToReelArtwork(
                 exchange.snapTo(start)
                 history.latest = ReelSnapshot(frame, frame.shown(), stillReels)
                 presentedKey = frame.trackKey
+                val fullMs = if (hardware) DesktopReelExchange.HARDWARE_MS else DesktopReelExchange.DURATION_MS
                 exchange.animateTo(1f, tween(
-                    ((if (reduced) 140 else DesktopReelExchange.DURATION_MS) * (1 - start))
-                        .toInt().coerceAtLeast(1), easing = LinearEasing,
+                    ((if (reduced) 140 else fullMs) * (1 - start)).toInt().coerceAtLeast(1),
+                    // The 2 s timeline applies to a whole exchange; one picked up midway runs straight on.
+                    easing = if (hardware && !reduced && start == 0f) DesktopReelExchange.hardwareEasing else LinearEasing,
                 ))
             } else {
                 history.latest = ReelSnapshot(frame, frame.shown(), stillReels)
@@ -209,14 +222,17 @@ internal fun DesktopReelToReelArtwork(
         }
     }
 
-    CompositionLocalProvider(LocalReelLook provides ReelLook(skin, plain)) {
-    ReelMasterDeckFrame(skin == ReelSkin.MASTER_DECK, plain, frame.playing && !frame.preview, modifier) { frameModifier ->
-    BoxWithConstraints(frameModifier.clipToBounds(), contentAlignment = Alignment.Center) {
+    // The Hardware Mode deck is a metal machine: the Clear skin's plastic reels become Reference's aluminium ones.
+    val look = if (hardware && skin == ReelSkin.CLEAR) ReelSkin.REFERENCE else skin
+    CompositionLocalProvider(LocalReelLook provides ReelLook(look, plain)) {
+    ReelMasterDeckFrame(!hardware && skin == ReelSkin.MASTER_DECK, plain, frame.playing && !frame.preview, modifier) { frameModifier ->
+    // In Hardware Mode the reels lift off the open panel, so nothing clips them there.
+    BoxWithConstraints(if (hardware) frameModifier else frameModifier.clipToBounds(), contentAlignment = Alignment.Center) {
         val g = DesktopReelGeometry
         val width = minOf(maxWidth * 0.98f, maxHeight * 0.90f * (g.WIDTH / g.HEIGHT))
         val height = width * (g.HEIGHT / g.WIDTH)
         Box(Modifier.size(width, height)) {
-            Canvas(Modifier.fillMaxSize()) { drawOpenReelTransport() }
+            Canvas(Modifier.fillMaxSize()) { drawOpenReelTransport(plate = !hardware) }
             val isCurrent = presentedKey == frame.trackKey
             val shownFrame = if (isCurrent) frame else history.latest.frozenFrame()
 
@@ -257,6 +273,15 @@ internal fun DesktopReelToReelArtwork(
                     if (reduced) ReelMountPose(opacity = t) else DesktopReelExchange.incoming(t, reverse)
                 }, { if (isCurrent) rewindRotation() else history.latest.rotation },
                     seated && isCurrent && rewindStart == null && frame.onScrub != null, { scrubbing = it })
+            }
+            if (hardware) {
+                // The hub locks stay on the spindles: turned free, the reels lift past them.
+                Canvas(Modifier.fillMaxSize()) {
+                    val turn = if (reduced) 0f else DesktopReelExchange.lockTurn(exchange.value)
+                    scale(size.width / g.WIDTH, size.height / g.HEIGHT, Offset.Zero) {
+                        for (hub in listOf(g.leftHub, g.rightHub)) drawHubLock(Offset(hub.x, hub.y), turn)
+                    }
+                }
             }
             if (scrubbing) {
                 val seconds = (shownFrame.shown().coerceIn(0f, 1f) * shownFrame.durationMs / 1000).toLong()
@@ -461,4 +486,25 @@ private fun MetalOpenReel(look: ReelLook, frame: PlayerArtworkFrame, diameter: D
         }
         Canvas(Modifier.fillMaxSize()) { drawMetalReelHub(metal) }
     }
+}
+
+/** A three-eared reel lock; a 60° turn lines its ears up with the reel's slots so the reel lifts off. */
+private fun DrawScope.drawHubLock(center: Offset, turn: Float) {
+    rotate(turn * 60f, center) {
+        for (i in 0 until 3) {
+            rotate(i * 120f, center) {
+                drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(center.x - 5f, center.y - 25f), Size(10f, 17f), CornerRadius(4f))
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(Color(0xFFE2E0DC), Color(0xFF77757A)), center.y - 26f, center.y - 9f),
+                    Offset(center.x - 4.2f, center.y - 26f), Size(8.4f, 16f), CornerRadius(3.6f),
+                )
+            }
+        }
+    }
+    drawCircle(Color.Black.copy(alpha = 0.5f), 12.5f, center + Offset(0f, 1.5f))
+    drawCircle(
+        Brush.sweepGradient(listOf(Color(0xFFE4E2DE), Color(0xFF5E5C62), Color(0xFFD2D0CC), Color(0xFF66646A), Color(0xFFE4E2DE)), center),
+        11f, center,
+    )
+    drawCircle(Color(0xFF2B2A2F), 4f, center)
 }
