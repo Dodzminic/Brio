@@ -696,6 +696,8 @@ if (targetOs == "windows" && hostIsWindows) {
             tasks.matching { it.name == installer }.configureEach {
                 dependsOn(distributable)
                 (this as org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask).appImage.set(image)
+                // Compose passes --icon only when it builds the image itself; without it the installer gets jpackage's default icon.
+                freeArgs.addAll("--icon", project.file("packaging/icons/AppIcon.ico").absolutePath)
             }
         }
     }
