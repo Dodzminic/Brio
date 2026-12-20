@@ -31,13 +31,22 @@ internal object DesktopHardwareSounds {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clips = ConcurrentHashMap<HardwareSound, Clip>()
 
+    // The level the cached clips were made at; a new volume remakes them.
+    @Volatile private var clipLevel = -1
+
     fun play(sound: HardwareSound) {
         if (!DesktopHardwareMode.soundEffects.value) return
         // Exclusive output belongs to the music alone.
         if (DesktopAudioDevices.exclusive.value) return
         scope.launch {
             runCatching {
-                val clip = clips.getOrPut(sound) { open(sound) }
+                val level = DesktopHardwareMode.soundLevel.value
+                if (level != clipLevel) {
+                    clipLevel = level
+                    clips.values.forEach { runCatching { it.close() } }
+                    clips.clear()
+                }
+                val clip = clips.getOrPut(sound) { open(sound, level / 100f) }
                 clip.stop()
                 clip.framePosition = 0
                 clip.start()
@@ -45,8 +54,8 @@ internal object DesktopHardwareSounds {
         }
     }
 
-    private fun open(sound: HardwareSound): Clip {
-        val samples = synthesize(sound)
+    private fun open(sound: HardwareSound, level: Float): Clip {
+        val samples = synthesize(sound, level)
         val bytes = ByteArray(samples.size * 2)
         samples.forEachIndexed { i, s ->
             bytes[i * 2] = (s.toInt() and 0xFF).toByte()
@@ -57,8 +66,8 @@ internal object DesktopHardwareSounds {
         }
     }
 
-    /** Mono 16-bit PCM for [sound], peaking at [LEVEL] of full scale. */
-    fun synthesize(sound: HardwareSound): ShortArray {
+    /** Mono 16-bit PCM for [sound], peaking at [level] of full scale. */
+    fun synthesize(sound: HardwareSound, level: Float = LEVEL): ShortArray {
         val noise = Random(sound.ordinal + 7)
         val raw = when (sound) {
             // A short, bright key click.
@@ -78,7 +87,7 @@ internal object DesktopHardwareSounds {
             }
         }
         val peak = raw.maxOf { kotlin.math.abs(it) }.coerceAtLeast(1e-6f)
-        return ShortArray(raw.size) { (raw[it] / peak * LEVEL * Short.MAX_VALUE).toInt().toShort() }
+        return ShortArray(raw.size) { (raw[it] / peak * level.coerceIn(0f, 1f) * Short.MAX_VALUE).toInt().toShort() }
     }
 
     private inline fun render(seconds: Float, wave: (Float) -> Float): FloatArray =

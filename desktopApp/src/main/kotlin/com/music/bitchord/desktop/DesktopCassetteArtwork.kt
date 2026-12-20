@@ -100,7 +100,7 @@ internal fun DesktopCassetteArtwork(
     ejected: () -> Float = { 0f },
 ) {
     val savedSkin by DesktopAnalogSkins.cassette.collectAsState()
-    val skin = skinOverride ?: savedSkin
+    val skin = skinOverride ?: LocalHardwareLook.current?.cassette ?: savedSkin
     val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
     val reduced = frame.reducedMotion || LocalReduceMotion.current
     val visible = rememberIsForeground()

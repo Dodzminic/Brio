@@ -123,4 +123,22 @@ internal object DesktopHardwareMode {
         persistence.saveString(KEY_SOUNDS, if (on) "on" else "off")
         _soundEffects.value = on
     }
+
+    private const val KEY_SOUND_LEVEL = "hardware_sound_level"
+    private val _soundLevel = MutableStateFlow(persistence.string(KEY_SOUND_LEVEL)?.toIntOrNull()?.coerceIn(0, 100) ?: 25)
+
+    /** How loud the mechanical sounds are, in percent of full scale. 25 unless changed. */
+    val soundLevel: StateFlow<Int> = _soundLevel
+
+    fun setSoundLevel(percent: Int) {
+        val value = percent.coerceIn(0, 100)
+        persistence.saveString(KEY_SOUND_LEVEL, value.toString())
+        _soundLevel.value = value
+    }
 }
+
+/** The Player style dialog's unsaved choices, shown on the preview machine before Apply. */
+internal class HardwareLook(val cassette: CassetteSkin, val reel: ReelSkin, val glass: CoverGlass, val speed: HardwareSpeed)
+
+/** Set only around the dialog's preview; everywhere else the saved settings apply. */
+internal val LocalHardwareLook = androidx.compose.runtime.compositionLocalOf<HardwareLook?> { null }

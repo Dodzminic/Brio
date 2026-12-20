@@ -349,7 +349,7 @@ private const val BADGE_SIZE_BUMP = 0.5f
  * shimmer while a lossless source is still being looked for.
  */
 @Composable
-internal fun PlaybackQualityLabel(
+fun PlaybackQualityLabel(
     song: Song,
     isLoading: Boolean,
     modifier: Modifier = Modifier,

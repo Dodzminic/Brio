@@ -131,6 +131,8 @@ internal class HardwarePlayerArgs(
     val lyrics: List<LyricLine>?,
     val lyricsUnavailable: Boolean,
     val sidePanel: @Composable (DesktopSidePanel, Song) -> Unit,
+    /** Drawn in the Player style dialog: no tutorial, drawer or handle, and nothing it does reaches the engine. */
+    val preview: Boolean = false,
 )
 
 /** The machine is laid out in these units and scaled to the window, so it never stretches. */
@@ -149,36 +151,49 @@ internal fun DesktopHardwarePlayer(args: HardwarePlayerArgs, device: HardwareDev
     val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
     val reduced = LocalReduceMotion.current
     var panel by remember { mutableStateOf<DesktopSidePanel?>(null) }
-    Box(
-        modifier.fillMaxSize().background(
-            Brush.radialGradient(listOf(Color(0xFF242327), Color(0xFF0C0C0E)), radius = 1_800f),
-        ),
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val width = minOf(maxWidth * 0.95f, maxHeight * 0.88f * (MACHINE_W / layoutFor(device).height))
-            Machine(args, device, plain, reduced, width, panel) { panel = if (panel == it) null else it }
+    Box(modifier.fillMaxSize().background(Color(0xFF0C0C0E))) {
+        // The room the machine sits in: the cover's own colours, dimmed well down and darkened toward
+        // the edges like a spotlight on a shelf. Performance mode keeps the plain gradient.
+        if (!plain) {
+            com.music.bitchord.ui.player.ArtworkMeshBackdrop(
+                com.music.bitchord.ui.player.rememberArtworkMesh(args.song.thumbnailUrl),
+                Modifier.fillMaxSize(),
+            )
         }
-        // The Queue slides over the right edge, so opening it never shrinks the machine.
-        // Keeps the last panel drawn while it slides away.
-        val shownPanel = remember { arrayOfNulls<DesktopSidePanel>(1) }.also { if (panel != null) it[0] = panel }[0]
-        AnimatedVisibility(
-                visible = panel != null,
-                modifier = Modifier.align(Alignment.CenterEnd),
-                enter = expandHorizontally() + fadeIn(),
-                exit = shrinkHorizontally() + fadeOut(),
-            ) {
-                Box(Modifier.width(380.dp).fillMaxHeight().background(Color(0xFF101012)).padding(top = 28.dp)) {
-                    shownPanel?.let { args.sidePanel(it, args.song) }
-                }
+        Box(
+            Modifier.fillMaxSize().background(
+                if (plain) {
+                    Brush.radialGradient(listOf(Color(0xFF242327), Color(0xFF0C0C0E)), radius = 1_800f)
+                } else {
+                    Brush.radialGradient(
+                        0f to Color.Black.copy(alpha = 0.42f),
+                        0.7f to Color.Black.copy(alpha = 0.72f),
+                        1f to Color.Black.copy(alpha = 0.9f),
+                        radius = 1_600f,
+                    )
+                },
+            ),
+        )
+        // The source switch and the Player style dialog change machines: the new one fades in.
+        androidx.compose.animation.Crossfade(device, animationSpec = tween(if (reduced) 0 else 380), label = "machine") { shown ->
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val width = minOf(maxWidth * 0.95f, maxHeight * 0.88f * (MACHINE_W / layoutFor(shown).height))
+                Machine(args, shown, plain, reduced, width, panel) { panel = if (panel == it) null else it }
             }
+        }
+        if (!args.preview) HardwareDrawer(
+            panel, plain, "${args.song.title} · ${args.song.artist}", Modifier.align(Alignment.CenterEnd), onClose = { panel = null },
+        ) {
+            args.sidePanel(it, args.song)
+        }
         val seen by DesktopHardwareMode.tutorialsSeen.collectAsState()
-        if (device !in seen) {
+        if (!args.preview && device !in seen) {
             HardwareTutorial(device, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp)) {
                 DesktopHardwareMode.markTutorialSeen(device)
             }
         }
         // Decorative, matching the standard player's sheet handle.
-        Box(
+        if (!args.preview) Box(
             Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(44.dp, 5.dp)
                 .background(Color.White.copy(alpha = 0.35f), RoundedCornerShape(3.dp)),
         )
@@ -361,7 +376,8 @@ private fun Machine(
     val previousKey = args.queue.getOrNull(args.queueIndex - 1)?.let { it.queueEntryId ?: it.videoId }
     val nextKey = args.queue.getOrNull(args.queueIndex + 1)?.let { it.queueEntryId ?: it.videoId }
     // Instant changes songs without the mechanism; Quick and Authentic set how long it takes.
-    val speed by DesktopHardwareMode.speed.collectAsState()
+    val savedSpeed by DesktopHardwareMode.speed.collectAsState()
+    val speed = LocalHardwareLook.current?.speed ?: savedSpeed
     val still = reduced || speed == HardwareSpeed.INSTANT
     val transition = rememberMechanicalTransition(trackKey, previousKey, nextKey, still, speed.ms)
     // The cassette or reel exchange is the deck's clock: the door moves with the cassette it lets through.
@@ -478,7 +494,8 @@ private fun Machine(
         }
         val door: @Composable () -> Unit = {
             device.coverHinge?.let { hinge ->
-                val glass by DesktopHardwareMode.glass.collectAsState()
+                val savedGlass by DesktopHardwareMode.glass.collectAsState()
+                val glass = LocalHardwareLook.current?.glass ?: savedGlass
                 HingedCover(
                     doorOpen, hinge, plain,
                     Spot(layout.bay.x + 6f, layout.bay.y + 6f, layout.bay.w - 12f, layout.bay.h - 12f).place(),
@@ -557,18 +574,6 @@ private fun Machine(
                 },
                 "Cue lever", spot.place(), vertical = true,
             )
-        }
-        if (device == HardwareDevice.BOOMBOX) {
-            // The source switch is real: Reel and Disc turn the player into those machines.
-            val sources = listOf("Disc" to DesktopPlayerStyle.TURNTABLE, "Reel" to DesktopPlayerStyle.REEL_TO_REEL, "Cassette" to DesktopPlayerStyle.CASSETTE)
-            HardwareSwitch(
-                sources.map { it.first }, sources.lastIndex,
-                { if (it != sources.lastIndex) DesktopNowPlayingStyle.set(sources[it].second) },
-                "Source", Spot(398f, 486f, 36f, 86f).place(), vertical = true,
-            )
-            sources.reversed().forEachIndexed { row, (label, _) ->
-                HardwareLabel(label, x(20f), Modifier.offset(x(462f), x(484f + row * 28f)), color = if (row == 0) HardwareColors.amber else HardwareColors.label)
-            }
         }
         InfoDisplay(args, frame, changing, showLyrics, layout.display.place())
 
@@ -753,9 +758,32 @@ private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, cha
                 }
             }
             PlayerArtworkSeekTrack(frame, Modifier.fillMaxWidth().height(u * 26f))
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(clock(args.position.positionMs), color = Color(0xFFE4E1DA), fontSize = (u.value * 15f).sp)
-                Spacer(Modifier.weight(1f))
+                // The same Lossless / Hi-Res / looking-for-lossless badge the other players show; the preview's pretend song has none.
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (!args.preview) {
+                        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color(0xFFE4E1DA)) {
+                            val stats by com.music.bitchord.data.NerdStats.current.collectAsState()
+                            val racing by com.music.bitchord.data.NerdStats.racingLossless.collectAsState()
+                            val plainStream = stats?.let { !it.isLossless && !it.isDolbyAtmos && !it.isHiQuality } == true &&
+                                args.song.videoId !in racing && !args.isLoading
+                            if (plainStream) {
+                                // The shared badge stays blank for an ordinary stream; the machine's display names it instead.
+                                val s = stats!!
+                                Text(
+                                    listOfNotNull(com.music.bitchord.data.NerdStats.codecLabel(s.mimeType), s.bitrateKbps?.let { "$it kbps" }).joinToString(" · ").uppercase(),
+                                    color = Color(0xFFE4E1DA).copy(alpha = 0.7f),
+                                    fontSize = (u.value * 13f).sp,
+                                    letterSpacing = (u.value * 1f).sp,
+                                    maxLines = 1,
+                                )
+                            } else {
+                                com.music.bitchord.ui.player.PlaybackQualityLabel(args.song, args.isLoading)
+                            }
+                        }
+                    }
+                }
                 Text(clock(args.durationMs), color = Color(0xFFE4E1DA), fontSize = (u.value * 15f).sp)
             }
         }
@@ -915,7 +943,7 @@ private fun HardwareTutorial(device: HardwareDevice, modifier: Modifier, onDone:
 
 /**
  * The boombox's fixed parts, drawn once and cached: the carrying handle, both speakers behind their
- * grilles, the well under the transport keys, the headphone socket and the source lamps. In machine
+ * grilles, the well under the transport keys and the headphone socket. In machine
  * units of the 1600-wide grid.
  */
 @Composable
@@ -978,10 +1006,6 @@ private fun BoomboxBody(plain: Boolean, modifier: Modifier) {
                 val jack = Offset(u(1100f), u(528f))
                 drawCircle(chrome(506f, 550f), u(22f), jack)
                 drawCircle(Color(0xFF050506), u(12f), jack)
-                // Source lamps: Cassette lit.
-                listOf(0, 1, 2).forEach { row ->
-                    drawCircle(if (row == 0) HardwareColors.amber else Color(0xFF3A393D), u(5f), Offset(u(450f), u(494f + row * 28f)))
-                }
             }
         },
     )

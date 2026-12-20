@@ -420,7 +420,8 @@ class DesktopPlaybackEngine(
                         DesktopLiveResolution(better)
                     }
                     better == null && pending.isActive -> {
-                        // Not ready in time: start now, and let it take over only by the usual rules.
+                        // Not ready in time: start now. It is not swapped in mid-song (see midSongAllowed); the
+                        // search ends with the song.
                         DesktopTrackLog.log("better copy of '${song.title}' not ready in ${DesktopQualityUpgrade.WAIT_MS / 1000}s; starting on what was found")
                         live
                     }

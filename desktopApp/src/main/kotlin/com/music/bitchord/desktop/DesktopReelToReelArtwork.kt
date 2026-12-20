@@ -95,7 +95,7 @@ internal fun DesktopReelToReelArtwork(
     exchangeClock: Animatable<Float, AnimationVector1D>? = null,
 ) {
     val savedSkin by DesktopAnalogSkins.reel.collectAsState()
-    val skin = skinOverride ?: savedSkin
+    val skin = skinOverride ?: LocalHardwareLook.current?.reel ?: savedSkin
     val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
     val reduced = frame.reducedMotion || LocalReduceMotion.current
     val visible = rememberIsForeground()
