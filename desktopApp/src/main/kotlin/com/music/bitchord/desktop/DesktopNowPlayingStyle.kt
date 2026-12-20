@@ -175,6 +175,9 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
     var cassetteSkin by remember(open) { mutableStateOf(DesktopAnalogSkins.cassette.value) }
     var reelSkin by remember(open) { mutableStateOf(DesktopAnalogSkins.reel.value) }
     var displayMode by remember(open) { mutableStateOf(DesktopHardwareMode.mode.value) }
+    var hardwareSpeed by remember(open) { mutableStateOf(DesktopHardwareMode.speed.value) }
+    var coverGlass by remember(open) { mutableStateOf(DesktopHardwareMode.glass.value) }
+    var mechanicalSounds by remember(open) { mutableStateOf(DesktopHardwareMode.soundEffects.value) }
     val dismiss = { DesktopNowPlayingStyle.pickerOpen.value = false }
     DesktopDialogPanel(onDismiss = dismiss, maxWidth = 780) {
         Column(Modifier.brioVerticalScroll().padding(horizontal = 24.dp, vertical = 20.dp)) {
@@ -280,6 +283,23 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
                     color = DesktopSecondary,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                if (displayMode == DisplayMode.HARDWARE) {
+                    HardwareChoiceRow(
+                        "Song change", HardwareSpeed.entries.map { it.label }, hardwareSpeed.ordinal,
+                        { hardwareSpeed = HardwareSpeed.entries[it] }, hardwareSpeed.blurb,
+                    )
+                    if (style.hardwareDevice != HardwareDevice.REEL_TO_REEL) {
+                        HardwareChoiceRow(
+                            "Cover glass", CoverGlass.entries.map { it.label }, coverGlass.ordinal,
+                            { coverGlass = CoverGlass.entries[it] }, coverGlass.blurb,
+                        )
+                    }
+                    HardwareChoiceRow(
+                        "Mechanical sounds", listOf("Off", "On"), if (mechanicalSounds) 1 else 0,
+                        { mechanicalSounds = it == 1 },
+                        "Clicks and clunks at a quarter of full volume. They stay silent with WASAPI Exclusive.",
+                    )
+                }
             }
             Spacer(Modifier.height(14.dp))
             Text(
@@ -318,6 +338,9 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
                     DesktopAnalogSkins.setCassette(cassetteSkin)
                     DesktopAnalogSkins.setReel(reelSkin)
                     DesktopHardwareMode.set(displayMode)
+                    DesktopHardwareMode.setSpeed(hardwareSpeed)
+                    DesktopHardwareMode.setGlass(coverGlass)
+                    DesktopHardwareMode.setSoundEffects(mechanicalSounds)
                     dismiss()
                 }) { Text(DesktopStrings["apply", "Apply"]) }
             }
@@ -356,4 +379,18 @@ private fun StyleChoice(title: String, selected: Boolean, onClick: () -> Unit, m
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** One of Hardware Mode's options: a title, a row of choices and a line on the chosen one. */
+@Composable
+private fun HardwareChoiceRow(title: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit, blurb: String) {
+    Spacer(Modifier.height(14.dp))
+    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEachIndexed { index, label ->
+            StyleChoice(title = label, selected = index == selected, onClick = { onSelect(index) }, modifier = Modifier.weight(1f))
+        }
+    }
+    Text(blurb, style = MaterialTheme.typography.bodyMedium, color = DesktopSecondary, modifier = Modifier.padding(top = 8.dp))
 }

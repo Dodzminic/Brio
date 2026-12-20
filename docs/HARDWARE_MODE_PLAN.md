@@ -12,12 +12,12 @@ Every phase ends with build, tests, a live dev copy for the owner, and explicit 
 | 1 | Shared foundation + Standard / Hardware switch | Approved 2026-12-20 |
 | 2 | Cassette hardware | Approved 2026-12-20 |
 | 3 | Reel-to-reel hardware | Approved 2026-12-20 |
-| 4 | Turntable hardware | Approved 2026-12-20 (owner delegated approval) |
-| 5 | Mechanical sound effects (off by default) | Not started |
-| 6 | Animation polish, presets, playback coordination | Not started |
-| 7 | First-time tutorials | Not started |
-| 8 | Settings and skin integration | Not started |
-| 9 | Performance and regression testing | Not started |
+| 4 | Turntable hardware | Approved 2026-12-20 |
+| 5 | Mechanical sound effects (off by default) | Built 2026-12-20, owner to check |
+| 6 | Animation polish, presets, playback coordination | Built 2026-12-20, owner to check |
+| 7 | First-time tutorials | Built 2026-12-20, owner to check |
+| 8 | Settings and skin integration | Built 2026-12-20, owner to check |
+| 9 | Performance and regression testing | Built 2026-12-20, owner to check |
 | 10 | Boombox (separate milestone, needs its own go-ahead) | Not authorised |
 
 ## Approved decisions
@@ -208,3 +208,26 @@ Everything from Phase 1 on.
 - Checked on screen: playing, cover open, cue up (paused), record change with the cover closed.
 - Known limits: the shared tonearm keeps its own drawing (straight arm, not the mockup's S-arm) so
   the phone's turntable is unchanged; the outgoing record passes over the rear hinges as it leaves.
+
+## Phases 5–9 notes (built 2026-12-20, while the owner was away)
+
+The owner delegated approval of phases 4–9 for this run; the Boombox (phase 10) waits for their
+explicit go.
+
+- **5 Sounds** (`DesktopHardwareSounds.kt`): key click, latch (cover/door) and a transport hum on
+  a song change. Synthesized in code, no downloaded assets. Off by default, peak 25 % of full scale,
+  each on its own short Java Sound clip opened off the UI thread. Silent with WASAPI Exclusive on, so
+  no competing output is opened. The music stream is never touched.
+- **6 Presets** (`HardwareSpeed`): Instant (no mechanism), Quick 0.9 s, Authentic 2 s. All three
+  machines take the length from the preset; the music never waits for any of them.
+- **7 Guides**: three tips per machine, shown once and saved per machine after Got it
+  (`hardware_tutorial_<MACHINE>`).
+- **8 Settings**: Player style → Display Hardware now offers Song change, Cover glass (Clear / Smoked
+  / Frosted; hidden for the reel, which has no cover) and Mechanical sounds. Saved as
+  `hardware_speed`, `hardware_glass`, `hardware_sounds`.
+- **9 Performance**: the door and dust cover read their opening while drawing, so a moving cover
+  redraws only itself; machine labels never shrink below 8 sp in a small window.
+- Checked on screen: the guide and Got it, Next with the cover open and closed, Quick + Frosted,
+  the options saved and restored, then put back to Authentic + Smoked.
+- Not checked: the sounds by ear (no audio capture here); WASAPI Exclusive silence (by code only);
+  150 % display scaling.

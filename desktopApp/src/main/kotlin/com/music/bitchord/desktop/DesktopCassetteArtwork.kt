@@ -93,6 +93,8 @@ internal fun DesktopCassetteArtwork(
     // Hardware Mode's deck: its own housing replaces the Deck skin's, the exchange runs on the 2 s
     // timeline, and the deck reads [exchangeClock] to move its door with the cassette.
     hardware: Boolean = false,
+    // Hardware Mode's change length, from its Quick or Authentic preset.
+    hardwareMs: Int = 2_000,
     exchangeClock: Animatable<Float, AnimationVector1D>? = null,
     // 0..1: how far the deck's eject has popped the seated cassette up out of its pocket.
     ejected: () -> Float = { 0f },
@@ -182,7 +184,7 @@ internal fun DesktopCassetteArtwork(
                 exchange.snapTo(start)
                 history.latest = CassetteSnapshot(frame, frame.shown(), zeroRotation)
                 presentedKey = frame.trackKey
-                val fullMs = if (hardware) DesktopCassetteExchange.HARDWARE_MS else DesktopCassetteExchange.DURATION_MS
+                val fullMs = if (hardware) hardwareMs else DesktopCassetteExchange.DURATION_MS
                 exchange.animateTo(1f, tween(
                     ((if (reduced) 140 else fullMs) * (1f - start)).toInt().coerceAtLeast(1),
                     // The 2 s timeline applies to a whole exchange; one picked up midway runs straight on.

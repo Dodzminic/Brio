@@ -9,6 +9,20 @@ internal enum class DisplayMode(val label: String, val blurb: String) {
     HARDWARE("Hardware", "The player becomes the machine: its keys, knob and display are the controls"),
 }
 
+/** How long a machine takes to change songs. The music never waits for any of them. */
+internal enum class HardwareSpeed(val label: String, val blurb: String, val ms: Int) {
+    INSTANT("Instant", "Songs change at once, without the mechanism", 0),
+    QUICK("Quick", "A brisk change, under a second", 900),
+    AUTHENTIC("Authentic", "The full mechanical change, about two seconds", 2_000),
+}
+
+/** The acrylic of a cassette door or dust cover. */
+internal enum class CoverGlass(val label: String, val blurb: String) {
+    CLEAR("Clear", "Nearly invisible acrylic with a bright edge"),
+    SMOKED("Smoked", "Lightly tinted, as on most decks"),
+    FROSTED("Frosted", "Milky acrylic that softens what is behind it"),
+}
+
 /** The machines Hardware Mode can draw. */
 internal enum class HardwareDevice { CASSETTE, REEL_TO_REEL, TURNTABLE }
 
@@ -48,5 +62,46 @@ internal object DesktopHardwareMode {
         if (open == _turntableCover.value) return
         persistence.saveString(KEY_TURNTABLE_COVER, if (open) "open" else "closed")
         _turntableCover.value = open
+    }
+
+    private const val KEY_SPEED = "hardware_speed"
+    private val _speed = MutableStateFlow(DesktopAnalogSkins.parse(persistence.string(KEY_SPEED), HardwareSpeed.AUTHENTIC))
+    val speed: StateFlow<HardwareSpeed> = _speed
+
+    fun setSpeed(speed: HardwareSpeed) {
+        persistence.saveString(KEY_SPEED, speed.name)
+        _speed.value = speed
+    }
+
+    private val _tutorialsSeen = MutableStateFlow(
+        HardwareDevice.entries.filter { persistence.string("hardware_tutorial_${it.name}") == "seen" }.toSet(),
+    )
+
+    /** Machines whose first-time guide the listener has already dismissed. */
+    val tutorialsSeen: StateFlow<Set<HardwareDevice>> = _tutorialsSeen
+
+    fun markTutorialSeen(device: HardwareDevice) {
+        persistence.saveString("hardware_tutorial_${device.name}", "seen")
+        _tutorialsSeen.value = _tutorialsSeen.value + device
+    }
+
+    private const val KEY_GLASS = "hardware_glass"
+    private val _glass = MutableStateFlow(DesktopAnalogSkins.parse(persistence.string(KEY_GLASS), CoverGlass.SMOKED))
+    val glass: StateFlow<CoverGlass> = _glass
+
+    fun setGlass(glass: CoverGlass) {
+        persistence.saveString(KEY_GLASS, glass.name)
+        _glass.value = glass
+    }
+
+    private const val KEY_SOUNDS = "hardware_sounds"
+    private val _soundEffects = MutableStateFlow(persistence.string(KEY_SOUNDS) == "on")
+
+    /** Mechanical sound effects: off unless the listener turns them on. */
+    val soundEffects: StateFlow<Boolean> = _soundEffects
+
+    fun setSoundEffects(on: Boolean) {
+        persistence.saveString(KEY_SOUNDS, if (on) "on" else "off")
+        _soundEffects.value = on
     }
 }

@@ -101,6 +101,21 @@ class DesktopHardwareModeTest {
     }
 
     @Test
+    fun mechanicalSoundsPeakAtAQuarterOfFullScale() {
+        HardwareSound.entries.forEach { sound ->
+            val peak = DesktopHardwareSounds.synthesize(sound).maxOf { kotlin.math.abs(it.toInt()) }
+            assertEquals((Short.MAX_VALUE * DesktopHardwareSounds.LEVEL).toInt(), peak, sound.name)
+        }
+    }
+
+    @Test
+    fun songChangePresetsGetLongerAndInstantSkipsTheMechanism() {
+        assertEquals(0, HardwareSpeed.INSTANT.ms)
+        assertEquals(true, HardwareSpeed.QUICK.ms in 700..1_000)
+        assertEquals(MechanicalTiming.AUTHENTIC_MS, HardwareSpeed.AUTHENTIC.ms)
+    }
+
+    @Test
     fun theKnobStepsOnItsDetentsAndStopsAtBothEnds() {
         assertEquals(0.52f, KnobTravel.step(0.5f, 1, 50), 1e-4f)
         assertEquals(1f, KnobTravel.step(0.99f, 5, 50))

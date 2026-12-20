@@ -101,6 +101,7 @@ internal fun rememberMechanicalTransition(
     previousKey: String?,
     nextKey: String?,
     reduced: Boolean,
+    durationMs: Int = MechanicalTiming.AUTHENTIC_MS,
 ): MechanicalTransition {
     val transition = remember { MechanicalTransition() }
     val neighbours = remember { arrayOf<String?>(null, null, null) }
@@ -112,7 +113,7 @@ internal fun rememberMechanicalTransition(
         if (oldKey == null || oldKey == trackKey) return@LaunchedEffect
         transition.run(
             MechanicalTiming.directionOf(trackKey, oldPrevious, oldNext),
-            if (reduced) 0 else MechanicalTiming.AUTHENTIC_MS,
+            if (reduced) 0 else durationMs,
         )
     }
     // The neighbours move while a track plays (queue edits), so keep them current between changes;

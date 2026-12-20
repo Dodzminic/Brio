@@ -90,6 +90,8 @@ internal fun DesktopReelToReelArtwork(
     // Hardware Mode's deck: its own housing replaces the Master Deck's, the exchange runs on the 2 s
     // timeline with visible hub locks, and the deck reads [exchangeClock] to know a change is under way.
     hardware: Boolean = false,
+    // Hardware Mode's change length, from its Quick or Authentic preset.
+    hardwareMs: Int = 2_000,
     exchangeClock: Animatable<Float, AnimationVector1D>? = null,
 ) {
     val savedSkin by DesktopAnalogSkins.reel.collectAsState()
@@ -174,7 +176,7 @@ internal fun DesktopReelToReelArtwork(
                 exchange.snapTo(start)
                 history.latest = ReelSnapshot(frame, frame.shown(), stillReels)
                 presentedKey = frame.trackKey
-                val fullMs = if (hardware) DesktopReelExchange.HARDWARE_MS else DesktopReelExchange.DURATION_MS
+                val fullMs = if (hardware) hardwareMs else DesktopReelExchange.DURATION_MS
                 exchange.animateTo(1f, tween(
                     ((if (reduced) 140 else fullMs) * (1 - start)).toInt().coerceAtLeast(1),
                     // The 2 s timeline applies to a whole exchange; one picked up midway runs straight on.

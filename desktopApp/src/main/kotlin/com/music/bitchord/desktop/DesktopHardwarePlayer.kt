@@ -21,6 +21,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -162,6 +164,12 @@ internal fun DesktopHardwarePlayer(args: HardwarePlayerArgs, device: HardwareDev
                     shownPanel?.let { args.sidePanel(it, args.song) }
                 }
             }
+        val seen by DesktopHardwareMode.tutorialsSeen.collectAsState()
+        if (device !in seen) {
+            HardwareTutorial(device, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp)) {
+                DesktopHardwareMode.markTutorialSeen(device)
+            }
+        }
         // Decorative, matching the standard player's sheet handle.
         Box(
             Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(44.dp, 5.dp)
@@ -312,13 +320,18 @@ private fun Machine(
     val trackKey = song.queueEntryId ?: song.videoId
     val previousKey = args.queue.getOrNull(args.queueIndex - 1)?.let { it.queueEntryId ?: it.videoId }
     val nextKey = args.queue.getOrNull(args.queueIndex + 1)?.let { it.queueEntryId ?: it.videoId }
-    val transition = rememberMechanicalTransition(trackKey, previousKey, nextKey, reduced)
+    // Instant changes songs without the mechanism; Quick and Authentic set how long it takes.
+    val speed by DesktopHardwareMode.speed.collectAsState()
+    val still = reduced || speed == HardwareSpeed.INSTANT
+    val transition = rememberMechanicalTransition(trackKey, previousKey, nextKey, still, speed.ms)
     // The cassette or reel exchange is the deck's clock: the door moves with the cassette it lets through.
     val exchange = remember(device) { Animatable(1f) }
     // Read through derivedStateOf so the 2 s exchange only recomposes the machine when this flips.
     val changing by remember(device) {
         derivedStateOf { if (device == HardwareDevice.TURNTABLE) transition.progress.value < 1f else exchange.value < 1f }
     }
+    val firstTrack = remember { trackKey }
+    LaunchedEffect(trackKey) { if (trackKey != firstTrack) DesktopHardwareSounds.play(HardwareSound.MECHANISM) }
     var scrub by remember(trackKey) { mutableStateOf<Float?>(null) }
     val duration = args.durationMs
     val frame = PlayerArtworkFrame(
@@ -338,7 +351,7 @@ private fun Machine(
             scrub = null
         },
         onCancel = { scrub = null },
-        reducedMotion = reduced,
+        reducedMotion = still,
         preview = false,
     )
     // Opened by Eject (or a click on the door): playback pauses, the cassette pops up, and the track
@@ -351,17 +364,26 @@ private fun Machine(
     LaunchedEffect(trackKey) { if (device == HardwareDevice.CASSETTE) setCover(false) }
     LaunchedEffect(args.isPlaying) { if (args.isPlaying && device == HardwareDevice.CASSETTE) setCover(false) }
     var showLyrics by remember { mutableStateOf(false) }
-    val manualOpen by animateFloatAsState(
+    val manualOpenState = animateFloatAsState(
         if (coverOpen) 1f else 0f, tween(if (reduced) 0 else 420, easing = FastOutSlowInEasing), label = "cover",
     )
-    val doorOpen = when {
-        reduced -> manualOpen
-        device == HardwareDevice.CASSETTE -> maxOf(manualOpen, DesktopCassetteExchange.doorOpenness(exchange.value))
-        // A closed cover lifts for a record change and comes back down once the new record is on.
-        device == HardwareDevice.TURNTABLE -> maxOf(manualOpen, MechanicalTiming.coverOpenness(transition.progress.value))
-        else -> manualOpen
+    val manualOpen by manualOpenState
+    // Read while drawing, so a moving door or cover redraws itself rather than the whole machine.
+    val doorOpen: () -> Float = remember(device, still) {
+        {
+            val manual = manualOpenState.value
+            when {
+                still -> manual
+                device == HardwareDevice.CASSETTE -> maxOf(manual, DesktopCassetteExchange.doorOpenness(exchange.value))
+                // A closed cover lifts for a record change and comes back down once the new record is on.
+                device == HardwareDevice.TURNTABLE -> maxOf(manual, MechanicalTiming.coverOpenness(transition.progress.value))
+                else -> manual
+            }
+        }
     }
+    val doorShut by remember(doorOpen) { derivedStateOf { doorOpen() < 0.5f } }
     val toggleCover = {
+        DesktopHardwareSounds.play(HardwareSound.LATCH)
         if (!coverOpen && device == HardwareDevice.CASSETTE && args.isPlaying) args.onPlayPause()
         setCover(!coverOpen)
     }
@@ -415,14 +437,16 @@ private fun Machine(
         }
         val door: @Composable () -> Unit = {
             device.coverHinge?.let { hinge ->
+                val glass by DesktopHardwareMode.glass.collectAsState()
                 HingedCover(
                     doorOpen, hinge, plain,
                     Spot(layout.bay.x + 6f, layout.bay.y + 6f, layout.bay.w - 12f, layout.bay.h - 12f).place(),
+                    glass = glass,
                 )
             }
         }
         // Open, the door folds down in front of the bay and the cassette passes over it; shut, it is in front.
-        if (doorOpen >= 0.5f) door()
+        if (!doorShut) door()
         // Nothing clips the mechanism: cassettes, reels and records leave over the open machine.
         Box(layout.mechanism.place()) {
             when (device) {
@@ -430,10 +454,10 @@ private fun Machine(
                     // The display shows the cover sharp; the cassette shows the title on a clear label.
                     DesktopCassetteArtwork(
                         frame.copy(artwork = null), Modifier.fillMaxSize(), args.position,
-                        hardware = true, exchangeClock = exchange, ejected = { manualOpen },
+                        hardware = true, hardwareMs = speed.ms, exchangeClock = exchange, ejected = { manualOpen },
                     )
                 HardwareDevice.REEL_TO_REEL ->
-                    DesktopReelToReelArtwork(frame, Modifier.fillMaxSize(), args.position, hardware = true, exchangeClock = exchange)
+                    DesktopReelToReelArtwork(frame, Modifier.fillMaxSize(), args.position, hardware = true, hardwareMs = speed.ms, exchangeClock = exchange)
                 HardwareDevice.TURNTABLE -> HardwareTurntable(
                     song.thumbnailUrl, trackKey, frame.playing, duration, frame.shown, frame.onScrub, frame.onFinish, frame.onCancel,
                     exchange = { transition.progress.value },
@@ -443,7 +467,7 @@ private fun Machine(
                 )
             }
         }
-        if (doorOpen < 0.5f) door()
+        if (doorShut) door()
         if (device.coverHinge != null) {
             // The cover's two hinges, fixed to the chassis: under the cassette bay, along the turntable's rear edge.
             val hingeY = if (device == HardwareDevice.CASSETTE) layout.bay.y + layout.bay.h - 14f else layout.bay.y - 8f
@@ -778,3 +802,53 @@ private val HardwareDevice.coverKey: String?
         HardwareDevice.REEL_TO_REEL -> null
     }
 
+
+/** What each machine's first-time guide points out. */
+internal fun HardwareDevice.tutorialTips(): List<String> = when (this) {
+    HardwareDevice.CASSETTE -> listOf(
+        "Eject pauses and opens the door. Play closes it and plays on.",
+        "Drag along the cassette's tape to move through the song.",
+        "Lyrics puts the words on the display. Standard returns to the usual player.",
+    )
+    HardwareDevice.REEL_TO_REEL -> listOf(
+        "Turn a reel by dragging it to move through the song; the time shows as you go.",
+        "Next and Previous change the reels. The music starts straight away.",
+        "Lyrics puts the words on the display. Standard returns to the usual player.",
+    )
+    HardwareDevice.TURNTABLE -> listOf(
+        "Drag the tonearm across the record to move through the song.",
+        "Raise the cue lever to pause; lower it to play on.",
+        "Cover lifts or lowers the dust cover, and it stays the way you leave it.",
+    )
+}
+
+/** A once-only guide to the machine's controls, dismissed with Got it. */
+@Composable
+private fun HardwareTutorial(device: HardwareDevice, modifier: Modifier, onDone: () -> Unit) {
+    Column(
+        modifier.widthIn(max = 520.dp)
+            .background(Color(0xF0151517), RoundedCornerShape(16.dp))
+            .border(1.dp, HardwareColors.amber.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 22.dp, vertical = 18.dp),
+    ) {
+        Text(
+            when (device) {
+                HardwareDevice.CASSETTE -> "Your cassette deck"
+                HardwareDevice.REEL_TO_REEL -> "Your reel-to-reel deck"
+                HardwareDevice.TURNTABLE -> "Your turntable"
+            },
+            color = Color(0xFFEDEAE3), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        device.tutorialTips().forEach { tip ->
+            Row(Modifier.padding(vertical = 3.dp)) {
+                Text("•", color = HardwareColors.amber, fontSize = 14.sp)
+                Spacer(Modifier.width(8.dp))
+                Text(tip, color = Color(0xFFC9C6BF), fontSize = 14.sp)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        HardwareButton("Got it", onDone, Modifier.align(Alignment.End).size(104.dp, 38.dp)) {
+            Text("Got it", color = Color(0xFFEDEAE3), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}

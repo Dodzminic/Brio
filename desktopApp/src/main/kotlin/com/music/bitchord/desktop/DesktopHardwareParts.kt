@@ -164,7 +164,10 @@ internal fun HardwareButton(
                         if (glow > 0.01f) drawRect(HardwareColors.amber.copy(alpha = 0.10f * glow))
                     }
                 }
-                .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+                .clickable(interaction, indication = null, enabled = enabled, role = Role.Button) {
+                    DesktopHardwareSounds.play(HardwareSound.KEY)
+                    onClick()
+                }
                 .pointerHoverIcon(PointerIcon.Hand)
                 .semantics { contentDescription = description },
             contentAlignment = Alignment.Center,
@@ -177,7 +180,8 @@ internal fun HardwareButton(
 @Composable
 internal fun HardwareLabel(text: String, size: Dp, modifier: Modifier = Modifier, color: Color = HardwareColors.label) {
     Text(
-        text.uppercase(), color = color, fontSize = (size.value * 0.5f).sp, fontWeight = FontWeight.SemiBold,
+        // Never below 8 sp, so labels stay readable in a small window.
+        text.uppercase(), color = color, fontSize = (size.value * 0.5f).coerceAtLeast(8f).sp, fontWeight = FontWeight.SemiBold,
         letterSpacing = (size.value * 0.06f).sp, maxLines = 1, softWrap = false, modifier = modifier,
     )
 }
@@ -314,7 +318,10 @@ internal fun HardwareSwitch(
                 }
                 true
             }
-            .clickable(interaction, indication = null, role = Role.Switch) { onSelect((selected + 1) % positions.size) }
+            .clickable(interaction, indication = null, role = Role.Switch) {
+                DesktopHardwareSounds.play(HardwareSound.KEY)
+                onSelect((selected + 1) % positions.size)
+            }
             .pointerHoverIcon(PointerIcon.Hand),
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -347,15 +354,15 @@ internal enum class Hinge { BOTTOM, TOP, LEFT }
  */
 @Composable
 internal fun HingedCover(
-    openness: Float,
+    openness: () -> Float,
     hinge: Hinge,
     plain: Boolean,
     modifier: Modifier = Modifier,
-    tint: Color = Color(0xFF0E1014),
+    glass: CoverGlass = CoverGlass.SMOKED,
 ) {
-    val angle = 105f * openness.coerceIn(0f, 1f)
     Box(
         modifier.graphicsLayer {
+            val angle = 105f * openness().coerceIn(0f, 1f)
             cameraDistance = 14f * density
             transformOrigin = when (hinge) {
                 Hinge.BOTTOM -> TransformOrigin(0.5f, 1f)
@@ -373,7 +380,11 @@ internal fun HingedCover(
             val corner = CornerRadius(size.minDimension * 0.03f)
             onDrawBehind {
                 // Smoked, nearly clear acrylic: a light darkening, a bright bevel and one soft diagonal glare.
-                drawRoundRect(tint.copy(alpha = if (plain) 0.24f else 0.18f), cornerRadius = corner)
+                when (glass) {
+                    CoverGlass.CLEAR -> drawRoundRect(Color(0xFF0E1014).copy(alpha = 0.06f), cornerRadius = corner)
+                    CoverGlass.SMOKED -> drawRoundRect(Color(0xFF0E1014).copy(alpha = if (plain) 0.24f else 0.18f), cornerRadius = corner)
+                    CoverGlass.FROSTED -> drawRoundRect(Color(0xFFD9DEE5).copy(alpha = 0.34f), cornerRadius = corner)
+                }
                 val edge = size.minDimension * 0.006f
                 drawRoundRect(Color.White.copy(alpha = 0.32f), cornerRadius = corner, style = Stroke(edge))
                 drawRoundRect(
