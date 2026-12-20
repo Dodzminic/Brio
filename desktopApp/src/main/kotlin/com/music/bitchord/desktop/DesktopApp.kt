@@ -652,6 +652,28 @@ fun BitChordDesktopApp() {
     // History screen is and what makes a phone and a desktop agree.
     var history by remember { mutableStateOf(persistence.history()) }
     var remoteHistory by remember { mutableStateOf<List<Song>>(emptyList()) }
+    // A song starting: this computer's history, the account history already on screen and Home's
+    // Recents row move it to the front at once. They were only refetched on opening a page, so
+    // Recents stayed as Home first loaded it until a restart.
+    fun notePlayed(song: Song) {
+        history = (listOf(song) + history.filterNot { it.videoId == song.videoId }).take(50)
+        persistence.saveHistory(history)
+        if (remoteHistory.isNotEmpty()) remoteHistory = listOf(song) + remoteHistory.filterNot { it.videoId == song.videoId }
+        val shelves = (homeState as? UiState.Success)?.data ?: return
+        val recents = shelves.indexOfFirst { it.title == YtMusicRepository.RECENT_TITLE }.takeIf { it >= 0 } ?: return
+        val item = ShelfItem(
+            title = song.title,
+            subtitle = song.artist,
+            thumbnailUrl = song.thumbnailUrl,
+            videoId = song.videoId,
+            browseId = null,
+            isVideo = song.isVideo,
+            albumTitle = song.albumName,
+        )
+        val shelf = shelves[recents]
+        val items = (listOf(item) + shelf.items.filterNot { it.videoId == song.videoId }).take(maxOf(20, shelf.items.size))
+        homeState = UiState.Success(shelves.toMutableList().also { it[recents] = shelf.copy(items = items) })
+    }
     var likedIds by remember { mutableStateOf(persistence.likedIds()) }
     // In-flight tail of the Liked Music chain; replaced whenever the library is fetched again.
     var likedSyncJob by remember { mutableStateOf<Job?>(null) }
@@ -890,9 +912,8 @@ fun BitChordDesktopApp() {
     fun playCurrent(startPlaying: Boolean = true) {
         val song = liveQueue.current ?: return
         selectedSong = song
-        history = (listOf(song) + history.filterNot { it.videoId == song.videoId }).take(50)
         saveQueue()
-        persistence.saveHistory(history)
+        notePlayed(song)
         playbackEngine.load(song, startPlaying)
         partySyncHolder[0]?.onLocalIntent(song.videoId)
         scope.launch { DesktopScrobbling.updateNowPlaying(song) }
@@ -1685,8 +1706,7 @@ fun BitChordDesktopApp() {
                     liveQueue = liveQueue.afterHandoffTo(song.videoId)
                     saveQueue()
                     selectedSong = song
-                    history = (listOf(song) + history.filterNot { it.videoId == song.videoId }).take(50)
-                    persistence.saveHistory(history)
+                    notePlayed(song)
                     DesktopScrobbling.updateNowPlaying(song)
                     partySyncHolder[0]?.onLocalIntent()
                 }
@@ -3787,6 +3807,9 @@ fun BitChordDesktopApp() {
                             onRemoveFromQueue = ::removeFromQueue,
                             onMoveInQueue = ::moveInQueue,
                             onClearQueue = ::clearQueue,
+                            // The same song menu as every page (Download, Play next, ...). Left out, Queue and Autoplay
+                            // rows opened no menu at all, so they could not be downloaded.
+                            onQueueSongMenu = { _, song -> openMenu(song) },
                             onOpenMenu = {
                                 // The shared player's "…" records where it was pressed.
                                 playerMenuAnchor.value = com.music.bitchord.ui.components.MenuAnchor.consume()
@@ -6759,6 +6782,7 @@ private fun DesktopSettingsScreen(
                         shuffle,
                         onShuffleChange,
                     )
+                    PowerSettings()
                     SettingsRow(
                         BitChordIcons.Repeat,
                         DesktopStrings["d_repeat", "Repeat"],
@@ -7187,6 +7211,7 @@ private fun DesktopSettingsScreen(
                             color = DesktopSecondary,
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        QualityUpgradeSetting()
                     }
                     }
                 }
@@ -9124,5 +9149,24 @@ private fun DesktopPlaybackNotice(message: String) {
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+/** Settings > Desktop playback: what Brio asks Windows for while music plays; see [DesktopPower]. */
+@Composable
+private fun PowerSettings() {
+    val keepScreen by DesktopPower.keepScreenInFullScreen.collectAsState()
+    val preventSleep by DesktopPower.preventSleepWhilePlaying.collectAsState()
+    SettingsToggle(
+        "Keep screen awake in full screen",
+        "While music plays with the player filling the screen",
+        keepScreen,
+        DesktopPower::setKeepScreen,
+    )
+    SettingsToggle(
+        "Keep playing when the screen turns off",
+        "Stops Windows sleeping by itself while music plays. Pausing lets it sleep again",
+        preventSleep,
+        DesktopPower::setPreventSleep,
     )
 }

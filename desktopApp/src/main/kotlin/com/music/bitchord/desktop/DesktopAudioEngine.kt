@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -94,6 +95,8 @@ class DesktopPlaybackEngine(
     }
 
     init {
+        // Keeps Windows awake while this engine plays; released on pause, stop and [release].
+        scope.launch { DesktopPower.follow(state.map { it.isPlaying }) }
         // Windows' endpoint watcher bumps the same signal from the OS's own push; Linux asks the
         // kernel on a poll — see [DesktopLinuxAudioWatcher]. A device change reconfigures a
         // playing line only when the line was opened on a per-device mixer that is no longer
@@ -278,8 +281,10 @@ class DesktopPlaybackEngine(
                 )
                 return@launch
             }
-            val resolved = localUrl?.let { Result.success(DesktopLiveResolution(DesktopStream(it))) }
-                ?: DesktopMusicSources.resolveLive(song, audioQuality, excludedSourceId)
+            val resolved = (
+                localUrl?.let { Result.success(DesktopLiveResolution(DesktopStream(it))) }
+                    ?: DesktopMusicSources.resolveLive(song, audioQuality, excludedSourceId)
+                ).map { applyUpgradeChoice(song, it) }
             // A newer load cancelled this one while it resolved. Its result, a failure included (the
             // cancellation itself comes back as one), is not this player's state any more: written
             // anyway, it put the old song and a "was cancelled" error over the one now playing.
@@ -393,11 +398,52 @@ class DesktopPlaybackEngine(
         }
     }
 
+    /**
+     * Applies the listener's [QualityUpgrade] before a song starts: Standard plays the first copy
+     * and stops looking; Wait holds the start for the better copy a little while. Otherwise the
+     * search carries on behind the song as before.
+     */
+    private suspend fun applyUpgradeChoice(song: Song, live: DesktopLiveResolution): DesktopLiveResolution {
+        val pending = live.pendingSubstitute ?: return live
+        return when (DesktopQualityUpgrade.mode.value) {
+            QualityUpgrade.STANDARD -> {
+                pending.cancel()
+                DesktopLiveResolution(live.stream)
+            }
+            QualityUpgrade.WAIT -> {
+                val better = kotlinx.coroutines.withTimeoutOrNull(DesktopQualityUpgrade.WAIT_MS) {
+                    runCatching { pending.await() }.getOrNull()
+                }
+                when {
+                    better != null && DesktopMusicSources.worthSwapping(better.format, live.stream.format) -> {
+                        DesktopTrackLog.log("waited for ${better.format.summary} of '${song.title}' before starting")
+                        DesktopLiveResolution(better)
+                    }
+                    better == null && pending.isActive -> {
+                        // Not ready in time: start now, and let it take over only by the usual rules.
+                        DesktopTrackLog.log("better copy of '${song.title}' not ready in ${DesktopQualityUpgrade.WAIT_MS / 1000}s; starting on what was found")
+                        live
+                    }
+                    else -> DesktopLiveResolution(live.stream)
+                }
+            }
+            else -> live
+        }
+    }
+
     /** Swaps [better] in when it is worth the break, and says whether the question is settled. */
     private suspend fun take(song: Song, better: DesktopStream?): Boolean {
         if (better == null) return false
         val current = _state.value
         if (current.song?.videoId != song.videoId) return true
+        val upgrade = DesktopQualityUpgrade.mode.value
+        if (!DesktopQualityUpgrade.midSongAllowed(upgrade, sink.requestedExclusive)) {
+            DesktopTrackLog.log(
+                "found ${better.format.summary.ifBlank { "a better copy" }} of '${song.title}'; " +
+                    "not switching mid-song (${upgrade.label}${if (sink.requestedExclusive) ", WASAPI Exclusive" else ""})",
+            )
+            return true
+        }
         if (!DesktopMusicSources.worthSwapping(better.format, current.streamFormat)) {
             DesktopTrackLog.log(
                 "keeping '${song.title}' on what is playing — " +
@@ -698,7 +744,13 @@ class DesktopPlaybackEngine(
                                     " in ${(System.nanoTime() - askedAt) / 1_000_000}ms",
                             )
                             commands += Command.Upcoming(track)
-                            live.pendingSubstitute?.let { upgradeIncoming(song, track.stream, it) }
+                            live.pendingSubstitute?.let { pending ->
+                                if (DesktopQualityUpgrade.searches(DesktopQualityUpgrade.mode.value)) {
+                                    upgradeIncoming(song, track.stream, pending)
+                                } else {
+                                    pending.cancel()
+                                }
+                            }
                         },
                         onFailure = { failure ->
                             DesktopTrackLog.log("could not open incoming '${song.title}': ${failure.message}")
@@ -1661,10 +1713,21 @@ class DesktopPlaybackEngine(
             sink.resume()
             sink.drain()
             startTrack(swap, playWhenReady = !paused)
+            // Starts from the silence the drain left, without a step. Shared mixer only: exclusive
+            // output never changes copy mid-song (see DesktopQualityUpgrade.midSongAllowed).
+            if (!sink.requestedExclusive) sink.fadeIn()
+            DesktopTrackLog.log(
+                "  output reopened for the new copy: ${track.decoder.outputFormat.sampleRate} Hz → " +
+                    "${sink.format.sampleRate} Hz, ${sink.format.channels} ch, " +
+                    "${sink.outputApi(DesktopWindowsAudio.deviceFormat())}",
+            )
             return true
         }
         // Same format: the new copy's frames queue straight behind the old one's, and the
-        // playhead carries on from where the old copy stopped.
+        // playhead carries on from where the old copy stopped. Two encodings of the same moment
+        // never line up to the sample, so the first few ms join the old waveform without a step.
+        if (!sink.requestedExclusive) sink.smoothJoin()
+        DesktopTrackLog.log("  joined on the same output (${sink.format.sampleRate} Hz, ${sink.format.channels} ch)")
         track.decoder.close()
         current = swap
         publishTrack(swap, isPlaying = !paused, positionUs = playhead.peek(sink.framesPlayed()))
@@ -1732,6 +1795,8 @@ class DesktopPlaybackEngine(
             .onSuccess {
                 sink.gain = volume
                 framesWritten = sink.framesPlayed()
+                // Mid-song, so start from silence without a step; exclusive output stays bit-exact.
+                if (!sink.requestedExclusive) sink.fadeIn()
                 buildChain()
                 // A reopened line counts frames from zero again, so the clock has to be rebased
                 // onto wherever the track had got to.

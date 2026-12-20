@@ -55,8 +55,37 @@ internal class DesktopAudioSink {
     fun isUsingSelection(id: String): Boolean =
         isOpen && openedForSelection == id && requestedExclusive == DesktopAudioDevices.exclusive.value
 
+    /** The last frame handed to the device: where a join or a stop has to start from. */
+    private var lastFrame = FloatArray(0)
+
+    /** A join waiting for the next block, and the one being applied; see [DesktopDeclick.join]. */
+    private var joinPending = false
+    private var joinOffset: FloatArray? = null
+    private var joinDone = 0
+
+    /** False between [pause] and [resume]: a stopped device cannot take a stop's tail. */
+    private var running = true
+
+    /**
+     * The next block carries on from the last one written without a step: for a better copy of
+     * the playing song joining on the same output.
+     */
+    fun smoothJoin() {
+        joinPending = true
+    }
+
+    /** The next block starts from silence without a step: after a reopen or a flush mid-song. */
+    fun fadeIn() {
+        lastFrame.fill(0f)
+        joinPending = true
+    }
+
     /** Opens the best line the mixer will give for [requested]. */
     fun open(requested: DesktopPcmFormat): Result<DesktopPcmFormat> = runCatching {
+        running = true
+        lastFrame.fill(0f)
+        joinPending = false
+        joinOffset = null
         val selectedDevice = DesktopAudioDevices.selected.value
         requestedExclusive = DesktopAudioDevices.exclusive.value
         if (DesktopPlatform.isWindows) {
@@ -178,6 +207,23 @@ internal class DesktopAudioSink {
 
     /** Writes [count] interleaved samples, blocking until the device takes them. */
     fun write(samples: FloatArray, count: Int): Int {
+        val channels = format.channels
+        if (lastFrame.size != channels) lastFrame = FloatArray(channels)
+        if (joinPending && count >= channels) {
+            joinPending = false
+            joinOffset = FloatArray(channels) { lastFrame[it] - samples[it] }
+            joinDone = 0
+        }
+        joinOffset?.let { offset ->
+            val frames = DesktopDeclick.frames(DesktopDeclick.JOIN_MS, format.sampleRate)
+            joinDone += DesktopDeclick.join(samples, count, channels, offset, frames, joinDone)
+            if (joinDone >= frames) joinOffset = null
+        }
+        if (count >= channels) System.arraycopy(samples, count - channels, lastFrame, 0, channels)
+        return writeRaw(samples, count)
+    }
+
+    private fun writeRaw(samples: FloatArray, count: Int): Int {
         if (windowsOutput) {
             val written = DesktopWindowsAudio.write(samples, count, gain)
             val rebuilt = DesktopWindowsAudio.rebuilds()
@@ -260,20 +306,50 @@ internal class DesktopAudioSink {
         if (windowsOutput) DesktopWindowsAudio.framesPlayed() else line?.longFramePosition ?: 0L
 
     fun pause() {
+        running = false
         if (windowsOutput) DesktopWindowsAudio.pause() else line?.stop()
     }
 
     fun resume() {
+        running = true
         if (windowsOutput) DesktopWindowsAudio.resume() else line?.start()
     }
 
     /** Throws away what is queued, so a seek is heard at once. */
     fun flush() {
         if (windowsOutput) DesktopWindowsAudio.flush() else line?.flush()
+        // What plays next starts from silence, and on the shared mixer without a step as well.
+        // Exclusive output is left bit-exact.
+        if (requestedExclusive) {
+            lastFrame.fill(0f)
+            joinPending = false
+            joinOffset = null
+        } else {
+            fadeIn()
+        }
     }
 
-    /** Waits for the queue to finish, so the end of a track is not clipped. */
+    /**
+     * Waits for the queue to finish, so the end of a track is not clipped. First it writes a few
+     * ms falling from the last sample to zero, then silence the length of the device's buffer: a
+     * device run dry while still started replays its buffer (the scratched-CD sound on WASAPI
+     * Exclusive) or steps to zero (a pop on the shared mixer). With silence behind the music
+     * neither is heard. The tail follows the music and alters none of it.
+     */
     fun drain() {
+        if (running && isOpen && lastFrame.size == format.channels && format.sampleRate > 0) {
+            val frameBytes = (format.bytesPerSample * format.channels).coerceAtLeast(1)
+            val pad = (bufferBytes / frameBytes).coerceIn(
+                DesktopDeclick.frames(DesktopDeclick.MIN_PAD_MS, format.sampleRate),
+                DesktopDeclick.frames(DesktopDeclick.MAX_PAD_MS, format.sampleRate),
+            )
+            val ramp = DesktopDeclick.frames(DesktopDeclick.JOIN_MS, format.sampleRate)
+            val tail = DesktopDeclick.tail(lastFrame, format.channels, ramp, pad)
+            writeRaw(tail, tail.size)
+            lastFrame.fill(0f)
+        }
+        joinPending = false
+        joinOffset = null
         if (windowsOutput) DesktopWindowsAudio.drain() else runCatching { line?.drain() }
     }
 
