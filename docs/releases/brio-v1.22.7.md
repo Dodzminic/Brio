@@ -34,4 +34,4 @@ Brio now opens properly on more PCs, plays smoothly on slow connections, keeps y
 
 ## Install
 
-Download and run **Brio-1.22.7-windows-x64-setup.exe** to update your existing installation. Your playlists, downloads and settings are kept.
+Download and run **Brio-1.22.7.exe** to update your existing installation. Your playlists, downloads and settings are kept.
