@@ -56,6 +56,9 @@ internal class DesktopRateConverter(
     var outputCount: Int = 0
         private set
 
+    /** Source time taken in but not yet given out: the kernel needs to see a little ahead. */
+    val heldUs: Long get() = ((heldFrames - position) * 1_000_000 / fromRate).toLong()
+
     fun process(input: FloatArray, count: Int): FloatArray {
         append(input, count)
         val capacity = (((heldFrames - position) / step).toInt() + 2) * channels

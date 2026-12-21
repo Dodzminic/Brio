@@ -96,8 +96,15 @@ class DesktopDeclickTest {
         QualityUpgrade.entries.filter { it != QualityUpgrade.AUTOMATIC }.forEach {
             assertFalse(DesktopQualityUpgrade.midSongAllowed(it, exclusive = false), it.name)
         }
-        assertFalse(DesktopQualityUpgrade.searches(QualityUpgrade.STANDARD))
-        assertTrue(DesktopQualityUpgrade.searches(QualityUpgrade.NEXT_TRACK))
+    }
+
+    @Test
+    fun choicesSavedByTheLastVersionCarryOver() {
+        assertEquals(QualityUpgrade.AUTOMATIC, DesktopQualityUpgrade.stored(""))
+        assertEquals(QualityUpgrade.AUTOMATIC, DesktopQualityUpgrade.stored("AUTOMATIC"))
+        assertEquals(QualityUpgrade.WAIT, DesktopQualityUpgrade.stored("WAIT"))
+        assertEquals(QualityUpgrade.NEXT_TRACK, DesktopQualityUpgrade.stored("NEXT_TRACK"))
+        assertEquals(QualityUpgrade.NEXT_TRACK, DesktopQualityUpgrade.stored("STANDARD"))
     }
 
     @Test

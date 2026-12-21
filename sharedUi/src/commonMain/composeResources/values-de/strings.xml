@@ -123,6 +123,8 @@
     <string name="translating_lyrics_to">Wird ins %1$s übersetzt…</string>
     <string name="up_next">Als Nächstes</string>
     <string name="upgrading_quality">Qualität wird hochgestuft</string>
+    <string name="quality_best_found">Beste gefunden · %1$s</string>
+    <string name="lossless_next_play">%1$s · Verlustfrei beim nächsten Abspielen</string>
     <string name="waiting">wartet</string>
     <string name="widget_next">Weiter</string>
     <string name="widget_previous">Zurück</string>

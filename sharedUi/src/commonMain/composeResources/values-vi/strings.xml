@@ -123,6 +123,8 @@
     <string name="translating_lyrics_to">Translating to %1$s…</string>
     <string name="up_next">Tiếp theo</string>
     <string name="upgrading_quality">Đang nâng cấp chất lượng</string>
+    <string name="quality_best_found">Đã tìm thấy bản tốt nhất · %1$s</string>
+    <string name="lossless_next_play">%1$s · Lossless ở lần phát tiếp theo</string>
     <string name="waiting">đang chờ</string>
     <string name="widget_next">Tiếp theo</string>
     <string name="widget_previous">Trước</string>

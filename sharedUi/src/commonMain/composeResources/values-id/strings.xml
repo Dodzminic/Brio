@@ -123,6 +123,8 @@
     <string name="translating_lyrics_to">Menerjemahkan ke %1$s…</string>
     <string name="up_next">Berikutnya</string>
     <string name="upgrading_quality">Meningkatkan kualitas</string>
+    <string name="quality_best_found">Terbaik ditemukan · %1$s</string>
+    <string name="lossless_next_play">%1$s · Lossless saat diputar lagi</string>
     <string name="waiting">menunggu</string>
     <string name="widget_next">Berikutnya</string>
     <string name="widget_previous">Sebelumnya</string>

@@ -3,6 +3,8 @@ package com.music.bitchord.desktop
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.durationMillis
+import com.music.bitchord.data.sources.TrackMatcher
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -141,10 +143,32 @@ internal object DesktopJioSaavn {
         for (query in DesktopTrackMatcher.queries(song)) {
             val candidates = search(query, 25).getOrDefault(emptyList())
                 .mapNotNull { (it as? SearchResult.Track)?.song }
-            DesktopTrackMatcher.ranked(candidates, song).ifEmpty { null }?.let { return it }
+            val matches = DesktopTrackMatcher.ranked(candidates, song)
+            sameRecording(matches, song).ifEmpty { null }?.let { return it }
+            if (matches.isNotEmpty()) {
+                DesktopTrackLog.log("JioSaavn: ${matches.size} possible match(es) for '${song.title}' could not be verified")
+            }
         }
         return emptyList()
     }
+
+    /**
+     * Android's bar for this catalogue, where different recordings share a title and an artist: both
+     * must be known, the length must agree to two seconds, and the matches must not name different
+     * albums. Anything less is left to the next source rather than guessed at.
+     */
+    internal fun sameRecording(matches: List<Song>, target: Song): List<Song> {
+        val seconds = (target.durationMillis() / 1_000).toInt()
+        fun credited(song: Song) = song.artist.isNotBlank() && !song.artist.equals("Unknown Artist", ignoreCase = true)
+        if (!credited(target) || seconds <= 0) return emptyList()
+        val credited = matches.filter(::credited)
+        val wanted = TrackMatcher.Target(target.title, target.artist, seconds, target.albumName)
+        // Before narrowing by length, so a wrong recording cannot hide the right one's album.
+        if (TrackMatcher.hasConflictingAlbums(credited, wanted)) return emptyList()
+        return credited.filter { DesktopTrackMatcher.withinSeconds(it, target, SAME_LENGTH_SEC) }
+    }
+
+    private const val SAME_LENGTH_SEC = 2
 
     private fun DesktopSaavnSong.toSong() = Song(
         videoId = TRACK_PREFIX + id,

@@ -123,6 +123,8 @@
     <string name="translating_lyrics_to">%1$s में अनुवाद हो रहा है…</string>
     <string name="up_next">आगे बजेगा</string>
     <string name="upgrading_quality">क्वालिटी अपग्रेड हो रही है</string>
+    <string name="quality_best_found">सबसे अच्छी मिली · %1$s</string>
+    <string name="lossless_next_play">%1$s · अगली बार लॉसलेस</string>
     <string name="waiting">प्रतीक्षा में</string>
     <string name="widget_next">अगला</string>
     <string name="widget_previous">पिछला</string>

@@ -123,6 +123,8 @@
     <string name="translating_lyrics_to">%1$s diline çevriliyor…</string>
     <string name="up_next">Sıradaki</string>
     <string name="upgrading_quality">Kalite yükseltiliyor</string>
+    <string name="quality_best_found">En iyisi bulundu · %1$s</string>
+    <string name="lossless_next_play">%1$s · Sonraki çalmada kayıpsız</string>
     <string name="waiting">bekliyor</string>
     <string name="widget_next">Sonraki</string>
     <string name="widget_previous">Önceki</string>

@@ -5,14 +5,17 @@ import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
 import javax.sound.sampled.SourceDataLine
 
-/** The speakers, and the negotiation to reach them. */
-internal class DesktopAudioSink {
+/** The speakers, and the negotiation to reach them. Open so a test can stand in for the device. */
+internal open class DesktopAudioSink {
 
     private var line: SourceDataLine? = null
 
     @Volatile private var windowsOutput = false
     @Volatile var requestedExclusive = false
-        private set
+        protected set
+
+    /** What the listener asks for now, which the open line may not be yet. */
+    open val wantsExclusive: Boolean get() = DesktopAudioDevices.exclusive.value
 
     private var windowsBufferBytes = 0
 
@@ -34,13 +37,13 @@ internal class DesktopAudioSink {
 
     /** The format the mixer accepted, valid once [open] has succeeded. */
     var format: DesktopPcmFormat = DesktopPcmFormat(44_100, 2, 2)
-        private set
+        protected set
 
     /** Playback gain, applied to the samples rather than to a mixer control. */
     @Volatile
     var gain: Float = 1f
 
-    val isOpen: Boolean get() = windowsOutput || line != null
+    open val isOpen: Boolean get() = windowsOutput || line != null
 
     /** Which output path the samples take, for the pipeline readout. */
     fun outputApi(device: DesktopWindowsAudio.DeviceFormat?): String? = when {
@@ -52,8 +55,8 @@ internal class DesktopAudioSink {
     }
 
     /** Whether the live line already belongs to the choice currently shown in the player. */
-    fun isUsingSelection(id: String): Boolean =
-        isOpen && openedForSelection == id && requestedExclusive == DesktopAudioDevices.exclusive.value
+    open fun isUsingSelection(id: String): Boolean =
+        isOpen && openedForSelection == id && requestedExclusive == wantsExclusive
 
     /** The last frame handed to the device: where a join or a stop has to start from. */
     private var lastFrame = FloatArray(0)
@@ -81,13 +84,13 @@ internal class DesktopAudioSink {
     }
 
     /** Opens the best line the mixer will give for [requested]. */
-    fun open(requested: DesktopPcmFormat): Result<DesktopPcmFormat> = runCatching {
+    open fun open(requested: DesktopPcmFormat): Result<DesktopPcmFormat> = runCatching {
         running = true
         lastFrame.fill(0f)
         joinPending = false
         joinOffset = null
         val selectedDevice = DesktopAudioDevices.selected.value
-        requestedExclusive = DesktopAudioDevices.exclusive.value
+        requestedExclusive = wantsExclusive
         if (DesktopPlatform.isWindows) {
             val native = DesktopWindowsAudio.open(selectedDevice, requested, requestedExclusive)
             if (native.isSuccess) {
@@ -223,7 +226,7 @@ internal class DesktopAudioSink {
         return writeRaw(samples, count)
     }
 
-    private fun writeRaw(samples: FloatArray, count: Int): Int {
+    protected open fun writeRaw(samples: FloatArray, count: Int): Int {
         if (windowsOutput) {
             val written = DesktopWindowsAudio.write(samples, count, gain)
             val rebuilt = DesktopWindowsAudio.rebuilds()
@@ -302,7 +305,7 @@ internal class DesktopAudioSink {
     val lostMillis: Long get() = if (windowsOutput) DesktopWindowsAudio.lostMillis() else 0L
 
     /** Frames the device has actually rendered — the honest playback position. */
-    fun framesPlayed(): Long =
+    open fun framesPlayed(): Long =
         if (windowsOutput) DesktopWindowsAudio.framesPlayed() else line?.longFramePosition ?: 0L
 
     fun pause() {

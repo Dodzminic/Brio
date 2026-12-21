@@ -54,6 +54,7 @@ data class DesktopPlaybackState(
     val streamSourceId: String? = null,
     /** Whether a source is still looking for a better copy of this track while it plays. */
     val searchingBetter: Boolean = false,
+    val betterCopy: BetterCopy = BetterCopy.NOT_SOUGHT,
     /** True while an analysed Automix handoff is audibly mixing, which the scrubber animates. */
     val mixing: Boolean = false,
     /** Where the next transition will sit, as fractions of this track — drawn on the scrubber. */
@@ -62,6 +63,25 @@ data class DesktopPlaybackState(
     val smartAnalysis: com.music.bitchord.data.settings.SmartAnalysis =
         com.music.bitchord.data.settings.SmartAnalysis(),
 )
+
+/** How the search for a better copy of the playing song stands, where it will not change mid-song. */
+enum class BetterCopy {
+    /** A file on this computer, which nothing is searched for. */
+    NOT_SOUGHT,
+    /** Still searching, for the next time the song plays. */
+    LOOKING,
+    /** A lossless copy was found, and is kept for the next time the song plays. */
+    NEXT_PLAY,
+    /** Every source has answered. */
+    SETTLED,
+}
+
+/** What the badge says when the playing stream is an ordinary lossy one. */
+internal fun BetterCopy.badge(losslessWanted: Boolean): NerdStats.Fallback = when {
+    this == BetterCopy.NEXT_PLAY -> NerdStats.Fallback.LOSSLESS_NEXT
+    this == BetterCopy.SETTLED && losslessWanted -> NerdStats.Fallback.BEST_FOUND
+    else -> NerdStats.Fallback.STREAM
+}
 
 internal data class DesktopStream(
     val url: String,

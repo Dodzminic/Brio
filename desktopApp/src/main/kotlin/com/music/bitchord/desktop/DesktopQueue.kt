@@ -52,6 +52,14 @@ internal data class DesktopQueue(
         return songs.getOrNull(at + 1) ?: if (repeatAll) songs.firstOrNull() else null
     }
 
+    /** The next [count] tracks after [currentId], in the order Next would play them. */
+    fun upcomingFor(currentId: String, count: Int, repeatAll: Boolean): List<Song> {
+        val at = if (current?.videoId == currentId) index else songs.indexOfFirst { it.videoId == currentId }
+        if (at < 0) return emptyList()
+        val order = songs.drop(at + 1) + if (repeatAll) songs.take(at) else emptyList()
+        return order.take(count)
+    }
+
     /**
      * The queue once a crossfade has handed playback to [songId]: one step on, as Next would have
      * taken it, wrapping only where repeat-all's crossfade did.

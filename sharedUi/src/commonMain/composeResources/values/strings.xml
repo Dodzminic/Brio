@@ -128,6 +128,8 @@
     <string name="translating_lyrics_to">Translating to %1$s…</string>
     <string name="up_next">Up next</string>
     <string name="upgrading_quality">Upgrading quality</string>
+    <string name="quality_best_found">Best found · %1$s</string>
+    <string name="lossless_next_play">%1$s · Lossless next play</string>
     <string name="waiting">waiting</string>
     <string name="widget_next">Next</string>
     <string name="widget_previous">Previous</string>

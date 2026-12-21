@@ -8,6 +8,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -428,6 +429,27 @@ internal object DesktopSourceRegistry {
             running.forEach { it.cancel() }
         }
     }
+
+    /**
+     * The best copy any source above YouTube holds of a song that is still to come. Nobody is
+     * waiting, so every source is heard out, where the live race takes the first to answer.
+     */
+    suspend fun lookAhead(song: Song, quality: String?): DesktopStream? {
+        if (song.isVideo || !hasYouTubeOriginal(song) || DesktopOriginalVersion.isPinned(song.videoId)) return null
+        return coroutineScope {
+            playbackAdapters(quality)
+                .filter { it.config.kind != DesktopSourceKind.YOUTUBE }
+                .map { source -> async { withTimeoutOrNull(UPGRADE_TIMEOUT_MS) { openBest(source, song, quality) } } }
+                .awaitAll()
+                .filterNotNull()
+                .fold<DesktopStream, DesktopStream?>(null) { held, next -> betterOf(held, next) }
+        }
+    }
+
+    /** Whether a [stream] found earlier may still serve [song], after any change in Settings since. */
+    fun usable(song: Song, stream: DesktopStream, quality: String?): Boolean =
+        !DesktopOriginalVersion.isPinned(song.videoId) &&
+            playbackAdapters(quality).any { it.config.id == stream.sourceId && playableHere(it, stream) }
 
     /** Whether a copy found after the fact is worth interrupting playback for. */
     internal fun worthSwapping(candidate: DesktopStreamFormat, playing: DesktopStreamFormat?): Boolean {

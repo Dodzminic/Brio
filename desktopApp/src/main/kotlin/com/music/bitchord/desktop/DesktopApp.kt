@@ -1894,6 +1894,15 @@ fun BitChordDesktopApp() {
             ?.let { liveQueue.followingFor(it.videoId, repeatAll = repeatMode == DesktopRepeatMode.ALL) }
         playbackEngine.prepareNext(next)
     }
+    // The better copies of the next few songs, whatever the crossfade setting: found before they are
+    // played, they start on that copy instead of changing to it.
+    LaunchedEffect(selectedSong?.videoId, queue, liveQueue.index, shuffle, repeatMode, audioQuality, sourceConfigs) {
+        val playing = selectedSong ?: return@LaunchedEffect
+        delay(DesktopUpgradeAhead.START_DELAY_MS)
+        playbackEngine.lookAhead(
+            liveQueue.upcomingFor(playing.videoId, DesktopUpgradeAhead.SONGS, repeatAll = repeatMode == DesktopRepeatMode.ALL),
+        )
+    }
     // Topped up on every track change, the way Android does it, rather than only once the queue has
     // run dry.
     LaunchedEffect(selectedSong?.videoId, autoplay, repeatMode) {
@@ -3217,6 +3226,9 @@ fun BitChordDesktopApp() {
     // The engine's measured stream, as the player's quality badge and stats line read it.
     LaunchedEffect(playback.streamFormat, playback.streamSourceId) {
         NerdStats.current.value = playback.streamFormat?.nerdSnapshot(playback.streamSourceId)
+    }
+    LaunchedEffect(playback.betterCopy, audioQuality) {
+        NerdStats.fallback.value = playback.betterCopy.badge(audioQuality == DesktopAudioQuality.LOSSLESS)
     }
     LaunchedEffect(playback.searchingBetter, selectedSong?.videoId) {
         NerdStats.racingLossless.value = selectedSong?.videoId
@@ -7211,9 +7223,10 @@ private fun DesktopSettingsScreen(
                             color = DesktopSecondary,
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        QualityUpgradeSetting()
+                        PlaybackDiagnosticsExport()
                     }
                     }
+                    QualityUpgradeSettings()
                 }
             }
             if (section == DesktopSettingsSection.LISTEN_TOGETHER) item {
@@ -8938,7 +8951,7 @@ private fun SettingsSlider(
 }
 
 @Composable
-private fun SettingsToggle(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+internal fun SettingsToggle(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     if (!settingsRowVisible(title, subtitle)) return
     Row(
         Modifier

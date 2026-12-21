@@ -274,6 +274,21 @@ object NerdStats {
      */
     val racingLossless = MutableStateFlow<Set<String>>(emptySet())
 
+    /** What the quality badge says of an ordinary lossy stream, once nothing is about to replace it. */
+    enum class Fallback {
+        /** Just the stream: nothing better was asked for, or the answer is not in yet. */
+        STREAM,
+
+        /** Every source has answered and this is the best copy that can be played. */
+        BEST_FOUND,
+
+        /** A lossless copy is known, and the song starts on it the next time it plays. */
+        LOSSLESS_NEXT,
+    }
+
+    /** Null leaves the badge blank for such a stream. */
+    val fallback = MutableStateFlow<Fallback?>(null)
+
     fun onLosslessRaceStart(videoId: String) {
         // Upgrade lookups also run for read-ahead items, so two loader threads
         // can arrive here together. Assigning `value += videoId` is a

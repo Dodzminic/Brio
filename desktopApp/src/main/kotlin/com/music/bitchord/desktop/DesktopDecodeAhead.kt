@@ -36,6 +36,8 @@ internal class DesktopDecodeAhead(
     /** How far ahead to decode, in samples across all channels. */
     private val aheadSamples: Int = outputFormat.sampleRate * outputFormat.channels * AHEAD_SECONDS,
     name: String = "BitChord-Decode",
+    /** Where [source] already stands, when it was moved before it was handed over. */
+    startUs: Long = 0L,
 ) {
 
     private val lock = ReentrantLock()
@@ -53,6 +55,9 @@ internal class DesktopDecodeAhead(
     private var generation = 0
     /** Whether a block has been handed out since the last seek; a wait before the first is a load. */
     private var started = false
+    /** Where the last seek went, and what has been taken since: together, [positionUs]. */
+    private var baseUs = startUs
+    private var takenSamples = 0L
 
     /** How much of the array [readSamples] returned is actually this block. */
     var sampleCount: Int = 0
@@ -104,6 +109,7 @@ internal class DesktopDecodeAhead(
             return null
         }
         queuedSamples -= block.size
+        takenSamples += block.size
         started = true
         wake.signal()
         sampleCount = block.size
@@ -133,6 +139,41 @@ internal class DesktopDecodeAhead(
     /** Samples (across all channels) decoded and waiting, without taking any. */
     fun queued(): Int = lock.withLock { queuedSamples }
 
+    /** The source time of the next sample [readSamples] will return. */
+    fun positionUs(): Long = lock.withLock { positionLocked() }
+
+    private fun positionLocked(): Long =
+        baseUs + takenSamples / outputFormat.channels * 1_000_000L / outputFormat.sampleRate
+
+    /**
+     * A mono copy of [fromUs] until [untilUs], taking nothing from the queue. Null unless all of it
+     * is decoded and waiting.
+     */
+    fun window(fromUs: Long, untilUs: Long): FloatArray? = lock.withLock {
+        val channels = outputFormat.channels
+        val headUs = positionLocked()
+        var skip = ((fromUs - headUs) * outputFormat.sampleRate / 1_000_000L).toInt() * channels
+        val mono = FloatArray(((untilUs - fromUs) * outputFormat.sampleRate / 1_000_000L).toInt())
+        if (fromUs < headUs || skip + mono.size * channels > queuedSamples) return null
+        var at = 0
+        for (block in queue) {
+            if (skip >= block.size) {
+                skip -= block.size
+                continue
+            }
+            var index = skip
+            skip = 0
+            while (index < block.size && at < mono.size) {
+                var sum = 0f
+                for (channel in 0 until channels) sum += block[index + channel]
+                mono[at++] = sum / channels
+                index += channels
+            }
+            if (at == mono.size) break
+        }
+        mono
+    }
+
     /**
      * Throws away the next [samples] (across all channels) without a network seek, waiting for the
      * decoder only if it has not got that far yet. Returns how many were dropped: fewer at the end.
@@ -152,6 +193,7 @@ internal class DesktopDecodeAhead(
             }
             wake.signal()
         }
+        takenSamples += samples - left
         samples - left
     }
 
@@ -165,6 +207,8 @@ internal class DesktopDecodeAhead(
             started = false
             refilling = false
             pendingSeekUs = micros
+            baseUs = micros
+            takenSamples = 0L
             wake.signal()
         }
         return true

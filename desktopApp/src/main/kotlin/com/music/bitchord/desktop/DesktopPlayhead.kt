@@ -42,6 +42,12 @@ internal class DesktopPlayhead {
         while (segments.size > MAX_SEGMENTS) segments.removeFirst()
     }
 
+    /** From [frame] another copy of the song plays, in which the same moment sits [byUs] later. */
+    fun shift(frame: Long, byUs: Long) {
+        val rate = segments.lastOrNull()?.usPerFrame ?: return
+        segments.addLast(Segment(frame, (peek(frame) + byUs).toDouble(), rate))
+    }
+
     /** The source position heard at [frame], the sink's played-frame count; forgets what is behind it. */
     fun at(frame: Long): Long {
         while (segments.size > 1 && segments[1].frame <= frame) segments.removeFirst()

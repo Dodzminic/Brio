@@ -123,6 +123,8 @@
     <string name="translating_lyrics_to">กำลังแปลเป็น %1$s…</string>
     <string name="up_next">กำลังจะเล่นต่อไป</string>
     <string name="upgrading_quality">กำลังอัปเกรดคุณภาพ</string>
+    <string name="quality_best_found">พบคุณภาพที่ดีที่สุด · %1$s</string>
+    <string name="lossless_next_play">%1$s · ไม่สูญเสียคุณภาพเมื่อเล่นครั้งหน้า</string>
     <string name="waiting">กำลังรอ</string>
     <string name="widget_next">ถัดไป</string>
     <string name="widget_previous">ก่อนหน้า</string>

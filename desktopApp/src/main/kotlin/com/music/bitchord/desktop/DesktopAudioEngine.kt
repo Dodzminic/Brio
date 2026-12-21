@@ -59,17 +59,18 @@ internal fun framesUntilSplice(nextUs: Long, spliceUs: Long, usPerFrame: Double)
 /** Samples (across all channels) a copy cued at [spliceUs] drops to catch up with [nextUs]. */
 internal fun samplesToCatchUp(nextUs: Long, spliceUs: Long, sampleRate: Int, channels: Int): Long =
     if (nextUs <= spliceUs || sampleRate <= 0 || channels <= 0) 0L
-    else (nextUs - spliceUs) * sampleRate / 1_000_000L * channels
+    else ((nextUs - spliceUs) * sampleRate + 500_000L) / 1_000_000L * channels
 
-class DesktopPlaybackEngine(
+class DesktopPlaybackEngine internal constructor(
     private val onEnded: () -> Unit,
-    private val onCrossfaded: (Song) -> Unit = {},
+    private val onCrossfaded: (Song) -> Unit,
+    private val sink: DesktopAudioSink,
 ) {
+    constructor(onEnded: () -> Unit, onCrossfaded: (Song) -> Unit = {}) : this(onEnded, onCrossfaded, DesktopAudioSink())
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(DesktopPlaybackState())
     val state: StateFlow<DesktopPlaybackState> = _state.asStateFlow()
-
-    private val sink = DesktopAudioSink()
 
     /** Automix's evidence. */
     private val analyzer = DesktopTrackAnalyzer(
@@ -179,9 +180,35 @@ class DesktopPlaybackEngine(
          * decoder, and a position published against an unmoved start is short by the whole cue.
          */
         var startUs: Long,
-        val replayGain: DesktopVolumeLeveling.Tags? = null,
+        var replayGain: DesktopVolumeLeveling.Tags? = null,
     ) {
         var finished = false
+
+        /** Compared with the copy playing and found to be the same recording; see [alignToPlaying]. */
+        var verified = false
+        /** How much later the same moment sits in this copy than in the one it takes over from. */
+        var alignUs = 0L
+        /** On top of [replayGain]: keeps an upgraded song as loud as it was. */
+        var trimDb = 0f
+        /** The end of the copy before it, still fading out underneath. */
+        var join: DesktopUpgradeJoin.Blend? = null
+        /** The rest of a block cut short at a handover, ready to play. */
+        var leftover: FloatArray? = null
+
+        /** Where the copy playing hands over to this one, on the playing copy's clock. */
+        val spliceUs: Long get() = startUs - alignUs
+
+        /** The level applied to it in dB, or null when it is left alone. */
+        fun levelDb(): Float? {
+            val gain = DesktopVolumeLeveling.gainDb(replayGain, song.videoId)
+            return if (trimDb == 0f) gain else (gain ?: 0f) + trimDb
+        }
+
+        /** Drops what was rendered for an output or a position that is gone. */
+        fun dropRendered() {
+            join = null
+            leftover = null
+        }
         var tempo: DesktopTempoBuffer? = null
         var tempoRate = 1.0
         var tempoEaseStep = 0.0
@@ -197,6 +224,7 @@ class DesktopPlaybackEngine(
         fun dropTempo() {
             // The converter's history is from before whatever moved the decoder.
             converter = null
+            dropRendered()
             tempo = null
             tempoRate = 1.0
             tempoEaseStep = 0.0
@@ -259,6 +287,8 @@ class DesktopPlaybackEngine(
         upgradeJob?.cancel()
         commands += Command.Flush
         searchingBetterFor = null
+        quietSearchFor = null
+        losslessNextFor = null
         incomingSearchingFor = null
         _state.value = DesktopPlaybackState(song = song, volume = volume, isLoading = true)
         resolveJob = scope.launch {
@@ -281,8 +311,9 @@ class DesktopPlaybackEngine(
                 )
                 return@launch
             }
+            val ahead = if (localUrl == null && excludedSourceId == null) foundAhead(song) else null
             val resolved = (
-                localUrl?.let { Result.success(DesktopLiveResolution(DesktopStream(it))) }
+                (localUrl?.let(::DesktopStream) ?: ahead)?.let { Result.success(DesktopLiveResolution(it)) }
                     ?: DesktopMusicSources.resolveLive(song, audioQuality, excludedSourceId)
                 ).map { applyUpgradeChoice(song, it) }
             // A newer load cancelled this one while it resolved. Its result, a failure included (the
@@ -302,11 +333,27 @@ class DesktopPlaybackEngine(
                     }
                     opened.fold(
                         onSuccess = { track ->
-                            searchingBetterFor = song.videoId.takeIf { live.pendingSubstitute != null }
+                            // Only while the badge can come true: a song that may not change copy
+                            // still finishes its search, for the next time it is played.
+                            searchingBetterFor = song.videoId.takeIf {
+                                live.pendingSubstitute != null &&
+                                    DesktopQualityUpgrade.midSongAllowed(DesktopQualityUpgrade.mode.value, sink.wantsExclusive)
+                            }
+                            quietSearchFor = song.videoId.takeIf { live.pendingSubstitute != null && searchingBetterFor == null }
                             commands += Command.Start(track, playWhenReady)
                             live.pendingSubstitute?.let { watchForUpgrade(song, it) }
                         },
-                        onFailure = { failure -> retryAfterFailure(song, playWhenReady, live.stream, failure) },
+                        onFailure = { failure ->
+                            if (ahead != null) {
+                                // Most likely an address that expired while it waited: nothing
+                                // against the source, so it is asked again like any other.
+                                DesktopTrackLog.log("the copy of '${song.title}' found ahead would not open: ${failure.message}")
+                                DesktopUpgradeAhead.forget(song)
+                                loadInternal(song, playWhenReady, startAtMs = startAtMs)
+                            } else {
+                                retryAfterFailure(song, playWhenReady, live.stream, failure)
+                            }
+                        },
                     )
                 },
                 onFailure = { failure ->
@@ -319,6 +366,20 @@ class DesktopPlaybackEngine(
                 },
             )
         }
+    }
+
+    /** The copy of [song] the look-ahead found, if it is still good; see [DesktopUpgradeAhead]. */
+    private fun foundAhead(song: Song): DesktopStream? =
+        DesktopUpgradeAhead.find(song, audioQuality)?.also {
+            DesktopTrackLog.log(
+                "'${song.title}' starts on ${it.format.summary.ifBlank { "the copy" }} found ahead, " +
+                    "from ${DesktopMusicSources.sourceNameFor(it)}",
+            )
+        }
+
+    /** Finds better copies of the [songs] to come, so each starts on one. */
+    suspend fun lookAhead(songs: List<Song>) = withContext(Dispatchers.IO) {
+        DesktopUpgradeAhead.prepare(songs, audioQuality)
     }
 
     /** Opens a decoder on [stream], off the audio thread. */
@@ -343,6 +404,7 @@ class DesktopPlaybackEngine(
                     durationUs = decoder.durationUs,
                     measuredFormat = decoder.measuredFormat,
                     name = "BitChord-Decode ${song.title.take(24)}",
+                    startUs = startAtMs * 1_000,
                 )
                 Track(song, ahead, stream, startAtMs * 1_000, decoder.replayGainTags)
             }.onFailure { decoder.close() }
@@ -393,42 +455,40 @@ class DesktopPlaybackEngine(
                 // Only this song's: by now the queue may have blended on to another whose own
                 // search is still running.
                 if (searchingBetterFor == song.videoId) searchingBetterFor = null
-                _state.update { if (it.song?.videoId == song.videoId) it.copy(searchingBetter = false) else it }
+                if (quietSearchFor == song.videoId) quietSearchFor = null
+                _state.update {
+                    if (it.song?.videoId == song.videoId) {
+                        it.copy(searchingBetter = false, betterCopy = betterCopyOf(song.videoId))
+                    } else {
+                        it
+                    }
+                }
             }
         }
     }
 
     /**
-     * Applies the listener's [QualityUpgrade] before a song starts: Standard plays the first copy
-     * and stops looking; Wait holds the start for the better copy a little while. Otherwise the
-     * search carries on behind the song as before.
+     * Direct Source Stream: holds the start of a song a little while for the better copy. Not in a
+     * party, where everyone else would be waiting for this computer. Otherwise the search carries on
+     * behind the song.
      */
     private suspend fun applyUpgradeChoice(song: Song, live: DesktopLiveResolution): DesktopLiveResolution {
         val pending = live.pendingSubstitute ?: return live
-        return when (DesktopQualityUpgrade.mode.value) {
-            QualityUpgrade.STANDARD -> {
-                pending.cancel()
-                DesktopLiveResolution(live.stream)
+        if (DesktopQualityUpgrade.mode.value != QualityUpgrade.WAIT || DesktopListenTogether.state.value.inParty) return live
+        val better = kotlinx.coroutines.withTimeoutOrNull(DesktopQualityUpgrade.WAIT_MS) {
+            runCatching { pending.await() }.getOrNull()
+        }
+        return when {
+            better != null && DesktopMusicSources.worthSwapping(better.format, live.stream.format) -> {
+                DesktopTrackLog.log("waited for ${better.format.summary} of '${song.title}' before starting")
+                DesktopLiveResolution(better)
             }
-            QualityUpgrade.WAIT -> {
-                val better = kotlinx.coroutines.withTimeoutOrNull(DesktopQualityUpgrade.WAIT_MS) {
-                    runCatching { pending.await() }.getOrNull()
-                }
-                when {
-                    better != null && DesktopMusicSources.worthSwapping(better.format, live.stream.format) -> {
-                        DesktopTrackLog.log("waited for ${better.format.summary} of '${song.title}' before starting")
-                        DesktopLiveResolution(better)
-                    }
-                    better == null && pending.isActive -> {
-                        // Not ready in time: start now. It is not swapped in mid-song (see midSongAllowed); the
-                        // search ends with the song.
-                        DesktopTrackLog.log("better copy of '${song.title}' not ready in ${DesktopQualityUpgrade.WAIT_MS / 1000}s; starting on what was found")
-                        live
-                    }
-                    else -> DesktopLiveResolution(live.stream)
-                }
+            better == null && pending.isActive -> {
+                // Not ready in time: start now, and let the search finish for the next time it plays.
+                DesktopTrackLog.log("better copy of '${song.title}' not ready in ${DesktopQualityUpgrade.WAIT_MS / 1000}s; starting on what was found")
+                live
             }
-            else -> live
+            else -> DesktopLiveResolution(live.stream)
         }
     }
 
@@ -437,14 +497,6 @@ class DesktopPlaybackEngine(
         if (better == null) return false
         val current = _state.value
         if (current.song?.videoId != song.videoId) return true
-        val upgrade = DesktopQualityUpgrade.mode.value
-        if (!DesktopQualityUpgrade.midSongAllowed(upgrade, sink.requestedExclusive)) {
-            DesktopTrackLog.log(
-                "found ${better.format.summary.ifBlank { "a better copy" }} of '${song.title}'; " +
-                    "not switching mid-song (${upgrade.label}${if (sink.requestedExclusive) ", WASAPI Exclusive" else ""})",
-            )
-            return true
-        }
         if (!DesktopMusicSources.worthSwapping(better.format, current.streamFormat)) {
             DesktopTrackLog.log(
                 "keeping '${song.title}' on what is playing — " +
@@ -452,18 +504,39 @@ class DesktopPlaybackEngine(
             )
             return false
         }
+        // Whether or not it can be used now, the song starts on it the next time it is played.
+        DesktopUpgradeAhead.remember(song, better, audioQuality)
+        val upgrade = DesktopQualityUpgrade.mode.value
+        val leftMs = current.durationMs - current.positionMs
+        val notNow = when {
+            !DesktopQualityUpgrade.midSongAllowed(upgrade, sink.wantsExclusive) ->
+                upgrade.label + if (sink.wantsExclusive) ", WASAPI Exclusive" else ""
+            current.durationMs > 0 && leftMs < MIN_LEFT_MS -> "the song is nearly over"
+            else -> null
+        }
+        if (notNow != null) {
+            if (better.format.isLossless) losslessNextFor = song.videoId
+            DesktopTrackLog.log(
+                "found ${better.format.summary.ifBlank { "a better copy" }} of '${song.title}'; " +
+                    "not switching mid-song ($notNow)",
+            )
+            return true
+        }
         DesktopTrackLog.log(
             "upgrading '${song.title}' to ${better.format.summary.ifBlank { "another rendition" }}" +
                 " from ${DesktopMusicSources.sourceNameFor(better)}",
         )
-        swapStream(song, better, current.positionMs)
+        swapStream(song, better, current.positionMs, automatic = true)
         return true
     }
 
-    /** Re-opens the current track on a different stream, carrying the playhead over. */
+    /**
+     * Re-opens the current track on a different stream, carrying the playhead over. An [automatic]
+     * change has to prove it is the same recording first; one the listener asked for does not.
+     */
     // Suspends until the copy is handed to the audio thread or turned down, so the "upgrading"
     // badge, cleared when the upgrade search returns, stays up while the copy is still opening.
-    private suspend fun swapStream(song: Song, stream: DesktopStream, positionMs: Long) {
+    internal suspend fun swapStream(song: Song, stream: DesktopStream, positionMs: Long, automatic: Boolean) {
         run {
             val openStarted = System.nanoTime()
             // Not cancelled mid-open: a copy opened and then dropped would keep its decoder thread.
@@ -475,7 +548,18 @@ class DesktopPlaybackEngine(
                             "bringing it to ${_state.value.positionMs / 1000}s",
                     )
                     val refused = try {
-                        cueAtPlayhead(song, track, positionMs)
+                        if (automatic) {
+                            // Aimed again once if the listener seeks away while the two are compared.
+                            // And once more, later in the song, if a quiet opening left it unsure.
+                            val first = cueAtPlayhead(song, track, positionMs) ?: alignToPlaying(song, track)
+                            if (first == CueRefusal.MISSED || (first == CueRefusal.UNSURE && laterInSong(song))) {
+                                cueAtPlayhead(song, track, track.startUs / 1_000) ?: alignToPlaying(song, track)
+                            } else {
+                                first
+                            }
+                        } else {
+                            cueAtPlayhead(song, track, positionMs)
+                        }
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         // The song changed under it (the upgrade job is cancelled on every load).
                         track.decoder.close()
@@ -490,6 +574,8 @@ class DesktopPlaybackEngine(
                         // The old copy is still playing; it stays, rather than handing over to a
                         // copy that would go silent, stutter, or end the song early.
                         track.decoder.close()
+                        // Nor should the song start on it next time.
+                        if (automatic && refused != CueRefusal.MISSED) DesktopUpgradeAhead.forget(song)
                         DesktopTrackLog.log(
                             "the copy of '${song.title}' from ${DesktopMusicSources.sourceNameFor(stream)} " +
                                 "${refused.logged}; keeping the one playing",
@@ -560,9 +646,69 @@ class DesktopPlaybackEngine(
         return null
     }
 
+    /**
+     * Compares the cued [copy] with the audio playing, both already decoded, and sets it up to take
+     * over at the same moment of the music and at the same loudness. Null when it is ready, else why
+     * the song stays on the copy it has.
+     */
+    private suspend fun alignToPlaying(song: Song, copy: Track): CueRefusal? {
+        val playing = current?.takeIf { it.song.videoId == song.videoId } ?: return CueRefusal.GONE
+        val lengths = listOf(playing, copy).map { it.decoder.durationUs ?: 0L }
+        if (lengths.all { it > 0 } && kotlin.math.abs(lengths[0] - lengths[1]) > MAX_LENGTH_DIFFERENCE_US) {
+            DesktopTrackLog.log("  lengths differ: ${lengths[0] / 1_000}ms playing, ${lengths[1] / 1_000}ms offered")
+            return CueRefusal.UNMATCHED
+        }
+        val lag = DesktopUpgradeJoin.MAX_LAG_US
+        repeat(ALIGN_POLLS) {
+            if (current !== playing) return CueRefusal.GONE
+            // Moves on with the playing copy, whose read-ahead may not reach the cue yet.
+            val playingUs = playing.decoder.positionUs()
+            val from = maxOf(copy.startUs + lag, playingUs + ALIGN_MARGIN_US)
+            val until = from + DesktopUpgradeJoin.WINDOW_US
+            // A seek has taken the playing copy out of this one's reach.
+            if (until + lag > copy.startUs + READ_AHEAD_US || copy.startUs - playingUs > 2 * READ_AHEAD_US) return CueRefusal.MISSED
+            val old = playing.decoder.window(from, until)
+            val new = if (old == null) null else copy.decoder.window(from - lag, until + lag)
+            if (old != null && new != null) {
+                val match = withContext(Dispatchers.Default) {
+                    DesktopUpgradeJoin.compare(old, playing.decoder.outputFormat.sampleRate, new, copy.decoder.outputFormat.sampleRate)
+                }
+                DesktopTrackLog.log(
+                    "  compared: ${(match.likeness * 100).toInt()}% alike, ${match.offsetUs / 1_000.0}ms apart, " +
+                        "${"%.1f".format(java.util.Locale.ROOT, match.levelDb)} dB, at ${from / 1_000}ms",
+                )
+                if (!match.sameRecording) return if (match.unsure) CueRefusal.UNSURE else CueRefusal.UNMATCHED
+                copy.alignUs = match.offsetUs
+                // The level heard so far is kept: the new file's own tags would move it mid-song.
+                copy.replayGain = playing.replayGain
+                copy.trimDb = playing.trimDb + match.levelDb
+                copy.verified = true
+                return null
+            }
+            delay(ALIGN_POLL_MS)
+        }
+        return CueRefusal.MISSED
+    }
+
+    /** Waits for [SECOND_LOOK_MS] more of [song] to play. False when too little of it is left. */
+    private suspend fun laterInSong(song: Song): Boolean {
+        val from = _state.value.positionMs
+        while (true) {
+            val now = _state.value
+            if (now.song?.videoId != song.videoId) return false
+            if (now.durationMs - now.positionMs < MIN_LEFT_MS) return false
+            // Either way: a seek has moved to other music just as well.
+            if (kotlin.math.abs(now.positionMs - from) >= SECOND_LOOK_MS) return true
+            delay(ALIGN_POLL_MS)
+        }
+    }
+
     /** Why a copy was not swapped in: what the log says, and what the player shows. */
     private enum class CueRefusal(val logged: String, val shown: String?) {
         GONE("was ready after the song changed", null),
+        UNMATCHED("could not be confirmed as the same recording", null),
+        UNSURE("was too unlike the one playing to be sure of", null),
+        MISSED("could not be compared with the one playing in time", null),
         SILENT("gave no audio", "Could not switch version: that copy would not play"),
         TOO_SLOW(
             "arrives slower than it plays",
@@ -585,7 +731,7 @@ class DesktopPlaybackEngine(
                 onSuccess = { stream ->
                     if (_state.value.song?.videoId != song.videoId) return@fold
                     DesktopTrackLog.log("re-opened from ${DesktopMusicSources.sourceNameFor(stream)}")
-                    swapStream(song, stream, current.positionMs)
+                    swapStream(song, stream, current.positionMs, automatic = false)
                 },
                 onFailure = { failure ->
                     DesktopTrackLog.log("could not re-open '${song.title}': ${failure.message}")
@@ -724,8 +870,10 @@ class DesktopPlaybackEngine(
     private fun resolveUpcoming(song: Song, local: DesktopStream? = null, race: Boolean = false) {
         nextResolveJob = scope.launch {
             val askedAt = System.nanoTime()
+            val ahead = if (local == null) foundAhead(song) else null
             val resolved: Result<DesktopLiveResolution> = when {
                 local != null -> Result.success(DesktopLiveResolution(local))
+                ahead != null -> Result.success(DesktopLiveResolution(ahead))
                 race -> DesktopMusicSources.resolveLive(song, audioQuality)
                 else -> DesktopMusicSources.resolve(song, audioQuality).map { DesktopLiveResolution(it) }
             }
@@ -745,18 +893,18 @@ class DesktopPlaybackEngine(
                                     " in ${(System.nanoTime() - askedAt) / 1_000_000}ms",
                             )
                             commands += Command.Upcoming(track)
-                            live.pendingSubstitute?.let { pending ->
-                                if (DesktopQualityUpgrade.searches(DesktopQualityUpgrade.mode.value)) {
-                                    upgradeIncoming(song, track.stream, pending)
-                                } else {
-                                    pending.cancel()
-                                }
-                            }
+                            live.pendingSubstitute?.let { upgradeIncoming(song, track.stream, it) }
                         },
                         onFailure = { failure ->
                             DesktopTrackLog.log("could not open incoming '${song.title}': ${failure.message}")
                             live.pendingSubstitute?.cancel()
-                            if (nextSong?.videoId == song.videoId) nextSong = null
+                            if (nextSong?.videoId != song.videoId) return@fold
+                            if (ahead != null) {
+                                DesktopUpgradeAhead.forget(song)
+                                resolveUpcoming(song, race = race)
+                            } else {
+                                nextSong = null
+                            }
                         },
                     )
                 },
@@ -1010,7 +1158,7 @@ class DesktopPlaybackEngine(
             track.tempo = null
             track.tempoDrained = false
         }
-        if (!sink.isOpen || sink.requestedExclusive != DesktopAudioDevices.exclusive.value ||
+        if (!sink.isOpen || sink.requestedExclusive != sink.wantsExclusive ||
             (reopenAtBoundary && track.tempo == null)
         ) {
             if (sink.isOpen) sink.drain()
@@ -1031,10 +1179,10 @@ class DesktopPlaybackEngine(
             pendingSwap?.let { swap ->
                 // The playing copy is stalled: the better copy takes over from right here instead,
                 // rather than after the stall plays out to its cue.
-                val nextUs = playhead.peek(framesWritten)
-                if (swap.startUs > nextUs) {
-                    swap.decoder.seek(nextUs)
-                    swap.startUs = nextUs
+                val nextUs = nextUs(track)
+                if (swap.spliceUs > nextUs) {
+                    swap.startUs = (nextUs + swap.alignUs).coerceAtLeast(0L)
+                    swap.decoder.seek(swap.startUs)
                 }
                 if (spliceIfDue(track, swap)) {
                     // Re-entered on the next step, which stops the new output until its audio is in.
@@ -1056,16 +1204,20 @@ class DesktopPlaybackEngine(
         sink.resume()
         pendingSwap?.let { swap -> if (spliceIfDue(track, swap)) return }
 
+        val blockStartUs = if (pendingSwap != null) nextUs(track) else 0L
         val block = readCurrent(track)
         var count = currentReadCount
-        // Stop the old copy exactly where the waiting better copy starts.
-        // shortcut: frames held in the speed stretcher are not counted, so at speeds other than 1x the
-        // splice can land a few ms off; count them if anyone hears it.
+        // Stop the old copy exactly where the waiting better copy starts, keeping the rest of the
+        // block for the overlap. Counted on the decoder's clock, so the listener's speed is no matter.
         pendingSwap?.let { swap ->
+            if (block == null || track.tempo != null) return@let
             val channels = sink.format.channels.coerceAtLeast(1)
-            val untilSplice = framesUntilSplice(playhead.peek(framesWritten), swap.startUs, usPerFrame(track)) * channels
+            val untilSplice = framesUntilSplice(blockStartUs, swap.spliceUs, 1_000_000.0 / sink.format.sampleRate) * channels
             // Zero means already past it: the old copy plays on while the late one builds a cushion.
-            if (untilSplice in 1 until count) count = untilSplice.toInt()
+            if (untilSplice in 1 until count) {
+                track.leftover = block.copyOfRange(untilSplice.toInt(), count)
+                count = untilSplice.toInt()
+            }
         }
         if (block == null) {
             if (fadeRemaining > 0 && upcoming != null) {
@@ -1132,6 +1284,14 @@ class DesktopPlaybackEngine(
     /** Source time each output frame of [track] covers: the listener's speed times the deck's. */
     private fun usPerFrame(track: Track): Double =
         1_000_000.0 / sink.format.sampleRate.coerceAtLeast(1) * playbackSpeed * deckRate(track)
+
+    /** The source time of the next sample [readSource] gives for [track], or a close one mid-stretch. */
+    private fun nextUs(track: Track): Long {
+        if (track.tempo != null) return playhead.peek(framesWritten)
+        val rendered = (track.leftover?.size ?: 0) / sink.format.channels.coerceAtLeast(1)
+        return track.decoder.positionUs() - (track.converter?.heldUs ?: 0L) -
+            rendered * 1_000_000L / sink.format.sampleRate.coerceAtLeast(1)
+    }
 
     /** Starts [playhead] over: what the speakers are playing right now is [positionUs] of [track]. */
     private fun resetPlayhead(track: Track, positionUs: Long) {
@@ -1311,11 +1471,34 @@ class DesktopPlaybackEngine(
      * Android never meets it: each of its players has its own output.
      */
     private fun readSource(track: Track): FloatArray? {
+        track.leftover?.let { rest ->
+            track.leftover = null
+            sourceReadCount = rest.size
+            return rest
+        }
         val block = readUnlevelled(track) ?: return null
         // Each block is the reader's own copy, so it is scaled in place.
-        val gain = DesktopVolumeLeveling.linear(DesktopVolumeLeveling.gainDb(track.replayGain, track.song.videoId))
+        val gain = DesktopVolumeLeveling.linear(track.levelDb())
         if (gain != 1f) for (i in 0 until sourceReadCount) block[i] *= gain
+        track.join?.let {
+            it.mix(block, sourceReadCount)
+            if (it.finished) track.join = null
+        }
         return block
+    }
+
+    /** What [track] would have played next, up to the length of a blend, without waiting for more. */
+    private fun remainderOf(track: Track): FloatArray {
+        val channels = sink.format.channels.coerceAtLeast(1)
+        val out = FloatArray(DesktopDeclick.frames(DesktopUpgradeJoin.BLEND_MS, sink.format.sampleRate) * channels)
+        var have = 0
+        while (have < out.size && (track.leftover != null || track.decoder.queued() > 0)) {
+            val block = readSource(track) ?: break
+            val count = minOf(sourceReadCount, out.size - have)
+            System.arraycopy(block, 0, out, have, count)
+            have += count
+        }
+        return out.copyOf(have)
     }
 
     private fun readUnlevelled(track: Track): FloatArray? {
@@ -1671,23 +1854,38 @@ class DesktopPlaybackEngine(
             dropPendingSwap()
             return false
         }
-        val nextUs = playhead.peek(framesWritten)
-        if (framesUntilSplice(nextUs, swap.startUs, usPerFrame(track)) > 0) return false
-        val lateUs = nextUs - swap.startUs
+        // The listener turned upgrades off, or WASAPI Exclusive on, while the copy waited.
+        if (swap.verified && !DesktopQualityUpgrade.midSongAllowed(DesktopQualityUpgrade.mode.value, sink.wantsExclusive)) {
+            DesktopTrackLog.log("  better copy of '${swap.song.title}' dropped: it may not change mid-song now")
+            dropPendingSwap()
+            return false
+        }
+        val nextUs = nextUs(track)
+        if (framesUntilSplice(nextUs, swap.spliceUs, 1_000_000.0 / sink.format.sampleRate.coerceAtLeast(1)) > 0) return false
+        val lateUs = nextUs - swap.spliceUs
         if (lateUs > MAX_SPLICE_CATCH_UP_US) {
             DesktopTrackLog.log("  better copy of '${swap.song.title}' dropped: cued ${lateUs / 1_000}ms behind")
             dropPendingSwap()
             return false
         }
         val decoded = swap.decoder.outputFormat
-        val catchUp = samplesToCatchUp(nextUs, swap.startUs, decoded.sampleRate, decoded.channels)
+        // The output stays open: closing it for a new rate is a gap in the middle of the song. In the
+        // shared mixer Windows converts the rate anyway, so Brio does it until the song ends.
+        // Exclusive output is never fed a converted copy; there the device itself changes rate.
+        val sameOutput = sink.isOpen &&
+            sink.isUsingSelection(DesktopAudioDevices.selected.value) &&
+            (sink.format.sampleRate == decoded.sampleRate || !sink.requestedExclusive) &&
+            sink.format.channels == decoded.channels
+        // Unasked, it never costs a gap: it waits for the output, or for a beatmatch to ease out.
+        if (swap.verified && (!sameOutput || track.tempo != null)) return false
+        val catchUp = samplesToCatchUp(nextUs, swap.spliceUs, decoded.sampleRate, decoded.channels)
         // A late copy that has only just reached the playhead would run dry the moment it took
         // over (seen: a 661 ms stop). The old copy plays on until the new one holds a cushion.
         val cushion = decoded.sampleRate.toLong() * decoded.channels * DesktopDecodeAhead.REBUFFER_SECONDS
         if (catchUp > 0 && swap.decoder.queued() < catchUp + cushion) return false
         swap.decoder.skip(catchUp)
         pendingSwap = null
-        swap.startUs = maxOf(swap.startUs, nextUs)
+        swap.startUs += lateUs.coerceAtLeast(0L)
         DesktopTrackLog.log(
             "  handed over at ${swap.startUs / 1_000}ms" +
                 if (lateUs > 0) " (caught up ${lateUs / 1_000}ms)" else " (on the frame)",
@@ -1703,10 +1901,6 @@ class DesktopPlaybackEngine(
         textureActive = false
         outgoingFilter.open()
         incomingFilter.open()
-        val sameOutput = sink.isOpen &&
-            sink.isUsingSelection(DesktopAudioDevices.selected.value) &&
-            sink.format.sampleRate == decoded.sampleRate &&
-            sink.format.channels == decoded.channels
         if (!sameOutput) {
             // The device has to change format: let the old copy finish playing first, so the
             // reopen costs a short silence but nothing is skipped or heard twice. Resumed first
@@ -1715,7 +1909,7 @@ class DesktopPlaybackEngine(
             sink.drain()
             startTrack(swap, playWhenReady = !paused)
             // Starts from the silence the drain left, without a step. Shared mixer only: exclusive
-            // output never changes copy mid-song (see DesktopQualityUpgrade.midSongAllowed).
+            // output changes copy mid-song only when the listener asks for another version.
             if (!sink.requestedExclusive) sink.fadeIn()
             DesktopTrackLog.log(
                 "  output reopened for the new copy: ${track.decoder.outputFormat.sampleRate} Hz → " +
@@ -1724,11 +1918,21 @@ class DesktopPlaybackEngine(
             )
             return true
         }
-        // Same format: the new copy's frames queue straight behind the old one's, and the
-        // playhead carries on from where the old copy stopped. Two encodings of the same moment
-        // never line up to the sample, so the first few ms join the old waveform without a step.
-        if (!sink.requestedExclusive) sink.smoothJoin()
-        DesktopTrackLog.log("  joined on the same output (${sink.format.sampleRate} Hz, ${sink.format.channels} ch)")
+        // The new copy's frames queue straight behind the old one's, and the playhead carries on
+        // from where the old copy stopped. A copy known to be the same recording overlaps what the
+        // old one had left; any other, or one whose old copy ran dry, joins in a few ms.
+        val tail = if (swap.verified) remainderOf(track) else FloatArray(0)
+        val overlapMs = tail.size / sink.format.channels * 1_000L / sink.format.sampleRate
+        if (overlapMs > DesktopDeclick.JOIN_MS) {
+            swap.join = DesktopUpgradeJoin.Blend(tail, sink.format.channels)
+        } else if (!sink.requestedExclusive) {
+            sink.smoothJoin()
+        }
+        if (swap.alignUs != 0L) playhead.shift(framesWritten, swap.alignUs)
+        DesktopTrackLog.log(
+            "  joined on the same output (${sink.format.sampleRate} Hz, ${sink.format.channels} ch) over ${overlapMs}ms" +
+                if (decoded.sampleRate != sink.format.sampleRate) "; ${decoded.sampleRate} Hz copy converted until the song ends" else "",
+        )
         track.decoder.close()
         current = swap
         publishTrack(swap, isPlaying = !paused, positionUs = playhead.peek(sink.framesPlayed()))
@@ -1743,6 +1947,7 @@ class DesktopPlaybackEngine(
         // decoder it is about to read from.
         if (current !== track) current?.decoder?.close()
         current = track
+        track.dropRendered()
         fadeRemaining = 0
 
         val decoded = track.decoder.outputFormat
@@ -1792,6 +1997,7 @@ class DesktopPlaybackEngine(
         // Where the next block written carries on from: what was queued on the old line is dropped
         // with it, and the decoder is already past it.
         val positionUs = playhead.peek(framesWritten)
+        track.dropRendered()
         sink.open(decoded.copy(bytesPerSample = precisionBytes(), isFloat = preferFloat))
             .onSuccess {
                 sink.gain = volume
@@ -1886,6 +2092,20 @@ class DesktopPlaybackEngine(
     @Volatile
     private var searchingBetterFor: String? = null
 
+    /** As [searchingBetterFor], for a song that keeps its copy whatever is found. */
+    @Volatile
+    private var quietSearchFor: String? = null
+
+    /** The song a lossless copy was found for that could not be used while it plays. */
+    @Volatile
+    private var losslessNextFor: String? = null
+
+    private fun betterCopyOf(videoId: String): BetterCopy = when (videoId) {
+        losslessNextFor -> BetterCopy.NEXT_PLAY
+        quietSearchFor -> BetterCopy.LOOKING
+        else -> BetterCopy.SETTLED
+    }
+
     /**
      * The incoming track whose raced resolve is still waiting on a better copy — see
      * [upgradeIncoming]. Separate from [searchingBetterFor] because both can be running at once:
@@ -1914,6 +2134,7 @@ class DesktopPlaybackEngine(
             streamFormat = track.decoder.measuredFormat ?: track.stream.format,
             streamSourceId = track.stream.sourceId,
             searchingBetter = track.song.videoId.let { it == searchingBetterFor || it == incomingSearchingFor },
+            betterCopy = if (track.stream.isLocalFile) BetterCopy.NOT_SOUGHT else betterCopyOf(track.song.videoId),
             smartAnalysis = analysisStatus(track),
         )
     }
@@ -2293,7 +2514,7 @@ class DesktopPlaybackEngine(
             skipSilence = skipSilenceEnabled,
             // As the processor itself decides: Atmos streams are never widened.
             spatialAudio = spatialEnabled && track?.stream?.isDolbyAtmos != true,
-            levelingDb = track?.let { DesktopVolumeLeveling.gainDb(it.replayGain, it.song.videoId) },
+            levelingDb = track?.levelDb(),
             appVolume = volume,
         )
     }
@@ -2316,10 +2537,24 @@ class DesktopPlaybackEngine(
         private const val CUE_LEAD_MS = 2_000L
         /** A wait shorter than this shows no spinner, so a brief hiccup does not flash one. */
         private const val SPINNER_DELAY_NANOS = 400_000_000L
+        private const val READ_AHEAD_US = DesktopDecodeAhead.AHEAD_SECONDS * 1_000_000L
         /** A cue further behind the playhead than its decode-ahead holds is given up on. */
-        private const val MAX_SPLICE_CATCH_UP_US = DesktopDecodeAhead.AHEAD_SECONDS * 1_000_000L
+        private const val MAX_SPLICE_CATCH_UP_US = READ_AHEAD_US
         /** How long a swapped-in copy may take to produce sound before it is given up on. */
         private const val CUE_TIMEOUT_MS = 10_000L
+
+        /** Nearer the end than this, a better copy is kept for the next time; as on Android. */
+        private const val MIN_LEFT_MS = 20_000L
+
+        /** How much further into the song an unsure comparison is made again: past a quiet opening. */
+        private const val SECOND_LOOK_MS = 20_000L
+        /** Lengths further apart than this are different edits, whatever the title says. */
+        private const val MAX_LENGTH_DIFFERENCE_US = 2_000_000L
+        /** How long the playing copy's read-ahead gets to reach the part being compared. */
+        private const val ALIGN_POLLS = 150
+        private const val ALIGN_POLL_MS = 100L
+        /** Room for the audio thread to read on while the two are copied out. */
+        private const val ALIGN_MARGIN_US = 300_000L
 
         /** A copy must fill its decode-ahead window this fast, or it would stall while playing. */
         private val KEEP_UP_MS = DesktopDecodeAhead.AHEAD_SECONDS * 1_000L

@@ -760,27 +760,11 @@ private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, cha
             PlayerArtworkSeekTrack(frame, Modifier.fillMaxWidth().height(u * 26f))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(clock(args.position.positionMs), color = Color(0xFFE4E1DA), fontSize = (u.value * 15f).sp)
-                // The same Lossless / Hi-Res / looking-for-lossless badge the other players show; the preview's pretend song has none.
+                // The same quality badge the other players show; the preview's pretend song has none.
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     if (!args.preview) {
                         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color(0xFFE4E1DA)) {
-                            val stats by com.music.bitchord.data.NerdStats.current.collectAsState()
-                            val racing by com.music.bitchord.data.NerdStats.racingLossless.collectAsState()
-                            val plainStream = stats?.let { !it.isLossless && !it.isDolbyAtmos && !it.isHiQuality } == true &&
-                                args.song.videoId !in racing && !args.isLoading
-                            if (plainStream) {
-                                // The shared badge stays blank for an ordinary stream; the machine's display names it instead.
-                                val s = stats!!
-                                Text(
-                                    listOfNotNull(com.music.bitchord.data.NerdStats.codecLabel(s.mimeType), s.bitrateKbps?.let { "$it kbps" }).joinToString(" · ").uppercase(),
-                                    color = Color(0xFFE4E1DA).copy(alpha = 0.7f),
-                                    fontSize = (u.value * 13f).sp,
-                                    letterSpacing = (u.value * 1f).sp,
-                                    maxLines = 1,
-                                )
-                            } else {
-                                com.music.bitchord.ui.player.PlaybackQualityLabel(args.song, args.isLoading)
-                            }
+                            com.music.bitchord.ui.player.PlaybackQualityLabel(args.song, args.isLoading)
                         }
                     }
                 }

@@ -123,6 +123,8 @@
     <string name="translating_lyrics_to">מתרגם ל%1$s…</string>
     <string name="up_next">הבא בתור</string>
     <string name="upgrading_quality">משדרג איכות</string>
+    <string name="quality_best_found">הטובה ביותר שנמצאה · %1$s</string>
+    <string name="lossless_next_play">%1$s · Lossless בהשמעה הבאה</string>
     <string name="waiting">ממתין</string>
     <string name="widget_next">הבא</string>
     <string name="widget_previous">הקודם</string>
