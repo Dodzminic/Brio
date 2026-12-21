@@ -747,8 +747,9 @@ private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, cha
                     Text(args.song.artist, color = Color(0xFFBDB9B1), fontSize = (u.value * 19f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(u * 8f))
                     Text(
-                        if (args.isLoading) "Loading…" else pipeline.qualityLine(),
-                        color = if (args.isLoading) HardwareColors.amber else Color(0xFF9D998F),
+                        // The badge between the clocks says "Loading"; the last song's figures are not this one's.
+                        if (args.isLoading) "" else pipeline.qualityLine(),
+                        color = Color(0xFF9D998F),
                         fontSize = (u.value * 15f).sp, maxLines = 1,
                     )
                 }

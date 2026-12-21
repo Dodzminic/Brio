@@ -357,4 +357,6 @@
     <string name="autoplay_mode_discovery">새로운 곡</string>
     <string name="mixes_yours">내 믹스</string>
     <string name="mixes_none">아직 믹스가 없습니다. 계속 들으면 YouTube Music이 믹스를 만들어 드립니다.</string>
+    <string name="loading">로드 중</string>
+    <string name="buffering">버퍼링 중</string>
 </resources>

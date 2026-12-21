@@ -58,6 +58,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.alpha
+import com.music.bitchord.ui.player.AudioQualityIcon
+import com.music.bitchord.ui.player.QualityForm
+import com.music.bitchord.ui.player.qualityForm
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -116,7 +119,12 @@ internal fun DesktopAudioPipelineDialog(
             // The engine's own copy, so Source and Decoder cannot disagree while an upgrade lands.
             val source = pipeline.sourceFormat ?: format
             PipelineStage(DesktopStrings["pipeline_source", "Source"], Icons.Rounded.CloudDownload, 0, line, linkColor) {
-                PipelineRow(DesktopStrings["pipeline_format", "Format"], source?.codecLabel)
+                PipelineRow(
+                    DesktopStrings["pipeline_format", "Format"],
+                    source?.codecLabel,
+                    // What the source is, not a verdict on the output: that is the panel above's.
+                    quality = source?.nerdSnapshot(null)?.qualityForm(),
+                )
                 PipelineRow(DesktopStrings["pipeline_bitrate", "Bitrate"], source?.kbps?.let { "$it kbps" })
                 PipelineRow(
                     DesktopStrings["pipeline_sample_rate", "Sample rate"],
@@ -262,7 +270,7 @@ private fun PipelineStage(
 
 /** One measurement. Nothing the engine cannot answer is listed at all, rather than shown as "—". */
 @Composable
-private fun PipelineRow(label: String, value: String?) {
+private fun PipelineRow(label: String, value: String?, quality: QualityForm? = null) {
     if (value.isNullOrBlank()) return
     val off = value == DesktopStrings["off", "Off"]
     val good = value == DesktopStrings["on", "On"] || value == DesktopStrings["d_no_rate_change", "No rate change"]
@@ -280,6 +288,10 @@ private fun PipelineRow(label: String, value: String?) {
             modifier = Modifier.weight(0.9f),
         )
         Spacer(Modifier.width(12.dp))
+        if (quality != null && quality != QualityForm.ATMOS) {
+            AudioQualityIcon(quality, DesktopSecondary, height = 16.dp)
+            Spacer(Modifier.width(8.dp))
+        }
         if (good) {
             Box(Modifier.size(6.dp).clip(CircleShape).background(GOOD_GREEN))
             Spacer(Modifier.width(6.dp))

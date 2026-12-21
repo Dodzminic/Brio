@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.ui.player.PlaybackQualityLabel
 
 /**
  * The player along the foot of the window, as Spotify and most desktop players have it: what is
@@ -70,6 +71,8 @@ import com.music.bitchord.ui.icons.BitChordIcons
 @Composable
 internal fun DesktopPlayerBar(
     song: Song,
+    /** The full player is over the bar. */
+    covered: Boolean,
     isPlaying: Boolean,
     isLoading: Boolean,
     liked: Boolean,
@@ -120,7 +123,7 @@ internal fun DesktopPlayerBar(
             Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NowPlayingInfo(song, liked, onToggleLike, onOpenNowPlaying, Modifier.weight(0.3f))
+            NowPlayingInfo(song, covered, isLoading, liked, onToggleLike, onOpenNowPlaying, Modifier.weight(0.3f))
             Transport(
                 isPlaying, isLoading, previousEnabled, positionMs, durationMs, shuffle, repeatMode,
                 onPlayPause, onPrevious, onNext, onSeek, onShuffleChange, onRepeatModeChange,
@@ -139,6 +142,8 @@ internal val PLAYER_BAR_HEIGHT = 84.dp
 @Composable
 private fun NowPlayingInfo(
     song: Song,
+    covered: Boolean,
+    isLoading: Boolean,
     liked: Boolean,
     onToggleLike: () -> Unit,
     onOpen: () -> Unit,
@@ -170,6 +175,7 @@ private fun NowPlayingInfo(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelMedium,
             )
+            PlaybackQualityLabel(song, isLoading, Modifier.padding(top = 3.dp), compact = true, onScreen = !covered)
         }
         DesktopToolbarButton(onClick = onToggleLike, size = 32.dp) {
             Icon(

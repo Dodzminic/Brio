@@ -323,6 +323,10 @@ interface PlayerSettingsSource {
     val disableSpotifyCanvas: StateFlow<Boolean> get() = DefaultFalse
     val prioritizeSpotifyCanvas: StateFlow<Boolean>
     val reduceAnimation: StateFlow<Boolean>
+    /** How the quality indicator moves and shines. */
+    val qualityMotion: StateFlow<QualityMotionPrefs> get() = DefaultQualityMotion
+    /** What playback is doing, or null where the player is only told whether it is loading. */
+    val playbackPhase: StateFlow<PlaybackPhase?> get() = DefaultPlaybackPhase
     val reduceDynamicBlur: StateFlow<Boolean>
     /** Turns [LocalPlayerChrome] off: glyphs and text over the artwork in plain white. */
     val disableBlendEffects: StateFlow<Boolean>
@@ -375,6 +379,8 @@ sealed interface LyricsAutoSyncState {
 
 private val DefaultFalse = MutableStateFlow(false)
 private val DefaultTrue = MutableStateFlow(true)
+private val DefaultQualityMotion = MutableStateFlow(QualityMotionPrefs())
+private val DefaultPlaybackPhase = MutableStateFlow<PlaybackPhase?>(null)
 private val DefaultLyricsStyle = MutableStateFlow(LyricsStyle.DEFAULT)
 private val DefaultVinylAppearance = MutableStateFlow(VinylAppearance())
 private val DefaultPosterVisualizer = MutableStateFlow(false)

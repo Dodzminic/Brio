@@ -277,4 +277,6 @@
     <string name="autoplay_mode_discovery">探索</string>
     <string name="mixes_yours">你的混音</string>
     <string name="mixes_none">暫無混音。繼續收聽，YouTube Music 會為你生成混音。</string>
+    <string name="loading">載入中</string>
+    <string name="buffering">緩衝中</string>
 </resources>

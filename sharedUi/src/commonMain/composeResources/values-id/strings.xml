@@ -277,4 +277,6 @@
     <string name="autoplay_mode_discovery">Temukan</string>
     <string name="mixes_yours">Mix Anda</string>
     <string name="mixes_none">Belum ada mix. Terus dengarkan dan YouTube Music akan membuatkannya untuk Anda.</string>
+    <string name="loading">Memuat</string>
+    <string name="buffering">Buffering</string>
 </resources>

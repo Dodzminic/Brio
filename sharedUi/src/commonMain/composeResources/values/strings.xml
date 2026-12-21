@@ -368,4 +368,6 @@
     <string name="autoplay_mode_discovery">Discovery</string>
     <string name="mixes_yours">Your Mixes</string>
     <string name="mixes_none">No mixes yet. Keep listening and YouTube Music will make some for you.</string>
+    <string name="loading">Loading</string>
+    <string name="buffering">Buffering</string>
 </resources>

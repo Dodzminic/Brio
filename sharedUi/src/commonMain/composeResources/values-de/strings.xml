@@ -277,4 +277,6 @@
     <string name="autoplay_mode_discovery">Entdecken</string>
     <string name="mixes_yours">Deine Mixe</string>
     <string name="mixes_none">Noch keine Mixe. Hör weiter Musik, dann erstellt YouTube Music welche für dich.</string>
+    <string name="loading">Wird geladen</string>
+    <string name="buffering">Wird gepuffert</string>
 </resources>

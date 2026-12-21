@@ -56,6 +56,7 @@ import com.music.bitchord.ui.LyricsProviderState
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.ui.player.LyricsSidePanel
 import com.music.bitchord.ui.player.NowPlayingScreen
+import com.music.bitchord.ui.player.PlaybackQualityLabel
 import com.music.bitchord.ui.player.QueueSidePanel
 import com.music.bitchord.ui.player.PlayerBack
 import com.music.bitchord.ui.player.RepeatModes
@@ -3224,15 +3225,21 @@ fun BitChordDesktopApp() {
     }
 
     // The engine's measured stream, as the player's quality badge and stats line read it.
-    LaunchedEffect(playback.streamFormat, playback.streamSourceId) {
-        NerdStats.current.value = playback.streamFormat?.nerdSnapshot(playback.streamSourceId)
+    // Only while it is the selected song's: after a skip, the last song's figures are nobody's.
+    val measuredIsCurrent = playback.song?.videoId == selectedSong?.videoId
+    LaunchedEffect(playback.streamFormat, playback.streamSourceId, measuredIsCurrent) {
+        NerdStats.current.value = playback.streamFormat?.takeIf { measuredIsCurrent }?.nerdSnapshot(playback.streamSourceId)
     }
+    SyncQualityIndicators(playback.phase(), selectedSong?.thumbnailUrl)
     LaunchedEffect(playback.betterCopy, audioQuality) {
         NerdStats.fallback.value = playback.betterCopy.badge(audioQuality == DesktopAudioQuality.LOSSLESS)
     }
-    LaunchedEffect(playback.searchingBetter, selectedSong?.videoId) {
+    LaunchedEffect(playback.searchingBetter, playback.isLoading, audioQuality, selectedSong?.videoId) {
+        // Before a streamed song's first sound, the sources are already being asked for its best copy.
+        val choosing = playback.isLoading && audioQuality == DesktopAudioQuality.LOSSLESS &&
+            selectedSong?.let { it.localPath == null && downloads.none { own -> own.videoId == it.videoId } } == true
         NerdStats.racingLossless.value = selectedSong?.videoId
-            ?.takeIf { playback.searchingBetter }
+            ?.takeIf { playback.searchingBetter || choosing }
             ?.let(::setOf)
             .orEmpty()
     }
@@ -3637,6 +3644,7 @@ fun BitChordDesktopApp() {
                     if (current != null) {
                         DesktopPlayerBar(
                             song = current,
+                            covered = overlays.nowPlaying,
                             isPlaying = playback.isPlaying,
                             isLoading = playback.isLoading || playback.buffering,
                             liked = current.videoId in likedIds,
@@ -5526,7 +5534,10 @@ private fun DesktopMiniPlayer(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Text(song.artist, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(song.artist, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                PlaybackQualityLabel(song, isLoading = false, Modifier.padding(start = 8.dp), compact = true, showText = false)
+            }
         }
         IconButton(onClick = onPlayPause) {
             Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (isPlaying) "Pause" else "Play", tint = Color.White)
@@ -7059,6 +7070,7 @@ private fun DesktopSettingsScreen(
                         animations,
                         DesktopAppearanceSettings::setAnimations,
                     )
+                    QualityIndicatorSettings()
                     // Window furniture belongs beside the visual settings it changes, rather than
                     // interrupting playback controls. These rows remain Windows-only.
                     if (DesktopPlatform.drawsOwnWindowFrame) {
@@ -8769,7 +8781,7 @@ private val LocalSettingsMatches = compositionLocalOf<MutableList<String>?> { nu
  * Rows call this first and return early when it is false.
  */
 @Composable
-private fun settingsRowVisible(title: String, subtitle: String = ""): Boolean {
+internal fun settingsRowVisible(title: String, subtitle: String = ""): Boolean {
     val query = LocalSettingsQuery.current
     if (query.isBlank()) return true
     val hit = title.contains(query, ignoreCase = true) || subtitle.contains(query, ignoreCase = true)

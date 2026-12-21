@@ -277,4 +277,6 @@
     <string name="autoplay_mode_discovery">ค้นพบใหม่</string>
     <string name="mixes_yours">มิกซ์ของคุณ</string>
     <string name="mixes_none">ยังไม่มีมิกซ์ ฟังต่อไปแล้ว YouTube Music จะสร้างมิกซ์ให้คุณ</string>
+    <string name="loading">กำลังโหลด</string>
+    <string name="buffering">กำลังบัฟเฟอร์</string>
 </resources>

@@ -375,13 +375,19 @@ private fun Titles(song: Song, accent: Color, modifier: Modifier, large: Boolean
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            song.artist,
-            color = Color.White.copy(alpha = 0.62f),
-            fontSize = if (large) 14.sp else 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                song.artist,
+                color = Color.White.copy(alpha = 0.62f),
+                fontSize = if (large) 14.sp else 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            com.music.bitchord.ui.player.PlaybackQualityLabel(
+                song, isLoading = false, Modifier.padding(start = 8.dp), compact = true, showText = false,
+            )
+        }
     }
 }
 

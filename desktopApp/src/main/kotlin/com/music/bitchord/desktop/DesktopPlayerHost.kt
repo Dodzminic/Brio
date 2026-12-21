@@ -246,6 +246,9 @@ internal object DesktopPlayerSettings : PlayerSettingsSource {
     override fun setMixViewOpen(open: Boolean) = Unit
     override val prioritizeSpotifyCanvas = MutableStateFlow(false)
     override val reduceAnimation = MutableStateFlow(false)
+    // Kept in step by [SyncQualityIndicators].
+    override val qualityMotion = MutableStateFlow(DesktopQualityIndicators.choices.value)
+    override val playbackPhase = MutableStateFlow<com.music.bitchord.ui.player.PlaybackPhase?>(null)
     override val reduceDynamicBlur = MutableStateFlow(false)
     override val showNerdStats = MutableStateFlow(false)
     override val smartAnalysis = MutableStateFlow(SmartAnalysis())

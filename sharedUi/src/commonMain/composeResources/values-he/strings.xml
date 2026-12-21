@@ -277,4 +277,6 @@
     <string name="autoplay_mode_discovery">גילוי</string>
     <string name="mixes_yours">המיקסים שלך</string>
     <string name="mixes_none">עדיין אין מיקסים. המשיכו להאזין ו-YouTube Music ייצור עבורכם מיקסים.</string>
+    <string name="loading">טוען</string>
+    <string name="buffering">אוגר נתונים</string>
 </resources>

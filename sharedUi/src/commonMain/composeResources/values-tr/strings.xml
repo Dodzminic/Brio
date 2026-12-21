@@ -277,4 +277,6 @@
     <string name="autoplay_mode_discovery">Keşif</string>
     <string name="mixes_yours">Mikslerin</string>
     <string name="mixes_none">Henüz miks yok. Dinlemeye devam et, YouTube Music senin için miksler oluşturacak.</string>
+    <string name="loading">Yükleniyor</string>
+    <string name="buffering">Arabelleğe alınıyor</string>
 </resources>

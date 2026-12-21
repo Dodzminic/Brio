@@ -29,4 +29,4 @@ Hardware Mode turns the player into a real machine: a cassette deck, a boombox, 
 
 ## Install
 
-Download and run **Brio-1.22.9.exe** to update your existing installation. Your playlists, downloads and settings are kept.
+Download and run **Brio-1.22.9-windows-x64-setup.exe** to update your existing installation. Your playlists, downloads and settings are kept.

@@ -2,21 +2,20 @@ package com.music.bitchord.ui.components
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
+
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.sharedui.resources.*
+import com.music.bitchord.ui.player.AudioQualityIcon
+import com.music.bitchord.ui.player.QualityForm
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -41,8 +40,8 @@ fun Song.sourceQualityBadge(): SourceQuality? = when (sourceQuality?.uppercase()
 }
 
 /**
- * The player's quality glyph and label, at row size: the same lossless wave,
- * Dolby double-D and headphones the badge under the seek bar draws.
+ * The player's quality icon and label, at row size and always at rest: only the
+ * stream that is playing gets to move.
  */
 @Composable
 fun SourceQualityBadge(
@@ -53,17 +52,10 @@ fun SourceQualityBadge(
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         when (quality) {
-            // The two drawables at their own size, as in the player: the wave
-            // is wide and the double-D nearly square.
             SourceQuality.DOLBY_ATMOS -> Icon(painterResource(Res.drawable.ic_dolby_atmos), null, tint = color)
-            SourceQuality.HI_RES_LOSSLESS, SourceQuality.LOSSLESS ->
-                Icon(painterResource(Res.drawable.ic_lossless), null, tint = color)
-            SourceQuality.HIGH_QUALITY -> Icon(
-                rememberVectorPainter(Icons.Rounded.Headphones),
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(12.dp),
-            )
+            SourceQuality.HI_RES_LOSSLESS -> AudioQualityIcon(QualityForm.HI_RES, color)
+            SourceQuality.LOSSLESS -> AudioQualityIcon(QualityForm.LOSSLESS, color)
+            SourceQuality.HIGH_QUALITY -> AudioQualityIcon(QualityForm.LOSSY, color)
         }
         Spacer(Modifier.width(4.dp))
         Text(

@@ -277,4 +277,6 @@
     <string name="autoplay_mode_discovery">नया खोजें</string>
     <string name="mixes_yours">आपके मिक्स</string>
     <string name="mixes_none">अभी कोई मिक्स नहीं है। सुनते रहें, YouTube Music आपके लिए मिक्स बनाएगा।</string>
+    <string name="loading">लोड हो रहा है</string>
+    <string name="buffering">बफ़र हो रहा है</string>
 </resources>

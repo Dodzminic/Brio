@@ -7,8 +7,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.unit.isSpecified
 import com.music.bitchord.data.model.ArtistCredit
 import com.music.bitchord.data.model.CreditSegment
 import com.music.bitchord.data.model.creditSegments
@@ -27,12 +25,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -78,7 +72,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -101,7 +94,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.vectorResource
@@ -135,16 +127,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.listentogether.PartyMember
 import com.music.bitchord.data.settings.TrackAnalysisState
-import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.model.Song
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
-import kotlin.math.PI
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * How long the shuffle glyph ignores further taps after one lands.
@@ -340,8 +326,6 @@ private fun MixingLabel(pulse: MixPulse, modifier: Modifier = Modifier) {
 }
 
 /** How far "Upgrading quality" fades between breaths, and how long each half takes. */
-private const val UPGRADING_PULSE_LOW = 0.4f
-private const val UPGRADING_PULSE_MS = 900
 
 /** The label dips only to half between beats: text fading further stops reading as a word. */
 private const val MIXING_LABEL_REST = 0.5f
@@ -353,8 +337,8 @@ private const val MIXING_LABEL_REST = 0.5f
 private const val BADGE_SIZE_BUMP = 0.5f
 
 /**
- * The quality badge between the timestamps — "Lossless", "Hi-Res", a loading
- * shimmer while a lossless source is still being looked for.
+ * The quality now playing — "Lossless", "Hi-Res Lossless", the codec of a lossy stream — with a
+ * spinner while a song loads or a better copy is prepared. Named by the measured stream alone.
  */
 @Composable
 fun PlaybackQualityLabel(
@@ -362,42 +346,48 @@ fun PlaybackQualityLabel(
     isLoading: Boolean,
     modifier: Modifier = Modifier,
     reserveSpace: Boolean = false,
+    /** For a bar or a mini player: a smaller icon and just the codec's name. */
+    compact: Boolean = false,
+    showText: Boolean = true,
+    /** Off where something covers this label, so it does not animate unseen. */
+    onScreen: Boolean = true,
 ) {
-    val wifiQuality by PlayerSettings.audioQualityWifi.collectAsStateWithLifecycle()
-    val cellularQuality by PlayerSettings.audioQualityCellular.collectAsStateWithLifecycle()
-    val metered by PlayerSettings.meteredConnection.collectAsStateWithLifecycle()
-    val ceilingOverride by PlayerSettings.streamCeilingOverride.collectAsStateWithLifecycle()
     val nerdStats by NerdStats.current.collectAsStateWithLifecycle()
-    // Whether this playback session is even asking for a lossless stream — the
-    // same computation SourceResolver.requestForNow() makes, mirrored here so
-    // "Loading lossless" only appears when a lossless fetch is actually in
-    // flight, not on every buffering YouTube track. Override included: while
-    // the watch caps the stream nothing lossless is being looked for.
-    val chosenQuality = if (metered == true) cellularQuality else wifiQuality
-    val effectiveQuality = ceilingOverride
-        ?.takeIf { it.ordinal < chosenQuality.ordinal }
-        ?: chosenQuality
-    // Whether a module is still racing YouTube for this exact track — see
-    // [NerdStats.racingLossless]. YouTube can win that race and already be
-    // playing while the module lookup is still running detached, and the badge
-    // should keep saying "loading" through that stretch rather than going
-    // blank only to possibly say "loading" again a moment later.
+    // Whether a better copy of this exact track is still being looked for or fetched — see
+    // [NerdStats.racingLossless]. What is playing keeps its own name until that copy is heard.
     val racingLossless by NerdStats.racingLossless.collectAsStateWithLifecycle()
     val fallback by NerdStats.fallback.collectAsStateWithLifecycle()
-    val badge: @Composable (Modifier) -> Unit = { placement -> LosslessOrStats(
-        isLoading = isLoading,
-        stillRacing = song.videoId in racingLossless,
-        losslessRequested = effectiveQuality == AudioQuality.LOSSLESS,
-        nerdStats = nerdStats,
-        fallback = fallback,
-        modifier = placement,
-    ) }
+    val hostPhase by PlayerSettings.playbackPhase.collectAsStateWithLifecycle()
+    val phase = hostPhase ?: if (isLoading) PlaybackPhase.LOADING else PlaybackPhase.PLAYING
+    val reading = qualityReading(nerdStats, phase, preparing = song.videoId in racingLossless)
+    val badge: @Composable (Modifier) -> Unit = { placement ->
+        val words = qualityWords(reading, nerdStats, fallback, compact)
+        // Nothing playing and nothing on its way, or a stream there is nothing to say about.
+        if (words != null || (reading.form == null && reading.wait != null)) {
+            AudioQualityIndicator(
+                song = song.videoId,
+                reading = reading,
+                text = words.orEmpty(),
+                playing = phase == PlaybackPhase.PLAYING && onScreen,
+                prefs = qualityMotionPrefs(),
+                style = if (compact) {
+                    MaterialTheme.typography.labelSmall
+                } else {
+                    MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = (MaterialTheme.typography.labelMedium.fontSize.value + BADGE_SIZE_BUMP).sp,
+                    )
+                },
+                modifier = placement,
+                iconHeight = if (compact) 16.dp else 18.dp,
+                showText = showText,
+                onScreen = onScreen,
+            )
+        }
+    }
     if (reserveSpace) {
-        val lossless = painterResource(Res.drawable.ic_lossless).intrinsicSize.height
-        val atmos = painterResource(Res.drawable.ic_dolby_atmos).intrinsicSize.height
-        val iconHeight = with(LocalDensity.current) { maxOf(lossless, atmos, 13.dp.toPx()).toDp() }
         Box(modifier, contentAlignment = Alignment.Center) {
-            Spacer(Modifier.height(iconHeight))
+            Spacer(Modifier.height(18.dp))
             Text(
                 text = "",
                 style = MaterialTheme.typography.labelMedium.copy(
@@ -411,6 +401,44 @@ fun PlaybackQualityLabel(
         }
     } else {
         badge(modifier)
+    }
+}
+
+/** The words beside the icon, or null for a stream with nothing worth saying about it. */
+@Composable
+private fun qualityWords(
+    reading: QualityReading,
+    stats: NerdStats.Snapshot?,
+    fallback: NerdStats.Fallback?,
+    compact: Boolean,
+): String? {
+    val codec = NerdStats.codecLabel(stats?.mimeType).orEmpty()
+    // "Opus 150 kbps", for a stream with no better name.
+    val stream = listOfNotNull(codec.ifEmpty { null }, stats?.bitrateKbps?.let { "$it kbps" }).joinToString(" ")
+    if (reading.wait == QualityWait.PREPARING && reading.form != null) {
+        // Just the name of what is playing: the upgrade is told beside it, and the better copy is not
+        // named until it is heard.
+        return when (reading.form) {
+            QualityForm.LOSSLESS -> stringResource(Res.string.lossless)
+            QualityForm.HI_RES -> stringResource(Res.string.hi_res_lossless)
+            QualityForm.ATMOS -> "Dolby Atmos"
+            QualityForm.LOSSY -> codec
+        }
+    }
+    return when (reading.form) {
+        null -> null
+        QualityForm.HI_RES -> stringResource(Res.string.hi_res_lossless)
+        QualityForm.LOSSLESS -> stringResource(Res.string.lossless)
+        QualityForm.ATMOS -> "Dolby Atmos"
+        QualityForm.LOSSY -> when {
+            compact -> codec
+            fallback == NerdStats.Fallback.LOSSLESS_NEXT -> stringResource(Res.string.lossless_next_play, stream)
+            // Lossy, but the good end of lossy: a 320 kbps tier. See [NerdStats.Snapshot.isHiQuality].
+            stats?.isHiQuality == true -> stringResource(Res.string.high_quality)
+            fallback == NerdStats.Fallback.BEST_FOUND -> stringResource(Res.string.quality_best_found, stream)
+            fallback != null -> stream
+            else -> null
+        }
     }
 }
 
@@ -1954,217 +1982,23 @@ internal fun formatTime(ms: Long): String {
     return "%d:%02d".format(Locale.ROOT, minutes, seconds)
 }
 
-/**
- * The gap between the two timestamps under the seek bar: just the "Lossless"
- * badge when one applies, and nothing otherwise. The stats line that used to
- * fall back to lives inside the sleeve now (see the bottom-centre overlay on
- * the artwork Box above), so there is no tap here to swap it in — the two say
- * the same thing at different resolutions, both read off the stream being
- * decoded rather than off what a source offered to send.
- */
-@Composable
-private fun LosslessOrStats(
-    isLoading: Boolean,
-    stillRacing: Boolean,
-    losslessRequested: Boolean,
-    nerdStats: NerdStats.Snapshot?,
-    fallback: NerdStats.Fallback?,
-    modifier: Modifier = Modifier,
-) {
-    // "Opus 150 kbps", for a stream with no better name.
-    val stream = nerdStats?.let { stats ->
-        listOfNotNull(codecLabel(stats.mimeType), stats.bitrateKbps?.let { "$it kbps" }).joinToString(" ")
-    }.orEmpty()
-    when {
-        // Still resolving — either the player itself is buffering, or a
-        // module is still racing YouTube for this track in the background
-        // (see [NerdStats.racingLossless]) even though YouTube already won
-        // and is audible. Either way nothing measured yet to confirm with,
-        // so this is a statement of intent, not a result — no shimmer, so
-        // it never reads as "confirmed" before it is.
-        // [stillRacing] on its own, not gated on the lossless preference: a
-        // module outranks YouTube on the strength of the source order alone,
-        // so the lookup runs — and can come back lossless — with that switch
-        // off. Gating this on it left the badge blank through the wait and
-        // then jumped straight to "Hi-Res Lossless".
-        // The [isLoading] half is gated on `nerdStats == null` rather than
-        // `nerdStats?.isLossless != true`: `isLoading` is just
-        // `STATE_BUFFERING`, which a seek trips for a track whose quality
-        // question was already settled — swallowing back into cache still
-        // rebuffers. Gating on `!= true` read that rebuffer as "resolving"
-        // again and flashed "Upgrading Quality" over a track already known
-        // to be, say, Hi-Quality with no lossless copy anywhere. Once
-        // [nerdStats] exists there is something measured to show instead, so
-        // only a genuinely unmeasured track — or a real race via
-        // [stillRacing] — earns this label.
-        (stillRacing && nerdStats?.isLossless != true) ||
-            (isLoading && losslessRequested && nerdStats == null) -> LosslessLabel(
-            text = stringResource(Res.string.upgrading_quality),
-            iconPainter = painterResource(Res.drawable.ic_lossless),
-            // Breathes for as long as the search runs: a wait, not a result,
-            // and the one badge state that is still going to change.
-            pulsing = true,
-            animated = false,
-            modifier = modifier,
-        )
-        nerdStats?.isLossless == true -> LosslessLabel(
-            // Same line Tidal, Qobuz and Apple Music draw it at — see
-            // [NerdStats.Snapshot.isHiRes].
-            text = stringResource(if (nerdStats.isHiRes) Res.string.hi_res_lossless else Res.string.lossless),
-            iconPainter = painterResource(Res.drawable.ic_lossless),
-            // Shimmer is reserved for the thing that was asked for and
-            // confirmed. It is what makes the badge read as an achievement
-            // rather than a label, which only one of these two is.
-            animated = true,
-            modifier = modifier,
-        )
-        nerdStats?.isDolbyAtmos == true -> LosslessLabel(
-            text = "Dolby Atmos",
-            animated = true,
-            iconPainter = painterResource(Res.drawable.ic_dolby_atmos),
-            waveIcon = false,
-            modifier = modifier,
-        )
-        fallback == NerdStats.Fallback.LOSSLESS_NEXT && stream.isNotEmpty() -> LosslessLabel(
-            text = stringResource(Res.string.lossless_next_play, stream),
-            animated = false,
-            iconPainter = painterResource(Res.drawable.ic_lossless),
-            modifier = modifier,
-        )
-        // Lossy, but the good end of lossy — a module's 320kbps tier, which
-        // for a great many tracks is the best copy that exists anywhere the
-        // app can reach. See [NerdStats.Snapshot.isHiQuality].
-        nerdStats?.isHiQuality == true -> LosslessLabel(
-            text = stringResource(Res.string.high_quality),
-            animated = false,
-            iconPainter = rememberVectorPainter(Icons.Rounded.Headphones),
-            // A Material glyph's own size is 24dp; the badge's are drawn small.
-            iconSize = 13.dp,
-            waveIcon = false,
-            modifier = modifier,
-        )
-        // Keyed, so the search's answer arrives as a badge of its own.
-        fallback != null && stream.isNotEmpty() -> key(fallback) {
-            LosslessLabel(
-                text = if (fallback == NerdStats.Fallback.BEST_FOUND) {
-                    stringResource(Res.string.quality_best_found, stream)
-                } else {
-                    stream
-                },
-                animated = false,
-                iconPainter = rememberVectorPainter(Icons.Rounded.Headphones),
-                iconSize = 13.dp,
-                waveIcon = false,
-                modifier = modifier,
-            )
-        }
-        // Nothing says how the search went, so there is no badge below that.
-        else -> {}
-    }
-}
-
-/** A quality glyph ahead of the status label. */
-@Composable
-private fun LosslessLabel(
-    text: String,
-    animated: Boolean,
-    iconPainter: Painter,
-    modifier: Modifier = Modifier,
-    /** Fades the whole label in and out, for a state that is still in progress. */
-    pulsing: Boolean = false,
-    /** Unspecified draws [iconPainter] at its own size. */
-    iconSize: Dp = Dp.Unspecified,
-    /** Whether the glyph is the lossless wave, which can ripple; any other only swells. */
-    waveIcon: Boolean = true,
-) {
-    // Only while asked for, and not at all under "Reduce animation": the
-    // label then just holds still, which says "waiting" well enough.
-    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val waiting = if (pulsing && !reduceAnimation) rememberInfiniteTransition(label = "upgradingPulse") else null
-    val pulse = waiting?.animateFloat(
-        initialValue = 1f,
-        targetValue = UPGRADING_PULSE_LOW,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = UPGRADING_PULSE_MS, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "upgradingPulseAlpha",
-    )
-    val flow = waiting?.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = SWEEP_MS, easing = LinearEasing)),
-        label = "upgradingFlow",
-    )
-    // Lossless keeps catching the light; anything else does once, as it arrives.
-    val sweep = rememberBadgeSweep(active = !pulsing, repeats = animated)
-    val arrival = remember { Animatable(if (reduceAnimation) 1f else 0f) }
-    LaunchedEffect(arrival) { arrival.animateTo(1f, tween(durationMillis = 420, easing = FastOutSlowInEasing)) }
-    Row(
-        // Read in the layer, so a frame of the pulse is a redraw of this one
-        // label — no recomposition, no relayout. ModulateAlpha fades each draw
-        // call in place rather than through an offscreen buffer: the glyph and
-        // the word never overlap, so there is nothing a buffer would fix.
-        modifier = modifier
-            .graphicsLayer {
-                alpha = arrival.value * (pulse?.value ?: 1f)
-                scaleX = 0.9f + 0.1f * arrival.value
-                scaleY = scaleX
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-            }
-            .additiveChrome(LocalPlayerChrome.current),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val tint = chromeWhite(if (animated) 0.7f else 0.45f)
-        // At the drawable's own size — the wave is wide, the double-D
-        // nearly square, and one box squashed one of them.
-        Icon(
-            painter = iconPainter,
-            contentDescription = null,
-            tint = tint,
-            modifier = (if (iconSize.isSpecified) Modifier.size(iconSize) else Modifier)
-                .badgeIconMotion(sweep, flow, waveIcon),
-        )
-        Spacer(Modifier.width(4.dp))
-        if (!pulsing) {
-            ShimmerText(text = text, baseAlpha = if (animated) 0.55f else 0.45f, sweep = sweep)
-        } else {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = (MaterialTheme.typography.labelMedium.fontSize.value + BADGE_SIZE_BUMP).sp,
-                ),
-                color = chromeWhite(0.45f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/** How long the light takes to cross a badge, and how long a lossless one then rests. */
+/** How long the light takes to cross the caption, and how long it then rests. */
 private const val SWEEP_MS = 1_400
 private const val SWEEP_REST_MS = 4_600L
 
-/** How far the lossless wave rides up and down, as a share of its height, and how much a glyph swells. */
-private const val ICON_RIPPLE = 0.22f
-private const val ICON_SWELL = 0.14f
-
-/** One pass of light over a badge, read by its word and its icon so the two move together. */
+/** One pass of light over a line of text. */
 private class BadgeSweep {
     val progress = Animatable(0f)
     var running by mutableStateOf(false)
 }
 
-/** Between passes nothing animates at all, so no frames are drawn for a resting badge. */
+/** Between passes nothing animates at all, so no frames are drawn for a resting line. */
 @Composable
-private fun rememberBadgeSweep(active: Boolean, repeats: Boolean = true): BadgeSweep {
+private fun rememberBadgeSweep(active: Boolean): BadgeSweep {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val allowMotion = active && !reduceAnimation
     val sweep = remember { BadgeSweep() }
-    LaunchedEffect(allowMotion, repeats) {
+    LaunchedEffect(allowMotion) {
         sweep.running = false
         sweep.progress.snapTo(0f)
         while (allowMotion) {
@@ -2172,7 +2006,6 @@ private fun rememberBadgeSweep(active: Boolean, repeats: Boolean = true): BadgeS
             sweep.progress.snapTo(0f)
             sweep.progress.animateTo(1f, tween(durationMillis = SWEEP_MS, easing = LinearEasing))
             sweep.running = false
-            if (!repeats) break
             delay(SWEEP_REST_MS)
         }
     }
@@ -2180,62 +2013,24 @@ private fun rememberBadgeSweep(active: Boolean, repeats: Boolean = true): BadgeS
 }
 
 /**
- * Moves a badge's glyph with [sweep]: it swells a little as the light passes, and the lossless wave
- * ripples along its length. [flow] keeps the wave running for as long as a search does. Only
- * redrawing, in slices of the glyph already there: no layer, bitmap or layout of its own.
- */
-private fun Modifier.badgeIconMotion(sweep: BadgeSweep, flow: State<Float>?, wave: Boolean): Modifier =
-    drawWithContent {
-        val at = flow?.value ?: if (sweep.running) sweep.progress.value else 0f
-        // A passing sweep starts and ends at rest; a running wave holds its height.
-        val strength = if (flow != null) 0.7f else sin(PI * at).toFloat()
-        if (strength <= 0.01f) {
-            drawContent()
-            return@drawWithContent
-        }
-        val swell = if (flow != null) 1f else 1f + ICON_SWELL * strength
-        scale(swell) {
-            if (!wave) {
-                this@drawWithContent.drawContent()
-                return@scale
-            }
-            val slices = size.width.toInt().coerceIn(1, 24)
-            val slice = size.width / slices
-            for (i in 0 until slices) {
-                val lift = sin(2 * PI * (i.toDouble() / slices - 2 * at)).toFloat() * size.height * ICON_RIPPLE * strength
-                clipRect(left = i * slice, top = -size.height, right = (i + 1) * slice, bottom = 2 * size.height) {
-                    translate(top = lift) { this@drawWithContent.drawContent() }
-                }
-            }
-        }
-    }
-
-/**
- * "Lossless", with a highlight band sweeping left to right across it every
- * three seconds — confirmed, not just claimed, so it's worth the shine.
+ * The output's name, with a highlight band sweeping left to right across it.
  *
  * The band's width is measured off the text itself via [onSizeChanged]
  * rather than assumed, so the sweep always clears the word fully at both
  * ends instead of being sized for whatever length happened to be typical.
  *
- * [style] and [baseAlpha] default to the quality badge's own look; the output
- * caption under the transport passes its own so the same sweep can run across
- * a differently-sized, centred line without the badge's styling leaking in.
  */
 @Composable
 private fun ShimmerText(
     text: String,
     modifier: Modifier = Modifier,
     active: Boolean = true,
-    style: TextStyle = MaterialTheme.typography.labelMedium.copy(
-        fontWeight = FontWeight.Medium,
-        fontSize = (MaterialTheme.typography.labelMedium.fontSize.value + BADGE_SIZE_BUMP).sp,
-    ),
+    style: TextStyle,
     baseAlpha: Float = 0.55f,
-    sweep: BadgeSweep = rememberBadgeSweep(active),
 ) {
     val tint = LocalPlayerAccent.current.copy(alpha = if (LocalPlayerChrome.current) CHROME_FULL_ALPHA else 1f)
     val baseColor = chromeWhite(baseAlpha)
+    val sweep = rememberBadgeSweep(active)
     val sweeping = sweep.running
     val colorStops = remember(baseColor, tint) {
         arrayOf(0f to baseColor, 0.5f to tint, 1f to baseColor)

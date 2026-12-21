@@ -8,6 +8,7 @@
 #   2. gives every component a GUID of ReChord's own instead of jpackage's path-derived one;
 #   3. before the old version is removed, deletes the registry value that old version's recursive
 #      delete reads its folder from, so updating from 1.21.35/1.21.37 cannot wipe a custom folder.
+#   4. makes the folder page safe to offer again; see Add-FolderChoice.
 param(
     [Parameter(Mandatory = $true)][string]$Path,
     [Parameter(Mandatory = $true)][string]$RegistryKey,  # e.g. Software\ReChord contributors\ReChord
@@ -52,7 +53,7 @@ function Invoke-Sql($db, [string]$sql, [object[]]$values = @(), [int]$Columns = 
 function Protect-Msi([string]$msi) {
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $db = Invoke-Com $installer 'OpenDatabase' $call @($msi, 1)  # 1 = transact
-    try { Update-Msi $db $msi } finally {
+    try { Update-Msi $db $msi; Add-FolderChoice $db } finally {
         [System.Runtime.InteropServices.Marshal]::ReleaseComObject($db) | Out-Null
         [System.Runtime.InteropServices.Marshal]::ReleaseComObject($installer) | Out-Null
         # The COM views and records keep the file open until collected, and the exe step rewrites it next.
@@ -94,6 +95,63 @@ function Update-Msi($db, [string]$msi) {
     Invoke-Sql $db 'INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES (?, ?, ?)' @('RcForgetOldInstallDir', 'JP_UPGRADABLE_FOUND', 797) | Out-Null
     Invoke-Com $db 'Commit' $call | Out-Null
     Write-Host "harden-installer: patched $msi"
+}
+
+# Lets people choose the install folder without the harm that once did: the page offers the usual
+# folder, and whatever is picked
+#   1. ends in a folder of the app's own, so its files never mix with others' (D:\ becomes D:\Brio);
+#   2. is not one only administrators can write to, as this installer never asks for those rights;
+#   3. is remembered, for the next update to go to and for uninstall to find. jpackage's components
+#      are keyed on the registry, so Windows Installer cannot tell from them where the files are.
+function Add-FolderChoice($db) {
+    if ((Invoke-Sql $db "SELECT ``Action`` FROM ``CustomAction`` WHERE ``Action``='RcKeepInstallDir'").Count -gt 0) { return }
+    if ((Invoke-Sql $db "SELECT ``Dialog`` FROM ``Dialog`` WHERE ``Dialog``='InstallDirDlg'").Count -eq 0) { return }
+
+    # Remembered beside what jpackage writes under Software\<vendor>\<name>\<version>.
+    $row = Invoke-Sql $db 'SELECT `Key`, `Component_`, `Name` FROM `Registry`' -Columns 3 |
+        Where-Object { $_[2] -eq 'ProductCode' -and $_[1] -like 'cfile*' } | Select-Object -First 1
+    if (-not $row) { throw 'harden-installer: no file component with a registry key; jpackage changed, check the patch' }
+    $key = Split-Path $row[0]
+    Invoke-Sql $db 'INSERT INTO `Registry` (`Registry`, `Root`, `Key`, `Name`, `Value`, `Component_`) VALUES (?, ?, ?, ?, ?, ?)' @('RcInstallDir', 1, $key, 'InstallDir', '[INSTALLDIR]', $row[1]) | Out-Null
+    # Type 0 + 16: a folder, and only if it is still there, in the 64-bit registry.
+    Invoke-Sql $db 'INSERT INTO `RegLocator` (`Signature_`, `Root`, `Key`, `Name`, `Type`) VALUES (?, ?, ?, ?, ?)' @('RcInstallDirSearch', 1, $key, 'InstallDir', 16) | Out-Null
+    Invoke-Sql $db 'INSERT INTO `AppSearch` (`Property`, `Signature_`) VALUES (?, ?)' @('RC_KNOWN_DIR', 'RcInstallDirSearch') | Out-Null
+    Invoke-Sql $db 'INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES (?, ?, ?, ?)' @('RcKeepInstallDir', 51, 'INSTALLDIR', '[RC_KNOWN_DIR]') | Out-Null
+    foreach ($table in 'InstallUISequence', 'InstallExecuteSequence') {
+        Invoke-Sql $db "INSERT INTO ``$table`` (``Action``, ``Condition``, ``Sequence``) VALUES (?, ?, ?)" @('RcKeepInstallDir', 'RC_KNOWN_DIR AND NOT INSTALLDIR', 790) | Out-Null
+    }
+    # Where an update starts out: its own old folder, which needs no warning about not being empty.
+    Invoke-Sql $db 'INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES (?, ?, ?, ?)' @('RcOfferedDir', 51, 'RC_OFFERED_DIR', '[INSTALLDIR]') | Out-Null
+    Invoke-Sql $db 'INSERT INTO `InstallUISequence` (`Action`, `Condition`, `Sequence`) VALUES (?, ?, ?)' @('RcOfferedDir', '', 1001) | Out-Null
+
+    # An empty folder property would match everything, hence each one's own check.
+    $locked = '(' + (('ProgramFiles64Folder', 'ProgramFilesFolder', 'WindowsFolder' | ForEach-Object { "($_ AND INSTALLDIR ~<< $_)" }) -join ' OR ') + ')'
+    $next = Invoke-Sql $db "SELECT ``Event``, ``Argument``, ``Condition``, ``Ordering`` FROM ``ControlEvent`` WHERE ``Dialog_``='InstallDirDlg' AND ``Control_``='Next'" -Columns 4
+    if (($next | Where-Object { $_[0] -eq 'NewDialog' }).Count -lt 3) { throw 'harden-installer: the folder page changed, check the patch' }
+    Invoke-Sql $db "DELETE FROM ``ControlEvent`` WHERE ``Dialog_``='InstallDirDlg' AND ``Control_``='Next'" | Out-Null
+    $events = foreach ($e in $next) {
+        $when = $e[2]
+        if ($e[0] -eq 'NewDialog') { $when = "($when) AND NOT $locked" }
+        if ($e[1] -eq 'InstallDirNotEmptyDlg') { $when += ' AND NOT (JP_UPGRADABLE_FOUND AND INSTALLDIR ~= RC_OFFERED_DIR)' }
+        $order = [int]$e[3]
+        if ($order -gt 1) { $order += 10 }
+        ,@($e[0], $e[1], $when, $order)
+    }
+    $events += ,@('[INSTALLDIR]', "[INSTALLDIR]$ProductName\", "NOT (INSTALLDIR ~>> `"\$ProductName\`")", 2)
+    $events += ,@('SetTargetPath', 'INSTALLDIR', '1', 3)
+    $events += ,@('SpawnDialog', 'RcLockedDirDlg', $locked, 4)
+
+    Invoke-Sql $db 'INSERT INTO `Dialog` (`Dialog`, `HCentering`, `VCentering`, `Width`, `Height`, `Attributes`, `Title`, `Control_First`, `Control_Default`, `Control_Cancel`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' @('RcLockedDirDlg', 50, 50, 260, 85, 7, '[ProductName] Setup', 'OK', 'OK', 'OK') | Out-Null
+    $control = 'INSERT INTO `Control` (`Dialog_`, `Control`, `Type`, `X`, `Y`, `Width`, `Height`, `Attributes`, `Text`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    Invoke-Sql $db $control @('RcLockedDirDlg', 'Text', 'Text', 20, 12, 220, 36, 3, 'Windows keeps this folder for administrators. Please choose another one, such as a folder on your other drive.') | Out-Null
+    Invoke-Sql $db $control @('RcLockedDirDlg', 'OK', 'PushButton', 102, 57, 56, 17, 3, 'OK') | Out-Null
+    $insert = 'INSERT INTO `ControlEvent` (`Dialog_`, `Control_`, `Event`, `Argument`, `Condition`, `Ordering`) VALUES (?, ?, ?, ?, ?, ?)'
+    Invoke-Sql $db $insert @('RcLockedDirDlg', 'OK', 'EndDialog', 'Return', '1', 1) | Out-Null
+    foreach ($e in $events) { Invoke-Sql $db $insert (@('InstallDirDlg', 'Next') + $e) | Out-Null }
+
+    Invoke-Sql $db "UPDATE ``Control`` SET ``Text`` = ? WHERE ``Dialog_``='InstallDirDlg' AND ``Control``='FolderLabel'" @("Install [ProductName] to: (it always gets its own `"$ProductName`" folder, so D:\ becomes D:\$ProductName)") | Out-Null
+    Invoke-Com $db 'Commit' $call | Out-Null
+    Write-Host 'harden-installer: the install folder can be chosen'
 }
 
 Add-Type @'

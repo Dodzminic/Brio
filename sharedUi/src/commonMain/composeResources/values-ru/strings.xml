@@ -277,4 +277,6 @@
     <string name="autoplay_mode_discovery">Открытия</string>
     <string name="mixes_yours">Ваши миксы</string>
     <string name="mixes_none">Миксов пока нет. Продолжайте слушать, и YouTube Music создаст их для вас.</string>
+    <string name="loading">Загрузка</string>
+    <string name="buffering">Буферизация</string>
 </resources>

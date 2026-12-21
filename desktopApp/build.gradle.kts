@@ -28,7 +28,7 @@ val isArm64 = hostArch == "aarch64" || hostArch == "arm64"
 // The build number is the desktop version code; it also keeps "-beta1" out of the numeric installer version.
 // Brio numbers its own releases from 1.22 on, apart from ReChord's; the build number restarts with it.
 val brioMajorMinor = "1.22"
-val desktopVersionCode = 9
+val desktopVersionCode = 10
 val nativePackageVersion = "$brioMajorMinor.$desktopVersionCode"
 
 // FFmpeg decodes audio; see DesktopAudioDecoder.
@@ -639,9 +639,8 @@ compose.desktop {
                 upgradeUuid = "3b7e9a52-1c4d-4f86-a0e2-7d5c9b14e6f3"
                 menuGroup = "Brio"
                 shortcut = true
-                // No folder choice: always AppData\Local\Brio. Picking a shared folder such as
-                // AppData\Local put ReChord's files among other apps' (see harden-installer.ps1).
-                dirChooser = false
+                // harden-installer.ps1 is what makes choosing safe: a folder of Brio's own, kept by updates.
+                dirChooser = true
                 perUserInstall = true
             }
         }
@@ -709,6 +708,7 @@ val hardenInstallerScript = layout.projectDirectory.file("packaging/windows/hard
 tasks.matching { it.name in setOf("packageExe", "packageMsi", "packageReleaseExe", "packageReleaseMsi") }.configureEach {
     val script = hardenInstallerScript.asFile
     val execOps = project.providers
+    inputs.file(script)
     doLast {
         outputs.files.asFileTree.matching { include("*.exe", "*.msi") }.files.forEach { installer ->
             execOps.exec {
