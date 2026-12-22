@@ -1,6 +1,14 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.ui.components.brioVerticalScroll
+import com.music.bitchord.desktop.refined.BrioNoticeHost
+import com.music.bitchord.desktop.refined.RefinedDownloadsRoute
+import com.music.bitchord.desktop.refined.RefinedFilesState
+import com.music.bitchord.desktop.refined.RefinedHistory
+import com.music.bitchord.desktop.refined.RefinedLibrary
+import com.music.bitchord.desktop.refined.RefinedLibraryArgs
+import com.music.bitchord.desktop.refined.RefinedLocalRoute
+import com.music.bitchord.desktop.refined.RefinedShelfPage
 import com.music.bitchord.desktop.refined.BrioTokens
 import com.music.bitchord.desktop.refined.LocalBrioTokens
 import com.music.bitchord.desktop.refined.LocalPlaying
@@ -698,12 +706,23 @@ fun BitChordDesktopApp() {
     // History screen is and what makes a phone and a desktop agree.
     var history by remember { mutableStateOf(persistence.history()) }
     var remoteHistory by remember { mutableStateOf<List<Song>>(emptyList()) }
+    // The same account history under its own day headings, and this computer's plays with their times.
+    var remoteDays by remember { mutableStateOf<List<Pair<String, List<Song>>>>(emptyList()) }
+    val playHistory = remember { DesktopPlayHistory() }
+    var plays by remember { mutableStateOf<List<DesktopPlay>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        val saved = withContext(Dispatchers.IO) { playHistory.load() }
+        plays = (plays + saved).distinct()
+    }
     // A song starting: this computer's history, the account history already on screen and Home's
     // Recents row move it to the front at once. They were only refetched on opening a page, so
     // Recents stayed as Home first loaded it until a restart.
     fun notePlayed(song: Song) {
         history = (listOf(song) + history.filterNot { it.videoId == song.videoId }).take(50)
         persistence.saveHistory(history)
+        val play = DesktopPlay(song, System.currentTimeMillis())
+        plays = (listOf(play) + plays).take(DesktopPlayHistory.KEEP)
+        scope.launch(Dispatchers.IO) { playHistory.add(play) }
         if (remoteHistory.isNotEmpty()) remoteHistory = listOf(song) + remoteHistory.filterNot { it.videoId == song.videoId }
         val shelves = (homeState as? UiState.Success)?.data ?: return
         val recents = shelves.indexOfFirst { it.title == YtMusicRepository.RECENT_TITLE }.takeIf { it >= 0 } ?: return
@@ -730,22 +749,27 @@ fun BitChordDesktopApp() {
     // Files read out of files found while a scan runs, null otherwise; and what the last one passed over.
     var localScanProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var localSkipped by remember { mutableStateOf<List<DesktopLocalMusic.Skipped>>(emptyList()) }
+    var localUnavailable by remember { mutableStateOf<List<java.nio.file.Path>>(emptyList()) }
     val localScanLock = remember { kotlinx.coroutines.sync.Mutex() }
     // Every scan goes through here, so the page's progress and passed-over list are the latest one's.
     suspend fun refreshLocalMusic(full: Boolean = false) = localScanLock.withLock {
         localScanProgress = 0 to 0
         try {
             val result = withContext(Dispatchers.IO) {
-                DesktopLocalMusic.scan(full) { read, total -> localScanProgress = read to total }
+                DesktopLocalMusic.scan(full, localSongs) { read, total -> localScanProgress = read to total }
             }
             localSongs = result.songs
             localSkipped = result.skipped
+            localUnavailable = result.unavailable
+            // Covers known from the download itself are copied in quietly, so they last offline.
+            scope.launch { DesktopCoverFinder.keepKnown(result.songs) }
         } finally {
             localScanProgress = null
         }
     }
     val downloadQueue by DesktopDownloadQueue.active.collectAsState()
     val downloadInProgress = downloadQueue.keys
+    val files = remember { RefinedFilesState(persistence, scope) }
     var playlists by remember { mutableStateOf(persistence.playlists()) }
     var statsRevision by remember { mutableStateOf(0L) }
     var replayPeriod by remember { mutableStateOf(DesktopReplayPeriod.ALL_TIME) }
@@ -1331,9 +1355,10 @@ fun BitChordDesktopApp() {
 
     fun downloadSong(song: Song) {
         // A second tap on something already queued or running calls it off.
-        if (song.videoId in downloadInProgress) {
-            DesktopDownloadQueue.cancel(song.videoId)
-            return
+        when (downloadQueue[song.videoId]?.state) {
+            null -> Unit
+            is DesktopDownloadState.Paused, is DesktopDownloadState.Failed -> return DesktopDownloadQueue.retry(song.videoId)
+            else -> return DesktopDownloadQueue.cancel(song.videoId)
         }
         if (song.videoId in downloads.map(Song::videoId) || song.localPath != null) return
         DesktopDownloadQueue.enqueue(song)
@@ -2169,6 +2194,7 @@ fun BitChordDesktopApp() {
     LaunchedEffect(destination, youtubeSignedIn, sessionRevision) {
         if (destination != DesktopDestination.HISTORY || !youtubeSignedIn) return@LaunchedEffect
         DesktopSearchClient.history().onSuccess { remoteHistory = it }
+        DesktopSearchClient.historyByDay().onSuccess { remoteDays = it }
     }
     LaunchedEffect(selectedSong?.videoId, overlays.nowPlaying) {
         trackLinks = null
@@ -2816,7 +2842,7 @@ fun BitChordDesktopApp() {
     // every row's tick read from.
     LaunchedEffect(Unit) {
         DesktopDownloadQueue.finished.collect { saved ->
-            downloads = (listOf(saved) + downloads.filterNot { it.videoId == saved.videoId }).take(200)
+            downloads = listOf(saved) + downloads.filterNot { it.videoId == saved.videoId }
             persistence.saveDownloads(downloads)
         }
     }
@@ -3458,7 +3484,7 @@ fun BitChordDesktopApp() {
     val focusManager = LocalFocusManager.current
     val keySeek = remember { longArrayOf(0L, 0L) } // last arrow-key target, and when
     DesktopKeys.playFiles = { paths ->
-        scope.launch {
+        if (DesktopKeys.dropAdds) files.addFolders(paths) { localMusicRevision++ } else scope.launch {
             val songs = withContext(Dispatchers.IO) { DesktopLocalMusic.songsFrom(paths) }
             if (songs.isEmpty()) {
                 DesktopTrackLog.log("drop: nothing playable in ${paths.size} item(s)")
@@ -3795,6 +3821,7 @@ fun BitChordDesktopApp() {
                     Column {
                     // A playback problem worth knowing about, such as a lost device or a failed
                     // switch of version; cleared when play is pressed or the next track starts.
+                    if (refined) BrioNoticeHost(Modifier.align(Alignment.CenterHorizontally))
                     playback.error?.let { DesktopPlaybackNotice(it) }
                     val current = selectedSong
                     if (current != null) {
@@ -4473,10 +4500,13 @@ fun BitChordDesktopApp() {
                                         persistence.saveBoolean(KEY_DONT_REPEAT_SUGGESTIONS, it)
                                     },
                                     onChooseLocalMusicFolder = { onChosen ->
-                                        DesktopLocalMusic.chooseFolder()?.let { chosen ->
-                                            DesktopLocalMusic.setFolder(chosen)
-                                            onChosen()
-                                            localMusicRevision++
+                                        scope.launch {
+                                            val start = DesktopLocalMusic.folder()
+                                            DesktopFolderPicker.pick(DesktopStrings["d_local_music_folder", "Local music folder"], start).firstOrNull()?.let { chosen ->
+                                                DesktopLocalMusic.setFolder(chosen)
+                                                onChosen()
+                                                localMusicRevision++
+                                            }
                                         }
                                     },
                                     onLocalMusicFolderChanged = { localMusicRevision++ },
@@ -4835,6 +4865,91 @@ fun BitChordDesktopApp() {
                                 onHistoryClear = DesktopSearchHistory::clear,
                                 onRetry = ::search,
                             ),
+                        )
+                        refined && destination == DesktopDestination.LIBRARY && libraryShowAll != null -> {
+                            LaunchedEffect(spotifyCanvasCookie) {
+                                if (spotifyLibraryNeedsSignIn && spotifyCanvasCookie.isNotBlank()) openSpotifyLibrary()
+                            }
+                            val spotify = libraryShowAll?.title == SPOTIFY_SHELF
+                            RefinedShelfPage(
+                                shelf = libraryShowAll!!,
+                                gridState = libraryGridState,
+                                bottom = sharedPagePadding.calculateBottomPadding(),
+                                sort = DesktopAppUiHost.librarySort.collectAsState().value,
+                                onSort = DesktopAppUiHost::setLibrarySort,
+                                onOpen = ::openLibraryItem,
+                                onMenu = { item -> if (item.videoId != null) openMenu(item.toSong()) },
+                                onNewPlaylist = { overlays.playlistDialog = true }.takeIf { libraryShowAll?.title == PLAYLISTS_SHELF },
+                                status = spotifyLibraryStatus?.takeIf { spotify },
+                                onStatusAction = ::signInToSpotify
+                                    .takeIf { spotify && spotifyLibraryNeedsSignIn && DesktopWebSignIn.available && spotifySignInJob == null },
+                            )
+                        }
+                        refined && destination == DesktopDestination.LIBRARY -> {
+                            // Read off the disk when the page is opened, and again as plays are counted.
+                            val stats by produceState((0L to 0L) to DesktopReplaySummary(), statsRevision) {
+                                value = withContext(Dispatchers.IO) { DesktopListeningStats.week() to DesktopListeningStats.summary(DesktopReplayPeriod.THIS_MONTH) }
+                            }
+                            RefinedLibrary(
+                                RefinedLibraryArgs(
+                                    signedIn = youtubeSignedIn,
+                                    state = libraryState,
+                                    listState = libraryListState,
+                                    bottom = sharedPagePadding.calculateBottomPadding(),
+                                    week = stats.first,
+                                    month = stats.second,
+                                    liked = likedIds.size,
+                                    downloads = downloads.size,
+                                    localSongs = localSongs.size,
+                                    spotify = spotifyCanvasCookie.isNotBlank(),
+                                    devicePlaylists = libraryDeviceItems,
+                                    onOpen = ::openLibraryItem,
+                                    onMenu = { item -> if (item.videoId != null) openMenu(item.toSong()) },
+                                    onShowAll = { libraryShowAll = it },
+                                    onNewPlaylist = { overlays.playlistDialog = true },
+                                    onImport = { spotifyImportOpen = true },
+                                    onReplay = { overlays.replay = true },
+                                    onLiked = sidebarAccountPlaylists.firstOrNull { it.browseId == "VLLM" }?.let { liked -> { openLibraryItem(liked) } },
+                                    onDownloads = { selectDestination(DesktopDestination.DOWNLOADS) },
+                                    onLocalMusic = { selectDestination(DesktopDestination.LOCAL_MUSIC) },
+                                    onSpotify = ::openSpotifyLibrary,
+                                    onSignIn = { overlays.accounts = true },
+                                    onRetry = ::reloadLibrary,
+                                ),
+                            )
+                        }
+                        refined && destination == DesktopDestination.HISTORY -> {
+                            val today = java.time.LocalDate.now()
+                            val groups = remember(plays, history, remoteDays, today) { historyGroups(plays, history, remoteDays, today) }
+                            RefinedHistory(
+                                groups, files.history, today, sharedPagePadding.calculateBottomPadding(),
+                                TrackActions(
+                                    onPlay = { playSong(it, source = DesktopQueueSource(DesktopStrings["history", "History"], PlaybackSourceType.HISTORY)) },
+                                    onMenu = ::openMenu,
+                                    likedIds = likedIds,
+                                    onToggleLike = ::toggleLike,
+                                ),
+                                rememberPlayingRowMatcher(remember(groups) { groups.flatMap { group -> group.plays.map { it.song } } }),
+                            )
+                        }
+                        refined && destination == DesktopDestination.DOWNLOADS -> RefinedDownloadsRoute(
+                            files, downloads, downloadQueue, sharedPagePadding.calculateBottomPadding(),
+                            likedIds, ::toggleLike, ::openMenu,
+                            onPlay = { list, song -> playSongs(list, list.indexOf(song).coerceAtLeast(0), DesktopQueueSource(DesktopStrings["downloads", "Downloads"], PlaybackSourceType.BROWSE)) },
+                            onRemove = { it.forEach(::removeDownload) },
+                            onFound = { found ->
+                                downloads = found + downloads
+                                persistence.saveDownloads(downloads)
+                            },
+                        )
+                        refined && destination == DesktopDestination.LOCAL_MUSIC -> RefinedLocalRoute(
+                            files, localSongs, localUnavailable, localScanProgress, localSkipped, localMusicRevision,
+                            sharedPagePadding.calculateBottomPadding(),
+                            likedIds, ::toggleLike, ::openMenu,
+                            onPlay = { list, song -> playSongs(list, list.indexOf(song).coerceAtLeast(0), DesktopQueueSource(DesktopStrings["local_music", "Local Music"], PlaybackSourceType.BROWSE)) },
+                            onRescan = { full -> scope.launch { refreshLocalMusic(full) } },
+                            onFoldersChanged = { localMusicRevision++ },
+                            takesDrops = !overlays.nowPlaying,
                         )
                         destination == DesktopDestination.LISTEN_NOW -> HomeScreen(
                             state = homeState,
@@ -6601,7 +6716,7 @@ private val COLLECTION_SORTS = listOf(
 )
 
 /** The sort menu's longer wording. */
-private fun DesktopLibrarySort.menuLabel(): String = when (this) {
+internal fun DesktopLibrarySort.menuLabel(): String = when (this) {
     DesktopLibrarySort.TITLE_ASC -> "Title (A–Z)"
     DesktopLibrarySort.TITLE_DESC -> "Title (Z–A)"
     DesktopLibrarySort.DATE_ADDED -> "Recently added"

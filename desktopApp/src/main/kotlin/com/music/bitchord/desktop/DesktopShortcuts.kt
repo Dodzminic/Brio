@@ -66,6 +66,9 @@ internal object DesktopKeys {
     var lastKeyDownMs = 0L
 
     /** Plays files and folders dropped on the window; the app fills it in. */
+    /** Whether a drop adds to Local Music, on its page, instead of playing. */
+    var dropAdds = false
+
     @Volatile
     var playFiles: (List<java.nio.file.Path>) -> Unit = {}
 }
@@ -181,7 +184,7 @@ internal fun DesktopFileDrop(onFiles: (List<java.nio.file.Path>) -> Unit, conten
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    DesktopStrings["d_drop_to_play", "Drop to play"],
+                    if (DesktopKeys.dropAdds) DesktopStrings["d_drop_to_add", "Drop to add to Local Music"] else DesktopStrings["d_drop_to_play", "Drop to play"],
                     style = MaterialTheme.typography.headlineSmall,
                     color = Color.White,
                 )

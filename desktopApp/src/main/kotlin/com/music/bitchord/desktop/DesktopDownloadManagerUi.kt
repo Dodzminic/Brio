@@ -118,6 +118,11 @@ private fun DownloadRow(item: DesktopDownloadItem) {
                     style = MaterialTheme.typography.bodySmall,
                     color = DesktopSecondary,
                 )
+                is DesktopDownloadState.Paused -> Text(
+                    DesktopStrings["d_paused", "Paused"],
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesktopSecondary,
+                )
                 is DesktopDownloadState.Running -> Column {
                     Text(
                         if (state.fraction > 0f) {
@@ -164,7 +169,7 @@ private fun DownloadRow(item: DesktopDownloadItem) {
                 }
             }
         }
-        if (item.state is DesktopDownloadState.Failed) {
+        if (item.state is DesktopDownloadState.Failed || item.state is DesktopDownloadState.Paused) {
             IconButton(onClick = { DesktopDownloadQueue.retry(item.song.videoId) }) {
                 Icon(Icons.Rounded.Refresh, DesktopStrings["retry", "Retry"], tint = DesktopSecondary, modifier = Modifier.size(18.dp))
             }

@@ -23,7 +23,7 @@ import kotlin.io.path.nameWithoutExtension
 /** Finds ordinary audio files without requiring an Android MediaStore. */
 object DesktopLocalMusic {
     // FFmpeg decodes every one of these; the list only decides what the scan picks up.
-    private val supportedExtensions = setOf("aac", "aif", "aifc", "aiff", "ape", "dff", "dsf", "flac", "m4a", "mka", "mp3", "ogg", "opus", "wav", "webm", "wma", "wv")
+    internal val supportedExtensions = setOf("aac", "aif", "aifc", "aiff", "ape", "dff", "dsf", "flac", "m4a", "mka", "mp3", "ogg", "opus", "wav", "webm", "wma", "wv")
 
     // Song has no album-artist field (it is shared with the phone), so the scan keeps it here by path.
     private val albumArtists = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -32,7 +32,7 @@ object DesktopLocalMusic {
     internal fun albumArtist(song: Song): String? = song.localPath?.let(albumArtists::get)
 
     /** What a scan found, and what it could not read. The music files themselves are only read. */
-    data class Scan(val songs: List<Song>, val skipped: List<Skipped>)
+    data class Scan(val songs: List<Song>, val skipped: List<Skipped>, val unavailable: List<Path> = emptyList())
 
     /** A folder or file the scan had to pass over, and why, in words. */
     data class Skipped(val path: String, val reason: String)
@@ -40,15 +40,33 @@ object DesktopLocalMusic {
     /**
      * Reads the library. [full] re-reads every file's tags instead of the saved copies; [progress]
      * hears how many files have been read out of how many were found, from the reading threads.
+     * [previous] is what the last scan found: songs on a drive that is unplugged now are kept from it.
      */
-    fun scan(full: Boolean = false, progress: (read: Int, total: Int) -> Unit = { _, _ -> }): Scan {
-        val filterNonMusic = DesktopPersistence().boolean(KEY_FILTER_NON_MUSIC_AUDIO, false)
+    fun scan(
+        full: Boolean = false,
+        previous: List<Song> = emptyList(),
+        progress: (read: Int, total: Int) -> Unit = { _, _ -> },
+    ): Scan {
+        val persistence = DesktopPersistence()
+        val filterNonMusic = persistence.boolean(KEY_FILTER_NON_MUSIC_AUDIO, false)
+        return scan(roots(), previous, filterNonMusic, full, DownloadCovers(persistence.downloads()), progress)
+    }
+
+    internal fun scan(
+        roots: List<Path>,
+        previous: List<Song>,
+        filterNonMusic: Boolean,
+        full: Boolean,
+        covers: DownloadCovers,
+        progress: (read: Int, total: Int) -> Unit = { _, _ -> },
+    ): Scan {
         val skipped = mutableListOf<Skipped>()
-        val files = roots()
-            .filter(Files::isDirectory)
+        val (present, unavailable) = roots.partition { Files.exists(it) }
+        val files = present
             .flatMap { audioFilesUnder(it, filterNonMusic, skipped) }
             .distinct()
-        val songs = readSongs(files, skipped, full, progress)
+        val kept = previous.filter { song -> unavailable.any { song.isUnder(it) } }
+        val songs = (readSongs(files, skipped, full, progress, covers) + kept)
             .distinctBy(Song::localPath)
             .sortedBy { it.title.lowercase() }
         DesktopLocalTags.prune()
@@ -58,19 +76,19 @@ object DesktopLocalMusic {
                     skipped.take(5).joinToString { "${it.path} (${it.reason})" },
             )
         }
-        return Scan(songs, skipped)
+        return Scan(songs, skipped, unavailable)
     }
 
     /**
-     * Where to look: the chosen folder, or the usual two when none has been chosen.
+     * Where to look: the chosen folders, or the usual two when none has been chosen.
      *
      * Android's equivalent is a document tree the listener grants, with "all audio folders" as the
      * unset state. There is no such permission on a desktop, so an unset folder means the two
      * places music actually lands.
      */
-    internal fun roots(): List<Path> {
-        val chosen = folder()
-        if (chosen != null) return listOf(chosen)
+    internal fun roots(): List<Path> = folders().ifEmpty(::defaultRoots)
+
+    private fun defaultRoots(): List<Path> {
         val home = Paths.get(System.getProperty("user.home"))
         // Windows can move Music and Downloads (to OneDrive, another drive), and the profile's
         // own Music folder is then empty or gone; ask Windows where they really are.
@@ -84,47 +102,91 @@ object DesktopLocalMusic {
         return runCatching { Paths.get(Shell32Util.getKnownFolderPath(id)) }.getOrNull()
     }
 
-    /** The folder the listener picked, or null for all of them. */
-    fun folder(): Path? = DesktopPersistence().string(KEY_LOCAL_MUSIC_FOLDER)
-        .takeIf(String::isNotBlank)
-        ?.let { runCatching { Paths.get(it) }.getOrNull() }
-        ?.takeIf(Files::isDirectory)
-
-    fun setFolder(path: Path?) {
-        DesktopPersistence().saveString(KEY_LOCAL_MUSIC_FOLDER, path?.toAbsolutePath()?.toString().orEmpty())
+    /**
+     * The folders (or single files) the listener added; empty for the usual two. One on a drive that
+     * is unplugged is still listed, so it is never quietly swapped for somewhere else.
+     */
+    fun folders(): List<Path> = DesktopPersistence().run {
+        savedFolders(string(KEY_LOCAL_MUSIC_FOLDERS), string(KEY_LOCAL_MUSIC_FOLDER))
     }
 
+    /** [list] is one path a line; [single] is the one folder versions up to 1.22.10 could hold. */
+    internal fun savedFolders(list: String, single: String): List<Path> =
+        list.lines().filter(String::isNotBlank).ifEmpty { listOf(single).filter(String::isNotBlank) }
+            .mapNotNull { runCatching { Paths.get(it) }.getOrNull() }
+            .distinct()
+
+    fun setFolders(paths: List<Path>) {
+        val lines = paths.map { it.toAbsolutePath().normalize().toString() }.distinct()
+        val persistence = DesktopPersistence()
+        persistence.saveString(KEY_LOCAL_MUSIC_FOLDERS, lines.joinToString("\n"))
+        // Kept in step for an older version, which knows one folder or none.
+        persistence.saveString(KEY_LOCAL_MUSIC_FOLDER, lines.singleOrNull().orEmpty())
+    }
+
+    /** Adds [paths] beside what is already looked at. Returns the ones that were new. */
+    fun addFolders(paths: List<Path>): List<Path> {
+        val current = roots()
+        val (all, added) = withFolders(current, paths.filter { Files.isDirectory(it) || it.isAudioFile() })
+        if (added.isNotEmpty()) setFolders(all)
+        return added
+    }
+
+    /** [current] with [paths] added, leaving out any that a folder already covers, and those that were new. */
+    internal fun withFolders(current: List<Path>, paths: List<Path>): Pair<List<Path>, List<Path>> {
+        val all = current.toMutableList()
+        val added = mutableListOf<Path>()
+        paths.map { it.toAbsolutePath().normalize() }.sortedBy { it.nameCount }.forEach { path ->
+            if (all.any { path.startsWith(it.toAbsolutePath().normalize()) }) return@forEach
+            all.add(path)
+            added.add(path)
+        }
+        return all to added
+    }
+
+    /** Stops looking in [path]. Its files are left exactly as they are. */
+    fun removeFolder(path: Path) = setFolders(roots() - path)
+
+    /** The first folder the listener picked, or null for all of them. */
+    fun folder(): Path? = folders().firstOrNull()
+
+    fun setFolder(path: Path?) = setFolders(listOfNotNull(path))
+
     /** What the Local Music settings row says underneath its title. */
-    fun folderLabel(): String = folder()?.fileName?.toString() ?: "All audio folders"
+    fun folderLabel(): String = folders().let { chosen ->
+        when (chosen.size) {
+            0 -> "All audio folders"
+            1 -> chosen.single().run { fileName ?: this }.toString()
+            else -> "${chosen.size} folders"
+        }
+    }
 
     internal const val KEY_LOCAL_MUSIC_FOLDER = "local_music_folder"
+    internal const val KEY_LOCAL_MUSIC_FOLDERS = "local_music_folders"
 
-    /**
-     * Asks for a folder with the platform's own chooser.
-     *
-     * Swing's, not a drawn one: this is a file-system question, and the desktop already has an
-     * answer for it that knows about bookmarks, hidden files and network mounts.
-     */
-    fun chooseFolder(): Path? = runCatching {
-        val chooser = javax.swing.JFileChooser(folder()?.toFile() ?: java.io.File(System.getProperty("user.home")))
-        chooser.fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY
-        chooser.dialogTitle = "Local music folder"
-        if (chooser.showOpenDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) return null
-        chooser.selectedFile?.toPath()
-    }.getOrNull()
+    private fun Path.isAudioFile() = extension.lowercase(Locale.ROOT) in supportedExtensions && Files.isRegularFile(this)
+
+    internal fun Song.isUnder(root: Path): Boolean =
+        localPath?.let { runCatching { Paths.get(it).startsWith(root) }.getOrDefault(false) } == true
+
+    /** Opens [folder] itself in Explorer. False when it is not there to open. */
+    fun openFolder(folder: Path): Boolean = Files.isDirectory(folder) && runCatching {
+        java.awt.Desktop.getDesktop().open(folder.toFile())
+    }.onFailure { DesktopTrackLog.log("could not open '$folder': ${it.message}") }.isSuccess
 
     /**
      * Opens the file's folder with the file selected. Only Explorer is asked to look: the file is
-     * neither opened nor touched.
+     * neither opened nor touched. False when it is no longer there; nothing else is opened instead.
      */
-    fun showInFolder(file: Path) {
-        runCatching {
+    fun showInFolder(file: Path): Boolean {
+        if (!Files.exists(file)) return false
+        return runCatching {
             if (System.getProperty("os.name").orEmpty().startsWith("Windows")) {
                 ProcessBuilder("explorer.exe", "/select,${file.toAbsolutePath()}").start()
             } else {
                 java.awt.Desktop.getDesktop().open(file.toAbsolutePath().parent.toFile())
             }
-        }.onFailure { DesktopTrackLog.log("could not show '$file' in its folder: ${it.message}") }
+        }.onFailure { DesktopTrackLog.log("could not show '$file' in its folder: ${it.message}") }.isSuccess
     }
 
     /**
@@ -147,20 +209,21 @@ object DesktopLocalMusic {
      * Here an unreadable folder or file is noted in [skipped] and the walk carries on.
      */
     internal fun scanDirectory(root: Path, filterNonMusic: Boolean, skipped: MutableList<Skipped>): List<Song> =
-        readSongs(audioFilesUnder(root, filterNonMusic, skipped), skipped, fresh = false) { _, _ -> }
+        readSongs(audioFilesUnder(root, filterNonMusic, skipped), skipped, fresh = false, { _, _ -> })
 
     private fun readSongs(
         files: List<Path>,
         skipped: MutableList<Skipped>,
         fresh: Boolean,
         progress: (read: Int, total: Int) -> Unit,
+        covers: DownloadCovers? = null,
     ): List<Song> {
         val read = java.util.concurrent.atomic.AtomicInteger()
         progress(0, files.size)
         // Parallel: the first scan of a library opens every file once for its cover. One file that
         // cannot be read is passed over, not the whole list.
         return files.parallelStream().map { file ->
-            val song = runCatching { file.toSong(fresh) }.getOrElse {
+            val song = runCatching { file.toSong(fresh, covers) }.getOrElse {
                 synchronized(skipped) { skipped += Skipped(file.toString(), reasonFor(it)) }
                 null
             }
@@ -200,7 +263,7 @@ object DesktopLocalMusic {
     }
 
     /** Deep enough for any real library; only stops a folder loop from running forever. */
-    private const val MAX_DEPTH = 32
+    internal const val MAX_DEPTH = 32
 
     /**
      * Android reads MediaStore's `IS_MUSIC`, `IS_ALARM`, `IS_NOTIFICATION` and `IS_RINGTONE` flags
@@ -230,7 +293,27 @@ object DesktopLocalMusic {
 
     internal const val KEY_FILTER_NON_MUSIC_AUDIO = "filter_non_music_audio"
 
-    private fun Path.toSong(freshTags: Boolean = false): Song {
+    /**
+     * [record] with what its saved file says about itself: format, depth, rate, size and length. The
+     * title, artist and cover stay the record's own.
+     */
+    fun described(record: Song): Song {
+        val file = DesktopDownloadManager.savedFile(record) ?: return record
+        val read = runCatching { file.toSong() }.getOrNull() ?: return record
+        return record.copy(
+            thumbnailUrl = record.thumbnailUrl ?: read.thumbnailUrl,
+            albumName = record.albumName ?: read.albumName,
+            durationText = record.durationText ?: read.durationText,
+            localFormat = read.localFormat,
+            localSampleRateHz = read.localSampleRateHz,
+            localBitsPerSample = read.localBitsPerSample,
+            localFileSizeBytes = read.localFileSizeBytes,
+            localDateAddedSeconds = record.localDateAddedSeconds ?: read.localDateAddedSeconds,
+            localDateModifiedSeconds = read.localDateModifiedSeconds,
+        )
+    }
+
+    private fun Path.toSong(freshTags: Boolean = false, covers: DownloadCovers? = null): Song {
         val absolutePath = toAbsolutePath().normalize()
         val attributes = runCatching {
             Files.readAttributes(absolutePath, BasicFileAttributes::class.java)
@@ -254,15 +337,26 @@ object DesktopLocalMusic {
                 absolutePath,
                 attributes?.size() ?: 0L,
                 modified?.toEpochMilli() ?: 0L,
+                covers?.forFile(absolutePath),
             ),
+            durationText = tags.seconds?.let(::clockText),
             localUri = absolutePath.toUri().toString(),
             localPath = absolutePath.toString(),
             localDateAddedSeconds = added.epochSecond,
             localDateModifiedSeconds = modified?.epochSecond,
             sourceQuality = codec,
             sourceHiRes = hiRes,
+            localFormat = codec,
+            localSampleRateHz = tags.sampleRate,
+            // Only where it means something: a lossy file has no bit depth of its own.
+            localBitsPerSample = tags.bitDepth?.takeIf { codec in LOSSLESS_LABELS && codec != "DSD" },
+            localFileSizeBytes = attributes?.size(),
         )
     }
+
+    internal fun clockText(seconds: Int): String =
+        if (seconds >= 3600) "%d:%02d:%02d".format(Locale.ROOT, seconds / 3600, seconds / 60 % 60, seconds % 60)
+        else "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
 
     /**
      * The label a local file is shown with, and whether it is Hi-Res, from the codec its header

@@ -2,7 +2,10 @@ package com.music.bitchord.desktop
 
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -21,6 +24,9 @@ sealed interface DesktopDownloadState {
 
     /** [fraction] is 0f until the length is known, which is the first thing asked for. */
     data class Running(val fraction: Float) : DesktopDownloadState
+
+    /** Set aside by the listener. [restarts] when it cannot carry on from [fraction] and begins again. */
+    data class Paused(val fraction: Float, val restarts: Boolean) : DesktopDownloadState
 
     data class Failed(val reason: String) : DesktopDownloadState
 }
@@ -59,6 +65,10 @@ object DesktopDownloadQueue {
     private val running = LinkedHashMap<String, Job?>()
 
     private var workers = 0
+
+    /** How one song is fetched; a test puts its own here. */
+    internal var transfer: suspend (Song, (Long, Long?) -> Unit) -> Result<Song> =
+        { song, onProgress -> DesktopDownloadManager.download(song, onProgress = onProgress) }
 
     private val _active = MutableStateFlow<Map<String, DesktopDownloadItem>>(emptyMap())
 
@@ -110,6 +120,21 @@ object DesktopDownloadQueue {
         _active.update { it - videoId }
     }
 
+    /** Stops [videoId] but keeps its row, and what has arrived so far, for [retry] to carry on with. */
+    fun pause(videoId: String) {
+        val item = _active.value[videoId] ?: return
+        if (item.state !is DesktopDownloadState.Queued && item.state !is DesktopDownloadState.Running) return
+        val restarts = videoId in DesktopDownloadManager.segmented
+        val fraction = (item.state as? DesktopDownloadState.Running)?.fraction?.takeUnless { restarts } ?: 0f
+        val job = synchronized(lock) {
+            pending.remove(videoId)
+            running.remove(videoId)
+        }
+        _active.update { if (videoId in it) it + (videoId to item.copy(state = DesktopDownloadState.Paused(fraction, restarts))) else it }
+        job?.cancel()
+        DesktopDownloadManager.cancel(videoId)
+    }
+
     fun cancelAll() = _active.value.keys.toList().forEach(::cancel)
 
     /** Drops the finished and failed rows, leaving whatever is still going. */
@@ -119,7 +144,7 @@ object DesktopDownloadQueue {
         }
     }
 
-    /** Puts a failed track back at the end of the queue. */
+    /** Puts a failed or paused track back at the end of the queue. */
     fun retry(videoId: String) {
         val song = _active.value[videoId]?.song ?: return
         _active.update { it - videoId }
@@ -141,21 +166,25 @@ object DesktopDownloadQueue {
             while (true) {
                 val item = takeNext() ?: return
                 val id = item.song.videoId
-                onRunning(id, currentJob())
-                _active.update { it + (id to item.copy(state = DesktopDownloadState.Running(0f))) }
+                _active.update { if (stillWanted(id)) it + (id to item.copy(state = DesktopDownloadState.Running(0f))) else it }
                 val result = runCatching {
-                    DesktopDownloadManager.download(item.song) { downloaded, total ->
-                        val fraction = if (total != null && total > 0L) {
-                            (downloaded.toDouble() / total).toFloat().coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-                        _active.update { current ->
-                            // Only while it is still the running row: a cancel removes it, and
-                            // putting it back here would resurrect a row nobody asked for.
-                            if (id !in current) current
-                            else current + (id to item.copy(state = DesktopDownloadState.Running(fraction)))
-                        }
+                    // A job of its own, so calling one song off leaves this worker to fetch the next.
+                    supervisorScope {
+                        val fetching = async(start = CoroutineStart.LAZY) { transfer(item.song) { downloaded, total ->
+                            val fraction = if (total != null && total > 0L) {
+                                (downloaded.toDouble() / total).toFloat().coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                            _active.update { current ->
+                                // Only while it is still the running row: a cancel removes it and a pause
+                                // sets it aside, and writing here would undo either.
+                                if (current[id]?.state !is DesktopDownloadState.Running) current
+                                else current + (id to item.copy(state = DesktopDownloadState.Running(fraction)))
+                            }
+                        } }
+                        onRunning(id, fetching)
+                        fetching.await()
                     }
                 }
                 onIdle(id)
@@ -180,7 +209,7 @@ object DesktopDownloadQueue {
     private fun failed(id: String, item: DesktopDownloadItem, cause: Throwable) {
         // A cancelled transfer already left the manager; it is not a failure to report.
         if (cause is kotlinx.coroutines.CancellationException) return
-        if (id !in _active.value) return
+        if (_active.value[id]?.state !is DesktopDownloadState.Running) return
         val reason = cause.message?.takeIf(String::isNotBlank) ?: "The download did not finish"
         _active.update { it + (id to item.copy(state = DesktopDownloadState.Failed(reason))) }
         DesktopTrackLog.log("download failed for '${item.song.title}' — $reason")
@@ -200,6 +229,8 @@ object DesktopDownloadQueue {
         entry.value
     }
 
+    private fun stillWanted(videoId: String) = synchronized(lock) { videoId in running }
+
     /** Attaches the job fetching [videoId], unless it has been cancelled meanwhile. */
     private fun onRunning(videoId: String, job: Job?) {
         val cancelled = synchronized(lock) {
@@ -213,6 +244,4 @@ object DesktopDownloadQueue {
     private fun onIdle(videoId: String) {
         synchronized(lock) { running.remove(videoId) }
     }
-
-    private suspend fun currentJob(): Job? = kotlin.coroutines.coroutineContext[Job]
 }

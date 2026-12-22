@@ -80,6 +80,8 @@ object DesktopSearchClient {
 
     suspend fun history(): Result<List<Song>> = YtMusicRepository.history()
 
+    suspend fun historyByDay(): Result<List<Pair<String, List<Song>>>> = YtMusicRepository.historyByDay()
+
     suspend fun radio(videoId: String): Result<List<Song>> = YtMusicRepository.radio(videoId)
 
     suspend fun trackLinks(videoId: String): Result<Song> = YtMusicRepository.trackLinks(videoId)

@@ -47,8 +47,8 @@ internal object DesktopLocalMusicWatcher {
     /** How long the folders have to be quiet before a change is reported. */
     private const val SETTLE_MS = 1_500L
 
-    /** How deep a watched tree is registered. The scan itself walks four. */
-    private const val WATCH_DEPTH = 4
+    /** How often a folder that is not there is looked for again, for a drive plugged back in. */
+    private const val PRESENCE_MS = 5_000L
 
     /** (Re)starts watching whatever [DesktopLocalMusic.roots] currently names. */
     @Synchronized
@@ -65,27 +65,35 @@ internal object DesktopLocalMusicWatcher {
     private suspend fun watch() {
         val service = runCatching { FileSystems.getDefault().newWatchService() }.getOrNull() ?: return
         try {
-            val registered = DesktopLocalMusic.roots()
-                .filter(Files::isDirectory)
-                .sumOf { register(it, service) }
-            if (registered == 0) return
+            val roots = DesktopLocalMusic.roots()
+            val presentAtStart = roots.map { Files.exists(it) }
+            roots.filter(Files::isDirectory).forEach { register(it, service) }
 
             var pendingSince = 0L
+            var lookedAt = System.currentTimeMillis()
             while (currentScopeActive()) {
                 // Polled rather than blocked on, so cancellation is noticed and a settled burst can
                 // be reported without waiting for the next edit to arrive.
                 val key = service.poll(250, TimeUnit.MILLISECONDS)
                 if (key != null) {
-                    val interesting = key.pollEvents().any { event ->
-                        val changed = event.context() as? Path ?: return@any false
-                        changed.toString().substringAfterLast('.', "").lowercase() in AUDIO_EXTENSIONS
-                    }
+                    val folder = key.watchable() as? Path
+                    val interesting = key.pollEvents().any { it.kind() == StandardWatchEventKinds.OVERFLOW || matters(it, folder) }
                     key.reset()
                     if (interesting) pendingSince = System.currentTimeMillis()
                 }
-                if (pendingSince > 0L && System.currentTimeMillis() - pendingSince >= SETTLE_MS) {
+                val now = System.currentTimeMillis()
+                if (pendingSince > 0L && now - pendingSince >= SETTLE_MS) {
                     pendingSince = 0L
                     _changes.tryEmit(Unit)
+                }
+                if (now - lookedAt >= PRESENCE_MS) {
+                    lookedAt = now
+                    if (roots.map { Files.exists(it) } != presentAtStart) {
+                        // A drive came or went: read it again, and watch what is there now.
+                        _changes.tryEmit(Unit)
+                        restart()
+                        return
+                    }
                 }
             }
         } finally {
@@ -99,25 +107,41 @@ internal object DesktopLocalMusicWatcher {
         return kotlin.coroutines.coroutineContext[Job]?.isActive != false
     }
 
-    /** Registers [root] and everything under it, returning how many directories were taken. */
-    private fun register(root: Path, service: WatchService): Int {
-        var count = 0
+    /** An audio file, or a folder arriving or leaving with whatever is in it. */
+    private fun matters(event: java.nio.file.WatchEvent<*>, folder: Path?): Boolean {
+        val changed = event.context() as? Path ?: return false
+        val name = changed.fileName?.toString().orEmpty()
+        if (name.substringAfterLast('.', "").lowercase() in DesktopLocalMusic.supportedExtensions) return true
+        return when (event.kind()) {
+            StandardWatchEventKinds.ENTRY_CREATE -> folder != null && Files.isDirectory(folder.resolve(changed))
+            // What it was can no longer be asked; a name without an ending is most likely a folder.
+            StandardWatchEventKinds.ENTRY_DELETE -> '.' !in name
+            else -> false
+        }
+    }
+
+    private val EVENTS = arrayOf<java.nio.file.WatchEvent.Kind<*>>(
+        StandardWatchEventKinds.ENTRY_CREATE,
+        StandardWatchEventKinds.ENTRY_DELETE,
+        StandardWatchEventKinds.ENTRY_MODIFY,
+    )
+
+    /**
+     * Watches [root] and everything under it. Windows does that with one handle, however deep and
+     * including folders made later; elsewhere every folder is registered on its own.
+     */
+    internal fun register(root: Path, service: WatchService) {
+        if (DesktopPlatform.isWindows &&
+            runCatching { root.register(service, EVENTS, com.sun.nio.file.ExtendedWatchEventModifier.FILE_TREE) }.isSuccess
+        ) return
         runCatching {
             Files.walkFileTree(
                 root,
                 emptySet(),
-                WATCH_DEPTH,
+                DesktopLocalMusic.MAX_DEPTH,
                 object : SimpleFileVisitor<Path>() {
                     override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
-                        runCatching {
-                            dir.register(
-                                service,
-                                StandardWatchEventKinds.ENTRY_CREATE,
-                                StandardWatchEventKinds.ENTRY_DELETE,
-                                StandardWatchEventKinds.ENTRY_MODIFY,
-                            )
-                            count++
-                        }
+                        runCatching { dir.register(service, *EVENTS) }
                         return FileVisitResult.CONTINUE
                     }
 
@@ -125,8 +149,5 @@ internal object DesktopLocalMusicWatcher {
                 },
             )
         }
-        return count
     }
-
-    private val AUDIO_EXTENSIONS = setOf("aac", "flac", "m4a", "mp3", "ogg", "wav", "webm")
 }

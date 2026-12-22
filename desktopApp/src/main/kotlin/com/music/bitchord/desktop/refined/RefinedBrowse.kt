@@ -312,8 +312,14 @@ private const val CATEGORY_ASPECT = 1.72f
 
 /** A row of [columns] equal places; a short last row leaves its own empty. */
 @Composable
-internal fun CardRow(columns: Int, gap: Dp = 14.dp, cell: @Composable (index: Int, modifier: Modifier) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = LocalBrioTokens.current.gutter).padding(bottom = gap), Arrangement.spacedBy(gap)) {
+internal fun CardRow(
+    columns: Int,
+    gap: Dp = 14.dp,
+    /** How far a card's own padding sets its picture in, so the pictures line up with the headings. */
+    inset: Dp = 0.dp,
+    cell: @Composable (index: Int, modifier: Modifier) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = LocalBrioTokens.current.gutter - inset).padding(bottom = gap), Arrangement.spacedBy(gap)) {
         repeat(columns) { cell(it, Modifier.weight(1f)) }
     }
 }

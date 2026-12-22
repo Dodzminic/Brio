@@ -510,7 +510,7 @@ private fun HomeShelf.pinnedFirst(pinned: List<String>): HomeShelf {
  * A card's title is all a Library shelf carries, so [LibrarySort.DEFAULT] is
  * the only option that isn't alphabetical — everything else sorts on it.
  */
-private fun HomeShelf.sortedForLibrary(sort: LibrarySort): HomeShelf = when (sort) {
+fun HomeShelf.sortedForLibrary(sort: LibrarySort): HomeShelf = when (sort) {
     LibrarySort.DEFAULT -> this
     LibrarySort.TITLE_ASC -> copy(items = items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }))
     LibrarySort.TITLE_DESC -> copy(

@@ -219,7 +219,7 @@ private fun LazyListScope.grid(pages: List<BrowseItem>, width: Dp, onOpen: (Brow
     val columns = columnsFor(width, 164.dp, 8.dp, 2..8)
     val rows = pages.chunked(columns)
     items(rows.size, { "grid:$it" }, { "grid" }) { row ->
-        CardRow(columns, 8.dp) { index, modifier ->
+        CardRow(columns, 8.dp, inset = 8.dp) { index, modifier ->
             val page = rows[row].getOrNull(index)
             if (page != null) CoverCard(page.title, page.subtitle, page.thumbnailUrl, { onOpen(page) }, modifier, round = page.type == BrowseType.ARTIST)
             else Spacer(modifier)

@@ -113,6 +113,15 @@ object DesktopListeningStats {
     fun summary(period: DesktopReplayPeriod = DesktopReplayPeriod.ALL_TIME): DesktopReplaySummary =
         synchronized(lock) { summarise(read(), period, LocalDate.now()) }
 
+    /** Listening in the last seven days, today included, and in the seven before them. */
+    fun week(): Pair<Long, Long> = synchronized(lock) { weekOf(read(), LocalDate.now()) }
+
+    internal fun weekOf(buckets: List<Bucket>, today: LocalDate): Pair<Long, Long> {
+        val days = buckets.flatMap { it.days.entries }.groupBy({ it.key }, { it.value })
+        fun sum(from: Int) = (from until from + 7).sumOf { days[today.minusDays(it.toLong()).toString()].orEmpty().sum() }
+        return sum(0) to sum(7)
+    }
+
     /** Everything recorded, thrown away. */
     fun clear() = synchronized(lock) {
         DesktopPreferenceChunks.write(preferences, KEY_BUCKETS, "")

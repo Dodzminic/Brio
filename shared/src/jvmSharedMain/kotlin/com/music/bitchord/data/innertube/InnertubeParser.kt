@@ -557,6 +557,12 @@ object InnertubeParser {
             .distinctBy { it.videoId }
             .filterNot { it.isVideo }
 
+    /** Every shelf of rows on a page as its heading and its songs; a heading may be blank. */
+    fun songsByShelf(root: JsonElement): List<Pair<String, List<Song>>> =
+        collectRenderers(root, "musicShelfRenderer")
+            .map { it.o("title").runs().trim() to collectSongsDeep(it) }
+            .filter { it.second.isNotEmpty() }
+
     fun collectSongsDeep(root: JsonElement, show: String? = null): List<Song> {
         val out = LinkedHashMap<String, Song>()
         // A release's own rows are credited by its header, not one by one.

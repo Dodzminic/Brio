@@ -1,6 +1,7 @@
 package com.music.bitchord.desktop.refined
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -28,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +96,7 @@ internal fun Song.qualityText(): String {
 
 internal fun sizeText(bytes: Long?): String = when {
     bytes == null || bytes <= 0 -> ""
+    bytes >= 10L shl 30 -> "%,.0f GB".format(Locale.ROOT, bytes / (1L shl 30).toDouble())
     bytes >= 1L shl 30 -> "%.2f GB".format(Locale.ROOT, bytes / (1L shl 30).toDouble())
     bytes >= 1L shl 20 -> "%.1f MB".format(Locale.ROOT, bytes / (1L shl 20).toDouble())
     else -> "${(bytes / 1024).coerceAtLeast(1)} KB"
@@ -120,13 +123,22 @@ private fun RowScope.Cell(column: TrackColumn, content: @Composable () -> Unit) 
 private fun TrackActions.width(): Dp = 34.dp * (1 + listOf(onToggleLike, onDownload, onRemove).count { it != null }) + 8.dp
 
 @Composable
-internal fun TrackHeader(columns: List<TrackColumn>, actions: TrackActions, numbered: Boolean = false, modifier: Modifier = Modifier) {
+internal fun TrackHeader(
+    columns: List<TrackColumn>,
+    actions: TrackActions,
+    numbered: Boolean = false,
+    modifier: Modifier = Modifier,
+    /** As the rows under it, so every heading stands over its own column. */
+    compact: Boolean = false,
+    cover: Boolean = true,
+) {
     val tokens = LocalBrioTokens.current
     val style = MaterialTheme.typography.labelMedium
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (numbered) Text("#", Modifier.width(34.dp), color = tokens.textDim, style = style, textAlign = TextAlign.Center)
-            Text(DesktopStrings["d_title", "Title"], Modifier.weight(1f), color = tokens.textDim, style = style, maxLines = 1)
+            if (cover) Spacer(Modifier.width(if (compact) 34.dp else 42.dp))
+            Text(DesktopStrings["d_title", "Title"], Modifier.weight(1f).padding(start = if (cover) 12.dp else 4.dp), color = tokens.textDim, style = style, maxLines = 1)
             columns.forEach { Cell(it) { Text(DesktopStrings["d_col_${it.key}", it.label], color = tokens.textDim, style = style, maxLines = 1) } }
             Spacer(Modifier.width(actions.width()))
         }
@@ -147,6 +159,10 @@ internal fun TrackRow(
     compact: Boolean = false,
     /** Off where every row would show the page's own cover. */
     cover: Boolean = true,
+    /** Ticked or not while rows are being picked; null when they are not. */
+    selected: Boolean? = null,
+    /** A song whose file is out of reach. */
+    dimmed: Boolean = false,
 ) {
     val tokens = LocalBrioTokens.current
     val source = remember { MutableInteractionSource() }
@@ -159,13 +175,15 @@ internal fun TrackRow(
             .hoverable(source)
             .contextClick { actions.onMenu(song) }
             .brioClick(tokens.shape, pressScale = 0.992f) { actions.onPlay(song) }
-            .then(if (current) Modifier.background(tokens.selected) else Modifier)
+            .then(if (current || selected == true) Modifier.background(tokens.selected) else Modifier)
+            .then(if (dimmed) Modifier.alpha(0.45f) else Modifier)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (number != null) {
             Box(Modifier.width(34.dp), contentAlignment = Alignment.Center) {
                 when {
+                    selected != null -> SelectBox(selected)
                     current && !cover -> Marker()
                     hovered && !cover -> Icon(BitChordIcons.Play, null, tint = tokens.text, modifier = Modifier.size(16.dp))
                     else -> Text("$number", color = tokens.textDim, style = MaterialTheme.typography.labelMedium)
@@ -218,6 +236,15 @@ internal fun TrackRow(
             RowIcon(Icons.Rounded.Close, DesktopStrings["d_remove", "Remove"], { remove(song) })
         }
         MoreButton({ actions.onMenu(song) })
+    }
+}
+
+@Composable
+private fun SelectBox(on: Boolean) {
+    val tokens = LocalBrioTokens.current
+    val shape = RoundedCornerShape(5.dp)
+    Box(Modifier.size(18.dp).clip(shape).background(if (on) tokens.accent else Color.Transparent).border(1.5.dp, if (on) tokens.accent else tokens.textDim, shape), contentAlignment = Alignment.Center) {
+        if (on) Icon(BitChordIcons.Check, null, tint = tokens.onAccent, modifier = Modifier.size(14.dp))
     }
 }
 

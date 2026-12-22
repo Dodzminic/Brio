@@ -259,7 +259,48 @@ class DesktopPersistence(
     private fun writeLines(key: String, lines: List<String>) =
         DesktopPreferenceChunks.write(preferences, key, lines.joinToString("\n"))
 
-    private fun encodeSong(song: Song): String = listOf(
+    private fun encodeSong(song: Song): String = SongLine.encode(song)
+
+    private fun decodeSong(value: String): Song? = SongLine.decode(value)
+
+    private fun decodePlaylist(value: String): DesktopPlaylist? {
+        val fields = value.split(PLAYLIST_DELIMITER)
+        if (fields.size < 3) return null
+        val id = decode(fields[0]).ifBlank { return null }
+        val title = decode(fields[1]).ifBlank { return null }
+        // A song this version cannot read stays in the line as it was, so the next save keeps it.
+        val (songs, unreadable) = fields[2].split(SONG_DELIMITER).filter(String::isNotBlank)
+            .map { it to decodeSong(it) }.partition { it.second != null }
+        return DesktopPlaylist(id, title, songs.map { it.second!! }, unreadable.map { it.first })
+    }
+
+    private fun decode(value: String): String =
+        runCatching { String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8) }.getOrDefault("")
+
+    private companion object {
+        const val KEY_LIKED_IDS = "liked_ids"
+        const val KEY_DISLIKED_IDS = "disliked_ids"
+        const val KEY_HISTORY = "history"
+        const val KEY_QUEUE = "queue"
+        const val KEY_DOWNLOADS = "downloads"
+        const val KEY_PLAYLISTS = "playlists"
+        const val KEY_PLAYLISTS_BACKUP = "playlists_backup"
+        const val KEY_MODULE_INDEX_URL = "module_index_url"
+        private const val KEY_ORIGINAL_VERSIONS = "original_versions"
+        private const val KEY_AUDIO_QUALITY = "audio_quality"
+        private const val KEY_AUDIO_QUALITY_RUNGS = "audio_quality_rungs"
+        const val KEY_SOURCE_CONFIGS = "source_configs"
+        const val KEY_SOURCE_CONFIGS_PROTECTED = "source_configs_dpapi_v1"
+        const val MAX_HISTORY = 100
+        const val MAX_QUEUE = 200
+        const val PLAYLIST_DELIMITER = "#"
+        const val SONG_DELIMITER = ";"
+    }
+}
+
+/** A song as one line of text, the way everything saved here keeps it. */
+internal object SongLine {
+    fun encode(song: Song): String = listOf(
         song.videoId,
         song.title,
         song.artist,
@@ -278,10 +319,10 @@ class DesktopPersistence(
         song.localDateModifiedSeconds?.toString().orEmpty(),
         song.sourceQuality.orEmpty(),
         song.isExplicit?.toString().orEmpty(),
-    ).joinToString(DELIMITER, transform = ::encode)
+    ).joinToString("|", transform = ::field)
 
-    private fun decodeSong(value: String): Song? {
-        val fields = value.split(DELIMITER).map(::decode)
+    fun decode(value: String): Song? {
+        val fields = value.split("|").map(::text)
         if (fields.size < 10 || fields[0].isBlank()) return null
         val isVideo = fields.getOrNull(10)?.toBooleanStrictOrNull() ?: false
         return Song(
@@ -306,43 +347,11 @@ class DesktopPersistence(
         )
     }
 
-    private fun decodePlaylist(value: String): DesktopPlaylist? {
-        val fields = value.split(PLAYLIST_DELIMITER)
-        if (fields.size < 3) return null
-        val id = decode(fields[0]).ifBlank { return null }
-        val title = decode(fields[1]).ifBlank { return null }
-        // A song this version cannot read stays in the line as it was, so the next save keeps it.
-        val (songs, unreadable) = fields[2].split(SONG_DELIMITER).filter(String::isNotBlank)
-            .map { it to decodeSong(it) }.partition { it.second != null }
-        return DesktopPlaylist(id, title, songs.map { it.second!! }, unreadable.map { it.first })
-    }
-
-    private fun encode(value: String): String =
+    private fun field(value: String): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(StandardCharsets.UTF_8))
 
-    private fun decode(value: String): String =
+    private fun text(value: String): String =
         runCatching { String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8) }.getOrDefault("")
-
-    private companion object {
-        const val KEY_LIKED_IDS = "liked_ids"
-        const val KEY_DISLIKED_IDS = "disliked_ids"
-        const val KEY_HISTORY = "history"
-        const val KEY_QUEUE = "queue"
-        const val KEY_DOWNLOADS = "downloads"
-        const val KEY_PLAYLISTS = "playlists"
-        const val KEY_PLAYLISTS_BACKUP = "playlists_backup"
-        const val KEY_MODULE_INDEX_URL = "module_index_url"
-        private const val KEY_ORIGINAL_VERSIONS = "original_versions"
-        private const val KEY_AUDIO_QUALITY = "audio_quality"
-        private const val KEY_AUDIO_QUALITY_RUNGS = "audio_quality_rungs"
-        const val KEY_SOURCE_CONFIGS = "source_configs"
-        const val KEY_SOURCE_CONFIGS_PROTECTED = "source_configs_dpapi_v1"
-        const val MAX_HISTORY = 100
-        const val MAX_QUEUE = 200
-        const val DELIMITER = "|"
-        const val PLAYLIST_DELIMITER = "#"
-        const val SONG_DELIMITER = ";"
-    }
 }
 
 data class DesktopPlaylist(

@@ -21,6 +21,7 @@ internal object BrioMotion {
     const val MENU_OUT = 110
     const val DIALOG = 250
     const val DRAWER = 320
+    const val NOTICE = 300
     const val ART = 200
 
     /** Answers at once and settles softly: arrivals. */

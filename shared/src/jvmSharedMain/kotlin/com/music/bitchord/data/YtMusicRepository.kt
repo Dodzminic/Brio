@@ -179,8 +179,9 @@ object YtMusicRepository {
         // instead of sending the same request again.
         historyMemo?.takeIf { it.cookie == cookie && System.currentTimeMillis() - it.at < HISTORY_SHARE_MS }
             ?.let { return@withLock it.songs }
-        InnertubeParser.collectSongsDeep(Innertube.browse(HISTORY)).distinctBy { it.videoId }
-            .also { historyMemo = HistoryMemo(cookie, System.currentTimeMillis(), it) }
+        val response = Innertube.browse(HISTORY)
+        InnertubeParser.collectSongsDeep(response).distinctBy { it.videoId }
+            .also { historyMemo = HistoryMemo(cookie, System.currentTimeMillis(), it, InnertubeParser.songsByShelf(response)) }
     }
 
     private val historyLock = Mutex()
@@ -196,6 +197,12 @@ object YtMusicRepository {
      * whereas this is the page you open when twenty is not enough.
      */
     suspend fun history(): Result<List<Song>> = call("history") { fetchHistory() }
+
+    /** The same feed under the headings YouTube Music gives it (Today, Yesterday, …), in its order. */
+    suspend fun historyByDay(): Result<List<Pair<String, List<Song>>>> = call("historyByDay") {
+        fetchHistory()
+        historyMemo?.days.orEmpty()
+    }
 
     /** Account listening history for the Recents feed. */
     suspend fun recents(): Result<List<Song>> = call("recents") {
@@ -1346,7 +1353,7 @@ object YtMusicRepository {
         }
     }
 
-    private class HistoryMemo(val cookie: String?, val at: Long, val songs: List<Song>)
+    private class HistoryMemo(val cookie: String?, val at: Long, val songs: List<Song>, val days: List<Pair<String, List<Song>>>)
 
     @Volatile
     private var historyMemo: HistoryMemo? = null

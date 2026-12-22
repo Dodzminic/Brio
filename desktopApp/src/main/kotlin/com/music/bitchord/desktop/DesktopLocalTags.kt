@@ -8,6 +8,9 @@ import org.bytedeco.ffmpeg.avutil.AVDictionary
 import org.bytedeco.ffmpeg.global.avcodec.avcodec_get_name
 import org.bytedeco.ffmpeg.global.avutil.AVMEDIA_TYPE_AUDIO
 import org.bytedeco.ffmpeg.global.avformat.avformat_close_input
+import org.bytedeco.ffmpeg.global.avcodec.AV_CODEC_ID_FLAC
+import org.bytedeco.ffmpeg.global.avformat.AVFMT_DURATION_FROM_BITRATE
+import org.bytedeco.ffmpeg.global.avformat.avformat_find_stream_info
 import org.bytedeco.ffmpeg.global.avformat.avformat_open_input
 import org.bytedeco.ffmpeg.global.avutil.AV_DICT_IGNORE_SUFFIX
 import org.bytedeco.ffmpeg.global.avutil.AV_LOG_ERROR
@@ -27,10 +30,12 @@ internal data class DesktopLocalTagSet(
     val bitDepth: Int? = null,
     /** Who the whole album is by, which keeps two albums of the same name apart. */
     val albumArtist: String? = null,
+    /** Whole seconds, when the header states a length; an MP3 without one is left unsaid. */
+    val seconds: Int? = null,
 )
 
 /**
- * Reads a local file's tags with FFmpeg (the header only, no audio decoded) and keeps them in a
+ * Reads a local file's tags with FFmpeg (its header, and for MP3 its first frames) and keeps them in a
  * small cache file keyed by path, size and date, so a rescan opens only new or changed files.
  */
 internal object DesktopLocalTags {
@@ -47,8 +52,8 @@ internal object DesktopLocalTags {
      * trusting what was saved for it, for a full scan; only the saved copy is replaced.
      */
     fun forFile(audio: Path, size: Long, modified: Long, fresh: Boolean = false): DesktopLocalTagSet = runCatching {
-        // "v3": the saved copies before the codec and album-artist lines were added are read again once.
-        val cached = directory.resolve(key("v3|$audio|$size|$modified") + ".tags")
+        // "v4": the saved copies before the codec, album-artist and length lines were added are read again once.
+        val cached = directory.resolve(key("v4|$audio|$size|$modified") + ".tags")
         val lines = if (!fresh && Files.isRegularFile(cached)) {
             // Its date is when it was last used, which is what prune() goes by.
             val now = System.currentTimeMillis()
@@ -88,11 +93,17 @@ internal object DesktopLocalTags {
             // .mka is named by what it holds. Header fields only; no audio is decoded.
             val audio = (0 until context.nb_streams()).map { context.streams(it).codecpar() }
                 .firstOrNull { it.codec_type() == AVMEDIA_TYPE_AUDIO }
+            // FLAC keeps its rate, depth and length in a block FFmpeg hands over unread; MP3 states its
+            // rate only on its first frames, so for that one FFmpeg looks a little further in.
+            val flac = audio?.takeIf { it.codec_id() == AV_CODEC_ID_FLAC && it.extradata_size() >= 34 && it.extradata() != null }
+                ?.let { stream -> flacInfo(ByteArray(34).also { stream.extradata().position(0).get(it) }) }
+            if (audio != null && flac == null && audio.sample_rate() <= 0) avformat_find_stream_info(context, null as AVDictionary?)
             val probe = audio?.let { stream ->
-                val bits = maxOf(stream.bits_per_raw_sample(), stream.bits_per_coded_sample())
+                val bits = flac?.depth ?: maxOf(stream.bits_per_raw_sample(), stream.bits_per_coded_sample())
+                val rate = flac?.rate ?: stream.sample_rate()
                 listOf(
                     avcodec_get_name(stream.codec_id())?.string.orEmpty(),
-                    stream.sample_rate().takeIf { it > 0 }?.toString().orEmpty(),
+                    rate.takeIf { it > 0 }?.toString().orEmpty(),
                     bits.takeIf { it > 0 }?.toString().orEmpty(),
                 )
             } ?: listOf("", "", "")
@@ -103,10 +114,23 @@ internal object DesktopLocalTags {
                     av_dict_get(dictionary, name, null, 0)?.value()?.string?.trim()?.takeIf(String::isNotEmpty)
                 }
             }?.replace(Regex("[\\r\\n]+"), " ").orEmpty()
-            return tags + probe + albumArtist
+            // A length guessed from the bitrate is not one the file states.
+            val length = flac?.takeIf { it.rate > 0 }?.let { it.samples * 1_000_000 / it.rate }
+                ?: context.duration().takeIf { context.duration_estimation_method() != AVFMT_DURATION_FROM_BITRATE } ?: 0L
+            val seconds = length.takeIf { it > 0 }?.let { ((it + 500_000) / 1_000_000).toString() }.orEmpty()
+            return tags + probe + albumArtist + seconds
         } finally {
             avformat_close_input(context)
         }
+    }
+
+    internal class FlacInfo(val rate: Int, val depth: Int, val samples: Long)
+
+    /** The figures wanted from a FLAC file's STREAMINFO block: 20 bits of rate, 3 of channels, 5 of depth less one, 36 of samples. */
+    internal fun flacInfo(info: ByteArray): FlacInfo {
+        fun byte(i: Int) = info[i].toInt() and 0xFF
+        val samples = (14..17).fold((byte(13) and 0xF).toLong()) { all, i -> all shl 8 or byte(i).toLong() }
+        return FlacInfo((byte(10) shl 12) or (byte(11) shl 4) or (byte(12) shr 4), (((byte(12) and 1) shl 4) or (byte(13) shr 4)) + 1, samples)
     }
 
     internal fun parse(lines: List<String>): DesktopLocalTagSet {
@@ -117,6 +141,7 @@ internal object DesktopLocalTags {
             at(0), at(1), at(2), number(3), number(4),
             codec = at(5), sampleRate = at(6)?.toIntOrNull(), bitDepth = at(7)?.toIntOrNull(),
             albumArtist = at(8),
+            seconds = at(9)?.toIntOrNull()?.takeIf { it > 0 },
         )
     }
 
