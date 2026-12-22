@@ -145,6 +145,8 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         transport: String? = null,
         /** The one stretch of the file to play, for a song from a cue sheet. */
         segment: DesktopCueSheet.Segment? = null,
+        /** Whether [requested]'s rate must be met. The player wants the file's own; an analyser has one it was made for. */
+        fixedRate: Boolean = false,
     ): Result<Unit> = runCatching {
         av_log_set_level(AV_LOG_ERROR)
         ensureNetwork()
@@ -217,7 +219,7 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         measuredFormat = measure(decoder.name()?.string, context, opened)
         val rate = context.sample_rate()
         outputFormat = requested.copy(
-            sampleRate = if (DesktopDsd.isDsd(measuredFormat?.codec)) DesktopDsd.pcmRateFor(rate, DesktopDsd.pcmRate.value) else rate,
+            sampleRate = if (fixedRate) requested.sampleRate else if (DesktopDsd.isDsd(measuredFormat?.codec)) DesktopDsd.pcmRateFor(rate, DesktopDsd.pcmRate.value) else rate,
         )
         resampler = buildResampler(context, outputFormat)
         packet = av_packet_alloc()
@@ -225,7 +227,26 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         drained = false
         flushed = false
         if (segment != null) limitTo(segment)
+        else trueLength(stream, context.sample_rate())?.let {
+            windowFrames = it * outputFormat.sampleRate / context.sample_rate()
+            windowLeft = windowFrames
+        }
+        Unit
     }.onFailure { close() }
+
+    /**
+     * How long an AAC file's song really is, in samples. Its last block is filled up with silence,
+     * which FFmpeg leaves on: up to 20 ms between two songs of a continuous album. Null unless the
+     * file's own numbers agree, as a length that is merely wrong must not cut a song short.
+     */
+    private fun trueLength(stream: org.bytedeco.ffmpeg.avformat.AVStream, rate: Int): Long? {
+        if (stream.codecpar().codec_id() != org.bytedeco.ffmpeg.global.avcodec.AV_CODEC_ID_AAC) return null
+        // Only where the file counts time in samples, which leaves out HE-AAC's doubled rate.
+        if (stream.time_base().num() != 1 || stream.time_base().den() != rate) return null
+        val length = stream.duration().takeIf { it != AV_NOPTS_VALUE && it > 0 } ?: return null
+        val filling = stream.nb_frames() * AAC_BLOCK - length
+        return length.takeIf { filling in 0..AAC_BLOCK * 4 }
+    }
 
     /** Where the stretch being played starts in the file, and its length and what is left of it, in samples. */
     private var windowStartUs = 0L
@@ -574,6 +595,9 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
 
         /** Further apart than any index point, cue or segment lands before its target. */
         const val MAX_SEEK_TRIM_US = 30_000_000L
+
+        /** The samples in one AAC block. */
+        const val AAC_BLOCK = 1_024L
 
         /** `whence` values, which FFmpeg takes straight from stdio. */
         const val SEEK_CUR = 1

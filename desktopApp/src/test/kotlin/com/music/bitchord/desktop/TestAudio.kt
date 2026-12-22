@@ -49,12 +49,14 @@ internal object TestAudio {
         val size = context.frame_size().takeIf { it > 0 } ?: 1024
         for (start in 0 until RATE * seconds step size) {
             val frame = av_frame_alloc()
-            frame.nb_samples(size)
+            // The last block is short, as a real song's is.
+            val length = minOf(size, RATE * seconds - start)
+            frame.nb_samples(length)
             frame.format(context.sample_fmt())
             frame.sample_rate(RATE)
             av_channel_layout_copy(frame.ch_layout(), context.ch_layout())
             ok(av_frame_get_buffer(frame, 0))
-            repeat(size) {
+            repeat(length) {
                 val level = 0.2 * sin(2 * PI * 440 * (start + it) / RATE)
                 if (floats) FloatPointer(frame.data(0)).put(it.toLong(), level.toFloat())
                 else ShortPointer(frame.data(0)).put(it.toLong(), (level * Short.MAX_VALUE).toInt().toShort())

@@ -148,6 +148,42 @@ class DesktopAudioDecoderTest {
         return out.toByteArray()
     }
 
+    /** Every sample of [file] as the player gets them, or at [rate] when one is insisted on. */
+    private fun samples(file: File, channels: Int = 2, rate: Int? = null): FloatArray {
+        val decoder = DesktopAudioDecoder()
+        decoder.open(file.path, requested = DesktopPcmFormat(rate ?: 44_100, channels, 4, true), fixedRate = rate != null).getOrThrow()
+        val out = java.util.ArrayList<Float>()
+        while (true) {
+            val block = decoder.readSamples() ?: break
+            for (i in 0 until decoder.sampleCount) out += block[i]
+        }
+        decoder.close()
+        return out.toFloatArray()
+    }
+
+    @Test
+    fun `an analyser gets the rate it was made for, at the song's own pitch`() {
+        for (rate in listOf(44_100, 48_000)) {
+            val heard = samples(tone(4.0, rate, 440.0), channels = 1, rate = 11_025)
+            assertTrue(abs(heard.size - 44_100) < 40, "$rate Hz gave ${heard.size} samples")
+            val crossings = (4_000 until 40_000).count { heard[it - 1] < 0 && heard[it] >= 0 }
+            assertEquals(440.0, crossings * 11_025.0 / 36_000, 1.0)
+        }
+    }
+
+    @Test
+    fun `a lossy file plays without the encoder's own silence at either end`() {
+        val folder = java.nio.file.Files.createTempDirectory("brio-lengths")
+        for ((name, container, codec) in listOf(Triple("a.mp3", "mp3", "mp3"), Triple("a.m4a", "ipod", "aac"), Triple("a.flac", "flac", "flac"))) {
+            val heard = samples(TestAudio.write(folder.resolve(name), container, codec).toFile())
+
+            assertEquals(88_200, heard.size / 2, name)
+            // The tone starts at once; a priming delay would leave a thousand quiet samples.
+            assertTrue(heard.take(400).maxOf { abs(it) } > 0.1f, "$name starts late")
+        }
+        folder.toFile().deleteRecursively()
+    }
+
     private fun sampleAt(pcm: ByteArray, index: Int): Int {
         val at = index * 2
         return ((pcm[at].toInt() and 0xFF) or (pcm[at + 1].toInt() shl 8)).toShort().toInt()

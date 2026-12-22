@@ -2,6 +2,14 @@ package com.music.bitchord.desktop
 
 import kotlin.math.roundToInt
 
+/** What the readout says about the whole path. None of them claims more than Brio can see. */
+internal enum class PathState(val label: String, val detail: String) {
+    UNMODIFIED("Unmodified within BRIO's verified path", "The samples reach the driver exactly as the decoder made them, at the file's own rate."),
+    PROCESSING("Digital processing active", "Something you turned on in Brio is changing the samples."),
+    CONVERSION("Format conversion active", "The format is changed on the way. No effect is shaping the sound."),
+    UNVERIFIED("Output verification unavailable", "Brio cannot confirm what happens to the sound after it."),
+}
+
 /**
  * The playback signal chain as it stands right now — what the engine can say about each stage
  * between the stream arriving and the samples reaching the device.
@@ -39,7 +47,82 @@ internal data class DesktopAudioPipeline(
     val mixing: Boolean = false,
     val balanceChanged: Boolean = false,
     val measuredPcm: DesktopStreamFormat? = null,
+    /** What the equalizer takes off (or adds) before its own curve. */
+    val equalizerPreampDb: Float? = null,
+    /** How many parametric filters are running; 0 when the equalizer is off or on another tab. */
+    val parametricFilters: Int = 0,
+    val crossfeed: String? = null,
+    val impulseResponse: String? = null,
+    val pureMode: Boolean = false,
+    /** Why exclusive output was asked for and not given. */
+    val exclusiveRefusal: ExclusiveRefusal? = null,
 ) {
+    private class Change(val processing: Boolean, val text: String)
+
+    /** Everything that alters samples on the way, in the order a listener would look for it. */
+    private fun changes(): List<Change> = buildList {
+        fun processing(text: String) = add(Change(true, text))
+        fun converting(text: String) = add(Change(false, text))
+        if (appVolume != 1f) processing("Brio's volume is at ${(appVolume * 100).roundToInt()}%")
+        if (resampling) converting("Brio resamples ${khz(decodedSampleRateHz)} → ${khz(outputSampleRateHz)}")
+        if (windowsResampling) converting("Windows resamples ${khz(outputSampleRateHz)} → ${khz(device?.sampleRateHz)}")
+        device?.takeIf { !it.exclusive && !it.isFloat }?.let { converting("Windows converts it to ${it.bits}-bit for the device") }
+        if (speedChanged) processing("Playback speed or tempo is changing")
+        if (mixing) processing("Two tracks are being mixed")
+        if (balanceChanged) processing("Channel balance is adjusted")
+        if (skipSilence) processing("Skip silence is on")
+        if (equalizerEnabled) processing(if (parametricFilters > 0) "Parametric equalizer is on" else "Equalizer is on")
+        crossfeed?.let { processing("Crossfeed is on ($it)") }
+        impulseResponse?.let { processing("An impulse response is applied") }
+        if (spatialAudio) processing("Spatial audio is on")
+        levelingDb?.takeIf { it != 0f }?.let { processing("Volume leveling %+.1f dB".format(it)) }
+        if (routeKind(deviceName, deviceBus) == DesktopAudioFidelity.RouteKind.BLUETOOTH) converting("Bluetooth re-encodes it")
+    }
+
+    /** Stages of Brio's own that change the sound. */
+    fun processing(): List<String> = changes().filter { it.processing }.map { it.text }
+
+    /** Changes of format that nobody asked for as an effect. */
+    fun converting(): List<String> = buildList {
+        if (isDsd) add("DSD is converted to PCM (${khz(decodedSampleRateHz)})")
+        val channels = sourceFormat?.channels
+        if (channels != null && channels > 2 && decodedChannels == 2) add("$channels channels are mixed down to stereo")
+        if (channels == 1 && decodedChannels == 2) add("Mono is played on both sides")
+        val bits = sourceFormat?.bitDepth
+        if (!isDsd && bits != null && bits > 16 && outputIsFloat == false && outputBytesPerSample == 2) add("$bits-bit audio is sent as 16-bit")
+        addAll(changes().filterNot { it.processing }.map { it.text })
+    }
+
+    val isDsd: Boolean get() = DesktopDsd.isDsd(sourceFormat?.codec)
+
+    /** What can honestly be said about the way from the file to the driver; null with nothing playing. */
+    fun state(): PathState? = when {
+        outputApi == null -> null
+        processing().isNotEmpty() -> PathState.PROCESSING
+        // Mono on both sides is the same samples twice, not a conversion worth the name.
+        converting().any { !it.startsWith("Mono") } -> PathState.CONVERSION
+        device?.exclusive == true && bitPerfectBlockers().isEmpty() -> PathState.UNMODIFIED
+        else -> PathState.UNVERIFIED
+    }
+
+    /** Why the state is what it is, where its own words do not already say. */
+    fun stateDetail(): String? = when (state()) {
+        null -> null
+        PathState.UNVERIFIED -> when {
+            device?.exclusive != true -> "Windows mixes the sound with other apps after Brio, and does not report what it does to it."
+            lossySource -> "The source is lossy, so there are no original samples to check the output against."
+            else -> bitPerfectBlockers().firstOrNull() ?: PathState.UNVERIFIED.detail
+        }
+        else -> state()?.detail
+    }
+
+    /** How much sound the device holds, in ms. */
+    val bufferMillis: Int?
+        get() {
+            val rate = device?.takeIf { it.exclusive }?.sampleRateHz ?: outputSampleRateHz ?: return null
+            val frame = (outputBytesPerSample ?: return null) * (outputChannels ?: return null)
+            return if (bufferBytes <= 0 || rate <= 0 || frame <= 0) null else (bufferBytes * 1000L / frame / rate).toInt()
+        }
     /** The negotiated mode and measured decoder format are evidence. A requested mode is not. */
     fun bitPerfectBlockers(): List<String> = buildList {
         if (outputApi == null) return@buildList
@@ -61,18 +144,7 @@ internal data class DesktopAudioPipeline(
                 outputIsFloat != device.isFloat || outputBytesPerSample != device.containerBytes
             ) add("The original sample precision could not be verified")
         }
-        if (appVolume != 1f) add("Brio's volume is at ${(appVolume * 100).roundToInt()}%")
-        if (resampling) add("Brio resamples ${khz(decodedSampleRateHz)} → ${khz(outputSampleRateHz)}")
-        if (windowsResampling) add("Windows resamples ${khz(outputSampleRateHz)} → ${khz(device?.sampleRateHz)}")
-        device?.takeIf { !it.exclusive && !it.isFloat }?.let { add("Windows converts it to ${it.bits}-bit for the device") }
-        if (speedChanged) add("Playback speed or tempo is changing")
-        if (mixing) add("Two tracks are being mixed")
-        if (balanceChanged) add("Channel balance is adjusted")
-        if (skipSilence) add("Skip silence is on")
-        if (equalizerEnabled) add("Equalizer is on")
-        if (spatialAudio) add("Spatial audio is on")
-        levelingDb?.takeIf { it != 0f }?.let { add("Volume leveling %+.1f dB".format(it)) }
-        if (routeKind(deviceName, deviceBus) == DesktopAudioFidelity.RouteKind.BLUETOOTH) add("Bluetooth re-encodes it")
+        changes().forEach { add(it.text) }
     }
 
     /** A lossy source is never the studio master, however exactly it is played. */

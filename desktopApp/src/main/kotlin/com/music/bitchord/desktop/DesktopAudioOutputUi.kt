@@ -70,20 +70,27 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit, onOpenPipeline: () 
                             color = DesktopSecondary,
                         )
                     }
-                    BrioSwitch(exclusive, DesktopAudioDevices::setExclusive)
+                    BrioSwitch(exclusive, DesktopLouderGate::setExclusive)
                 }
+                WatchPipeline()
+                val refused = DesktopPlayerHost.pipeline.collectAsState().value.exclusiveRefusal
+                if (exclusive && refused != null) Text(
+                    "${refused.reason}. Playing in shared mode.",
+                    Modifier.padding(horizontal = panelInset(12.dp), vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = PanelInk,
+                )
             }
             OutputRow(
                 name = DesktopStrings["d_system_default", "System default"],
                 description = "",
                 chosen = selected == DesktopAudioDevices.SYSTEM_DEFAULT,
             ) {
-                DesktopAudioDevices.select(DesktopAudioDevices.SYSTEM_DEFAULT)
+                DesktopLouderGate.select(DesktopAudioDevices.SYSTEM_DEFAULT)
                 onDismiss()
             }
             devices.forEach { device ->
                 OutputRow(device.name, device.description, chosen = selected == device.id) {
-                    DesktopAudioDevices.select(device.id)
+                    DesktopLouderGate.select(device.id)
                     onDismiss()
                 }
             }
@@ -91,10 +98,16 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit, onOpenPipeline: () 
             // The way into the pipeline readout, as Android's output sheet drills into it.
             OutputRow(
                 name = DesktopStrings["d_fidelity_and_pipeline", "Fidelity & audio pipeline"],
-                description = DesktopStrings["d_fidelity_and_pipeline_subtitle", "Score and signal chain for what's playing"],
+                description = "Every step between the file and the device",
                 chosen = false,
                 onClick = onOpenPipeline,
             )
+            DesktopAudioPages.open?.let { open ->
+                OutputRow("Device information", "What the device reports, and what is really in use", false) {
+                    onDismiss()
+                    open(DesktopSettingsPage.DEVICE_INFO)
+                }
+            }
             DesktopPlayerHost.openEqualizer?.let { openEq ->
                 OutputRow(
                     name = DesktopStrings["audio_effects", "Equalizer & effects"],

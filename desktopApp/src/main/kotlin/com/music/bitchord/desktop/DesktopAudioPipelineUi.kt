@@ -2,6 +2,7 @@ package com.music.bitchord.desktop
 
 import androidx.compose.runtime.derivedStateOf
 import kotlin.math.abs
+import kotlinx.coroutines.flow.update
 import com.music.bitchord.ui.components.rememberPacedLoop
 import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -52,12 +53,14 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import com.music.bitchord.ui.player.AudioQualityIcon
 import com.music.bitchord.ui.player.QualityForm
+import com.music.bitchord.desktop.refined.DialogAction
 import com.music.bitchord.ui.player.qualityForm
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -89,6 +92,7 @@ internal fun DesktopAudioPipelineDialog(
     pipeline: DesktopAudioPipeline,
     onDismiss: () -> Unit,
 ) {
+    WatchPipeline()
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 460) {
         // Scrolls: the five stages are taller than a laptop window, and the output was cut off.
         Column(
@@ -101,99 +105,102 @@ internal fun DesktopAudioPipelineDialog(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 16.dp),
             )
-            val fidelity = pipeline.fidelity()
-            DesktopFidelitySummary(fidelity)
-            Spacer(Modifier.height(10.dp))
-            BitPerfectVerdict(pipeline)
+            val state = pipeline.state()
+            PathSummary(pipeline)
             Spacer(Modifier.height(18.dp))
             val still = LocalReduceMotion.current
             // One signal for the whole chain: a pulse that leaves Source and runs, at one steady
-            // speed, through every stage to Output, with a second one half a lap behind it.
+            // speed, through every stage to the device, with a second one half a lap behind it.
             val flow = if (still) remember { mutableFloatOf(-1f) } else rememberPacedLoop(3200)
-            val linkColor = scoreColor(fidelity.score)
+            val linkColor = stateColor(state)
             val line = remember(flow) { SignalLine(flow) }
             Column(Modifier.signalLine(line, linkColor)) {
             // The engine's own copy, so Source and Decoder cannot disagree while an upgrade lands.
             val source = pipeline.sourceFormat ?: format
             PipelineStage(DesktopStrings["pipeline_source", "Source"], Icons.Rounded.CloudDownload, 0, line, linkColor) {
+                PipelineRow(DesktopStrings["source", "Source"], sourceName)
                 PipelineRow(
                     DesktopStrings["pipeline_format", "Format"],
-                    source?.codecLabel,
+                    source?.codecLabel?.let { name -> if (source.isLossless) "$name · Lossless" else "$name · Lossy" },
                     // What the source is, not a verdict on the output: that is the panel above's.
                     quality = source?.nerdSnapshot(null)?.qualityForm(),
                 )
                 PipelineRow(DesktopStrings["pipeline_bitrate", "Bitrate"], source?.kbps?.let { "$it kbps" })
-                PipelineRow(
-                    DesktopStrings["pipeline_sample_rate", "Sample rate"],
-                    source?.sampleRateHz?.let { "${it / 1000.0} kHz" },
-                )
+                PipelineRow(DesktopStrings["pipeline_sample_rate", "Sample rate"], source?.sampleRateHz?.let(DesktopStreamFormat::rateText))
                 PipelineRow(DesktopStrings["pipeline_bit_depth", "Bit depth"], source?.bitDepth?.let { "$it-bit" })
                 PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(source?.channels))
-                PipelineRow(DesktopStrings["source", "Source"], sourceName)
             }
             PipelineStage(DesktopStrings["pipeline_decoder", "Decoder"], Icons.Rounded.Memory, 1, line, linkColor) {
-                PipelineRow(DesktopStrings["pipeline_decoder_name", "Decoder"], pipeline.decoderLabel)
-                PipelineRow(
-                    DesktopStrings["pipeline_io_rate", "Decoded rate"],
-                    pipeline.decodedSampleRateHz?.let { "${it / 1000.0} kHz" },
-                )
+                PipelineRow(DesktopStrings["pipeline_decoder_name", "Decoder"], pipeline.decoderLabel?.let { "FFmpeg · $it" })
+                PipelineRow("Decoded to", pipeline.decodedSampleRateHz?.let { "32-bit float · ${DesktopStreamFormat.rateText(it)}" })
                 PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.decodedChannels))
+                if (pipeline.isDsd) PipelineRow("DSD", "Converted to PCM")
             }
-            PipelineStage(DesktopStrings["pipeline_resampler", "Resampler"], Icons.Rounded.GraphicEq, 2, line, linkColor) {
+            PipelineStage("Digital processing", Icons.Rounded.Equalizer, 2, line, linkColor) {
+                if (pipeline.pureMode) PipelineRow("Pure Mode", DesktopStrings["on", "On"])
+                val stages = pipeline.processing()
+                if (stages.isEmpty()) PipelineRow("Effects", "None")
+                if (pipeline.equalizerEnabled) {
+                    val preamp = pipeline.equalizerPreampDb?.takeIf { kotlin.math.abs(it) >= 0.05f }?.let { " · preamp %+.1f dB".format(it) }.orEmpty()
+                    val kind = when (val n = pipeline.parametricFilters) {
+                        0 -> DesktopStrings["on", "On"]
+                        1 -> "Parametric, 1 filter"
+                        else -> "Parametric, $n filters"
+                    }
+                    PipelineRow(DesktopStrings["equalizer", "Equalizer"], kind + preamp)
+                    PipelineRow("Peak limiter", "Ready, in case a boost would clip")
+                }
+                if (pipeline.balanceChanged) PipelineRow(DesktopStrings["equalizer_balance", "Balance"], "Adjusted")
+                PipelineRow("Crossfeed", pipeline.crossfeed)
+                PipelineRow("Impulse response", pipeline.impulseResponse)
+                if (pipeline.spatialAudio) PipelineRow(DesktopStrings["spatial_audio", "Spatial audio"], DesktopStrings["on", "On"])
+                PipelineRow(DesktopStrings["d_volume_leveling", "Volume leveling"], pipeline.levelingDb?.let { "%+.1f dB".format(it) })
+                if (pipeline.skipSilence) PipelineRow(DesktopStrings["skip_silence", "Skip silence"], DesktopStrings["on", "On"])
+                if (pipeline.speedChanged) PipelineRow(DesktopStrings["playback_speed", "Playback speed"], "Changed")
+                if (pipeline.mixing) PipelineRow("Transition", "Two songs are being mixed")
+                if (pipeline.appVolume != 1f) {
+                    val db = DesktopPureMode.db(pipeline.appVolume).takeIf { it.isFinite() }?.let { " (%.1f dB)".format(it) }.orEmpty()
+                    PipelineRow("Brio's volume", "${(pipeline.appVolume * 100).roundToInt()}%$db")
+                }
+            }
+            PipelineStage("Sample rate conversion", Icons.Rounded.GraphicEq, 3, line, linkColor) {
+                val decoded = pipeline.decodedSampleRateHz?.let(DesktopStreamFormat::rateText)
+                val sent = pipeline.outputSampleRateHz?.let(DesktopStreamFormat::rateText)
+                PipelineRow("In Brio", if (pipeline.resampling) "$decoded → $sent" else DesktopStrings["d_no_rate_change", "No rate change"])
                 PipelineRow(
-                    DesktopStrings["pipeline_resampler", "Resampler"],
-                    // Shared mode is never bit-perfect: Windows mixes and may convert after this.
+                    "In Windows",
                     when {
-                        pipeline.resampling ->
-                            "${pipeline.decodedSampleRateHz?.div(1000.0)} kHz → ${pipeline.outputSampleRateHz?.div(1000.0)} kHz"
-                        pipeline.windowsResampling ->
-                            DesktopStrings["d_windows_resamples", "By Windows"] +
-                                ": ${pipeline.outputSampleRateHz?.div(1000.0)} kHz → ${pipeline.device?.sampleRateHz?.div(1000.0)} kHz"
-                        else -> DesktopStrings["d_no_rate_change", "No rate change"]
+                        pipeline.device?.exclusive == true -> "Bypassed"
+                        pipeline.windowsResampling -> "$sent → ${pipeline.device?.sampleRateHz?.let(DesktopStreamFormat::rateText)}"
+                        pipeline.device != null -> DesktopStrings["d_no_rate_change", "No rate change"]
+                        else -> "Unknown"
                     },
                 )
             }
-            PipelineStage(DesktopStrings["pipeline_dsp", "DSP"], Icons.Rounded.Equalizer, 3, line, linkColor) {
-                PipelineRow(
-                    DesktopStrings["equalizer", "Equalizer"],
-                    if (pipeline.equalizerEnabled) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
-                )
-                PipelineRow(
-                    DesktopStrings["spatial_audio", "Spatial audio"],
-                    if (pipeline.spatialAudio) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
-                )
-                PipelineRow(
-                    DesktopStrings["d_volume_leveling", "Volume leveling"],
-                    pipeline.levelingDb?.let { "%+.1f dB".format(it) } ?: DesktopStrings["off", "Off"],
-                )
-                PipelineRow(
-                    DesktopStrings["skip_silence", "Skip silence"],
-                    if (pipeline.skipSilence) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
-                )
-            }
-            PipelineStage(DesktopStrings["pipeline_output_device", "Output"], Icons.Rounded.Speaker, 4, line, linkColor, last = true) {
-                PipelineRow(DesktopStrings["pipeline_output_api", "Output API"], pipeline.outputApi ?: "—")
-                PipelineRow(DesktopStrings["pipeline_device_name", "Device"], pipeline.deviceName)
-                PipelineRow(
-                    DesktopStrings["pipeline_pcm_format", "PCM format"],
-                    pipeline.pcmLabel,
-                )
-                PipelineRow(
-                    DesktopStrings["pipeline_sample_rate", "Sample rate"],
-                    pipeline.outputSampleRateHz?.let { "${it / 1000.0} kHz" },
-                )
+            PipelineStage("Output backend", Icons.Rounded.Tune, 4, line, linkColor) {
+                PipelineRow(DesktopStrings["pipeline_output_api", "Output API"], pipeline.outputApi ?: "Nothing is playing")
+                PipelineRow("Exclusive refused", pipeline.exclusiveRefusal?.reason)
+                PipelineRow(DesktopStrings["pipeline_pcm_format", "PCM format"], pipeline.pcmLabel)
+                PipelineRow(DesktopStrings["pipeline_sample_rate", "Sample rate"], pipeline.outputSampleRateHz?.let(DesktopStreamFormat::rateText))
                 PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.outputChannels))
-                PipelineRow(
-                    DesktopStrings["pipeline_device_format", "Windows format"],
-                    pipeline.device?.let {
-                        "${if (it.isFloat) "32-bit float" else "${it.bits}-bit"} · ${it.sampleRateHz / 1000.0} kHz"
-                    },
-                )
-                PipelineRow(
-                    DesktopStrings["pipeline_buffers", "Buffer"],
-                    pipeline.bufferBytes.takeIf { it > 0 }?.let { "${it / 1024} KB" },
-                )
+                PipelineRow(DesktopStrings["pipeline_buffers", "Buffer"], pipeline.bufferMillis?.let { "$it ms" })
             }
+            PipelineStage("Audio device", Icons.Rounded.Speaker, 5, line, linkColor, last = true) {
+                PipelineRow(DesktopStrings["pipeline_device_name", "Device"], pipeline.deviceName)
+                PipelineRow("Connection", connectionName(pipeline.deviceBus))
+                PipelineRow(
+                    if (pipeline.device?.exclusive == true) "Receives" else DesktopStrings["pipeline_device_format", "Windows format"],
+                    pipeline.device?.let { "${if (it.isFloat) "32-bit float" else "${it.bits}-bit"} · ${DesktopStreamFormat.rateText(it.sampleRateHz)}" },
+                )
+                // Filters, volume or oversampling inside a DAC cannot be seen from the computer.
+                PipelineRow("Hardware processing", "Unknown")
+            }
+            }
+            if (pipeline.outputApi != null) DesktopAudioPages.open?.let { open ->
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    DialogAction("Audio analysis", { onDismiss(); open(DesktopSettingsPage.ANALYSIS) })
+                    DialogAction("Device information", { onDismiss(); open(DesktopSettingsPage.DEVICE_INFO) })
+                }
             }
         }
     }
@@ -270,7 +277,7 @@ private fun PipelineStage(
 private fun PipelineRow(label: String, value: String?, quality: QualityForm? = null) {
     if (value.isNullOrBlank()) return
     val off = value == DesktopStrings["off", "Off"]
-    val good = value == DesktopStrings["on", "On"] || value == DesktopStrings["d_no_rate_change", "No rate change"]
+    val good = value == DesktopStrings["d_no_rate_change", "No rate change"]
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -285,6 +292,7 @@ private fun PipelineRow(label: String, value: String?, quality: QualityForm? = n
             modifier = Modifier.weight(0.9f),
         )
         Spacer(Modifier.width(12.dp))
+        Row(Modifier.weight(1.1f), Arrangement.End, Alignment.CenterVertically) {
         if (quality != null && quality != QualityForm.ATMOS) {
             AudioQualityIcon(quality, DesktopSecondary, height = 16.dp)
             Spacer(Modifier.width(8.dp))
@@ -305,17 +313,16 @@ private fun PipelineRow(label: String, value: String?, quality: QualityForm? = n
             textAlign = TextAlign.End,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1.1f, fill = !good),
         )
+        }
     }
 }
 
-/** Green at the top, then lime, amber and red as the score falls. */
-private fun scoreColor(score: Int): Color = when {
-    score >= 95 -> GOOD_GREEN
-    score >= 80 -> Color(0xFFA3E635)
-    score >= 60 -> Color(0xFFFBBF24)
-    else -> Color(0xFFF87171)
+private fun stateColor(state: PathState?): Color = when (state) {
+    PathState.UNMODIFIED -> GOOD_GREEN
+    PathState.PROCESSING -> Color(0xFF74C7FF)
+    PathState.CONVERSION -> Color(0xFFFBBF24)
+    PathState.UNVERIFIED, null -> Color(0xFFB8BEC8)
 }
 
 private val GOOD_GREEN = Color(0xFF4ADE80)
@@ -330,204 +337,6 @@ private fun channelLabel(channels: Int?): String? = when (channels) {
     1 -> DesktopStrings["mono", "Mono"]
     2 -> DesktopStrings["stereo", "Stereo"]
     else -> "$channels ch"
-}
-
-/** The one number and the arithmetic behind it, drawn as the phone's AudioPipelineDialog does. */
-@Composable
-private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) {
-    val accent = scoreColor(assessment.score).onPanel()
-    val ink = PanelInk
-    val still = LocalReduceMotion.current
-    // Counts up from nothing when the panel opens, then follows the score.
-    val animated = remember { Animatable(if (still) assessment.score.toFloat() else 0f) }
-    LaunchedEffect(assessment.score) {
-        if (still) animated.snapTo(assessment.score.toFloat())
-        else animated.animateTo(assessment.score.toFloat(), tween(900, easing = EaseOutStrong))
-    }
-    val perfect = assessment.score >= 100
-    // A slow breath of light behind a perfect score; nothing for anything less.
-    val glow = if (perfect && !still) {
-        val breath = rememberPacedLoop(3600)
-        remember(breath) {
-            derivedStateOf { 0.55f + 0.45f * FastOutSlowInEasing.transform(1f - abs(1f - 2f * breath.value)) }
-        }
-    } else {
-        remember { mutableFloatOf(0.75f) }
-    }
-    val chipColor = when {
-        assessment.outputLabel == "Bluetooth Wireless" -> Color(0xFF9DB4FF).onPanel()
-        assessment.outputLabel.startsWith("High-Precision") || assessment.outputLabel == "Direct Output" ||
-            assessment.outputLabel == DesktopAudioFidelity.LABEL_DIRECT_USB ||
-            assessment.outputLabel == DesktopAudioFidelity.LABEL_USB_AUDIO -> Color(0xFF74C7FF).onPanel()
-        else -> accent
-    }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                Brush.radialGradient(
-                    listOf(accent.copy(alpha = 0.20f), accent.copy(alpha = 0.04f), PanelInk.copy(alpha = 0.03f)),
-                    center = Offset(140f, 90f),
-                    radius = 520f,
-                ),
-            )
-            .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.matchParentSize()) {
-                    val stroke = 7.dp.toPx()
-                    val inset = stroke / 2f + 3.dp.toPx()
-                    val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-                    val topLeft = Offset(inset, inset)
-                    val radius = arcSize.width / 2f
-                    val centre = Offset(size.width / 2f, size.height / 2f)
-                    // Ticks every tenth of the way, lit up to the score.
-                    for (i in 0..10) {
-                        val angle = Math.toRadians(135.0 + 27.0 * i)
-                        val lit = i * 10 <= animated.value
-                        val outer = radius + stroke / 2f + 2.5.dp.toPx()
-                        val inner = outer - 2.5.dp.toPx()
-                        drawLine(
-                            if (lit) accent.copy(alpha = 0.8f) else ink.copy(alpha = 0.16f),
-                            Offset(centre.x + inner * cos(angle).toFloat(), centre.y + inner * sin(angle).toFloat()),
-                            Offset(centre.x + outer * cos(angle).toFloat(), centre.y + outer * sin(angle).toFloat()),
-                            strokeWidth = 1.2.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                    drawArc(
-                        color = ink.copy(alpha = 0.10f), startAngle = 135f, sweepAngle = 270f,
-                        useCenter = false, topLeft = topLeft, size = arcSize,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round),
-                    )
-                    val sweep = 270f * (animated.value / 100f).coerceIn(0f, 1f)
-                    if (sweep > 0f) {
-                        drawArc(
-                            color = accent.copy(alpha = 0.16f * glow.value), startAngle = 135f, sweepAngle = sweep,
-                            useCenter = false, topLeft = topLeft, size = arcSize,
-                            style = Stroke(width = stroke * 2.6f, cap = StrokeCap.Round),
-                        )
-                        // Brighter toward the end of the arc, so it reads as filling up.
-                        rotate(135f) {
-                            drawArc(
-                                brush = Brush.sweepGradient(
-                                    0f to accent.copy(alpha = 0.45f),
-                                    (sweep / 360f).coerceAtLeast(0.01f) to accent,
-                                    1f to accent,
-                                    center = centre,
-                                ),
-                                startAngle = 0f, sweepAngle = sweep,
-                                useCenter = false, topLeft = topLeft, size = arcSize,
-                                style = Stroke(width = stroke, cap = StrokeCap.Round),
-                            )
-                        }
-                        val end = Math.toRadians(135.0 + sweep)
-                        val tip = Offset(centre.x + radius * cos(end).toFloat(), centre.y + radius * sin(end).toFloat())
-                        drawCircle(accent.copy(alpha = 0.35f * glow.value), radius = stroke * 1.1f, center = tip)
-                        drawCircle(Color.White, radius = stroke * 0.32f, center = tip)
-                    }
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        animated.value.roundToInt().toString(),
-                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, fontWeight = FontWeight.W800),
-                        color = accent,
-                    )
-                    Text(
-                        "/ 100",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = PanelInk.copy(alpha = 0.45f),
-                        modifier = Modifier.offset(y = (-3).dp),
-                    )
-                }
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "FIDELITY",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp,
-                    ),
-                    color = PanelInk.copy(alpha = 0.5f),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 1.dp)) {
-                    Text(
-                        assessment.grade,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                        color = PanelInk,
-                    )
-                    if (perfect) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Rounded.CheckCircle, null, tint = accent, modifier = Modifier.size(17.dp).graphicsLayer { alpha = glow.value })
-                    }
-                }
-                Box(
-                    Modifier
-                        .padding(top = 6.dp)
-                        .background(chipColor.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                        .border(0.5.dp, chipColor.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        assessment.outputLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = chipColor,
-                    )
-                }
-            }
-        }
-        if (assessment.activeEffects.isNotEmpty()) {
-            Text(
-                assessment.activeEffects.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
-                color = PanelInk.copy(alpha = 0.58f),
-                modifier = Modifier.padding(top = 10.dp),
-            )
-        }
-        val shown = assessment.deductions.sortedByDescending { it.points }.take(3)
-        if (shown.isEmpty()) {
-            Text(
-                when (assessment.verification) {
-                    DesktopAudioFidelity.Verification.VERIFIED -> "Exact audio sent to DAC"
-                    DesktopAudioFidelity.Verification.UNVERIFIED ->
-                        if (assessment.grade == DesktopAudioFidelity.GRADE_ORIGINAL) assessment.verificationDetail
-                        else "Checking output…"
-                    DesktopAudioFidelity.Verification.MODIFIED -> "Audio adjusted"
-                },
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                color = PanelInk.copy(alpha = 0.70f),
-                modifier = Modifier.padding(top = 10.dp),
-            )
-        } else {
-            Spacer(Modifier.height(12.dp))
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(PanelInk.copy(alpha = 0.10f)))
-            shown.forEach { deduction ->
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        if (deduction.label == "Output cannot preserve decoded PCM precision") {
-                            "PCM precision reduced during playback"
-                        } else {
-                            deduction.label
-                        },
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                        color = PanelInk.copy(alpha = 0.78f),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        "\u2212${deduction.points}",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
-                        color = Color(0xFFFFB86B).onPanel(),
-                    )
-                }
-            }
-        }
-    }
 }
 
 /** Where each stage's node sits, and the clock the pulse runs on, for the one line behind them. */
@@ -596,56 +405,66 @@ private fun Modifier.signalLine(line: SignalLine, color: Color): Modifier {
 
 private val SIGNAL_TAIL = 56.dp
 
-/**
- * The plain answer to "is this bit-perfect?", with every reason it is not. The score above says
- * how much changes; this only says whether anything does.
- */
+/** The one sentence about the whole path, and every fact behind it. */
 @Composable
-private fun BitPerfectVerdict(pipeline: DesktopAudioPipeline) {
-    val blockers = pipeline.bitPerfectBlockers()
-    if (pipeline.outputApi == null) return
-    val yes = pipeline.fidelity().bitPerfectVerified
-    val tone = (if (yes) GOOD_GREEN else Color(0xFFFBBF24)).onPanel()
+private fun PathSummary(pipeline: DesktopAudioPipeline) {
+    val state = pipeline.state()
+    val tone = stateColor(state).onPanel()
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(PanelInk.copy(alpha = 0.035f))
-            .border(1.dp, PanelInk.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.radialGradient(listOf(tone.copy(alpha = 0.16f), tone.copy(alpha = 0.03f)), center = Offset(60f, 40f), radius = 620f))
+            .border(1.dp, tone.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (state == PathState.UNMODIFIED) Icon(Icons.Rounded.CheckCircle, null, tint = tone, modifier = Modifier.size(20.dp))
+            else Box(Modifier.padding(5.dp).size(10.dp).clip(CircleShape).background(tone))
+            Spacer(Modifier.width(10.dp))
             Text(
-                "BIT-PERFECT",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp),
-                color = PanelInk.copy(alpha = 0.5f),
-                modifier = Modifier.weight(1f),
+                state?.label ?: "Nothing is playing",
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                color = PanelInk,
             )
-            Box(
-                Modifier
-                    .background(tone.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                    .border(0.5.dp, tone.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 9.dp, vertical = 2.dp),
-            ) {
-                Text(if (yes) "Yes" else "No", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = tone)
-            }
         }
-        blockers.forEach { reason ->
+        val detail = pipeline.stateDetail() ?: "Play a song to see the way its sound takes."
+        Text(detail, Modifier.padding(top = 6.dp), PanelInk.copy(alpha = 0.72f), style = MaterialTheme.typography.bodySmall)
+        (pipeline.processing() + pipeline.converting()).forEach { reason ->
             Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(4.dp).clip(CircleShape).background(tone.copy(alpha = 0.8f)))
                 Spacer(Modifier.width(8.dp))
-                Text(reason, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp), color = PanelInk.copy(alpha = 0.78f))
+                Text(reason, style = MaterialTheme.typography.bodySmall, color = PanelInk.copy(alpha = 0.82f))
             }
         }
         if (pipeline.lossySource) {
             val source = pipeline.sourceFormat
             Text(
-                "The source is lossy (${listOfNotNull(source?.codecLabel, source?.kbps?.let { "$it kbps" }).joinToString(" · ")}), " +
-                    "so even a bit-perfect path plays a compressed copy, not the studio master.",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
-                color = PanelInk.copy(alpha = 0.50f),
+                "The source is lossy (${listOfNotNull(source?.codecLabel, source?.kbps?.let { "$it kbps" }).joinToString(" · ")}): " +
+                    "a compressed copy, not the studio master, however exactly it is played.",
+                style = MaterialTheme.typography.bodySmall,
+                color = PanelInk.copy(alpha = 0.55f),
                 modifier = Modifier.padding(top = 10.dp),
             )
         }
+    }
+}
+
+/** How Windows reaches the device, in words; the raw name where it is not one of the usual ones. */
+internal fun connectionName(bus: String?): String? = when {
+    bus.isNullOrBlank() -> null
+    bus.equals("USB", true) -> "USB"
+    bus.startsWith("BTH", true) -> "Bluetooth"
+    bus.equals("HDAUDIO", true) -> "Built-in sound chip or HDMI"
+    bus.equals("ROOT", true) || bus.equals("SWD", true) -> "Software device"
+    else -> bus
+}
+
+/** Keeps [DesktopPlayerHost.pipeline] fresh for as long as the caller is on screen. */
+@Composable
+internal fun WatchPipeline() {
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        DesktopPlayerHost.pipelineViewers.update { it + 1 }
+        onDispose { DesktopPlayerHost.pipelineViewers.update { it - 1 } }
     }
 }

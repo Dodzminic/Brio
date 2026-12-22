@@ -195,6 +195,8 @@ class DesktopPlaybackEngine internal constructor(
         var alignUs = 0L
         /** On top of [replayGain]: keeps an upgraded song as loud as it was. */
         var trimDb = 0f
+        /** The level its last block went out at, so a change can start from there. */
+        var playedGain = Float.NaN
         /** The end of the copy before it, still fading out underneath. */
         var join: DesktopUpgradeJoin.Blend? = null
         /** The rest of a block cut short at a handover, ready to play. */
@@ -413,7 +415,10 @@ class DesktopPlaybackEngine internal constructor(
                     name = "BitChord-Decode ${song.title.take(24)}",
                     startUs = startAtMs * 1_000,
                 )
-                Track(song, ahead, stream, startAtMs * 1_000, decoder.replayGainTags)
+                val tags = decoder.replayGainTags ?: stream.takeIf { it.isLocalFile }?.let {
+                    runCatching { DesktopVolumeLeveling.measuredTags(java.nio.file.Path.of(it.url), DesktopCueSheet.segmentOf(song.videoId)) }.getOrNull()
+                }
+                Track(song, ahead, stream, startAtMs * 1_000, tags)
             }.onFailure { decoder.close() }
         }
 
@@ -1060,8 +1065,8 @@ class DesktopPlaybackEngine internal constructor(
      * the listener and the whole session, while the filter belongs to one handoff and has to have
      * the last word on it.
      */
-    private var equalizer = DesktopEqualizer()
-    private var equalizerIncoming = DesktopEqualizer()
+    private var equalizer = DesktopSoundShaper()
+    private var equalizerIncoming = DesktopSoundShaper()
     private var silence: DesktopSilenceSkipper? = null
 
     /** The playing track's heard position, on the sink's played-frame count; see [play]. */
@@ -1288,6 +1293,7 @@ class DesktopPlaybackEngine internal constructor(
         }
         DesktopSpectrum.feed(samples, count, sink.format.channels, sink.format.sampleRate)
         DesktopVuMeter.feed(samples, count, sink.format.channels)
+        DesktopSoundMonitor.feed(samples, count, sink.format.channels, sink.format.sampleRate)
         framesWritten += count / sink.format.channels.coerceAtLeast(1)
         if (count > 0 && _state.value.awaitingAudio) _state.update { it.copy(awaitingAudio = false) }
     }
@@ -1494,7 +1500,11 @@ class DesktopPlaybackEngine internal constructor(
         val block = readUnlevelled(track) ?: return null
         // Each block is the reader's own copy, so it is scaled in place.
         val gain = DesktopVolumeLeveling.linear(track.levelDb())
-        if (gain != 1f) for (i in 0 until sourceReadCount) block[i] *= gain
+        val before = track.playedGain.takeIf { !it.isNaN() } ?: gain
+        // A setting changed mid-song slides there over the block; a jump would tick.
+        if (before != gain) for (i in 0 until sourceReadCount) block[i] *= before + (gain - before) * (i / 2 * 2) / sourceReadCount
+        else if (gain != 1f) for (i in 0 until sourceReadCount) block[i] *= gain
+        track.playedGain = gain
         track.join?.let {
             it.mix(block, sourceReadCount)
             if (it.finished) track.join = null
@@ -1555,9 +1565,8 @@ class DesktopPlaybackEngine internal constructor(
     }
 
     /** The listener's own tuning, applied to one side of the mix. */
-    private fun equalise(processor: DesktopEqualizer, samples: FloatArray, count: Int) {
-        processor.setTuning(equalizerEnabled && !pure, equalizerCurve, equalizerBalance)
-        processor.process(samples, count)
+    private fun equalise(processor: DesktopSoundShaper, samples: FloatArray, count: Int) {
+        processor.process(samples, count, if (pure) SoundShape.NONE else soundShape)
     }
 
     private fun stretch(samples: FloatArray, count: Int): Pair<FloatArray, Int> {
@@ -2448,11 +2457,7 @@ class DesktopPlaybackEngine internal constructor(
     @Volatile private var preferFloat = false
     @Volatile private var spatialEnabled = false
 
-    @Volatile private var equalizerEnabled = false
-
-    @Volatile private var equalizerCurve: EqCurve = EqCurve.FLAT
-
-    @Volatile private var equalizerBalance = 0f
+    @Volatile private var soundShape = SoundShape.NONE
     @Volatile private var skipSilenceEnabled = false
     @Volatile private var automixPerformance = AutomixPerformanceMode.BALANCED
 
@@ -2463,16 +2468,17 @@ class DesktopPlaybackEngine internal constructor(
 
     /** Android's "Spatial audio". */
     /**
-     * Aims the equaliser.
+     * Aims the equaliser and the stages beside it.
      *
      * The curve is rendered by the caller because working out the make-up attenuation walks the
      * whole response ([EqCurve]), and the audio thread is the one place that must not do that.
      */
-    fun setEqualizer(enabled: Boolean, curve: EqCurve, balance: Float) {
-        equalizerCurve = curve
-        equalizerBalance = balance.coerceIn(-1f, 1f)
-        equalizerEnabled = enabled
+    internal fun setSound(shape: SoundShape) {
+        soundShape = shape
     }
+
+    fun setEqualizer(enabled: Boolean, curve: EqCurve, balance: Float) =
+        setSound(soundShape.copy(equalizer = enabled, curve = curve, balance = balance.coerceIn(-1f, 1f)))
 
     fun setSpatialAudio(enabled: Boolean) {
         spatialEnabled = enabled
@@ -2494,6 +2500,11 @@ class DesktopPlaybackEngine internal constructor(
         commands += Command.Reconfigure
     }
 
+    /** The file on this PC that is playing, with its part of it for a cue sheet's song; null for a stream. */
+    internal fun playingFile(): Pair<java.nio.file.Path, DesktopCueSheet.Segment?>? = current?.takeIf { it.stream.isLocalFile }?.let {
+        runCatching { java.nio.file.Path.of(it.stream.url) to DesktopCueSheet.segmentOf(it.song.videoId) }.getOrNull()
+    }
+
     /**
      * The whole signal chain as it stands, for the pipeline readout: what arrived, what decoded it,
      * whether it is being resampled, what is processing it, and what it is being written to.
@@ -2504,6 +2515,7 @@ class DesktopPlaybackEngine internal constructor(
         val out = sink.format
         val device = sink.deviceFormat
         val direct = device?.takeIf { it.exclusive }
+        val shape = if (pure) SoundShape.NONE else soundShape
         // What FFmpeg actually found in the stream wins over what its URL said: a YouTube stream's
         // URL only names the container ("webm"), not the Opus inside it.
         val advertised = track?.stream?.format
@@ -2537,9 +2549,15 @@ class DesktopPlaybackEngine internal constructor(
             speedChanged = playbackSpeed != 1f || track?.tempo != null,
             mixing = blendActive,
             // The balance is the equalizer's own trim: it does nothing while that is off.
-            balanceChanged = equalizerEnabled && !pure && equalizerBalance != 0f,
+            balanceChanged = shape.equalizer && shape.balance != 0f,
             measuredPcm = measured,
-            equalizerEnabled = equalizerEnabled && !pure,
+            equalizerEnabled = shape.equalizer,
+            equalizerPreampDb = shape.curve.preampDb.takeIf { shape.equalizer },
+            parametricFilters = shape.filters.count { it.enabled }.takeIf { shape.equalizer } ?: 0,
+            crossfeed = shape.crossfeed.takeIf { it != DesktopCrossfeed.Level.OFF }?.label,
+            impulseResponse = shape.impulse?.name,
+            pureMode = pure,
+            exclusiveRefusal = sink.exclusiveRefusal.takeIf { sink.isOpen },
             skipSilence = skipSilenceEnabled && !pure,
             // As the processor itself decides: Atmos streams are never widened.
             spatialAudio = spatialEnabled && !pure && track?.stream?.isDolbyAtmos != true,

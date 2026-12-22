@@ -243,6 +243,8 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -1999,8 +2001,24 @@ fun BitChordDesktopApp() {
     val eqFocused by DesktopEqualizerSettings.focused.collectAsState()
     val eqBalance by DesktopEqualizerSettings.balance.collectAsState()
     val eqBands by DesktopEqualizerSettings.bands.collectAsState()
-    LaunchedEffect(eqEnabled, eqMode, eqToneX, eqToneY, eqFocused, eqBalance, eqBands) {
-        playbackEngine.setEqualizer(eqEnabled, DesktopEqualizerSettings.curve(), eqBalance)
+    val eqTuning by DesktopEqualizerSettings.tuning.collectAsState()
+    val crossfeed by DesktopDspSettings.crossfeed.collectAsState()
+    val impulseOn by DesktopDspSettings.impulseOn.collectAsState()
+    val impulse by DesktopDspSettings.impulse.collectAsState()
+    val impulseName by DesktopDspSettings.impulseName.collectAsState()
+    LaunchedEffect(impulseOn, impulseName) { if (impulseOn) DesktopDspSettings.load(impulseName) }
+    LaunchedEffect(eqEnabled, eqMode, eqToneX, eqToneY, eqFocused, eqBalance, eqBands, eqTuning, crossfeed, impulseOn, impulse) {
+        playbackEngine.setSound(
+            SoundShape(
+                eqEnabled, DesktopEqualizerSettings.curve(), eqBalance, DesktopEqualizerSettings.filters(),
+                crossfeed, impulse.takeIf { impulseOn },
+            ),
+        )
+    }
+    DesktopListeningProfiles.spatial = { spatialAudio }
+    DesktopListeningProfiles.setSpatial = {
+        spatialAudio = it
+        persistence.saveBoolean("spatial_audio", it)
     }
     LaunchedEffect(spatialAudio, skipSilence, outputPrecision) {
         playbackEngine.setSpatialAudio(spatialAudio)
@@ -3501,14 +3519,21 @@ fun BitChordDesktopApp() {
     // Off the UI thread: reading the output device's name goes into Windows' audio stack, and on
     // the UI thread that call could stall and freeze the whole window on a song change.
     val exclusiveOutput by DesktopAudioDevices.exclusive.collectAsState()
-    LaunchedEffect(playback.streamFormat, playback.isPlaying, playback.volume, exclusiveOutput, outputPrecision) {
+    val pureOutput by DesktopPureMode.active.collectAsState()
+    val pipelineViewed = DesktopPlayerHost.pipelineViewers.collectAsState().value > 0
+    DesktopPlayerHost.readPipeline = playbackEngine::pipeline
+    LaunchedEffect(playback.streamFormat, playback.isPlaying, playback.volume, exclusiveOutput, pureOutput, pipelineViewed, outputPrecision) {
         // Negotiation runs on the audio thread. Refresh after it settles and while an exclusive
         // route could fall back, even if no playback metadata changed.
         do {
             DesktopPlayerHost.pipeline.value = withContext(Dispatchers.IO) { playbackEngine.pipeline() }
             kotlinx.coroutines.delay(500)
-        } while (playback.isPlaying && (exclusiveOutput || DesktopPlayerHost.pipeline.value.device?.exclusive == true))
+        } while (playback.isPlaying && (pipelineViewed || exclusiveOutput || pureOutput || DesktopPlayerHost.pipeline.value.device?.exclusive == true))
         DesktopPlayerHost.pipeline.value = withContext(Dispatchers.IO) { playbackEngine.pipeline() }
+    }
+    DesktopAudioPages.open = { page ->
+        openSettings()
+        overlays.settingsPage = page
     }
     DesktopPlayerHost.pipelineDialog = { onDismiss ->
         DesktopAudioPipelineDialog(
@@ -4485,6 +4510,7 @@ fun BitChordDesktopApp() {
                         DesktopEqualizerDialog(onDismiss = { overlays.equalizer = false })
                     }
                     DesktopNowPlayingStylePicker(artwork = selectedSong?.thumbnailUrl)
+                    DesktopLouderQuestion()
                     if (overlays.pipeline) {
                         DesktopAudioPipelineDialog(
                             format = playback.streamFormat,
@@ -4795,6 +4821,7 @@ fun BitChordDesktopApp() {
                                         selectDestination(DesktopDestination.LOCAL_MUSIC)
                                         files.managing = true
                                     },
+                                    localSongs = { localSongs },
                                 )
                                 DesktopSettingsPage.EQUALIZER -> DesktopEqualizerDialog(onDismiss = ::goBack)
                                 DesktopSettingsPage.AUDIO_OUTPUT -> DesktopAudioOutputDialog(
@@ -4857,6 +4884,17 @@ fun BitChordDesktopApp() {
                                 )
                                 DesktopSettingsPage.LICENSES -> DesktopLicensesPage(onDismiss = ::goBack)
                                 DesktopSettingsPage.STUDIO -> StudioGallery(selectedSong, onDismiss = ::goBack)
+                                DesktopSettingsPage.DEVICE_INFO -> DesktopDeviceInfoPage(onDismiss = ::goBack)
+                                DesktopSettingsPage.ANALYSIS -> DesktopAnalysisPage(
+                                    selectedSong, playbackEngine::playingFile, { playerPosition.positionMs }, { playbackEngine.state.value.durationMs },
+                                    onSeek = {
+                                        if (!DesktopListenTogether.state.value.controlsLocked) {
+                                            playbackEngine.seekTo(it)
+                                            partySync.onLocalIntent()
+                                        }
+                                    },
+                                    onDismiss = ::goBack,
+                                )
                             }
                             }
                         }
@@ -7062,6 +7100,11 @@ internal enum class DesktopSettingsSection {
     DESKTOP_PLAYBACK,
     AUDIO_QUALITY,
     AUDIO_OUTPUT,
+    PURE_MODE,
+    SOUND,
+    LOUDNESS,
+    PROFILES,
+    /** Shown as Advanced audio settings: the buffer and DSD's rate beside the precision. */
     OUTPUT_PRECISION,
     LYRICS,
     LISTEN_TOGETHER,
@@ -7162,6 +7205,7 @@ internal fun DesktopSettingsScreen(
     onOpenStudio: () -> Unit,
     files: RefinedFilesState,
     onManageFolders: () -> Unit,
+    localSongs: () -> List<Song> = { emptyList() },
 ) {
     var editingSource by remember { mutableStateOf<DesktopSourceConfig?>(null) }
     val sourceProbeKey = sourceConfigs
@@ -7290,20 +7334,13 @@ internal fun DesktopSettingsScreen(
                             )
                         }
                     }
-                    val eqOn by DesktopEqualizerSettings.enabled.collectAsState()
                     SettingsToggle(
                         DesktopStrings["skip_silence", "Skip silence"],
                         DesktopStrings["d_shorten_long_gaps_rather_than_playing_them_out", "Shorten long gaps rather than playing them out"],
                         skipSilence,
                         onSkipSilenceChange,
                     )
-                    DesktopVolumeLevelingSettings()
-                    SettingsToggle(
-                        DesktopStrings["spatial_audio", "Spatial audio"],
-                        DesktopStrings["spatial_audio_subtitle", "Widens stereo tracks for a more immersive feel"],
-                        spatialAudio,
-                        onSpatialAudioChange,
-                    )
+
                     SettingsToggle(
                         DesktopStrings["dolby_atmos", "Dolby Atmos"],
                         if (DesktopCodecs.supportsDolbyAtmos) {
@@ -7313,15 +7350,6 @@ internal fun DesktopSettingsScreen(
                         },
                         dolbyAtmos && DesktopCodecs.supportsDolbyAtmos,
                         { if (DesktopCodecs.supportsDolbyAtmos) onDolbyAtmosChange(it) },
-                    )
-                    SettingsNavigationRow(
-                        title = DesktopStrings["equalizer", "Equalizer"],
-                        subtitle = if (eqOn) {
-                            DesktopStrings["equalizer_subtitle", "Tone, seven bands and balance"]
-                        } else {
-                            DesktopStrings["d_off", "Off"]
-                        },
-                        onClick = onOpenEqualizer,
                     )
                 }
             }
@@ -7785,12 +7813,45 @@ internal fun DesktopSettingsScreen(
                         DesktopStrings["pipeline_output_device", "Output device"],
                         DesktopAudioDevices.label(),
                     ) { onOpenAudioOutput() }
+                    DesktopAudioPages.open?.let { open ->
+                        SettingsNavigationRow("Device information", "What the device reports, and what is really in use") { open(DesktopSettingsPage.DEVICE_INFO) }
+                        SettingsNavigationRow("Audio analysis", "Live spectrum and levels, and the waveform and loudness of the song") { open(DesktopSettingsPage.ANALYSIS) }
+                    }
                 }
             }
+            if (section == DesktopSettingsSection.PURE_MODE) item {
+                SettingsGroup("Pure Mode", Icons.Rounded.Verified) { PureModeSettings() }
+            }
+            if (section == DesktopSettingsSection.SOUND) item {
+                SettingsGroup("Equalizer and DSP", Icons.Rounded.Equalizer) {
+                    val eqOn by DesktopEqualizerSettings.enabled.collectAsState()
+                    SettingsNavigationRow(
+                        title = DesktopStrings["equalizer", "Equalizer"],
+                        subtitle = if (eqOn) "Tone, seven bands, parametric filters and balance" else DesktopStrings["d_off", "Off"],
+                        onClick = onOpenEqualizer,
+                    )
+                    DspSettings()
+                    SettingsToggle(
+                        DesktopStrings["spatial_audio", "Spatial audio"],
+                        DesktopStrings["spatial_audio_subtitle", "Widens stereo tracks for a more immersive feel"],
+                        spatialAudio,
+                        onSpatialAudioChange,
+                    )
+                }
+            }
+            if (section == DesktopSettingsSection.LOUDNESS) item {
+                SettingsGroup("ReplayGain and loudness", Icons.Rounded.GraphicEq) { DesktopVolumeLevelingSettings(localSongs) }
+            }
+            if (section == DesktopSettingsSection.PROFILES) item {
+                SettingsGroup("Listening profiles", Icons.Rounded.Headphones) { ListeningProfileSettings() }
+            }
             if (section == DesktopSettingsSection.OUTPUT_PRECISION) item {
-                SettingsGroup(DesktopStrings["d_output_precision", "Output precision"], Icons.Rounded.GraphicEq) {
+                SettingsGroup("Advanced audio settings", Icons.Rounded.Tune) {
+                    OutputBufferSetting()
+                    DsdRateSetting()
                     if (settingsRowVisible(DesktopStrings["d_output_precision", "Output precision"])) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                        Text(DesktopStrings["d_output_precision", "Output precision"], Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyLarge)
                         SettingsChoice(listOf("PCM_16" to "16-bit PCM", "FLOAT_32" to "32-bit float"), outputPrecision, onOutputPrecisionChange)
                         Spacer(Modifier.height(8.dp))
                         // What was asked for and what the device agreed to are not the same
@@ -9311,7 +9372,7 @@ internal fun settingsRowVisible(title: String, subtitle: String = ""): Boolean {
 
 /** A settings row that opens something rather than toggling it. */
 @Composable
-private fun SettingsNavigationRow(title: String, subtitle: String, onClick: () -> Unit) {
+internal fun SettingsNavigationRow(title: String, subtitle: String, onClick: () -> Unit) {
     if (!settingsRowVisible(title, subtitle)) return
     Row(
         Modifier
@@ -9399,33 +9460,21 @@ private fun DesktopMiniPlayerSettings() {
 
 /** ReplayGain and Normalize volume, the phone's two ways of evening out loudness between songs. */
 @Composable
-private fun DesktopVolumeLevelingSettings() {
+private fun DesktopVolumeLevelingSettings(localSongs: () -> List<Song>) {
     val normalize by DesktopVolumeLeveling.normalize.collectAsState()
     val mode by DesktopVolumeLeveling.replayGain.collectAsState()
     val preventClipping by DesktopVolumeLeveling.preventClipping.collectAsState()
-    SettingsToggle(
-        DesktopStrings["d_normalize_volume", "Normalize volume"],
-        DesktopStrings["d_normalize_volume_subtitle", "Plays every song at a similar loudness, using YouTube's figure for each"],
-        normalize,
-        DesktopVolumeLeveling::setNormalize,
-    )
     val title = DesktopStrings["d_replaygain", "ReplayGain"]
-    val subtitle = DesktopStrings["d_replaygain_subtitle", "Uses the gain tags in your own music files, ahead of Normalize volume"]
-    if (settingsRowVisible(title, subtitle)) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
-            SettingsChoice(
-                listOf(
-                    DesktopVolumeLeveling.Mode.OFF to DesktopStrings["off", "Off"],
-                    DesktopVolumeLeveling.Mode.TRACK to DesktopStrings["d_replaygain_track", "Track"],
-                    DesktopVolumeLeveling.Mode.ALBUM to DesktopStrings["d_replaygain_album", "Album"],
-                ),
-                mode,
-                DesktopVolumeLeveling::setReplayGain,
-                Modifier.padding(top = 8.dp),
-            )
-        }
+    AudioSetting(title, DesktopStrings["d_replaygain_subtitle", "Uses the gain tags in your own music files, ahead of Normalize volume"]) {
+        SettingsChoice(
+            listOf(
+                DesktopVolumeLeveling.Mode.OFF to DesktopStrings["off", "Off"],
+                DesktopVolumeLeveling.Mode.TRACK to DesktopStrings["d_replaygain_track", "Track"],
+                DesktopVolumeLeveling.Mode.ALBUM to DesktopStrings["d_replaygain_album", "Album"],
+            ),
+            mode,
+            DesktopVolumeLeveling::setReplayGain,
+        )
     }
     if (mode != DesktopVolumeLeveling.Mode.OFF) {
         SettingsToggle(
@@ -9434,7 +9483,27 @@ private fun DesktopVolumeLevelingSettings() {
             preventClipping,
             DesktopVolumeLeveling::setPreventClipping,
         )
+        val preamp by DesktopVolumeLeveling.preampDb.collectAsState()
+        AudioSetting("ReplayGain preamp", "Added to every song's gain. ReplayGain plays quietly on purpose, to leave room for peaks.") {
+            ReleasedSlider(preamp, -15f..15f, { "%+.1f dB".format(it) }) { DesktopVolumeLeveling.setPreamp((it * 2).roundToInt() / 2f) }
+        }
+        val untagged by DesktopVolumeLeveling.untagged.collectAsState()
+        AudioSetting("Songs without gain tags", "What to do with a song that has no ReplayGain figure of its own.") {
+            SettingsChoice(DesktopVolumeLeveling.Untagged.entries, untagged, DesktopVolumeLeveling::setUntagged) { it.label }
+            Text(untagged.detail, Modifier.padding(top = 8.dp), DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+            if (untagged == DesktopVolumeLeveling.Untagged.LOWER) {
+                val lower by DesktopVolumeLeveling.untaggedDb.collectAsState()
+                ReleasedSlider(lower, -15f..0f, { "%.1f dB".format(it) }) { DesktopVolumeLeveling.setUntaggedDb((it * 2).roundToInt() / 2f) }
+            }
+        }
     }
+    SettingsToggle(
+        DesktopStrings["d_normalize_volume", "Normalize volume"],
+        DesktopStrings["d_normalize_volume_subtitle", "Plays every song at a similar loudness, using YouTube's figure for each"],
+        normalize,
+        DesktopVolumeLeveling::setNormalize,
+    )
+    MeasureMyMusic(localSongs)
 }
 
 /** A titled slider; the value shows on the right, and it is saved once the slider is let go. */

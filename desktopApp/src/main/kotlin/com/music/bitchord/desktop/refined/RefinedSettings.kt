@@ -75,7 +75,7 @@ internal fun refinedLook(): Boolean = DesktopAppearanceSettings.look.collectAsSt
 internal enum class SettingsTab(private val key: String, private val fallback: String, val icon: ImageVector, vararg val sections: DesktopSettingsSection) {
     GENERAL("d_general", "General", Icons.Rounded.Tune, DesktopSettingsSection.ACCOUNT, DesktopSettingsSection.LANGUAGE, DesktopSettingsSection.LISTEN_TOGETHER, DesktopSettingsSection.MISCELLANEOUS),
     APPEARANCE("appearance", "Appearance", Icons.Rounded.Palette, DesktopSettingsSection.APPEARANCE),
-    AUDIO("audio_quality", "Audio quality", Icons.Rounded.HighQuality, DesktopSettingsSection.AUDIO_QUALITY, DesktopSettingsSection.AUDIO_OUTPUT, DesktopSettingsSection.OUTPUT_PRECISION, DesktopSettingsSection.SOURCES),
+    AUDIO("d_audio", "Audio", Icons.Rounded.HighQuality, DesktopSettingsSection.AUDIO_QUALITY, DesktopSettingsSection.AUDIO_OUTPUT, DesktopSettingsSection.PURE_MODE, DesktopSettingsSection.SOUND, DesktopSettingsSection.LOUDNESS, DesktopSettingsSection.PROFILES, DesktopSettingsSection.OUTPUT_PRECISION, DesktopSettingsSection.SOURCES),
     PLAYBACK("playback", "Playback", Icons.Rounded.PlayCircle, DesktopSettingsSection.PLAYBACK, DesktopSettingsSection.DESKTOP_PLAYBACK),
     DOWNLOADS("download_channel_name", "Downloads", Icons.Rounded.Download, DesktopSettingsSection.DOWNLOADS, DesktopSettingsSection.STORAGE),
     LOCAL("local_music", "Local Music", Icons.Rounded.LibraryMusic, DesktopSettingsSection.LOCAL_MUSIC),

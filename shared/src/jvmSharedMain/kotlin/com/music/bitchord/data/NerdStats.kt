@@ -163,7 +163,7 @@ object NerdStats {
      * `audio/raw` is here because that is how Media3 names PCM — a WAV stream
      * reaches the renderer as raw samples, not as `audio/wav`.
      */
-    private val LOSSLESS_CODEC_SUFFIXES = listOf("flac", "alac", "raw")
+    private val LOSSLESS_CODEC_SUFFIXES = listOf("flac", "alac", "raw", "wavpack", "/ape")
 
     /**
      * Whether [mimeType] names a bit-exact codec.

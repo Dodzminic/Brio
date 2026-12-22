@@ -35,9 +35,10 @@ import kotlin.math.tan
  */
 internal class DesktopEqualizer {
 
-    private class Tuning(val curve: EqCurve, val balance: Float) {
+    private class Tuning(val curve: EqCurve, val balance: Float, val limit: Boolean) {
         companion object {
-            val OFF = Tuning(EqCurve.FLAT, 0f)
+            val OFF = Tuning(EqCurve.FLAT, 0f, false)
+            val LIMIT_ONLY = Tuning(EqCurve.FLAT, 0f, true)
         }
     }
 
@@ -75,9 +76,11 @@ internal class DesktopEqualizer {
      *
      * `enabled = false` is a flat curve rather than a bypass flag, so switching it off glides down
      * to nothing instead of cutting the current curve out from under a playing track.
+     *
+     * [limit] keeps the limiter on for a flat curve, when a stage before this one may boost.
      */
-    fun setTuning(enabled: Boolean, curve: EqCurve, balance: Float) {
-        target = if (enabled) Tuning(curve, balance.coerceIn(-1f, 1f)) else Tuning.OFF
+    fun setTuning(enabled: Boolean, curve: EqCurve, balance: Float, limit: Boolean = false) {
+        target = if (enabled) Tuning(curve, balance.coerceIn(-1f, 1f), limit) else if (limit) Tuning.LIMIT_ONLY else Tuning.OFF
     }
 
     /** Sizes the state for a stream. Snaps rather than glides: there is nothing to be continuous with. */
@@ -179,7 +182,7 @@ internal class DesktopEqualizer {
     }
 
     private fun isFlat(tuning: Tuning): Boolean =
-        abs(tuning.balance) < SETTLED_BALANCE &&
+        !tuning.limit && abs(tuning.balance) < SETTLED_BALANCE &&
             abs(tuning.curve.preampDb) < SETTLED_DB &&
             tuning.curve.gainsDb.all { abs(it) < SETTLED_DB }
 

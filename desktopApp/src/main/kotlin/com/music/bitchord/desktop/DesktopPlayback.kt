@@ -146,7 +146,8 @@ data class DesktopStreamFormat(
     /** This format in the shape the shared stats line and the Discord quality line read. */
     fun nerdSnapshot(sourceId: String?): NerdStats.Snapshot =
         NerdStats.Snapshot(
-            mimeType = codecName?.let { "audio/$it" },
+            // Plain samples under the one name the shared badge knows, not FFmpeg's `pcm_s16le`.
+            mimeType = codecName?.let { if (it.startsWith("pcm_")) "audio/raw" else "audio/$it" },
             bitrateKbps = kbps,
             sampleRateHz = sampleRateHz,
             channels = channels,

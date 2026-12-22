@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.playback.EqCurve
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
 import com.music.bitchord.playback.manualCurve
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
  * summing them would mean a tone pad sitting at dead centre still quietly altering whatever the
  * sliders said.
  */
-internal enum class DesktopEqualizerMode { DYNAMIC, MANUAL }
+internal enum class DesktopEqualizerMode { DYNAMIC, MANUAL, PARAMETRIC }
 
 /** The listener's equaliser, kept where the rest of the desktop settings are. */
 internal object DesktopEqualizerSettings {
@@ -132,6 +133,44 @@ internal object DesktopEqualizerSettings {
     fun curve() = when (_mode.value) {
         DesktopEqualizerMode.DYNAMIC -> toneCurve(_toneX.value, _toneY.value, _focused.value)
         DesktopEqualizerMode.MANUAL -> manualCurve(_bands.value)
+        // The filters are a stage of their own; only their preamp goes through here.
+        DesktopEqualizerMode.PARAMETRIC -> EqCurve(
+            FloatArray(EqLayout.SLOTS), FloatArray(EqLayout.SLOTS) { 0.707f }, _tuning.value.effectivePreampDb().toFloat(),
+        )
+    }
+
+    /** What the parametric tab plays, empty while another tab is in charge. */
+    fun filters(): List<ParametricFilter> =
+        if (_enabled.value && _mode.value == DesktopEqualizerMode.PARAMETRIC) _tuning.value.filters else emptyList()
+
+    private val _tuning = MutableStateFlow(ParametricText.decode(persistence.string(KEY_TUNING, "")) ?: ParametricTuning())
+
+    /** The parametric tab's filters and preamp. */
+    val tuning: StateFlow<ParametricTuning> = _tuning
+
+    /** [save] is off while a point is being dragged: the registry is written once, when it is let go. */
+    fun setTuning(value: ParametricTuning, save: Boolean = true) {
+        _tuning.value = value.copy(filters = value.filters.map(ParametricFilter::clean).take(ParametricTuning.MAX_FILTERS))
+        if (save) persistence.saveString(KEY_TUNING, ParametricText.encode(_tuning.value))
+    }
+
+    private val _savedTunings = MutableStateFlow(persistence.string(KEY_TUNINGS, "").lines().mapNotNull(ParametricText::decode))
+
+    /** Tunings kept by name, in the order they were saved. */
+    val savedTunings: StateFlow<List<ParametricTuning>> = _savedTunings
+
+    fun saveTuning(name: String) {
+        val clean = name.replace(Regex("[\\t\\n\\r]"), " ").trim().take(MAX_NAME)
+        if (clean.isEmpty()) return
+        setTuning(_tuning.value.copy(name = clean))
+        storeTunings(_savedTunings.value.filterNot { it.name.equals(clean, ignoreCase = true) } + _tuning.value)
+    }
+
+    fun deleteTuning(name: String) = storeTunings(_savedTunings.value.filterNot { it.name == name })
+
+    private fun storeTunings(list: List<ParametricTuning>) {
+        _savedTunings.value = list
+        persistence.saveString(KEY_TUNINGS, list.joinToString("\n", transform = ParametricText::encode))
     }
 
     private fun readBands(): List<Float> {
@@ -155,6 +194,8 @@ internal object DesktopEqualizerSettings {
     private const val KEY_BALANCE = "equalizer_balance"
     private const val KEY_BANDS = "equalizer_bands"
     private const val KEY_SAVED = "equalizer_saved_presets"
+    private const val KEY_TUNING = "equalizer_parametric"
+    private const val KEY_TUNINGS = "equalizer_parametric_saved"
     private const val MAX_NAME = 32
 
     /** One preset a line: its name, a tab, then its gains as setBands stores them. */

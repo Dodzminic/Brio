@@ -232,6 +232,7 @@ internal class DesktopTrackAnalyzer(
             windowed = stream.windowedReads,
             transport = stream.transport,
             segment = DesktopCueSheet.segmentOf(trackId).takeIf { stream.isLocalFile },
+            fixedRate = true,
         )
         if (opened.isFailure) {
             decoder.close()

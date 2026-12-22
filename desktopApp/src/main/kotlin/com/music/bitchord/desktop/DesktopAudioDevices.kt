@@ -83,6 +83,12 @@ internal object DesktopAudioDevices {
         DesktopPersistence().saveString(PER_DEVICE, text)
     }
 
+    /** Whether choosing [id] would open it exclusively. */
+    fun opensExclusive(id: String): Boolean = DesktopPlatform.isWindows && (DesktopPureMode.active.value || exclusiveFor(id))
+
+    /** The settings [id] was given of its own, or null while it follows the general ones. */
+    fun ownSettings(id: String): OutputDeviceSettings? = settingsFor(id)
+
     fun setExclusive(enabled: Boolean) {
         if (!DesktopPlatform.isWindows) return
         save({ saveBoolean(EXCLUSIVE, enabled) }) { copy(exclusive = enabled) }

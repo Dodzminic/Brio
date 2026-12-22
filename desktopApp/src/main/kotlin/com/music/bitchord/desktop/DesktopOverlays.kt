@@ -71,4 +71,6 @@ internal enum class DesktopSettingsPage {
     INTEGRATIONS,
     LICENSES,
     STUDIO,
+    DEVICE_INFO,
+    ANALYSIS,
 }

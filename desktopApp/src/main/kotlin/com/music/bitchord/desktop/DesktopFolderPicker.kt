@@ -21,30 +21,54 @@ import kotlinx.coroutines.CompletableDeferred
 internal object DesktopFolderPicker {
 
     /** One picture, or null when the window was closed. Never blocks the caller's thread. */
-    suspend fun picture(title: String): Path? = ask(title, null, many = false, pictures = true).firstOrNull()
+    suspend fun picture(title: String): Path? = ask(title, null, many = false, files = PICTURES).firstOrNull()
+
+    /** One file of [kind], or null when the window was closed. Never blocks the caller's thread. */
+    suspend fun file(title: String, kind: String, vararg extensions: String): Path? =
+        ask(title, null, many = false, files = FileKind(kind, extensions.toList())).firstOrNull()
+
+    /** Where to save, from the system's own save window, or null when it was closed. */
+    suspend fun save(title: String, suggested: String): Path? {
+        val answer = CompletableDeferred<Path?>()
+        val owner = Window.getWindows().filterIsInstance<java.awt.Frame>().let { all -> all.firstOrNull { it.isActive } ?: all.firstOrNull { it.isShowing } }
+        thread(name = "file-saver", isDaemon = true) {
+            answer.complete(
+                runCatching {
+                    val dialog = java.awt.FileDialog(owner, title, java.awt.FileDialog.SAVE)
+                    dialog.file = suggested
+                    dialog.isVisible = true
+                    dialog.file?.let { Path.of(dialog.directory.orEmpty(), it) }
+                }.getOrNull(),
+            )
+        }
+        return answer.await()
+    }
+
+    /** What an open window offers: a name for the kind, and its endings. Null offers folders. */
+    internal class FileKind(val name: String, val extensions: List<String>)
 
     /** The folders chosen, or none when it was closed. Never blocks the caller's thread. */
-    suspend fun pick(title: String, start: Path? = null, many: Boolean = false): List<Path> = ask(title, start, many, pictures = false)
+    suspend fun pick(title: String, start: Path? = null, many: Boolean = false): List<Path> = ask(title, start, many, files = null)
 
-    private suspend fun ask(title: String, start: Path?, many: Boolean, pictures: Boolean): List<Path> {
+    private suspend fun ask(title: String, start: Path?, many: Boolean, files: FileKind?): List<Path> {
         val answer = CompletableDeferred<List<Path>>()
         val owner = Window.getWindows().let { all -> all.firstOrNull { it.isActive } ?: all.firstOrNull { it.isShowing } }
         // A thread of its own: the window runs its own message loop and wants its own COM apartment.
         thread(name = "folder-picker", isDaemon = true) {
             answer.complete(
                 runCatching {
-                    if (DesktopPlatform.isWindows) windows(title, start, many, owner, pictures) else swing(title, start, owner, pictures)
+                    if (DesktopPlatform.isWindows) windows(title, start, many, owner, files) else swing(title, start, owner, files)
                 }.onFailure { DesktopTrackLog.log("folder picker failed: ${it.message}") }.getOrDefault(emptyList()),
             )
         }
         return answer.await()
     }
 
-    private fun swing(title: String, start: Path?, owner: Window?, pictures: Boolean): List<Path> {
+    private fun swing(title: String, start: Path?, owner: Window?, files: FileKind?): List<Path> {
         var chosen = emptyList<Path>()
         javax.swing.SwingUtilities.invokeAndWait {
             val chooser = javax.swing.JFileChooser(start?.toFile() ?: java.io.File(System.getProperty("user.home")))
-            if (pictures) chooser.fileFilter = javax.swing.filechooser.FileNameExtensionFilter("Pictures", *PICTURES)
+            if (files != null) chooser.fileFilter = javax.swing.filechooser.FileNameExtensionFilter(files.name, *files.extensions.toTypedArray())
             else chooser.fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY
             chooser.dialogTitle = title
             if (chooser.showOpenDialog(owner) == javax.swing.JFileChooser.APPROVE_OPTION) chosen = listOfNotNull(chooser.selectedFile?.toPath())
@@ -52,7 +76,7 @@ internal object DesktopFolderPicker {
         return chosen
     }
 
-    private fun windows(title: String, start: Path?, many: Boolean, owner: Window?, pictures: Boolean): List<Path> = withDialog(title, start, many, pictures) { dialog ->
+    private fun windows(title: String, start: Path?, many: Boolean, owner: Window?, files: FileKind?): List<Path> = withDialog(title, start, many, files) { dialog ->
         val handle = owner?.let { runCatching { Native.getWindowPointer(it) }.getOrNull() }
         // Closing the window answers with a failure code; that is "nothing chosen", not an error.
         if (dialog.call(SHOW, handle) != 0) return@withDialog emptyList()
@@ -73,7 +97,7 @@ internal object DesktopFolderPicker {
     }
 
     /** Runs [use] on a folder window that is set up but not yet shown. */
-    internal fun <T> withDialog(title: String, start: Path?, many: Boolean, pictures: Boolean = false, use: (Pointer) -> T): T {
+    internal fun <T> withDialog(title: String, start: Path?, many: Boolean, files: FileKind? = null, use: (Pointer) -> T): T {
         val ole = Ole32.INSTANCE
         val entered = ole.CoInitializeEx(null, Ole32.COINIT_APARTMENTTHREADED).toInt() >= 0
         try {
@@ -84,12 +108,12 @@ internal object DesktopFolderPicker {
             try {
                 val options = IntByReference()
                 dialog.call(GET_OPTIONS, options)
-                dialog.call(SET_OPTIONS, options.value or (if (pictures) MUST_EXIST else PICK_FOLDERS) or REAL_FILES_ONLY or if (many) MANY else 0)
+                dialog.call(SET_OPTIONS, options.value or (if (files != null) MUST_EXIST else PICK_FOLDERS) or REAL_FILES_ONLY or if (many) MANY else 0)
                 dialog.call(SET_TITLE, WString(title))
-                if (pictures) {
+                if (files != null) {
                     // One COMDLG_FILTERSPEC: a name and its patterns, as two pointers.
-                    val name = WideText("Pictures")
-                    val patterns = WideText(PICTURES.joinToString(";") { "*.$it" })
+                    val name = WideText(files.name)
+                    val patterns = WideText(files.extensions.joinToString(";") { "*.$it" })
                     val filter = Memory(2L * Native.POINTER_SIZE)
                     filter.setPointer(0, name)
                     filter.setPointer(Native.POINTER_SIZE.toLong(), patterns)
@@ -118,7 +142,7 @@ internal object DesktopFolderPicker {
     }
 
     /** What a background can be made from. */
-    private val PICTURES = arrayOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
+    private val PICTURES = FileKind("Pictures", listOf("jpg", "jpeg", "png", "webp", "bmp", "gif"))
 
     /** The options a window was given, for the test. */
     internal fun options(dialog: Pointer): Int = IntByReference().also { dialog.call(GET_OPTIONS, it) }.value

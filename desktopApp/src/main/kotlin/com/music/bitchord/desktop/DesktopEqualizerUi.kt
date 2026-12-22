@@ -131,6 +131,7 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
             when (mode) {
                 DesktopEqualizerMode.DYNAMIC -> DynamicTab()
                 DesktopEqualizerMode.MANUAL -> ManualTab()
+                DesktopEqualizerMode.PARAMETRIC -> ParametricTab()
             }
 
             SectionLabel(DesktopStrings["equalizer_balance", "Balance"])
@@ -177,6 +178,7 @@ private fun ModeTabs(mode: DesktopEqualizerMode, onSelect: (DesktopEqualizerMode
                     when (option) {
                         DesktopEqualizerMode.DYNAMIC -> DesktopStrings["equalizer_dynamic", "Dynamic"]
                         DesktopEqualizerMode.MANUAL -> DesktopStrings["equalizer_manual", "Manual"]
+                        DesktopEqualizerMode.PARAMETRIC -> "Parametric"
                     },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,

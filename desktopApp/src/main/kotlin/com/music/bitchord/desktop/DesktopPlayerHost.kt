@@ -140,11 +140,17 @@ internal object DesktopPlayerHost : PlayerHost {
 
     override fun selectAudioOutput(id: Int?) {
         val device = id?.let { listed.getOrNull(it) } ?: DesktopAudioDevices.SYSTEM_DEFAULT
-        DesktopAudioDevices.select(device)
+        DesktopLouderGate.select(device)
     }
 
     /** The engine's output stage, kept current by the window. */
     val pipeline = MutableStateFlow(DesktopAudioPipeline())
+
+    /** How many open pages show the output stage; it is read again twice a second for them. */
+    val pipelineViewers = MutableStateFlow(0)
+
+    /** The output stage this moment, for a decision that must not rest on an old reading. Not for the UI thread. */
+    var readPipeline: () -> DesktopAudioPipeline = { pipeline.value }
 
     override val outputFormat: StateFlow<OutputFormatUi> = pipeline
         .map { it.toOutputFormat() }
