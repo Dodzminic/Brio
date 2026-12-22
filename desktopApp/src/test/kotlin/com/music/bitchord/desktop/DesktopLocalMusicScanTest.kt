@@ -53,4 +53,23 @@ class DesktopLocalMusicScanTest {
             root.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `five thousand files in five hundred folders are all found, and quickly`() {
+        val root = Files.createTempDirectory("brio-many")
+        try {
+            repeat(500) { folder ->
+                val home = Files.createDirectories(root.resolve("Artist ${folder % 50}").resolve("Album $folder"))
+                repeat(10) { Files.createFile(home.resolve("0$it Song.flac")) }
+            }
+            val skipped = mutableListOf<DesktopLocalMusic.Skipped>()
+            val started = System.nanoTime()
+            assertEquals(5_000, DesktopLocalMusic.audioFilesUnder(root, false, skipped).size)
+            val ms = (System.nanoTime() - started) / 1_000_000
+            println("5,000 files found in $ms ms")
+            assertTrue(skipped.isEmpty() && ms < 20_000, "took $ms ms")
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
 }

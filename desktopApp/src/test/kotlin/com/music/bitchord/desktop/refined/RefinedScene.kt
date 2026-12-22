@@ -1,5 +1,8 @@
 package com.music.bitchord.desktop.refined
 
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -26,6 +29,30 @@ internal fun refinedPicture(name: String, width: Int, height: Int, scale: Float 
         File("build/refined").mkdirs()
         File("build/refined/$name.png").writeBytes(png)
         return png
+    } finally {
+        scene.close()
+    }
+}
+
+/** Turns the wheel over [content] for [frames] frames and gives back how long each took to draw, in milliseconds, sorted. */
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun refinedScroll(width: Int, height: Int, frames: Int = 240, content: @Composable () -> Unit): List<Double> {
+    val scene = ImageComposeScene(width, height, Density(1f)) {
+        MaterialTheme(desktopColorScheme(DesktopLook.REFINED), typography = desktopTypography()) {
+            CompositionLocalProvider(LocalContentColor provides BrioTokens().text) { content() }
+        }
+    }
+    try {
+        val at = Offset(width / 2f, height * 0.7f)
+        fun frame(index: Int): Double {
+            val started = System.nanoTime()
+            scene.sendPointerEvent(PointerEventType.Scroll, at, Offset(0f, 3f))
+            scene.render(index * 16_666_667L)
+            return (System.nanoTime() - started) / 1e6
+        }
+        // The first stretch only warms the compiler up, as the first seconds of use do.
+        repeat(frames / 2) { frame(it) }
+        return List(frames) { frame(frames / 2 + it) }.sorted()
     } finally {
         scene.close()
     }

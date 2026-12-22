@@ -114,6 +114,25 @@ class RefinedCollectionTest {
     }
 
     @Test
+    fun `every window size and display scale`() {
+        val playlist = list(List(40) { song(it) })
+        for ((name, size) in mapOf("900x600" to (900 to 600), "1366x768" to (1366 to 768), "2560x1440" to (2560 to 1440))) {
+            refinedPicture("size-$name", size.first, size.second) { Page { RefinedCollection(args(playlist, owned = true)) } }
+        }
+        refinedPicture("scale-125", 1093, 614, 1.25f) { Page { RefinedCollection(args(playlist, owned = true)) } }
+        refinedPicture("scale-150", 1280, 720, 1.5f) { Page { RefinedCollection(args(playlist, owned = true)) } }
+    }
+
+    @Test
+    fun `a long playlist scrolls without drawing all of it`() {
+        fun times(n: Int) = refinedScroll(1920, 1080) { Page { RefinedCollection(args(list(List(n) { song(it) }))) } }
+        val short = times(2_000)
+        val long = times(10_000)
+        println("frame ms, 2,000 songs: median ${short[120]} p95 ${short[228]}; 10,000 songs: median ${long[120]} p95 ${long[228]}")
+        assertTrue(long[120] < short[120] * 3 + 5, "median ${long[120]} ms against ${short[120]} ms")
+    }
+
+    @Test
     fun `artist pages`() {
         fun shelf(title: String, n: Int) = HomeShelf(title, List(n) { ShelfItem(names[it % names.size], "Album • ${2010 + it}", null, null, "MPRE$title$it") })
         val page = ArtistPage(
