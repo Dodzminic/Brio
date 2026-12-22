@@ -2500,6 +2500,10 @@ class DesktopPlaybackEngine internal constructor(
         commands += Command.Reconfigure
     }
 
+    /** The level in dB the song playing would get under other levelling settings; null with nothing playing. */
+    internal fun levelWith(choice: DesktopVolumeLeveling.Choice): Float? =
+        current?.let { DesktopVolumeLeveling.gainDb(it.replayGain, it.song.videoId, choice) ?: 0f }
+
     /** The file on this PC that is playing, with its part of it for a cue sheet's song; null for a stream. */
     internal fun playingFile(): Pair<java.nio.file.Path, DesktopCueSheet.Segment?>? = current?.takeIf { it.stream.isLocalFile }?.let {
         runCatching { java.nio.file.Path.of(it.stream.url) to DesktopCueSheet.segmentOf(it.song.videoId) }.getOrNull()

@@ -101,12 +101,17 @@ internal object DesktopVolumeLeveling {
         normalize.value = on
     }
 
+    /** These settings as one value, so a profile's can be tried on a song without being switched on. */
+    data class Choice(val mode: Mode, val preampDb: Float, val preventClipping: Boolean, val untagged: Untagged, val untaggedDb: Float, val normalize: Boolean)
+
+    private fun current() = Choice(replayGain.value, preampDb.value, preventClipping.value, untagged.value, untaggedDb.value, normalize.value)
+
     /** The adjustment for one track in dB, or null to leave it alone. Cheap enough for the audio thread. */
-    fun gainDb(tags: Tags?, videoId: String?): Float? {
-        tags?.let { replayGainDb(it, replayGain.value, preventClipping.value, preampDb.value) }?.let { return it }
-        val youTube = if (normalize.value) videoId?.takeIf { it.isNotBlank() }?.let(StreamResolver::loudnessDbFor) else null
+    fun gainDb(tags: Tags?, videoId: String?, by: Choice = current()): Float? {
+        tags?.let { replayGainDb(it, by.mode, by.preventClipping, by.preampDb) }?.let { return it }
+        val youTube = if (by.normalize) videoId?.takeIf { it.isNotBlank() }?.let(StreamResolver::loudnessDbFor) else null
         if (youTube != null) return (-youTube).toFloat().coerceIn(-15f, 3f)
-        return if (replayGain.value != Mode.OFF && untagged.value == Untagged.LOWER) untaggedDb.value else null
+        return if (by.mode != Mode.OFF && by.untagged == Untagged.LOWER) by.untaggedDb else null
     }
 
     fun linear(db: Float?): Float = db?.let { 10f.pow(it / 20f) } ?: 1f

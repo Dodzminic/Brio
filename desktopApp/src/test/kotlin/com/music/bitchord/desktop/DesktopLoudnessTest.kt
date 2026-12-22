@@ -75,5 +75,10 @@ class DesktopLoudnessTest {
         assertEquals(-3f, DesktopVolumeLeveling.replayGainDb(tags, mode, true, 5f))
         assertEquals(0f, DesktopVolumeLeveling.replayGainDb(tags, mode, true, 11f), "the preamp may not push the peak past full scale")
         assertEquals(3f, DesktopVolumeLeveling.replayGainDb(tags, mode, false, 11f))
+        // Another set of settings can be tried without switching anything on.
+        val other = DesktopVolumeLeveling.Choice(mode, 2f, true, DesktopVolumeLeveling.Untagged.LOWER, -9f, false)
+        assertEquals(-6f, DesktopVolumeLeveling.gainDb(tags, null, other))
+        assertEquals(-9f, DesktopVolumeLeveling.gainDb(null, null, other))
+        assertEquals(null, DesktopVolumeLeveling.gainDb(tags, null, other.copy(mode = DesktopVolumeLeveling.Mode.OFF)))
     }
 }

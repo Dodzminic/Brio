@@ -131,12 +131,19 @@ internal object DesktopListeningProfiles {
     private fun louder(sound: SoundSettings, device: String): List<DesktopPureMode.Louder> {
         val pipeline = DesktopPlayerHost.readPipeline()
         val opensExclusive = sound.pureMode || sound.exclusive
+        val levelAfter = if (sound.pureMode) 0f else sound.leveling()?.let { DesktopPlayerHost.levelWith(it) } ?: 0f
         return DesktopPureMode.louder(
-            pipeline.levelingDb.takeIf { sound.pureMode || (sound.replayGain == DesktopVolumeLeveling.Mode.OFF.name && !sound.normalize) },
+            (pipeline.levelingDb ?: 0f) - levelAfter,
             (pipeline.equalizerPreampDb ?: 0f) - (if (sound.pureMode) 0f else preampOf(sound)),
             if (opensExclusive && DesktopPlatform.isWindows) DesktopWindowsAudio.details(device) else null,
             !opensExclusive || (pipeline.device?.exclusive == true && device == DesktopAudioDevices.selected.value),
         )
+    }
+
+    private fun SoundSettings.leveling(): DesktopVolumeLeveling.Choice? {
+        val mode = DesktopVolumeLeveling.Mode.entries.firstOrNull { it.name == replayGain } ?: return null
+        val other = DesktopVolumeLeveling.Untagged.entries.firstOrNull { it.name == untagged } ?: return null
+        return DesktopVolumeLeveling.Choice(mode, replayGainPreamp, preventClipping, other, untaggedDb, normalize)
     }
 
     /** What the profile's equalizer would take off; only the parametric one is known without playing it. */

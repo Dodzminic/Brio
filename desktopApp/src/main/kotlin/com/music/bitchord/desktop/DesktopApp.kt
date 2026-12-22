@@ -3522,6 +3522,7 @@ fun BitChordDesktopApp() {
     val pureOutput by DesktopPureMode.active.collectAsState()
     val pipelineViewed = DesktopPlayerHost.pipelineViewers.collectAsState().value > 0
     DesktopPlayerHost.readPipeline = playbackEngine::pipeline
+    DesktopPlayerHost.levelWith = playbackEngine::levelWith
     LaunchedEffect(playback.streamFormat, playback.isPlaying, playback.volume, exclusiveOutput, pureOutput, pipelineViewed, outputPrecision) {
         // Negotiation runs on the audio thread. Refresh after it settles and while an exclusive
         // route could fall back, even if no playback metadata changed.

@@ -142,6 +142,39 @@ See native/third_party/README.md and app/src/main/cpp/dsd/dst/NOTICE.md:
     https://github.com/wichers/dsd-nexus (app/src/main/cpp/dsd/dst/COPYING.LGPL-2.1)
 
 ================================================================================
+Desktop Sound Processing (Brio)
+================================================================================
+No code of these projects is bundled; their published filter designs are
+reimplemented in Kotlin under desktopApp/src/main/kotlin/.../desktop/:
+  - bs2b, Bauer stereophonic-to-binaural DSP — MIT
+    Copyright (C) 2005 Boris Mikhaylov, https://bs2b.sourceforge.net
+    (DesktopCrossfeed.kt: the filter pair and its presets)
+  - libebur128 — MIT
+    Copyright (C) 2011 Jan Kokemueller, https://github.com/jiixyj/libebur128
+    (DesktopLoudness.kt: the K-weighting filters at any sample rate)
+  - Audio EQ Cookbook by Robert Bristow-Johnson
+    (DesktopParametricEq.kt: the filter formulas)
+  - AutoEq by Jaakko Pasanen — MIT, https://github.com/jaakkopasanen/AutoEq
+    (its ParametricEQ.txt format can be imported; no headphone data is included)
+
+The MIT permission notice, for bs2b and libebur128:
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+================================================================================
 Fonts, Lyrics Animation & Community Providers
 ================================================================================
   - Vazirmatn Font — SIL Open Font License 1.1

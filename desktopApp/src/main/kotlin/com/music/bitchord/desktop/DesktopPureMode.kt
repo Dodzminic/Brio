@@ -34,7 +34,7 @@ internal object DesktopPureMode {
         windows: DesktopWindowsAudio.Details?,
         alreadyExclusive: Boolean,
     ): List<Louder> = buildList {
-        levelingDb?.takeIf { it <= -WORTH_ASKING_DB }?.let { add(Louder("ReplayGain or volume normalization stops turning this song down", -it)) }
+        levelingDb?.takeIf { it <= -WORTH_ASKING_DB }?.let { add(Louder("ReplayGain or volume normalization turns this song down less", -it)) }
         effectsDb.takeIf { it <= -WORTH_ASKING_DB }?.let { add(Louder("The equalizer's preamp stops turning the music down", -it)) }
         if (!alreadyExclusive) windowsVolumeLost(windows)?.let(::add)
     }

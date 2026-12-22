@@ -152,6 +152,9 @@ internal object DesktopPlayerHost : PlayerHost {
     /** The output stage this moment, for a decision that must not rest on an old reading. Not for the UI thread. */
     var readPipeline: () -> DesktopAudioPipeline = { pipeline.value }
 
+    /** The level the song playing would get under other levelling settings. */
+    var levelWith: (DesktopVolumeLeveling.Choice) -> Float? = { null }
+
     override val outputFormat: StateFlow<OutputFormatUi> = pipeline
         .map { it.toOutputFormat() }
         .stateIn(scope, SharingStarted.Eagerly, OutputFormatUi())
