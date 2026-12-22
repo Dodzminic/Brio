@@ -1,6 +1,6 @@
 # BRIO Reference: what was built, checked and left open
 
-22 December 2026. Branch `brio-refined`, after `f5561e4e`. Not pushed, merged, tagged, versioned or released.
+22 December 2026. Branch `brio-refined`, after `f5561e4e`. Backed up to the fork. Not merged, tagged, versioned or released.
 The audit and the plan are in `brio-reference-plan.md`. "Precision in every signal."
 
 Everything new is off, or set to what Brio did before, until someone changes it.

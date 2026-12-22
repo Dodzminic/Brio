@@ -124,7 +124,7 @@ gh auth login
 - **BRIO Studio** on the same branch, also backed up there (`3806d2f1`), not released: five new looks and their gallery (`docs/brio-studio-plan.md`,
   `docs/brio-studio-report.md`: results, limits, what is untested, proposed changelog). New desktop UI must take its colours from
   `LocalBrioTokens` or `LocalDesktopInk`, never fixed white, or it vanishes in Porcelain.
-- **BRIO Reference** (audiophile features) on the same branch, local commits only, not pushed: `docs/brio-reference-report.md` has the
+- **BRIO Reference** (audiophile features) on the same branch, backed up to the fork, not released: `docs/brio-reference-report.md` has the
   results, limits, what needs hardware and the proposed changelog. ASIO and DoP wait for the owner's decision. Every new sound stage
   goes through `DesktopSoundShaper` and must be named in `DesktopAudioPipeline.processing()`; anything that could get louder goes
   through `DesktopLouderGate`.
