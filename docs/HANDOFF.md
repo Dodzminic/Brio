@@ -116,6 +116,13 @@ gh auth login
   fills an 8-second buffer within 8 seconds, otherwise the playing copy stays and the player says
   the connection is too slow.
 
+## Local work not released yet (22 Dec 2026)
+
+- Branch `brio-refined`, on top of 1.22.10, not pushed: the Refined look (`docs/brio-refined-plan.md`) and the
+  performance work (`docs/brio-performance-report.md`: results, limits, what is untested).
+- Measuring kit: `tools/perf`. After large updates refresh the startup list with `tools/perf/startup-classes.sh`.
+- New endless animations must use `LocalMotionPace`; new covers must pass `px`.
+
 ## Open items
 
 - **Addons now refuse Brio (17 Dec 2026).** The owner's three addons (Lossless Bridge, Muzo Data,

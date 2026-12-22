@@ -53,4 +53,4 @@ Adaptive quality: only what is certain (window hidden, minimized, covered). Fram
 the look by itself. Everything reusable for BRIO Studio: the profile, the pace, sized covers and their budgets.
 
 Gap Audit: passed (5/5 checks): callers of the root playback state, local/online covers, caches cleared by "Clear image cache",
-settings backup carries the new key, English strings go through `DesktopStrings` with a fallback.
+English strings go through `DesktopStrings` with a fallback.
