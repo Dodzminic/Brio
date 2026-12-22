@@ -118,8 +118,12 @@ gh auth login
 
 ## Local work not released yet (22 Dec 2026)
 
-- Branch `brio-refined`, on top of 1.22.10, not pushed: the Refined look (`docs/brio-refined-plan.md`) and the
-  performance work (`docs/brio-performance-report.md`: results, limits, what is untested).
+- Branch `brio-refined`, on top of 1.22.10: the Refined look (`docs/brio-refined-plan.md`) and the
+  performance work (`docs/brio-performance-report.md`: results, limits, what is untested). These two are
+  backed up on `fork/brio-refined` (`15a7e33b`).
+- **BRIO Studio** on the same branch, local only: five new looks and their gallery (`docs/brio-studio-plan.md`,
+  `docs/brio-studio-report.md`: results, limits, what is untested, proposed changelog). New desktop UI must take its colours from
+  `LocalBrioTokens` or `LocalDesktopInk`, never fixed white, or it vanishes in Porcelain.
 - Measuring kit: `tools/perf`. After large updates refresh the startup list with `tools/perf/startup-classes.sh`.
 - New endless animations must use `LocalMotionPace`; new covers must pass `px`.
 
