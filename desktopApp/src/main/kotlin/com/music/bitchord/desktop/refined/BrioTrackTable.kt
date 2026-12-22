@@ -262,6 +262,6 @@ private fun SelectBox(on: Boolean) {
 }
 
 @Composable
-private fun Marker() {
+internal fun Marker() {
     if (LocalPlaying.current) SearchPlayingBars() else Icon(BitChordIcons.Play, null, tint = Color.White, modifier = Modifier.size(16.dp))
 }

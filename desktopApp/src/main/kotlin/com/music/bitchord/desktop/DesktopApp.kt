@@ -1,6 +1,8 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.ui.components.brioVerticalScroll
+import com.music.bitchord.desktop.refined.RefinedQueueArgs
+import com.music.bitchord.desktop.refined.RefinedQueue
 import com.music.bitchord.desktop.refined.BrioNoticeHost
 import com.music.bitchord.desktop.refined.RefinedCollectionArgs
 import com.music.bitchord.desktop.refined.RefinedCollection
@@ -3927,9 +3929,19 @@ fun BitChordDesktopApp() {
                     DesktopSidePanelColumn(
                         panel = overlays.sidePanel.takeIf { current != null },
                         onClose = { overlays.sidePanel = null },
+                        onSelect = { overlays.sidePanel = it },
                     ) { which ->
                         if (current == null) return@DesktopSidePanelColumn
-                        playerSidePanel(which, current)
+                        if (refined && which == DesktopSidePanel.QUEUE) {
+                            RefinedQueue(
+                                RefinedQueueArgs(
+                                    liveQueue.songs, liveQueue.index, playback.isPlaying,
+                                    autoplay = DesktopAutoplay.enabled(partyState, autoplay),
+                                    locked = partyState.controlsLocked,
+                                    ::playQueueIndex, ::removeFromQueue, ::moveInQueue, ::clearQueue, ::openMenu,
+                                ),
+                            )
+                        } else playerSidePanel(which, current)
                     }
                 },
                 overlay = {

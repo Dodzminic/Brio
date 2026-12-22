@@ -1,5 +1,9 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.collectAsState
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -68,6 +72,8 @@ internal fun DesktopPlayerSheet(
         SideEffect { offset.updateBounds(0f, heightPx) }
         val scope = rememberCoroutineScope()
         val reduceMotion = LocalReduceMotion.current
+        val look by DesktopAppearanceSettings.look.collectAsState()
+        val refined = look == DesktopLook.REFINED
         // Speed of the drag that dismissed the sheet, carried into the close so a flick keeps going.
         var releaseVelocity by remember { mutableStateOf(0f) }
         // The two ends of the phone's movement: how open the sheet is, and over what distance.
@@ -85,7 +91,7 @@ internal fun DesktopPlayerSheet(
                     offset.animateTo(target, sheetSpring, initialVelocity = releaseVelocity)
                 else -> offset.animateTo(
                     target,
-                    tween(if (visible) SHEET_OPEN_MS else SHEET_CLOSE_MS, easing = DesktopEaseDrawer),
+                    tween(if (visible) (if (refined) REFINED_OPEN_MS else SHEET_OPEN_MS) else SHEET_CLOSE_MS, easing = DesktopEaseDrawer),
                 )
             }
             releaseVelocity = 0f
@@ -95,10 +101,19 @@ internal fun DesktopPlayerSheet(
         val dragState = rememberDraggableState { delta ->
             scope.launch { offset.snapTo((offset.value + delta).coerceIn(0f, heightPx)) }
         }
+        // The page sinks into the dark as the player comes up over it.
+        if (refined) Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * (1f - offset.value / heightPx).coerceIn(0f, 1f))) })
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { translationY = offset.value }
+                .graphicsLayer {
+                    translationY = offset.value
+                    // Rounded while it travels, square once it fills the window.
+                    if (refined && offset.value > 0f) {
+                        shape = RoundedCornerShape((22f * (offset.value / heightPx * 5f).coerceAtMost(1f)).dp)
+                        clip = true
+                    }
+                }
                 .draggable(
                     state = dragState,
                     orientation = Orientation.Vertical,
@@ -139,6 +154,7 @@ internal fun DesktopPlayerSheet(
 }
 
 private const val SHEET_OPEN_MS = 360
+private const val REFINED_OPEN_MS = 420
 private const val SHEET_CLOSE_MS = 280
 /** Critically damped: follows the hand's speed without overshooting the window edge. */
 private val sheetSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)

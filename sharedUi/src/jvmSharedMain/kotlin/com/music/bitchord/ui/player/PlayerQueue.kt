@@ -192,7 +192,7 @@ internal fun Modifier.fadingEdges(bottomInset: Dp = 0.dp): Modifier = this
     }
 
 /** One track in [InlineQueue], and where it sits in the player's timeline. */
-internal data class QueueTrack(
+data class QueueTrack(
     val timelineIndex: Int,
     val song: Song,
     val key: String,
@@ -216,10 +216,10 @@ private class QueueTap(val track: QueueTrack, val viewportOffset: Int, val fromH
 }
 
 /** The groups a queue row can be dragged within; a drag never leaves its own. */
-internal enum class QueueSection { USER, CONTEXT, AUTOPLAY }
+enum class QueueSection { USER, CONTEXT, AUTOPLAY }
 
 /** Current-track metadata and the sections displayed by [InlineQueue] in running order. */
-internal class QueueTracks(
+class QueueTracks(
     val nowPlaying: QueueTrack?,
     val user: List<QueueTrack>,
     val context: List<QueueTrack>,
@@ -237,7 +237,7 @@ internal class QueueTracks(
     }
 }
 
-internal fun splitQueue(queue: List<Song>, currentIndex: Int, showHistory: Boolean = false): QueueTracks {
+fun splitQueue(queue: List<Song>, currentIndex: Int, showHistory: Boolean = false): QueueTracks {
     if (currentIndex !in queue.indices) return QueueTracks.EMPTY
     // Keyed by the entry's own id, so a row keeps its identity through a reorder.
     // Entries without one (a party's tracks, a queue restored from before ids

@@ -59,6 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.desktop.refined.RefinedPlayerBar
+import com.music.bitchord.desktop.refined.RefinedPlayerBarArgs
 import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.player.PlaybackQualityLabel
@@ -118,6 +120,17 @@ internal fun DesktopPlayerBar(
     ) {
         if (!liquidGlass) {
             HorizontalDivider(Modifier.align(Alignment.TopCenter), thickness = 1.dp, color = desktopChromeDivider())
+        }
+        val look by DesktopAppearanceSettings.look.collectAsState()
+        if (look == DesktopLook.REFINED) {
+            RefinedPlayerBar(
+                RefinedPlayerBarArgs(
+                    song, covered, isPlaying, isLoading, liked, previousEnabled, positionMs, durationMs, volume, shuffle, repeatMode, sidePanel,
+                    onPlayPause, onPrevious, onNext, onSeek, onShuffleChange, onRepeatModeChange, onToggleLike, onOpenNowPlaying,
+                    onVolumeChange, onOpenAudioOutput, onOpenLyrics, onOpenQueue,
+                ),
+            )
+            return@Box
         }
         Row(
             Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -413,7 +426,7 @@ private fun Extras(
     }
 }
 
-private fun playerBarTime(ms: Long): String {
+internal fun playerBarTime(ms: Long): String {
     val seconds = (ms / 1_000L).coerceAtLeast(0L)
     val hours = seconds / 3600
     return if (hours > 0) "%d:%02d:%02d".format(hours, seconds % 3600 / 60, seconds % 60)

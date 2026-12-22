@@ -1,5 +1,9 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.hoverable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -55,8 +59,13 @@ internal fun DesktopThinSlider(
     inactiveColor: Color = Color.White.copy(alpha = 0.26f),
     /** Halfway between the two track colours: visible against unplayed, invisible under played. */
     markerColor: Color = Color.White.copy(alpha = 0.5f),
+    /** Shows a knob at the end of the played part under the pointer. */
+    thumb: Boolean = false,
 ) {
     var dragging by remember { mutableStateOf(false) }
+    val pointer = remember { MutableInteractionSource() }
+    val hovered by pointer.collectIsHoveredAsState()
+    val knob by animateFloatAsState(if (thumb && (hovered || dragging)) 1f else 0f, tween(140), label = "knob")
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
         animationSpec = spring(
@@ -70,6 +79,7 @@ internal fun DesktopThinSlider(
         modifier = modifier
             // Generous invisible hit target — the visible bar is only ~7dp.
             .height(activeHeight + 22.dp)
+            .then(if (thumb) Modifier.hoverable(pointer) else Modifier)
             // One gesture loop for both clicks and drags.
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -126,6 +136,10 @@ internal fun DesktopThinSlider(
                     cornerRadius = radius,
                 )
             }
+            if (knob > 0f) {
+                val reach = KNOB_RADIUS.toPx()
+                drawCircle(activeColor.copy(alpha = 1f), reach * knob, Offset(filled.coerceIn(reach, (size.width - reach).coerceAtLeast(reach)), size.height / 2f))
+            }
         }
         // Composed only while mixing rather than drawn conditionally inside the Canvas above.
         AnimatedVisibility(
@@ -137,6 +151,8 @@ internal fun DesktopThinSlider(
         }
     }
 }
+
+private val KNOB_RADIUS = 6.dp
 
 /**
  * A single soft highlight travelling the length of the bar, over and over, while two tracks are

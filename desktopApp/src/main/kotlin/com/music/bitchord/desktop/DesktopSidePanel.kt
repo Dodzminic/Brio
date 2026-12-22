@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.RefinedDrawer
+import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -47,6 +49,7 @@ internal enum class DesktopSidePanel { LYRICS, QUEUE }
 internal fun DesktopSidePanelColumn(
     panel: DesktopSidePanel?,
     onClose: () -> Unit,
+    onSelect: (DesktopSidePanel) -> Unit,
     content: @Composable (DesktopSidePanel) -> Unit,
 ) {
     // Held through the exit, so the column slides out with what it had in it rather than empty.
@@ -55,6 +58,8 @@ internal fun DesktopSidePanelColumn(
     // Opened tens of times a day: a strong ease-out answers the click at once. With Windows'
     // animations off the page does not slide aside; the column only fades.
     val reduceMotion = LocalReduceMotion.current
+    val look by DesktopAppearanceSettings.look.collectAsState()
+    if (look == DesktopLook.REFINED) return RefinedDrawer(panel != null, shown, onClose, onSelect, content)
     AnimatedVisibility(
         visible = panel != null,
         enter = if (reduceMotion) fadeIn(tween(FADE_ONLY_MS)) else
@@ -122,7 +127,7 @@ internal fun DesktopSidePanelColumn(
     }
 }
 
-private val SIDE_PANEL_WIDTH = 360.dp
+internal val SIDE_PANEL_WIDTH = 360.dp
 private val HEADER_HEIGHT = 46.dp
 private val QUEUE_HEADER_HEIGHT = 30.dp
 private const val OPEN_MS = 220
