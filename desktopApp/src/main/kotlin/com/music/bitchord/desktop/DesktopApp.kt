@@ -2,6 +2,14 @@ package com.music.bitchord.desktop
 
 import com.music.bitchord.ui.components.brioVerticalScroll
 import com.music.bitchord.desktop.refined.BrioNoticeHost
+import com.music.bitchord.desktop.refined.RefinedCollectionArgs
+import com.music.bitchord.desktop.refined.RefinedCollection
+import com.music.bitchord.desktop.refined.RefinedArtistArgs
+import com.music.bitchord.desktop.refined.RefinedArtist
+import com.music.bitchord.desktop.refined.PageMemory
+import com.music.bitchord.desktop.refined.CollectionView
+import com.music.bitchord.desktop.refined.BrioNotices
+import com.music.bitchord.desktop.refined.ArtistView
 import com.music.bitchord.desktop.refined.RefinedDownloadsRoute
 import com.music.bitchord.desktop.refined.RefinedFilesState
 import com.music.bitchord.desktop.refined.RefinedHistory
@@ -945,6 +953,9 @@ fun BitChordDesktopApp() {
     var collectionReloads by remember { mutableStateOf(0) }
     // The artist page is its own destination rather than a collection with a different header.
     var openedArtist by remember { mutableStateOf<DesktopArtistTarget?>(null) }
+    var fillQueueJob by remember { mutableStateOf<Job?>(null) }
+    val collectionViews = remember { PageMemory(::CollectionView) }
+    val artistViews = remember { PageMemory(::ArtistView) }
     var artistState by remember { mutableStateOf<UiState<ArtistPage>>(UiState.Loading) }
     var artistReloads by remember { mutableStateOf(0) }
 
@@ -2948,7 +2959,7 @@ fun BitChordDesktopApp() {
                     val current = openedCollection
                     if (current != null && current.browseId == collection.browseId) {
                         openedCollection = current.copy(
-                            songs = (current.songs + songs).distinctBy(Song::videoId),
+                            songs = current.songs.plusPage(songs),
                             continuation = next,
                         )
                     }
@@ -2957,13 +2968,50 @@ fun BitChordDesktopApp() {
                     DesktopTrackLog.log("collection: no more rows for ${collection.browseId}: ${it.message}")
                     val current = openedCollection
                     if (current != null && current.browseId == collection.browseId) {
-                        // Dropped rather than retried on scroll for ever: the trailing row is what
-                        // asks, and leaving the token in place would have it ask again on every
-                        // frame.
-                        openedCollection = current.copy(continuation = null)
+                        // Stopped rather than retried on scroll for ever, and the token kept, so the
+                        // page can say the list is short and offer to try again.
+                        openedCollection = current.copy(stalled = true)
                     }
                 }
             collectionLoadingMore = false
+        }
+    }
+
+    /**
+     * Plays from the open page at once and, when a long list is still being read in, adds the rest
+     * of it to the queue as soon as it is known.
+     */
+    fun playCollection(collection: DesktopCollection, songs: List<Song>, index: Int, shuffled: Boolean) {
+        fillQueueJob?.cancel()
+        playSongs(if (shuffled) songs.shuffled() else songs, index, collectionSource(collection))
+        if (collection.continuation == null || collection.browseId.startsWith(SPOTIFY_PAGE_PREFIX)) return
+        if (DesktopListenTogether.state.value.inParty) return
+        fillQueueJob = scope.launch {
+            val all = DesktopSearchClient.allCollectionSongs(collection.browseId)
+                .onFailure { DesktopTrackLog.log("collection: the rest of ${collection.browseId} did not load: ${it.message}") }
+                .getOrNull() ?: return@launch
+            val queued = songs.mapTo(HashSet()) { it.setVideoId ?: it.videoId }
+            val rest = all.filterNot { (it.setVideoId ?: it.videoId) in queued }
+            // Something else may be playing by now.
+            if (rest.isEmpty() || liveQueue.current?.playbackSourceId != collection.browseId) return@launch
+            val more = (if (shuffled || shuffle) rest.shuffled() else rest).map { canonicalSong(it).withSource(collectionSource(collection)) }
+            val before = liveQueue.orderKeys().toSet()
+            liveQueue = liveQueue.appendContext(more)
+            if (preShuffleOrder.isNotEmpty()) preShuffleOrder = preShuffleOrder + liveQueue.orderKeys().filterNot { it in before }
+            saveQueue()
+        }
+    }
+
+    /** Every song of the open list, not only the rows read in so far. */
+    fun downloadCollection(collection: DesktopCollection) {
+        if (collection.continuation == null) return downloadAll(collection.songs)
+        scope.launch {
+            DesktopSearchClient.allCollectionSongs(collection.browseId)
+                .onSuccess(::downloadAll)
+                .onFailure {
+                    downloadAll(collection.songs)
+                    BrioNotices.say(DesktopStrings["d_download_partly", "Only the songs loaded so far are being downloaded"])
+                }
         }
     }
 
@@ -3047,6 +3095,7 @@ fun BitChordDesktopApp() {
                     )
                 }
             }.onFailure {
+                BrioNotices.say(DesktopStrings["d_remove_failed", "Could not remove that song"])
                 DesktopTrackLog.log("playlist: could not remove ${song.videoId}: ${it.message}")
             }
         }
@@ -4725,6 +4774,68 @@ fun BitChordDesktopApp() {
                             onOpenArtist = ::openArtistByName,
                             contentPadding = contentPadding,
                         )
+                        refined && openedArtist != null -> {
+                            val target = openedArtist!!
+                            RefinedArtist(
+                                RefinedArtistArgs(
+                                    state = artistState,
+                                    fallbackName = target.name,
+                                    view = artistViews.of(target.browseId),
+                                    bottom = sharedPagePadding.calculateBottomPadding(),
+                                    actions = TrackActions({}, ::openMenu, likedIds, ::toggleLike),
+                                    matcher = rememberPlayingRowMatcher((artistState as? UiState.Success)?.data?.songs.orEmpty()),
+                                    onRetry = {
+                                        artistState = UiState.Loading
+                                        artistReloads++
+                                    },
+                                    onPlay = { songs, index -> playSongs(songs, index, artistSource(target)) },
+                                    onShuffle = { songs -> playSongs(songs.shuffled(), 0, artistSource(target)) },
+                                    onOpen = { item, shelfTitle -> openShelfItem(item, shelfTitle) },
+                                    onMenu = { item -> if (item.videoId != null) openMenu(item.toSong()) },
+                                    onAllSongs = { id ->
+                                        openCollection(id, BrowseItem(id, DesktopStrings["d_songs_by", "Songs by"] + " ${target.name}", "", null, BrowseType.PLAYLIST))
+                                    },
+                                    onShare = {
+                                        DesktopExternalLinks.copy("https://music.youtube.com/channel/${target.browseId}")
+                                        BrioNotices.say(DesktopStrings["d_link_copied", "Link copied"])
+                                    },
+                                    onFollow = if (youtubeSignedIn) ::toggleSubscription else null,
+                                ),
+                            )
+                        }
+                        refined && openedCollection != null -> {
+                            val open = openedCollection!!
+                            RefinedCollection(
+                                RefinedCollectionArgs(
+                                    collection = open,
+                                    view = collectionViews.of(open.browseId),
+                                    bottom = sharedPagePadding.calculateBottomPadding(),
+                                    error = collectionError,
+                                    onRetry = { collectionReloads++ },
+                                    loadingMore = collectionLoadingMore,
+                                    onLoadMore = ::loadMoreCollectionSongs,
+                                    onRetryMore = { openedCollection = openedCollection?.copy(stalled = false) },
+                                    actions = TrackActions(
+                                        {}, ::openMenu, likedIds, ::toggleLike,
+                                        remember(downloads) { downloads.mapTo(HashSet()) { it.videoId } }, downloadInProgress, ::downloadSong,
+                                    ),
+                                    matcher = rememberPlayingRowMatcher(open.songs),
+                                    onPlay = { songs, index -> playCollection(open, songs, index, shuffled = false) },
+                                    onShuffle = { songs -> playCollection(open, songs, 0, shuffled = true) },
+                                    onDownloadAll = { downloadCollection(open) },
+                                    onOpenArtist = ::openArtistByName,
+                                    animatedCanvas = animatedCanvas,
+                                    onShare = {
+                                        shareCollection(open)
+                                        BrioNotices.say(if (open.localPlaylist) DesktopStrings["d_list_copied", "Song list copied"] else DesktopStrings["d_link_copied", "Link copied"])
+                                    }.takeIf { (open.type == BrowseType.ALBUM || open.type == BrowseType.PLAYLIST) && !open.browseId.startsWith(SPOTIFY_PAGE_PREFIX) },
+                                    onRename = { overlays.rename = true }.takeIf { open.owned == true },
+                                    onReorder = { overlays.reorder = true }.takeIf { open.owned == true && open.type == BrowseType.PLAYLIST },
+                                    onDelete = { overlays.delete = true }.takeIf { open.owned == true },
+                                    onRemove = ::removeFromOpenPlaylist.takeIf { open.owned == true },
+                                ),
+                            )
+                        }
                         openedArtist != null -> DesktopArtistPage(
                             state = artistState,
                             fallbackName = openedArtist!!.name,
@@ -4736,7 +4847,7 @@ fun BitChordDesktopApp() {
                                 playSongs(songs, index, openedArtist?.let { artistSource(it) })
                             },
                             onShuffle = { songs ->
-                                playSongs(songs, 0, openedArtist?.let { artistSource(it) })
+                                playSongs(songs.shuffled(), 0, openedArtist?.let { artistSource(it) })
                             },
                             onOpenMenu = { song -> openMenu(song) },
                             onShelfItemClick = ::openShelfItem,
@@ -4771,13 +4882,9 @@ fun BitChordDesktopApp() {
                             onRemoveFromPlaylist = ::removeFromOpenPlaylist
                                 .takeIf { openedCollection?.owned == true },
                             likedIds = likedIds,
-                            onPlaySongs = { songs, index ->
-                                playSongs(songs, index, openedCollection?.let { collectionSource(it) })
-                            },
-                            onShuffle = { songs ->
-                                playSongs(songs.shuffled(), 0, openedCollection?.let { collectionSource(it) })
-                            },
-                            onDownloadAll = ::downloadAll,
+                            onPlaySongs = { songs, index -> openedCollection?.let { playCollection(it, songs, index, shuffled = false) } },
+                            onShuffle = { songs -> openedCollection?.let { playCollection(it, songs, 0, shuffled = true) } },
+                            onDownloadAll = { openedCollection?.let(::downloadCollection) },
                             animatedCanvas = animatedCanvas,
                             onToggleLike = { song ->
                                 toggleLike(song)
@@ -8339,7 +8446,7 @@ private fun DesktopCollectionPage(
                         ?.let { remove -> { row -> remove(index, row) } },
                 )
             }
-            if (collection.continuation != null) {
+            if (collection.continuation != null && !collection.stalled) {
                 // Reaching this row is what asks for the next page, the way the home feed pages.
                 item(key = "collection-more") {
                     LaunchedEffect(songs.size) { onLoadMore() }

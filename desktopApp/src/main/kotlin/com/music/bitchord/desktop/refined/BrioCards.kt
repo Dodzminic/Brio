@@ -295,6 +295,7 @@ internal fun Carousel(
     /** How far a card's own padding already sets its picture in from the row's edge. */
     inset: Dp = 8.dp,
     state: LazyListState = rememberLazyListState(),
+    trailing: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val tokens = LocalBrioTokens.current
@@ -312,6 +313,7 @@ internal fun Carousel(
     }
     Column(Modifier.padding(bottom = 20.dp)) {
         SectionHead(title, subtitle = subtitle) {
+            trailing?.invoke()
             if (state.canScrollBackward || state.canScrollForward) {
                 BrioIconButton(Icons.Rounded.ChevronLeft, DesktopStrings["d_scroll_left", "Scroll left"], { page(false) }, enabled = state.canScrollBackward, size = 32.dp)
                 BrioIconButton(BitChordIcons.ChevronRight, DesktopStrings["d_scroll_right", "Scroll right"], { page(true) }, enabled = state.canScrollForward, size = 32.dp)

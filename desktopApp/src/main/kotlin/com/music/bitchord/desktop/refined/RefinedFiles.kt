@@ -166,7 +166,7 @@ internal fun filesIndex(songs: List<Song>, query: String, sort: DesktopLibrarySo
     return FilesIndex(
         shown,
         groups { it.artist.ifBlank { DesktopStrings["d_unknown_artist", "Unknown artist"] } },
-        shown.groupedByLocalAlbum().map { FilesGroup(it.key, it.value) },
+        shown.groupedByLocalAlbum().map { FilesGroup(it.key, it.value.sortedForDesktopLibrary(DesktopLibrarySort.TRACK_NUMBER)) },
         groups { song -> song.localFolder()?.let(::folderDisplayName) },
     )
 }
@@ -273,14 +273,19 @@ private fun LazyListScope.filesContent(
         }
         val columns = trackColumns(width, setOf(TrackColumn.ARTIST, TrackColumn.ALBUM, TrackColumn.QUALITY, TrackColumn.SIZE, TrackColumn.DURATION))
         item("columns") { TrackHeader(columns, actions, numbered = true, modifier = Modifier.padding(horizontal = gutter - 10.dp), compact = view.compact) }
+        // An album opened here runs in its own order, a disc after another.
+        val discs = view.tab == FilesTab.ALBUMS && songs.any { it.disc() > 1 }
         itemsIndexed(songs, { at, _ -> keys[at] }, { _, _ -> "song" }) { at, song ->
+            Column {
+            if (discs && (at == 0 || songs[at - 1].disc() != song.disc())) DiscHead(song.disc())
             TrackRow(
                 song, columns, actions, matcher(song), Modifier.padding(horizontal = gutter - 10.dp),
-                number = at + 1,
+                number = if (discs) (song.trackNumber ?: 0) % 1000 else at + 1,
                 compact = view.compact,
                 selected = if (view.selecting) song.videoId in view.selected else null,
                 dimmed = song.videoId in missing,
             )
+            }
         }
         return
     }

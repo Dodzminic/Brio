@@ -1167,6 +1167,8 @@ object InnertubeParser {
         /** The line under it — "Album • Artist • 2024", or a playlist's blurb. */
         val subtitle: String,
         val thumbnailUrl: String?,
+        /** The count line — "247 songs • 15+ hours" — when the header has one. */
+        val stats: String = "",
     )
 
     /**
@@ -1201,6 +1203,7 @@ object InnertubeParser {
             // there — so the first image under the header is the cover.
             thumbnailUrl = collectRenderers(header, "musicThumbnailRenderer").firstOrNull()
                 .o("thumbnail").a("thumbnails").best(),
+            stats = header.o("secondSubtitle").runs(),
         )
     }
 

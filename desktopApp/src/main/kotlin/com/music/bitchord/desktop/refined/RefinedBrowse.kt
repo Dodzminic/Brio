@@ -89,14 +89,14 @@ private fun ShelfItem.identity() = videoId ?: browseId ?: title
 
 /** One shelf as the web player lays it out: cards, wide cards, or columns of songs. */
 @Composable
-internal fun ShelfCarousel(shelf: HomeShelf, onOpen: (ShelfItem) -> Unit, onMenu: (ShelfItem) -> Unit) {
+internal fun ShelfCarousel(shelf: HomeShelf, onOpen: (ShelfItem) -> Unit, onMenu: (ShelfItem) -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val playing = LocalNowPlaying.current?.videoId
     val title = localizeShelfTitle(shelf.title)
     val subtitle = localizeShelfSubtitle(shelf.subtitle)
     if (shelf.layout == ShelfLayout.LIST) {
         val columns = remember(shelf.items) { shelf.items.chunked(SONGS_PER_COLUMN) }
         val keys = remember(columns) { uniqueKeys(columns) { it.first().identity() } }
-        Carousel(title, subtitle, spacing = 12.dp, inset = 0.dp) {
+        Carousel(title, subtitle, spacing = 12.dp, inset = 0.dp, trailing = trailing) {
             itemsIndexed(columns, { index, _ -> keys[index] }) { _, column ->
                 Column(Modifier.width(340.dp), Arrangement.spacedBy(6.dp)) {
                     column.forEach { ItemCard(it, playing, onOpen, onMenu, Modifier.fillMaxWidth()) }
@@ -107,7 +107,7 @@ internal fun ShelfCarousel(shelf: HomeShelf, onOpen: (ShelfItem) -> Unit, onMenu
     }
     val wide = shelf.layout == ShelfLayout.VIDEO
     val keys = remember(shelf.items) { uniqueKeys(shelf.items) { it.identity() } }
-    Carousel(title, subtitle) {
+    Carousel(title, subtitle, trailing = trailing) {
         itemsIndexed(shelf.items, { index, _ -> keys[index] }) { _, item ->
             CoverCard(
                 item.title,

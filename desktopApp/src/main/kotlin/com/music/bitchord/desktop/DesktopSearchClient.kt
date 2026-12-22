@@ -68,8 +68,12 @@ object DesktopSearchClient {
                 songs = page.songs,
                 continuation = page.continuation,
                 owned = page.owned,
+                stats = header?.stats.orEmpty(),
             )
         }
+
+    /** Every track of an album or playlist, however many pages that takes. */
+    suspend fun allCollectionSongs(browseId: String): Result<List<Song>> = YtMusicRepository.allSongs(browseId)
 
     /** The rows after a collection's first page, and the token after those. */
     suspend fun moreCollectionSongs(
@@ -189,10 +193,17 @@ data class DesktopCollection(
     val loading: Boolean = false,
     /** This collection is a device-owned playlist, identified by its persisted local id. */
     val localPlaylist: Boolean = false,
+    /** What the page itself says of its length — "247 songs • 15+ hours" — or nothing. */
+    val stats: String = "",
+    /** Reading the rows after these failed; [continuation] is kept so it can be tried again. */
+    val stalled: Boolean = false,
 ) {
     /** The raw id an edit is addressed to; the browse id carries a `VL` prefix. */
     val playlistId: String get() = browseId.removePrefix("VL")
 }
+
+/** The rows a page adds to [this]. A playlist may hold a song twice, each with an entry id of its own. */
+internal fun List<Song>.plusPage(page: List<Song>): List<Song> = (this + page).distinctBy { it.setVideoId ?: it.videoId }
 
 internal fun browseTypeOf(browseId: String): BrowseType = when {
     browseId.startsWith("MPREb_") || browseId.startsWith("OLAK5uy_") -> BrowseType.ALBUM

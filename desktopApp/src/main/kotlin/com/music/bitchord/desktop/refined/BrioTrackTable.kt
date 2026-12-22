@@ -163,6 +163,15 @@ internal fun TrackRow(
     selected: Boolean? = null,
     /** A song whose file is out of reach. */
     dimmed: Boolean = false,
+    /** Nothing to play yet, so nothing to click. */
+    enabled: Boolean = true,
+    /** Still being looked up. */
+    waiting: Boolean = false,
+    /** Off where the artist is the page's own. */
+    byline: Boolean = true,
+    /** Stand in for the list's own where a row has to say which one it is. */
+    onPlay: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
 ) {
     val tokens = LocalBrioTokens.current
     val source = remember { MutableInteractionSource() }
@@ -173,8 +182,8 @@ internal fun TrackRow(
             .fillMaxWidth()
             .height(if (compact) tokens.rowCompact else tokens.rowComfortable)
             .hoverable(source)
-            .contextClick { actions.onMenu(song) }
-            .brioClick(tokens.shape, pressScale = 0.992f) { actions.onPlay(song) }
+            .contextClick(if (enabled) ({ actions.onMenu(song) }) else null)
+            .brioClick(tokens.shape, enabled, pressScale = 0.992f) { if (onPlay != null) onPlay() else actions.onPlay(song) }
             .then(if (current || selected == true) Modifier.background(tokens.selected) else Modifier)
             .then(if (dimmed) Modifier.alpha(0.45f) else Modifier)
             .padding(horizontal = 10.dp),
@@ -184,6 +193,7 @@ internal fun TrackRow(
             Box(Modifier.width(34.dp), contentAlignment = Alignment.Center) {
                 when {
                     selected != null -> SelectBox(selected)
+                    waiting -> CircularProgressIndicator(Modifier.size(12.dp), color = tokens.textDim, strokeWidth = 1.5.dp)
                     current && !cover -> Marker()
                     hovered && !cover -> Icon(BitChordIcons.Play, null, tint = tokens.text, modifier = Modifier.size(16.dp))
                     else -> Text("$number", color = tokens.textDim, style = MaterialTheme.typography.labelMedium)
@@ -193,7 +203,7 @@ internal fun TrackRow(
         if (cover) {
             Box(Modifier.size(if (compact) 34.dp else 42.dp).clip(RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
                 BrioCover(song.thumbnailUrl, Modifier.fillMaxSize(), px = 96)
-                if (current || hovered) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                if (current || (hovered && enabled)) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
                     if (current) Marker() else Icon(BitChordIcons.Play, null, tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
@@ -207,7 +217,7 @@ internal fun TrackRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (TrackColumn.ARTIST !in columns && song.artist.isNotBlank()) {
+            if (byline && TrackColumn.ARTIST !in columns && song.artist.isNotBlank()) {
                 Text(song.artist, color = tokens.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -217,6 +227,10 @@ internal fun TrackRow(
             }
         }
         Spacer(Modifier.width(8.dp))
+        if (!enabled) {
+            Spacer(Modifier.width(actions.width() - 8.dp))
+            return@Row
+        }
         actions.onToggleLike?.let { toggle ->
             val liked = song.videoId in actions.likedIds
             RowIcon(if (liked) BitChordIcons.HeartFilled else BitChordIcons.Heart, if (liked) "Unlike" else "Like", { toggle(song) }, active = liked)
@@ -232,9 +246,8 @@ internal fun TrackRow(
                 else -> RowIcon(BitChordIcons.Download, DesktopStrings["download", "Download"], { download(song) })
             }
         }
-        actions.onRemove?.let { remove ->
-            RowIcon(Icons.Rounded.Close, DesktopStrings["d_remove", "Remove"], { remove(song) })
-        }
+        if (onRemove != null) RowIcon(Icons.Rounded.Close, DesktopStrings["d_remove", "Remove"], onRemove)
+        else if (actions.onRemove != null) Spacer(Modifier.width(34.dp))
         MoreButton({ actions.onMenu(song) })
     }
 }

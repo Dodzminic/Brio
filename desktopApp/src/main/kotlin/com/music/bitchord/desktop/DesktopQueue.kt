@@ -75,6 +75,12 @@ internal data class DesktopQueue(
             ?: this
     }
 
+    /** Puts [more] of the album or playlist being played after what it has queued, ahead of AutoPlay. */
+    fun appendContext(more: List<Song>): DesktopQueue {
+        val at = (index + 1..songs.lastIndex).firstOrNull { songs[it].queueTier == QueueTier.AUTOPLAY } ?: songs.size
+        return copy(songs = songs.take(at) + more.map { it.asQueueEntry(QueueTier.CONTEXT) } + songs.drop(at))
+    }
+
     /** Slots one track into the running order at [position]. */
     fun insert(position: Int, song: Song): DesktopQueue = copy(
         songs = songs.toMutableList().apply { add(position.coerceIn(0, size), song) },
