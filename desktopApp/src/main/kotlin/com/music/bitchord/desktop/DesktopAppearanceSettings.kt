@@ -9,6 +9,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
+/** Which of Brio's two layouts the window wears. Both run on the same playback, library and account. */
+internal enum class DesktopLook(val label: String) {
+    REFINED("Refined"),
+    ORIGINAL("Original"),
+    ;
+
+    companion object {
+        /** Refined unless Original was chosen; a value from another version falls back to Refined. */
+        fun saved(store: DesktopPersistence): DesktopLook =
+            entries.firstOrNull { it.name == store.string(DesktopAppearanceSettings.KEY_LOOK, REFINED.name) } ?: REFINED
+    }
+}
+
 /**
  * The toggles read far from the Settings sheet that sets them.
  *
@@ -19,6 +32,16 @@ internal object DesktopAppearanceSettings {
 
     private fun flag(key: String, default: Boolean) =
         MutableStateFlow(DesktopPersistence().boolean(key, default))
+
+    private val _look = MutableStateFlow(DesktopLook.saved(DesktopPersistence()))
+
+    /** Refined or Original; switched live. */
+    val look: StateFlow<DesktopLook> = _look
+
+    fun setLook(value: DesktopLook) {
+        DesktopPersistence().saveString(KEY_LOOK, value.name)
+        _look.value = value
+    }
 
     private val _reduceAnimation = flag(KEY_REDUCE_ANIMATION, false)
     private val _reduceDynamicBlur = flag(KEY_REDUCE_DYNAMIC_BLUR, false)
@@ -134,6 +157,7 @@ internal object DesktopAppearanceSettings {
         into.value = value
     }
 
+    internal const val KEY_LOOK = "app_look"
     internal const val KEY_REDUCE_ANIMATION = "reduce_animation"
     internal const val KEY_REDUCE_DYNAMIC_BLUR = "reduce_dynamic_blur"
     internal const val KEY_HIDE_VOLUME_BAR = "hide_volume_bar"

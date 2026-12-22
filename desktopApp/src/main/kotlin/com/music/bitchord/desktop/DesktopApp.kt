@@ -1,6 +1,13 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.ui.components.brioVerticalScroll
+import com.music.bitchord.desktop.refined.BrioTokens
+import com.music.bitchord.desktop.refined.LocalBrioTokens
+import com.music.bitchord.desktop.refined.RefinedAtmosphere
+import com.music.bitchord.desktop.refined.RefinedSidebar
+import com.music.bitchord.desktop.refined.RefinedSidebarArgs
+import com.music.bitchord.desktop.refined.RefinedTopBar
+import com.music.bitchord.desktop.refined.RefinedTopBarArgs
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -20,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.pointer.isBackPressed
+import androidx.compose.ui.input.pointer.isForwardPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -461,7 +469,7 @@ private const val PARTY_AUTOPLAY_ECHO_TIMEOUT_MS = 5_000L
 private const val AUTOPLAY_EMPTY_REFRESH_DELAY_MS = 2_000L
 
 /** The phone's dark scheme, which the shared pages are drawn against. */
-internal fun desktopColorScheme() = darkColorScheme(
+internal fun desktopColorScheme(look: DesktopLook = DesktopAppearanceSettings.look.value) = if (look == DesktopLook.REFINED) refinedColorScheme() else darkColorScheme(
     primary = DesktopAccent,
     // Black on the accent, now that the accent is white.
     onPrimary = Color.Black,
@@ -476,6 +484,32 @@ internal fun desktopColorScheme() = darkColorScheme(
     outline = Color(0xFF2C2C2E),
     outlineVariant = DesktopDivider,
     surfaceTint = DesktopAccent,
+)
+
+/** The Refined look on Material's slots, for the shared pages and every stock control. */
+private fun refinedColorScheme(t: BrioTokens = BrioTokens()) = darkColorScheme(
+    primary = t.accent,
+    onPrimary = t.onAccent,
+    primaryContainer = t.raised,
+    onPrimaryContainer = t.text,
+    secondary = t.textSoft,
+    onSecondary = t.onAccent,
+    secondaryContainer = t.raised,
+    onSecondaryContainer = t.text,
+    background = t.ground,
+    onBackground = t.text,
+    surface = t.panel,
+    onSurface = t.text,
+    surfaceVariant = t.raised,
+    onSurfaceVariant = t.textSoft,
+    surfaceContainerLowest = t.ground,
+    surfaceContainerLow = t.panel,
+    surfaceContainer = t.panel,
+    surfaceContainerHigh = t.panel,
+    surfaceContainerHighest = t.raised,
+    outline = t.textDim.copy(alpha = 0.4f),
+    outlineVariant = t.edge,
+    surfaceTint = t.accent,
 )
 
 @Composable
@@ -510,7 +544,7 @@ internal fun desktopTypography(): Typography {
 /** How many "Similar to …" songs search lists under the results. */
 private const val SIMILAR_IN_SEARCH = 15
 
-private enum class DesktopDestination(val id: String, val label: String) {
+internal enum class DesktopDestination(val id: String, val label: String) {
     LISTEN_NOW("listen-now", "Home"),
     EXPLORE("explore", "Explore"),
     RADIO("radio", "Radio"),
@@ -616,6 +650,8 @@ fun BitChordDesktopApp() {
     var spotifyImportOpen by remember { mutableStateOf(false) }
     /** Where the one back button in the top bar goes: every place visited, oldest first. */
     val navHistory = remember { mutableStateListOf<DesktopNavEntry>() }
+    // The places back was pressed from; a new visit empties it.
+    val navForward = remember { mutableStateListOf<DesktopNavEntry>() }
     /** Set while [goBack] puts a place back, so that move is not itself recorded as a visit. */
     val navRestoring = remember { booleanArrayOf(false) }
     /** Opens a song's menu at the pointer; set by the pages' menu host once it is in place. */
@@ -3094,6 +3130,7 @@ fun BitChordDesktopApp() {
                     navRestoring[0] = false
                 } else {
                     navHistory.add(before)
+                    navForward.clear()
                     if (navHistory.size > NAV_HISTORY_LIMIT) navHistory.removeAt(0)
                 }
             }
@@ -3104,9 +3141,7 @@ fun BitChordDesktopApp() {
     }
 
     /** Back to the place before this one — the top bar's arrow, the mouse's back button, Alt+Left. */
-    fun goBack() {
-        val entry = navHistory.removeLastOrNull() ?: return
-        if (entry.key == here().key) return
+    fun goTo(entry: DesktopNavEntry) {
         navRestoring[0] = true
         destination = entry.destination
         overlays.replay = entry.replay
@@ -3128,6 +3163,22 @@ fun BitChordDesktopApp() {
                 artistReloads++
             }
         }
+    }
+
+    fun goBack() {
+        val from = here()
+        val entry = navHistory.removeLastOrNull() ?: return
+        if (entry.key == from.key) return
+        navForward.add(from)
+        goTo(entry)
+    }
+
+    fun goForward() {
+        val from = here()
+        val entry = navForward.removeLastOrNull() ?: return
+        if (entry.key == from.key) return
+        navHistory.add(from)
+        goTo(entry)
     }
 
     fun openMoodGenre(item: MoodGenre) {
@@ -3365,13 +3416,13 @@ fun BitChordDesktopApp() {
     }
     // The keyboard shortcuts, at the window, ahead of focus; see [DesktopKeys].
     DesktopKeys.handle = handler@{ event ->
-        if (event.type != KeyEventType.KeyDown) return@handler false
+        if (event.type != KeyEventType.KeyDown || DesktopKeys.menus.get() > 0) return@handler false
         val shortcut = event.isShortcutPressed()
         // In a text field only the Ctrl shortcuts that mean nothing there; the rest is typing.
         val typing = DesktopKeys.typing.get() > 0
         if (typing && !(shortcut && event.key in TYPING_SAFE_KEYS)) return@handler false
         when {
-            shortcut && event.key == Key.F -> {
+            shortcut && (event.key == Key.F || event.key == Key.K) -> {
                 searchFocusRequested = true
                 true
             }
@@ -3447,8 +3498,10 @@ fun BitChordDesktopApp() {
         )
     }
 
+    val look by DesktopAppearanceSettings.look.collectAsState()
+    val refined = look == DesktopLook.REFINED
     MaterialTheme(
-        colorScheme = desktopColorScheme(),
+        colorScheme = remember(look) { desktopColorScheme(look) },
         typography = desktopTypography(),
     ) {
         val ambientBackdrop by DesktopAppearanceSettings.ambientBackdrop.collectAsState()
@@ -3492,14 +3545,14 @@ fun BitChordDesktopApp() {
             }
             DesktopFrame(
                 // The phone's page is black, not the near-black of its cards.
-                containerColor = DesktopBackground,
+                containerColor = if (refined) LocalBrioTokens.current.ground else DesktopBackground,
                 // Only Replay dresses itself unless ambient backdrop is on; everywhere else the chrome sits on the plain surface.
                 backdrop = { transparentBase ->
                     val ambientArtworkUrl = replaySummary.songs.firstOrNull()?.song?.thumbnailUrl
                         .takeIf { overlays.replay }
                         ?: homeHoverArt.takeIf { hoverEffectsOn }
                         ?: selectedSong?.thumbnailUrl.takeIf { ambientBackdrop }
-                    DesktopPageBackdrop(
+                    if (refined) RefinedAtmosphere(ambientArtworkUrl, transparentBase) else DesktopPageBackdrop(
                         artworkUrl = ambientArtworkUrl,
                         transparentBase = transparentBase,
                     )
@@ -3525,6 +3578,10 @@ fun BitChordDesktopApp() {
                         }
                         event.key == Key.DirectionLeft && event.isAltPressed && !overlays.nowPlaying -> {
                             goBack()
+                            true
+                        }
+                        event.key == Key.DirectionRight && event.isAltPressed && !overlays.nowPlaying -> {
+                            goForward()
                             true
                         }
                         DesktopPlatform.isMac && event.isMetaPressed && event.key == Key.Comma -> {
@@ -3571,7 +3628,39 @@ fun BitChordDesktopApp() {
                     }
                 },
                 topBar = { compact ->
-                    DesktopTopBar(
+                    val avatar = activeAccount?.profiles?.firstOrNull { it.profileId == activeProfileId }?.avatar?.takeIf { it.isNotBlank() }
+                        ?: activeAccount?.avatar?.takeIf { it.isNotBlank() }
+                        ?: activeAccount?.profiles?.firstOrNull()?.avatar?.takeIf { it.isNotBlank() }
+                    if (refined) RefinedTopBar(
+                        RefinedTopBarArgs(
+                            compact = compact,
+                            query = query,
+                            onQueryChange = { text ->
+                                editQuery(text)
+                                if (destination != DesktopDestination.SEARCH || overlays.settingsPage != null) {
+                                    selectDestination(DesktopDestination.SEARCH)
+                                }
+                            },
+                            onSearch = ::search,
+                            focusSearch = searchFocusRequested,
+                            onSearchFocused = { searchFocusRequested = false },
+                            canGoBack = navHistory.isNotEmpty(),
+                            onBack = ::goBack,
+                            canGoForward = navForward.isNotEmpty(),
+                            onForward = ::goForward,
+                            avatar = avatar,
+                            onOpenAccounts = { overlays.accounts = true },
+                            volume = playback.volume,
+                            onVolumeChange = {
+                                volume = it
+                                persistence.saveString("volume", it.toString())
+                            },
+                            onOpenAudioOutput = { overlays.audioOutput = true },
+                            onOpenLyrics = { overlays.toggleSidePanel(DesktopSidePanel.LYRICS) },
+                            onOpenQueue = { overlays.toggleSidePanel(DesktopSidePanel.QUEUE) },
+                            sidePanel = overlays.sidePanel,
+                        ),
+                    ) else DesktopTopBar(
                         compact = compact,
                         song = selectedSong,
                         isPlaying = playback.isPlaying,
@@ -3604,16 +3693,28 @@ fun BitChordDesktopApp() {
                         onOpenLyrics = { overlays.toggleSidePanel(DesktopSidePanel.LYRICS) },
                         onOpenQueue = { overlays.toggleSidePanel(DesktopSidePanel.QUEUE) },
                         sidePanel = overlays.sidePanel,
-                        accountAvatar = activeAccount?.profiles?.firstOrNull { it.profileId == activeProfileId }?.avatar?.takeIf { it.isNotBlank() }
-                            ?: activeAccount?.avatar?.takeIf { it.isNotBlank() }
-                            ?: activeAccount?.profiles?.firstOrNull()?.avatar?.takeIf { it.isNotBlank() },
+                        accountAvatar = avatar,
                         onOpenAccounts = { DesktopTrackLog.log("accounts: opening the switcher"); overlays.accounts = true },
                         canGoBack = navHistory.isNotEmpty(),
                         onBack = ::goBack,
                     )
                 },
                 sidebar = {
-                    DesktopSidebar(
+                    if (refined) RefinedSidebar(
+                        RefinedSidebarArgs(
+                            destination = destination,
+                            onDestinationPage = overlays.settingsPage == null && openedCollection == null && openedArtist == null && !overlays.replay,
+                            settingsOpen = overlays.settingsPage != null,
+                            accountPlaylists = sidebarAccountPlaylists,
+                            localPlaylists = playlists,
+                            openedCollectionId = openedCollection?.browseId.takeIf { overlays.settingsPage == null },
+                            onDestination = ::selectDestination,
+                            onOpenAccountPlaylist = { openShelfItem(it, PLAYLISTS_SHELF) },
+                            onOpenLocalPlaylist = ::openPlaylist,
+                            onNewPlaylist = { overlays.playlistDialog = true },
+                            onOpenSettings = ::openSettings,
+                        ),
+                    ) else DesktopSidebar(
                         destination = destination,
                         settingsOpen = overlays.settingsPage != null,
                         accountPlaylists = sidebarAccountPlaylists,
@@ -4238,6 +4339,7 @@ fun BitChordDesktopApp() {
                                 while (true) {
                                     val event = awaitPointerEvent(PointerEventPass.Initial)
                                     if (event.type == PointerEventType.Press && event.buttons.isBackPressed) goBack()
+                                    if (event.type == PointerEventType.Press && event.buttons.isForwardPressed) goForward()
                                 }
                             }
                         },
@@ -5372,9 +5474,9 @@ private fun DesktopSidebarItem(
 }
 
 /** The secondary destinations that can be tucked away, by the key they hide under. */
-private const val HISTORY_KEY = "dest:HISTORY"
-private const val DOWNLOADS_KEY = "dest:DOWNLOADS"
-private const val LOCAL_MUSIC_KEY = "dest:LOCAL_MUSIC"
+internal const val HISTORY_KEY = "dest:HISTORY"
+internal const val DOWNLOADS_KEY = "dest:DOWNLOADS"
+internal const val LOCAL_MUSIC_KEY = "dest:LOCAL_MUSIC"
 
 /**
  * The "N hidden" row that brings tucked-away rows back: a menu of everything
@@ -5648,6 +5750,9 @@ private fun DesktopFrame(
     val panels by DesktopAppearanceSettings.panels.collectAsState()
     // Full screen runs the page to the screen's edges, so the panels lose their gaps there.
     val fullScreen by DesktopWindowMode.fullScreen.collectAsState()
+    val refinedLook by DesktopAppearanceSettings.look.collectAsState()
+    val tokens = LocalBrioTokens.current
+    val refined = refinedLook == DesktopLook.REFINED
     CompositionLocalProvider(LocalDesktopHaze provides haze) {
         Box(
             modifier
@@ -5655,7 +5760,10 @@ private fun DesktopFrame(
                 .then(if (roundCorners) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier)
                 .then(
                     when {
+                        // The Refined ground keeps its own colour, with a little of the material behind it.
+                        glass && refined -> Modifier.background(tokens.ground.copy(alpha = 0.80f))
                         glass -> Modifier
+                        refined -> Modifier.background(tokens.ground)
                         // Panels sit on a darker ground, so their edges read without lines.
                         panels -> Modifier.background(DesktopSurface)
                         else -> Modifier.background(containerColor)
@@ -5679,7 +5787,11 @@ private fun DesktopFrame(
                         Column(Modifier.fillMaxSize()) {
                         val panelled = panels && !compact && !fullScreen
                         val panelShape = RoundedCornerShape(12.dp)
-                        val panelFill = if (glass) Color.White.copy(alpha = 0.035f) else containerColor
+                        val panelFill = when {
+                            refined -> tokens.panel.copy(alpha = if (glass) 0.55f else 1f)
+                            glass -> Color.White.copy(alpha = 0.035f)
+                            else -> containerColor
+                        }
                         Row(Modifier.fillMaxWidth().weight(1f)) {
                             if (!compact) {
                                 Box(
@@ -5806,7 +5918,7 @@ private fun DesktopPageBackdrop(artworkUrl: String?, transparentBase: Boolean) {
 
 /** A fine, still film grain over the page — the sandy texture that keeps flat colour from looking plastic. */
 @Composable
-private fun DesktopGrain() {
+internal fun DesktopGrain() {
     val brush = remember {
         val size = 192
         val random = java.util.Random(7)
@@ -6987,6 +7099,26 @@ private fun DesktopSettingsScreen(
             }
             if (section == DesktopSettingsSection.APPEARANCE) item {
                 SettingsGroup(DesktopStrings["appearance", "Appearance"], Icons.Rounded.Palette) {
+                    val look by DesktopAppearanceSettings.look.collectAsState()
+                    val lookTitle = DesktopStrings["d_look", "Look"]
+                    val lookSubtitle = DesktopStrings["d_look_subtitle", "Refined is the new layout. Original is the one Brio had before"]
+                    if (settingsRowVisible(lookTitle, lookSubtitle)) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                            Text(lookTitle, fontWeight = FontWeight.Medium)
+                            Text(lookSubtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DesktopLook.entries.forEach { option ->
+                                    FilterChip(
+                                        colors = desktopChipColors(),
+                                        selected = look == option,
+                                        onClick = { DesktopAppearanceSettings.setLook(option) },
+                                        label = { Text(option.label) },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     val performanceMode by DesktopAppearanceSettings.performanceMode.collectAsState()
                     SettingsToggle(
                         DesktopStrings["d_performance_mode", "Performance mode"],

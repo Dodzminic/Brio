@@ -58,6 +58,9 @@ internal object DesktopKeys {
 
     val typing = AtomicInteger(0)
 
+    /** Brio menus on screen; while there is one, its keys are its own. */
+    val menus = AtomicInteger(0)
+
     /** When a key last went down; a page opened by the keyboard appears at once, without the fade. */
     @Volatile
     var lastKeyDownMs = 0L
@@ -85,7 +88,7 @@ internal fun TrackTyping(content: @Composable () -> Unit) {
 }
 
 /** Ctrl shortcuts that still work while typing: none of them mean anything in a text field. */
-internal val TYPING_SAFE_KEYS = setOf(Key.F, Key.L, Key.Comma)
+internal val TYPING_SAFE_KEYS = setOf(Key.F, Key.K, Key.L, Key.Comma)
 
 /** The platform's shortcut modifier: ⌘ on a Mac, Ctrl everywhere else. */
 internal fun KeyEvent.isShortcutPressed(): Boolean = if (DesktopPlatform.isMac) isMetaPressed else isCtrlPressed
@@ -100,9 +103,10 @@ internal fun DesktopShortcutsDialog(onDismiss: () -> Unit) {
         "$mod + ← / →" to DesktopStrings["d_shortcut_skip", "Previous / next song"],
         "$mod + ↑ / ↓" to DesktopStrings["d_shortcut_volume", "Volume up / down"],
         "$mod + L" to DesktopStrings["d_shortcut_like", "Like the playing song"],
-        "$mod + F" to DesktopStrings["d_shortcut_search", "Search"],
+        "$mod + K, $mod + F" to DesktopStrings["d_shortcut_search", "Search"],
         "$mod + ," to DesktopStrings["d_shortcut_settings", "Settings"],
         "Alt + ←" to DesktopStrings["d_shortcut_back", "Go back"],
+        "Alt + →" to DesktopStrings["d_shortcut_forward", "Go forward"],
         "Esc" to DesktopStrings["d_shortcut_close", "Close the player or panel"],
         "F11" to DesktopStrings["d_shortcut_fullscreen", "Full screen"],
         "$mod + Q" to DesktopStrings["d_shortcut_quit", "Quit Brio"],
