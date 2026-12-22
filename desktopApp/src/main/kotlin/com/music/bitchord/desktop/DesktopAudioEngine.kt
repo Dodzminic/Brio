@@ -122,24 +122,29 @@ class DesktopPlaybackEngine internal constructor(
         }
     }
 
+    /** The song played to its very end and the next one follows on by itself, without [onEnded]. */
+    @Volatile var onPlayedOut: () -> Unit = {}
+
     private var resolveJob: Job? = null
     private var upgradeJob: Job? = null
     private var nextResolveJob: Job? = null
 
-    @Volatile private var playbackSpeed = 1f
+    /** What the listener set. [playbackSpeed] and its kin are what is used, which Pure Mode overrides. */
+    @Volatile private var chosenSpeed = 1f
+    private val pure: Boolean get() = DesktopPureMode.active.value
+    private val playbackSpeed: Float get() = if (pure) 1f else chosenSpeed
     @Volatile private var volume = 1f
     @Volatile private var paused = true
     // Volatile, every one of them: these are set from the UI thread when a setting changes and read
     // from the audio thread on the next block.
     @Volatile private var audioQuality = "HIGH"
-    @Volatile private var crossfadeSeconds = 0
-    @Volatile private var automixEnabled = false
-    /**
-     * Whether a manual skip may blend into the next track instead of cutting. When on but neither
-     * Automix nor a Crossfade length is set, it still keeps the incoming deck prepared so a skip has
-     * something to mix into — see [transitionSecondsFor] and [beginSkipMix].
-     */
-    @Volatile private var skipMixEnabled = false
+    @Volatile private var chosenCrossfade = 0
+    @Volatile private var chosenAutomix = false
+    /** Whether a manual skip may blend into the next track instead of cutting; see [transitionSecondsFor]. */
+    @Volatile private var chosenSkipMix = false
+    private val crossfadeSeconds: Int get() = if (pure) 0 else chosenCrossfade
+    private val automixEnabled: Boolean get() = chosenAutomix && !pure
+    private val skipMixEnabled: Boolean get() = chosenSkipMix && !pure
     /**
      * Apple-style Automix phrase length in bars: 0 leaves the adaptive planner in
      * charge, 8 or 16 asks the shared planner for a mix of exactly that many bars.
@@ -200,6 +205,7 @@ class DesktopPlaybackEngine internal constructor(
 
         /** The level applied to it in dB, or null when it is left alone. */
         fun levelDb(): Float? {
+            if (DesktopPureMode.active.value) return null
             val gain = DesktopVolumeLeveling.gainDb(replayGain, song.videoId)
             return if (trimDb == 0f) gain else (gain ?: 0f) + trimDb
         }
@@ -768,7 +774,7 @@ class DesktopPlaybackEngine internal constructor(
     }
 
     fun setPlaybackSpeed(speed: Float) {
-        playbackSpeed = speed.coerceIn(0.25f, 3.0f)
+        chosenSpeed = speed.coerceIn(0.25f, 3.0f)
     }
 
     fun setVolume(value: Float) {
@@ -783,20 +789,24 @@ class DesktopPlaybackEngine internal constructor(
     }
 
     fun setCrossfadeSeconds(seconds: Int) {
-        crossfadeSeconds = seconds.coerceIn(0, MAX_CROSSFADE_SECONDS)
-        if (crossfadeSeconds == 0 && !automixEnabled && !skipMixEnabled) clearUpcoming()
+        val wanted = seconds.coerceIn(0, MAX_CROSSFADE_SECONDS)
+        if (wanted == chosenCrossfade) return
+        chosenCrossfade = wanted
+        if (crossfadeSeconds == 0 && !automixEnabled && !skipMixEnabled) prepareNext(nextSong)
     }
 
     /** Enables Android's separate Automix setting. */
     fun setAutomixEnabled(enabled: Boolean) {
-        automixEnabled = enabled
-        if (!enabled && crossfadeSeconds == 0 && !skipMixEnabled) clearUpcoming()
+        if (enabled == chosenAutomix) return
+        chosenAutomix = enabled
+        if (!enabled && crossfadeSeconds == 0 && !skipMixEnabled) prepareNext(nextSong)
     }
 
     /** Enables blending into the next track on a manual skip; see [beginSkipMix]. */
     fun setSkipMixEnabled(enabled: Boolean) {
-        skipMixEnabled = enabled
-        if (!enabled && !automixEnabled && crossfadeSeconds == 0) clearUpcoming()
+        if (enabled == chosenSkipMix) return
+        chosenSkipMix = enabled
+        if (!enabled && !automixEnabled && crossfadeSeconds == 0) prepareNext(nextSong)
     }
 
     /**
@@ -836,11 +846,15 @@ class DesktopPlaybackEngine internal constructor(
         }
         nextResolveJob?.cancel()
         clearUpcoming()
-        if (song == null || transitionSecondsFor(song) == 0) return
-        nextSong = song
+        if (song == null) return
         // A download plays from its file, here as in [loadInternal] — never from whichever source
         // would have answered for it.
         val local = DesktopDownloadManager.savedFile(song)?.toAbsolutePath()?.toString()?.let { DesktopStream(it) }
+        // With nothing to mix, a song on this computer is still opened ahead, so it follows the last
+        // one without a gap. One that has to be fetched is not: that would cost data for songs
+        // that may never play, and ask an add-on before its turn.
+        if (transitionSecondsFor(song) == 0 && local == null) return
+        nextSong = song
         nextLocalStream = local
         // Measured on YouTube Opus (or the file) whatever will end up serving it, so Automix has
         // its analysis without anything being fetched from the source that will play it.
@@ -1158,7 +1172,7 @@ class DesktopPlaybackEngine internal constructor(
             track.tempo = null
             track.tempoDrained = false
         }
-        if (!sink.isOpen || sink.requestedExclusive != sink.wantsExclusive ||
+        if (!sink.isOpen || sink.settingsChanged ||
             (reopenAtBoundary && track.tempo == null)
         ) {
             if (sink.isOpen) sink.drain()
@@ -1237,7 +1251,7 @@ class DesktopPlaybackEngine internal constructor(
         if (count == 0) return
 
         val (blended, blendedCount) = blend(track, block, count)
-        val quiet = silence?.also { it.enabled = skipSilenceEnabled }
+        val quiet = silence?.also { it.enabled = skipSilenceEnabled && !pure }
         val skippedBefore = quiet?.skippedFrames ?: 0L
         val trimmed = quiet?.process(blended, blendedCount) ?: blended
         val trimmedCount = quiet?.outputCount ?: blendedCount
@@ -1535,13 +1549,13 @@ class DesktopPlaybackEngine internal constructor(
     /** Widens one track's samples, unless the audio is Dolby Atmos. */
     private fun widen(widener: DesktopSpatialAudio?, track: Track, samples: FloatArray, count: Int) {
         val processor = widener ?: return
-        processor.enabled = spatialEnabled && !track.stream.isDolbyAtmos
+        processor.enabled = spatialEnabled && !pure && !track.stream.isDolbyAtmos
         processor.process(samples, count)
     }
 
     /** The listener's own tuning, applied to one side of the mix. */
     private fun equalise(processor: DesktopEqualizer, samples: FloatArray, count: Int) {
-        processor.setTuning(equalizerEnabled, equalizerCurve, equalizerBalance)
+        processor.setTuning(equalizerEnabled && !pure, equalizerCurve, equalizerBalance)
         processor.process(samples, count)
     }
 
@@ -1555,8 +1569,17 @@ class DesktopPlaybackEngine internal constructor(
     /** End of a track. */
     private fun finishTrack(track: Track) {
         dropPendingSwap()
-        if (upcoming != null) {
-            promoteUpcoming()
+        upcoming?.let { next ->
+            if (fadeRemaining > 0 || displaySwitched) {
+                promoteUpcoming()
+                return
+            }
+            onPlayedOut()
+            val gapless = sink.format.sampleRate == next.decoder.outputFormat.sampleRate &&
+                sink.format.channels == next.decoder.outputFormat.channels
+            promoteUpcoming(joined = gapless)
+            // Another rate: the last song plays out, then the output opens again at this one's own.
+            if (!gapless) reopenAtBoundary = true
             return
         }
         track.finished = true
@@ -1570,7 +1593,8 @@ class DesktopPlaybackEngine internal constructor(
         onEnded()
     }
 
-    private fun promoteUpcoming() {
+    /** [joined] when it follows straight on from the last song's final sample, with no mix between. */
+    private fun promoteUpcoming(joined: Boolean = false) {
         val incoming = upcoming ?: return
         dropPendingSwap()
         val plan = activePlan
@@ -1599,15 +1623,18 @@ class DesktopPlaybackEngine internal constructor(
         // this track for the whole crossfade, and its sections — a 60 Hz shelf above all — are
         // ringing with that audio; handing the track over to the other one instead would hand it
         // the outgoing track's history at the seam.
-        val promoted = equalizerIncoming
-        equalizerIncoming = equalizer
-        equalizer = promoted
+        // Joined end to end there was no incoming side, and the same filters carry on across the seam.
+        if (!joined) {
+            val promoted = equalizerIncoming
+            equalizerIncoming = equalizer
+            equalizer = promoted
+        }
         // Whichever is now idle starts the next incoming track clean.
         equalizerIncoming.reset()
         upcoming = null
         nextSong = null
         fadeRemaining = 0
-        speedProcessor?.reset()
+        if (!joined) speedProcessor?.reset()
         // Where the incoming track really is, not where it starts. Published as
         // its start left the scrubber and the lyrics a whole fade behind the
         // audio, which only a manual seek could put right.
@@ -1620,12 +1647,12 @@ class DesktopPlaybackEngine internal constructor(
         reopenAtBoundary = sink.requestedExclusive &&
             sink.format.sampleRate != incoming.decoder.outputFormat.sampleRate
         DesktopTrackLog.log(
-            "transition complete: '${incoming.song.title}' resumes at " +
+            (if (joined) "gapless: " else "transition complete: ") + "'${incoming.song.title}' resumes at " +
                 "${"%.1f".format(handoverUs / 1_000_000.0)}s " +
                 "(cued ${"%.1f".format(incoming.startUs / 1_000_000.0)}s " +
                 "+ ${"%.1f".format(incomingElapsedUs() / 1_000_000.0)}s blended)",
         )
-        publishTrack(incoming, isPlaying = !paused, positionUs = handoverUs)
+        publishTrack(incoming, isPlaying = !paused, positionUs = handoverUs.coerceAtLeast(0L))
         incomingSourceFrames = 0.0
         val announced = displaySwitched
         endBlend()
@@ -2508,12 +2535,13 @@ class DesktopPlaybackEngine internal constructor(
             bufferBytes = direct?.bufferBytes ?: sink.bufferBytes,
             speedChanged = playbackSpeed != 1f || track?.tempo != null,
             mixing = blendActive,
-            balanceChanged = equalizerBalance != 0f,
+            // The balance is the equalizer's own trim: it does nothing while that is off.
+            balanceChanged = equalizerEnabled && !pure && equalizerBalance != 0f,
             measuredPcm = measured,
-            equalizerEnabled = equalizerEnabled,
-            skipSilence = skipSilenceEnabled,
+            equalizerEnabled = equalizerEnabled && !pure,
+            skipSilence = skipSilenceEnabled && !pure,
             // As the processor itself decides: Atmos streams are never widened.
-            spatialAudio = spatialEnabled && track?.stream?.isDolbyAtmos != true,
+            spatialAudio = spatialEnabled && !pure && track?.stream?.isDolbyAtmos != true,
             levelingDb = track?.levelDb(),
             appVolume = volume,
         )

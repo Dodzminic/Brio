@@ -21,6 +21,7 @@ internal object DesktopAudioDevices {
 
     /** Follows whatever the system calls the default. */
     const val SYSTEM_DEFAULT = ""
+    private const val KEY_DEVICE = "audio_output_device"
 
     private val _selected = MutableStateFlow(DesktopPersistence().string(KEY_DEVICE))
 
@@ -28,17 +29,83 @@ internal object DesktopAudioDevices {
     val selected: StateFlow<String> = _selected
 
     private const val EXCLUSIVE = "wasapi_exclusive"
-    private val _exclusive = MutableStateFlow(DesktopPlatform.isWindows && DesktopPersistence().boolean(EXCLUSIVE, false))
+    private const val BUFFER = "audio_buffer_mode"
+    private const val BUFFER_CUSTOM = "audio_buffer_custom_ms"
+    private const val PER_DEVICE = "audio_device_settings"
+
+    /** Settings a chosen device was given of its own; the general ones serve every other. */
+    private val perDevice = LinkedHashMap(OutputDeviceSettings.decode(DesktopPersistence().string(PER_DEVICE)))
+
+    private val _exclusive = MutableStateFlow(exclusiveFor(_selected.value))
+
+    /** The listener's own choice for the selected device; see [wantsExclusive] for what is asked of it. */
     val exclusive: StateFlow<Boolean> = _exclusive
+
+    private val _buffer = MutableStateFlow(bufferFor(_selected.value))
+    val buffer: StateFlow<OutputBuffer> = _buffer
+
+    private val _customBufferMs = MutableStateFlow(customFor(_selected.value))
+    val customBufferMs: StateFlow<Int> = _customBufferMs
+
+    /** Whether the output is asked for exclusively: by the listener's setting, or by Pure Mode over it. */
+    val wantsExclusive: Boolean
+        get() = DesktopPlatform.isWindows && (_exclusive.value || DesktopPureMode.active.value)
+
+    /** The buffer length to open the output with, in ms; 0 for the output mode's own. */
+    val bufferMs: Int get() = bufferMillis(_buffer.value, _customBufferMs.value)
+
+    private fun exclusiveFor(id: String): Boolean =
+        DesktopPlatform.isWindows && (settingsFor(id)?.exclusive ?: DesktopPersistence().boolean(EXCLUSIVE, false))
+
+    private fun bufferFor(id: String): OutputBuffer = settingsFor(id)?.buffer
+        ?: DesktopPersistence().string(BUFFER).let { name -> OutputBuffer.entries.firstOrNull { it.name == name } }
+        ?: OutputBuffer.AUTOMATIC
+
+    private fun customFor(id: String): Int = settingsFor(id)?.customMs
+        ?: DesktopPersistence().string(BUFFER_CUSTOM).toIntOrNull()?.coerceIn(OutputDeviceSettings.MIN_MS, OutputDeviceSettings.MAX_MS)
+        ?: OutputDeviceSettings.DEFAULT_CUSTOM_MS
+
+    private fun settingsFor(id: String): OutputDeviceSettings? =
+        if (id == SYSTEM_DEFAULT) null else synchronized(perDevice) { perDevice[id] }
+
+    /** Saves to the selected device, or to the general settings while the system default is chosen. */
+    private fun save(general: DesktopPersistence.() -> Unit, own: OutputDeviceSettings.() -> OutputDeviceSettings) {
+        val id = _selected.value
+        if (id == SYSTEM_DEFAULT) {
+            DesktopPersistence().general()
+            return
+        }
+        val text = synchronized(perDevice) {
+            val updated = (perDevice.remove(id) ?: OutputDeviceSettings()).own()
+            perDevice[id] = updated // last, so the longest unused is the one dropped
+            OutputDeviceSettings.encode(perDevice)
+        }
+        DesktopPersistence().saveString(PER_DEVICE, text)
+    }
 
     fun setExclusive(enabled: Boolean) {
         if (!DesktopPlatform.isWindows) return
-        DesktopPersistence().saveBoolean(EXCLUSIVE, enabled)
+        save({ saveBoolean(EXCLUSIVE, enabled) }) { copy(exclusive = enabled) }
         _exclusive.value = enabled
+    }
+
+    fun setBuffer(mode: OutputBuffer) {
+        save({ saveString(BUFFER, mode.name) }) { copy(buffer = mode) }
+        _buffer.value = mode
+    }
+
+    fun setCustomBufferMs(ms: Int) {
+        val wanted = ms.coerceIn(OutputDeviceSettings.MIN_MS, OutputDeviceSettings.MAX_MS)
+        save({ saveString(BUFFER_CUSTOM, wanted.toString()) }) { copy(customMs = wanted) }
+        _customBufferMs.value = wanted
     }
 
     fun select(id: String) {
         DesktopPersistence().saveString(KEY_DEVICE, id)
+        // Before the selection itself, which is what makes the engine reopen the output.
+        _exclusive.value = exclusiveFor(id)
+        _customBufferMs.value = customFor(id)
+        _buffer.value = bufferFor(id)
         _selected.value = id
     }
 
@@ -106,6 +173,4 @@ internal object DesktopAudioDevices {
         // showing a raw endpoint id.
         return available().firstOrNull { it.id == stored }?.name ?: default
     }
-
-    private const val KEY_DEVICE = "audio_output_device"
 }

@@ -37,7 +37,7 @@ internal object DesktopHardwareSounds {
     fun play(sound: HardwareSound) {
         if (!DesktopHardwareMode.soundEffects.value) return
         // Exclusive output belongs to the music alone.
-        if (DesktopAudioDevices.exclusive.value) return
+        if (DesktopAudioDevices.wantsExclusive || DesktopPureMode.active.value) return
         scope.launch {
             runCatching {
                 val level = DesktopHardwareMode.soundLevel.value

@@ -17,7 +17,8 @@ internal object DesktopWindowsAudio {
                 .isSuccess
     }
 
-    fun open(device: String, format: DesktopPcmFormat, exclusive: Boolean): Result<Int> = runCatching {
+    /** [bufferMs] is the length asked for; 0 leaves it to the output mode's own. */
+    fun open(device: String, format: DesktopPcmFormat, exclusive: Boolean, bufferMs: Int = 0): Result<Int> = runCatching {
         check(available) { "native Windows audio is unavailable" }
         val bytes = nativeOpen(
             device,
@@ -26,6 +27,7 @@ internal object DesktopWindowsAudio {
             format.bytesPerSample,
             format.isFloat,
             exclusive,
+            bufferMs,
         )
         check(bytes > 0) { nativeLastError().ifBlank { "WASAPI could not open the audio endpoint" } }
         bytes
@@ -77,6 +79,76 @@ internal object DesktopWindowsAudio {
         ).takeIf { it.sampleRateHz > 0 && it.bits > 0 }
     }
 
+    /** Why the last request for exclusive output went to the shared mixer. Never blocks. */
+    fun exclusiveRefusal(): ExclusiveRefusal? =
+        if (available) ExclusiveRefusal.of(nativeExclusiveRefusal()) else null
+
+    /** Whether the library is there, which a test needs to know before it asks about real devices. */
+    val isAvailable: Boolean get() = available
+
+    /** What a driver says it takes in exclusive stereo. Reported, not proven by playing it. */
+    data class Capabilities(
+        /** Set when the device could not be asked properly: in use, not allowed, or no answer. */
+        val problem: ExclusiveRefusal?,
+        val mixRateHz: Int?,
+        val mixChannels: Int?,
+        /** The bit depths taken at each rate; "32-bit float" last. Rates it refuses are absent. */
+        val formats: Map<Int, List<String>>,
+    )
+
+    /**
+     * Asks the driver of [device] (blank for the default) about every rate worth asking for. Uses a
+     * client of its own that is never started, so what is playing is not touched, but drivers can
+     * be slow to answer: call it off the UI thread.
+     */
+    fun probe(device: String): Capabilities? {
+        if (!available) return null
+        val values = nativeProbe(device, PROBE_RATES) ?: return null
+        return Capabilities(
+            problem = ExclusiveRefusal.of(values[0]),
+            mixRateHz = values[1].takeIf { it > 0 },
+            mixChannels = values[2].takeIf { it > 0 },
+            formats = PROBE_RATES.withIndex()
+                .associate { (at, rate) -> rate to depthsOf(values[3 + at]) }
+                .filterValues { it.isNotEmpty() },
+        )
+    }
+
+    /** What Windows knows about a device; null fields are what it would not say. */
+    data class Details(
+        val id: String,
+        val name: String?,
+        val adapter: String?,
+        val bus: String?,
+        val maker: String?,
+        val driverProvider: String?,
+        val driverVersion: String?,
+        /** Whether the device turns itself down; false means Windows does it, in shared mode only. */
+        val hardwareVolume: Boolean?,
+        val volumePercent: Int?,
+        val muted: Boolean?,
+    )
+
+    /** Reads [device]'s own details, blank for the default. Quick, but not for the audio thread. */
+    fun details(device: String): Details? {
+        if (!available) return null
+        val v = nativeDetails(device)
+        fun at(i: Int) = v.getOrNull(i)?.trim()?.takeIf(String::isNotEmpty)
+        return Details(
+            at(9) ?: return null, at(0), at(1), at(2), at(3), at(4), at(5),
+            at(6)?.let { it == "1" }, at(7)?.toIntOrNull(), at(8)?.let { it == "1" },
+        )
+    }
+
+    internal fun depthsOf(mask: Int): List<String> = buildList {
+        if (mask and 1 != 0) add("16-bit")
+        if (mask and 6 != 0) add("24-bit")
+        if (mask and 8 != 0) add("32-bit")
+        if (mask and 16 != 0) add("32-bit float")
+    }
+
+    private val PROBE_RATES = intArrayOf(44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000, 705_600, 768_000)
+
     data class DeviceFormat(
         val sampleRateHz: Int,
         val bits: Int,
@@ -115,8 +187,12 @@ internal object DesktopWindowsAudio {
         bytesPerSample: Int,
         floatingPoint: Boolean,
         exclusive: Boolean,
+        bufferMs: Int,
     ): Int
 
+    @JvmStatic private external fun nativeExclusiveRefusal(): Int
+    @JvmStatic private external fun nativeDetails(device: String): Array<String>
+    @JvmStatic private external fun nativeProbe(device: String, rates: IntArray): IntArray?
     @JvmStatic private external fun nativeDevices(): Array<String>
     @JvmStatic private external fun nativeDeviceBus(): String
     @JvmStatic private external fun nativeWrite(samples: FloatArray, count: Int, gain: Float): Int

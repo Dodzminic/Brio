@@ -15,7 +15,18 @@ internal open class DesktopAudioSink {
         protected set
 
     /** What the listener asks for now, which the open line may not be yet. */
-    open val wantsExclusive: Boolean get() = DesktopAudioDevices.exclusive.value
+    open val wantsExclusive: Boolean get() = DesktopAudioDevices.wantsExclusive
+
+    /** The buffer length asked for now, and the one the line was opened with, in ms. */
+    open val wantedBufferMs: Int get() = DesktopAudioDevices.bufferMs
+    @Volatile private var openedBufferMs = 0
+
+    /** Whether the output's own settings changed since the line was opened, so it has to be opened again. */
+    val settingsChanged: Boolean get() = requestedExclusive != wantsExclusive || openedBufferMs != wantedBufferMs
+
+    /** Why exclusive output was asked for and is not in use; null when it is, or was not asked for. */
+    val exclusiveRefusal: ExclusiveRefusal?
+        get() = if (windowsOutput && requestedExclusive) DesktopWindowsAudio.exclusiveRefusal() else null
 
     private var windowsBufferBytes = 0
 
@@ -56,7 +67,7 @@ internal open class DesktopAudioSink {
 
     /** Whether the live line already belongs to the choice currently shown in the player. */
     open fun isUsingSelection(id: String): Boolean =
-        isOpen && openedForSelection == id && requestedExclusive == wantsExclusive
+        isOpen && openedForSelection == id && !settingsChanged
 
     /** The last frame handed to the device: where a join or a stop has to start from. */
     private var lastFrame = FloatArray(0)
@@ -91,8 +102,9 @@ internal open class DesktopAudioSink {
         joinOffset = null
         val selectedDevice = DesktopAudioDevices.selected.value
         requestedExclusive = wantsExclusive
+        openedBufferMs = wantedBufferMs
         if (DesktopPlatform.isWindows) {
-            val native = DesktopWindowsAudio.open(selectedDevice, requested, requestedExclusive)
+            val native = DesktopWindowsAudio.open(selectedDevice, requested, requestedExclusive, openedBufferMs)
             if (native.isSuccess) {
                 val previous = line
                 line = null
@@ -107,7 +119,9 @@ internal open class DesktopAudioSink {
                 closeLine(previous)
                 DesktopTrackLog.log(
                     "audio output opened: ${deviceName ?: "Windows system default"} · " +
-                        "${requested.sampleRate} Hz · ${requested.channels} ch · ${outputApi(deviceFormat)}",
+                        "${requested.sampleRate} Hz · ${requested.channels} ch · ${outputApi(deviceFormat)}" +
+                        (exclusiveRefusal?.let { " (${it.reason})" } ?: "") +
+                        (if (openedBufferMs > 0) " · buffer $openedBufferMs ms asked" else ""),
                 )
                 return@runCatching requested
             }
@@ -153,7 +167,8 @@ internal open class DesktopAudioSink {
         }
         try {
             // Roughly a fifth of a second in the device's hands.
-            opened.open(accepted.toAudioFormat(), accepted.byteRate / 5)
+            val bytes = if (openedBufferMs > 0) accepted.byteRate / 1000 * openedBufferMs else accepted.byteRate / 5
+            opened.open(accepted.toAudioFormat(), bytes / accepted.frameBytes * accepted.frameBytes)
             opened.start()
         } catch (failure: Throwable) {
             runCatching { opened.close() }

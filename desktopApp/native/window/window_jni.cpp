@@ -5,7 +5,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <audioclient.h>
+#include <cfgmgr32.h>
+#include <devicetopology.h>
+#include <devpropdef.h>
 #include <dwmapi.h>
+#include <endpointvolume.h>
 // MSVC does not pull in DEFINE_PROPERTYKEY on its own; MinGW does.
 #include <propkeydef.h>
 #include <functiondiscoverykeys_devpkey.h>
@@ -446,6 +450,14 @@ UINT32 g_audio_bytes_per_sample = 0;
 bool g_audio_float = false;
 bool g_want_exclusive = false;
 bool g_audio_exclusive = false;
+// The buffer length asked for, in ms; 0 leaves it to Brio's own values.
+int g_buffer_ms = 0;
+constexpr int kExclusiveBufferMs = 100;
+// 200 ms keeps network/decoder jitter away from the device without making controls sluggish.
+constexpr int kSharedBufferMs = 200;
+// Why the last request for exclusive output went to the shared mixer; Kotlin mirrors these numbers.
+enum Refusal { REFUSED_NONE = 0, REFUSED_CHANNELS, REFUSED_FORMAT, REFUSED_IN_USE, REFUSED_NOT_ALLOWED, REFUSED_STALLED, REFUSED_OTHER };
+std::atomic<int> g_exclusive_refusal{REFUSED_NONE};
 brio::Pcm g_wire{};
 // Whether playback wants the stream running — independent of there being a client right now.
 bool g_audio_started = false;
@@ -755,37 +767,99 @@ bool activate_locked(IMMDevice* device) {
     return true;
 }
 
+int refusal_for(HRESULT status) {
+    switch (status) {
+        case AUDCLNT_E_DEVICE_IN_USE: return REFUSED_IN_USE;
+        case AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED: return REFUSED_NOT_ALLOWED;
+        case S_FALSE:
+        case AUDCLNT_E_UNSUPPORTED_FORMAT: return REFUSED_FORMAT;
+        default: return REFUSED_OTHER;
+    }
+}
+
+/** Asks [client] whether the device takes stereo [pcm] at [rate] in exclusive mode; [wave] is the form it accepts. */
+HRESULT exclusive_supports(IAudioClient* client, int rate, brio::Pcm pcm, WAVEFORMATEXTENSIBLE& wave) {
+    wave = {};
+    auto& fmt = wave.Format;
+    fmt.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
+    fmt.nChannels = 2;
+    fmt.nSamplesPerSec = rate;
+    fmt.wBitsPerSample = static_cast<WORD>(pcm.bytes * 8);
+    fmt.nBlockAlign = static_cast<WORD>(2 * pcm.bytes);
+    fmt.nAvgBytesPerSec = fmt.nSamplesPerSec * fmt.nBlockAlign;
+    fmt.cbSize = sizeof(wave) - sizeof(fmt);
+    wave.Samples.wValidBitsPerSample = static_cast<WORD>(pcm.bits);
+    wave.dwChannelMask = 3; // front left and front right
+    const WORD tag = pcm.floating ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM;
+    wave.SubFormat = GUID{tag, 0, 0x0010, {0x80,0,0,0xaa,0,0x38,0x9b,0x71}};
+    HRESULT status = client->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &fmt, nullptr);
+    // Some stereo drivers only accept the short WAVEFORMATEX form.
+    if (status != S_OK && pcm.bits == pcm.bytes * 8) {
+        fmt.wFormatTag = tag;
+        fmt.cbSize = 0;
+        const HRESULT brief = client->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &fmt, nullptr);
+        if (brief == S_OK) status = brief;
+    }
+    return status;
+}
+
+HRESULT initialize_exclusive_buffer(const WAVEFORMATEXTENSIBLE& wave, REFERENCE_TIME length) {
+    return g_audio_client->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, 0, length, 0, &wave.Format, nullptr);
+}
+
+/** A client that failed to initialize cannot be tried again; this is a new one on the same device. */
+bool fresh_client_locked(IMMDevice* device) {
+    if (g_audio_client != nullptr) {
+        g_audio_client->Release();
+        g_audio_client = nullptr;
+    }
+    return activate_locked(device);
+}
+
 // Exclusive push mode uses the same padding-driven writer as shared mode. Never allow
 // auto-conversion here. Negotiate at the decoder's rate or let the shared mixer handle it.
 bool initialize_exclusive_locked(IMMDevice* device) {
-    if (g_audio_channels != 2 || !activate_locked(device)) return false;
+    if (g_audio_channels != 2) {
+        g_exclusive_refusal = REFUSED_CHANNELS;
+        return false;
+    }
+    if (!activate_locked(device)) {
+        g_exclusive_refusal = REFUSED_OTHER;
+        return false;
+    }
     WAVEFORMATEXTENSIBLE wave{};
+    HRESULT answer = S_FALSE;
     const bool supported = brio::choose_pcm(g_audio_float, [&](brio::Pcm pcm) {
-        auto& fmt = wave.Format;
-        fmt.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
-        fmt.nChannels = 2;
-        fmt.nSamplesPerSec = g_audio_rate;
-        fmt.wBitsPerSample = static_cast<WORD>(pcm.bytes * 8);
-        fmt.nBlockAlign = static_cast<WORD>(2 * pcm.bytes);
-        fmt.nAvgBytesPerSec = fmt.nSamplesPerSec * fmt.nBlockAlign;
-        fmt.cbSize = sizeof(wave) - sizeof(fmt);
-        wave.Samples.wValidBitsPerSample = static_cast<WORD>(pcm.bits);
-        wave.dwChannelMask = 3; // front left and front right
-        const WORD tag = pcm.floating ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM;
-        wave.SubFormat = GUID{tag, 0, 0x0010, {0x80,0,0,0xaa,0,0x38,0x9b,0x71}};
-        if (g_audio_client->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &fmt, nullptr) != S_OK) {
-            // Some stereo drivers only accept the short WAVEFORMATEX form.
-            if (pcm.bits != pcm.bytes * 8) return false;
-            fmt.wFormatTag = tag;
-            fmt.cbSize = 0;
-            if (g_audio_client->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &fmt, nullptr) != S_OK) return false;
+        const HRESULT status = exclusive_supports(g_audio_client, g_audio_rate, pcm, wave);
+        if (status == S_OK) {
+            g_wire = pcm;
+            return true;
         }
-        g_wire = pcm;
-        return true;
+        // "In use" or "not allowed" says more than the plain "no" the other formats may get.
+        if (refusal_for(status) != REFUSED_FORMAT) answer = status;
+        return false;
     });
-    if (!supported) return false;
-    return SUCCEEDED(g_audio_client->Initialize(
-        AUDCLNT_SHAREMODE_EXCLUSIVE, 0, 1'000'000, 0, &wave.Format, nullptr));
+    if (!supported) {
+        g_exclusive_refusal = refusal_for(answer);
+        return false;
+    }
+    const auto length = [](int ms) { return static_cast<REFERENCE_TIME>(ms) * 10'000; };
+    const int wanted = g_buffer_ms > 0 ? g_buffer_ms : kExclusiveBufferMs;
+    HRESULT status = initialize_exclusive_buffer(wave, length(wanted));
+    if (status == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
+        // The driver says which length fits; ask again for exactly that one.
+        UINT32 frames = 0;
+        if (SUCCEEDED(g_audio_client->GetBufferSize(&frames)) && frames > 0 && fresh_client_locked(device)) {
+            status = initialize_exclusive_buffer(
+                wave, static_cast<REFERENCE_TIME>(10'000'000.0 * frames / g_audio_rate + 0.5));
+        }
+    }
+    if (FAILED(status) && wanted != kExclusiveBufferMs && refusal_for(status) == REFUSED_OTHER && fresh_client_locked(device)) {
+        // A length the driver cannot do must not cost the listener exclusive output.
+        status = initialize_exclusive_buffer(wave, length(kExclusiveBufferMs));
+    }
+    if (FAILED(status)) g_exclusive_refusal = refusal_for(status);
+    return SUCCEEDED(status);
 }
 
 bool initialize_shared_locked(IMMDevice* device) {
@@ -806,9 +880,9 @@ bool initialize_shared_locked(IMMDevice* device) {
 #define AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY 0x08000000
 #endif
     const DWORD flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-    // 200 ms keeps network/decoder jitter away from the device without making controls sluggish.
+    const int wanted = g_buffer_ms > 0 ? g_buffer_ms : kSharedBufferMs;
     HRESULT status = g_audio_client->Initialize(
-        AUDCLNT_SHAREMODE_SHARED, flags, 2'000'000, 0, &format, nullptr);
+        AUDCLNT_SHAREMODE_SHARED, flags, static_cast<REFERENCE_TIME>(wanted) * 10'000, 0, &format, nullptr);
     if (FAILED(status)) {
         set_audio_error(L"Starting WASAPI shared mode", status);
         release_client_locked();
@@ -850,7 +924,11 @@ bool start_format_locked(IMMDevice* device, bool exclusive) {
 
 bool start_client_locked(IMMDevice* device) {
     if (g_want_exclusive) {
-        if (start_format_locked(device, true)) return true;
+        if (start_format_locked(device, true)) {
+            g_exclusive_refusal = REFUSED_NONE;
+            return true;
+        }
+        if (g_exclusive_refusal == REFUSED_NONE) g_exclusive_refusal = REFUSED_OTHER;
         // An IAudioClient cannot be initialized twice, even after a failed attempt.
         release_client_locked();
     }
@@ -921,7 +999,7 @@ void stream_died_locked(std::unique_lock<std::mutex>& guard, int& deaths) {
     }
 }
 
-int open_audio(const std::wstring& wanted, int sample_rate, int channels, int bytes_per_sample, bool floating, bool exclusive) {
+int open_audio(const std::wstring& wanted, int sample_rate, int channels, int bytes_per_sample, bool floating, bool exclusive, int buffer_ms) {
     std::lock_guard<std::mutex> guard(g_audio_mutex);
     release_audio_locked();
     g_audio_error.clear();
@@ -943,6 +1021,8 @@ int open_audio(const std::wstring& wanted, int sample_rate, int channels, int by
     g_audio_bytes_per_sample = static_cast<UINT32>(bytes_per_sample);
     g_audio_float = floating;
     g_want_exclusive = exclusive;
+    g_exclusive_refusal = REFUSED_NONE;
+    g_buffer_ms = std::clamp(buffer_ms, 0, 1000);
     g_audio_started = true;
     const bool opened = start_client_locked(device);
     device->Release();
@@ -1012,6 +1092,7 @@ int write_audio(const float* samples, int sample_count, float gain) {
                     g_audio_reroute = true;
                     return -1;
                 }
+                g_exclusive_refusal = REFUSED_STALLED;
                 g_want_exclusive = false;
                 g_audio_rebuild = true;
                 g_audio_reroute = true;
@@ -1072,6 +1153,45 @@ int write_audio(const float* samples, int sample_count, float gain) {
     }
     if (frame_at != total_frames) return -1;
     return static_cast<int>(frame_at * g_audio_channels * g_wire.bytes);
+}
+
+/** The device node behind [endpoint], as Windows' device tree names it; blank when there is none to find. */
+std::wstring device_instance(IMMDevice* endpoint) {
+    IDeviceTopology* topology = nullptr;
+    if (FAILED(endpoint->Activate(__uuidof(IDeviceTopology), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&topology))) ||
+        topology == nullptr) return L"";
+    std::wstring path;
+    IConnector* connector = nullptr;
+    if (SUCCEEDED(topology->GetConnector(0, &connector)) && connector != nullptr) {
+        LPWSTR id = nullptr;
+        if (SUCCEEDED(connector->GetDeviceIdConnectedTo(&id)) && id != nullptr) {
+            path = id;
+            CoTaskMemFree(id);
+        }
+        connector->Release();
+    }
+    topology->Release();
+    // "{2}.\\?\usb#vid_…": the interface path follows the first dot.
+    const size_t at = path.find(L"\\\\?\\");
+    if (at == std::wstring::npos) return L"";
+    path = path.substr(at);
+    static const DEVPROPKEY instance_key = {
+        {0x78c34fc8, 0x104a, 0x4aca, {0x9e, 0xa4, 0x52, 0x4d, 0x52, 0x99, 0x6e, 0x57}}, 256};
+    wchar_t value[MAX_DEVICE_ID_LEN + 1] = {};
+    ULONG size = sizeof(value) - sizeof(wchar_t);
+    DEVPROPTYPE type = 0;
+    if (CM_Get_Device_Interface_PropertyW(path.c_str(), &instance_key, &type,
+            reinterpret_cast<PBYTE>(value), &size, 0) != CR_SUCCESS) return L"";
+    return value;
+}
+
+std::wstring node_string(DEVINST node, const DEVPROPKEY& key) {
+    wchar_t value[512] = {};
+    ULONG size = sizeof(value) - sizeof(wchar_t);
+    DEVPROPTYPE type = 0;
+    if (CM_Get_DevNode_PropertyW(node, &key, &type, reinterpret_cast<PBYTE>(value), &size, 0) != CR_SUCCESS ||
+        type != DEVPROP_TYPE_STRING) return L"";
+    return value;
 }
 
 jobjectArray list_devices(JNIEnv* env) {
@@ -1207,7 +1327,8 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeOpen(
     jint channels,
     jint bytes_per_sample,
     jboolean floating,
-    jboolean exclusive) {
+    jboolean exclusive,
+    jint buffer_ms) {
     if (g_vm == nullptr) env->GetJavaVM(&g_vm);
     const jchar* chars = env->GetStringChars(device, nullptr);
     const jsize length = env->GetStringLength(device);
@@ -1219,7 +1340,8 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeOpen(
         static_cast<int>(channels),
         static_cast<int>(bytes_per_sample),
         floating == JNI_TRUE,
-        exclusive == JNI_TRUE));
+        exclusive == JNI_TRUE,
+        static_cast<int>(buffer_ms)));
 }
 
 JNIEXPORT jobjectArray JNICALL
@@ -1265,6 +1387,131 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeDeviceFormat(JNIEnv* e
     }
     jintArray result = env->NewIntArray(6);
     if (result != nullptr) env->SetIntArrayRegion(result, 0, 6, values);
+    return result;
+}
+
+/** Why exclusive output was not used for the open stream; see [Refusal]. Never locks. */
+JNIEXPORT jint JNICALL
+Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeExclusiveRefusal(JNIEnv*, jclass) {
+    return static_cast<jint>(g_exclusive_refusal.load());
+}
+
+/**
+ * What the driver says it takes in exclusive stereo: a status (0 answered, else a [Refusal]), the
+ * Windows mix rate and channel count, then for each asked rate a bit per format (1 = 16-bit,
+ * 2 = 24 packed, 4 = 24 in 32, 8 = 32, 16 = float). Asked on a client of its own that is never
+ * started, so nothing playing is touched.
+ */
+JNIEXPORT jintArray JNICALL
+Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeProbe(JNIEnv* env, jclass, jstring device, jintArray rates) {
+    const jchar* chars = env->GetStringChars(device, nullptr);
+    std::wstring wanted(reinterpret_cast<const wchar_t*>(chars), static_cast<size_t>(env->GetStringLength(device)));
+    env->ReleaseStringChars(device, chars);
+    std::vector<jint> asked(static_cast<size_t>(env->GetArrayLength(rates)));
+    env->GetIntArrayRegion(rates, 0, static_cast<jsize>(asked.size()), asked.data());
+    std::vector<jint> values(3 + asked.size(), 0);
+    values[0] = REFUSED_OTHER;
+    ComScope com;
+    IMMDevice* endpoint = nullptr;
+    if (com.ready()) {
+        std::lock_guard<std::mutex> guard(g_audio_mutex);
+        endpoint = resolve_device_locked(wanted);
+    }
+    IAudioClient* client = nullptr;
+    if (endpoint != nullptr) {
+        endpoint->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&client));
+        endpoint->Release();
+    }
+    if (client != nullptr) {
+        WAVEFORMATEX* mix = nullptr;
+        if (SUCCEEDED(client->GetMixFormat(&mix)) && mix != nullptr) {
+            values[1] = static_cast<jint>(mix->nSamplesPerSec);
+            values[2] = mix->nChannels;
+            CoTaskMemFree(mix);
+        }
+        const brio::Pcm formats[] = {{2, 16, false}, {3, 24, false}, {4, 24, false}, {4, 32, false}, {4, 32, true}};
+        values[0] = REFUSED_NONE;
+        for (size_t r = 0; r < asked.size(); ++r) {
+            for (int f = 0; f < 5; ++f) {
+                WAVEFORMATEXTENSIBLE wave{};
+                const HRESULT status = exclusive_supports(client, asked[r], formats[f], wave);
+                if (status == S_OK) values[3 + r] |= 1 << f;
+                else if (refusal_for(status) == REFUSED_IN_USE || refusal_for(status) == REFUSED_NOT_ALLOWED) {
+                    values[0] = refusal_for(status);
+                }
+            }
+        }
+        client->Release();
+    }
+    jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
+    if (result != nullptr) env->SetIntArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
+    return result;
+}
+
+/**
+ * What Windows knows about a device, in a fixed order, blank where it does not say: name, adapter,
+ * bus, maker, driver provider, driver version, hardware volume ("1"/"0"), Windows' volume in percent,
+ * muted ("1"/"0") and the endpoint's id.
+ */
+JNIEXPORT jobjectArray JNICALL
+Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeDetails(JNIEnv* env, jclass, jstring device) {
+    const jchar* chars = env->GetStringChars(device, nullptr);
+    std::wstring wanted(reinterpret_cast<const wchar_t*>(chars), static_cast<size_t>(env->GetStringLength(device)));
+    env->ReleaseStringChars(device, chars);
+    std::vector<std::wstring> values(10);
+    ComScope com;
+    IMMDevice* endpoint = nullptr;
+    if (com.ready()) {
+        std::lock_guard<std::mutex> guard(g_audio_mutex);
+        endpoint = resolve_device_locked(wanted);
+    }
+    if (endpoint != nullptr) {
+        static const PROPERTYKEY adapter_key = {
+            {0x026e516e, 0xb814, 0x414b, {0x83, 0xcd, 0x85, 0x6d, 0x6f, 0xef, 0x48, 0x22}}, 2};
+        static const PROPERTYKEY bus_key = {
+            {0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 24};
+        static const DEVPROPKEY maker_key = {
+            {0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 13};
+        static const DEVPROPKEY version_key = {
+            {0xa8b865dd, 0x2e3d, 0x4094, {0xad, 0x97, 0xe5, 0x93, 0xa7, 0x0c, 0x75, 0xd6}}, 3};
+        static const DEVPROPKEY provider_key = {
+            {0xa8b865dd, 0x2e3d, 0x4094, {0xad, 0x97, 0xe5, 0x93, 0xa7, 0x0c, 0x75, 0xd6}}, 9};
+        values[0] = property_string(endpoint, PKEY_Device_FriendlyName);
+        values[1] = property_string(endpoint, adapter_key);
+        values[2] = property_string(endpoint, bus_key);
+        std::wstring instance = device_instance(endpoint);
+        DEVINST node = 0;
+        if (!instance.empty() && CM_Locate_DevNodeW(&node, instance.data(), CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS) {
+            values[3] = node_string(node, maker_key);
+            values[4] = node_string(node, provider_key);
+            values[5] = node_string(node, version_key);
+        }
+        IAudioEndpointVolume* volume = nullptr;
+        if (SUCCEEDED(endpoint->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                reinterpret_cast<void**>(&volume))) && volume != nullptr) {
+            DWORD support = 0;
+            float level = 0;
+            BOOL muted = FALSE;
+            if (SUCCEEDED(volume->QueryHardwareSupport(&support))) {
+                values[6] = (support & ENDPOINT_HARDWARE_SUPPORT_VOLUME) ? L"1" : L"0";
+            }
+            if (SUCCEEDED(volume->GetMasterVolumeLevelScalar(&level))) {
+                // Hundredths by hand: a decimal comma must not reach the reader.
+                values[7] = std::to_wstring(static_cast<int>(level * 100.0f + 0.5f));
+            }
+            if (SUCCEEDED(volume->GetMute(&muted))) values[8] = muted ? L"1" : L"0";
+            volume->Release();
+        }
+        values[9] = endpoint_id(endpoint);
+        endpoint->Release();
+    }
+    jobjectArray result = env->NewObjectArray(static_cast<jsize>(values.size()), env->FindClass("java/lang/String"), nullptr);
+    for (size_t index = 0; index < values.size(); ++index) {
+        jstring value = env->NewString(
+            reinterpret_cast<const jchar*>(values[index].c_str()), static_cast<jsize>(values[index].size()));
+        env->SetObjectArrayElement(result, static_cast<jsize>(index), value);
+        env->DeleteLocalRef(value);
+    }
     return result;
 }
 
