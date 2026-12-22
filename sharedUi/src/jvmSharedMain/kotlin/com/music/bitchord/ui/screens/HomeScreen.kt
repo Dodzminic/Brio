@@ -854,7 +854,7 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
     }
 }
 @Composable
-internal fun localizeShelfTitle(title: String): String {
+fun localizeShelfTitle(title: String): String {
     val trimmed = title.trim()
     return when {
         trimmed.equals("Recents", ignoreCase = true) ||
@@ -961,7 +961,7 @@ internal fun localizeShelfTitle(title: String): String {
     }
 }
 @Composable
-internal fun localizeShelfSubtitle(subtitle: String): String {
+fun localizeShelfSubtitle(subtitle: String): String {
     val trimmed = subtitle.trim()
     return when {
         trimmed.equals("TOP TUNES RIGHT NOW", ignoreCase = true) ||
@@ -982,7 +982,7 @@ internal fun localizeShelfSubtitle(subtitle: String): String {
 }
 
 @Composable
-internal fun localizeCardSubtitle(subtitle: String): String {
+fun localizeCardSubtitle(subtitle: String): String {
     if (subtitle.isBlank()) return subtitle
     val delimiter = " • "
     val parts = subtitle.split(delimiter)

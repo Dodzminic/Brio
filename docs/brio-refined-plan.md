@@ -1,6 +1,6 @@
 # BRIO Refined: technical plan
 
-Status: **waiting for the owner's approval. No code changed.** Audited at `a772c76d` (v1.22.10).
+Status: **approved by the owner; being built on `brio-refined`.** Audited at `a772c76d` (v1.22.10).
 Paths are under `desktopApp/src/main/kotlin/com/music/bitchord/desktop/` unless stated.
 
 ## 1. What the audit found

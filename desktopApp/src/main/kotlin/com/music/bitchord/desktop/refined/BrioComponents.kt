@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -207,6 +208,7 @@ internal fun BrioSearchField(
             .onFocusChanged { focused = it.isFocused; onFocusChanged(it.isFocused) }
             .onPreviewKeyEvent { event ->
                 when {
+                    event.key == Key.DirectionDown -> event.type == KeyEventType.KeyDown && focusManager.moveFocus(FocusDirection.Down)
                     event.key != Key.Enter && event.key != Key.NumPadEnter && event.key != Key.Escape -> false
                     event.type != KeyEventType.KeyDown -> true
                     event.key == Key.Escape -> { focusManager.clearFocus(); true }

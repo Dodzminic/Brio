@@ -68,6 +68,9 @@ internal object DesktopArtworkCache {
         Thread({ runCatching { listed().forEach { Files.deleteIfExists(it) } } }, "artwork-clear").apply { isDaemon = true }.start()
     }
 
+    /** [url] if it is already decoded, for a cover that can be drawn at once. */
+    fun cached(url: String?): ImageBitmap? = url?.let(images::get)
+
     suspend fun load(url: String?): ImageBitmap? {
         if (url.isNullOrBlank()) return null
         images.get(url)?.let { return it }

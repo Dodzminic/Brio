@@ -3,11 +3,20 @@ package com.music.bitchord.desktop
 import com.music.bitchord.ui.components.brioVerticalScroll
 import com.music.bitchord.desktop.refined.BrioTokens
 import com.music.bitchord.desktop.refined.LocalBrioTokens
+import com.music.bitchord.desktop.refined.LocalPlaying
 import com.music.bitchord.desktop.refined.RefinedAtmosphere
+import com.music.bitchord.desktop.refined.RefinedCategory
+import com.music.bitchord.desktop.refined.RefinedExplore
+import com.music.bitchord.desktop.refined.RefinedHome
+import com.music.bitchord.desktop.refined.RefinedHomeArgs
+import com.music.bitchord.desktop.refined.RefinedRadio
+import com.music.bitchord.desktop.refined.RefinedSearch
+import com.music.bitchord.desktop.refined.RefinedSearchArgs
 import com.music.bitchord.desktop.refined.RefinedSidebar
 import com.music.bitchord.desktop.refined.RefinedSidebarArgs
 import com.music.bitchord.desktop.refined.RefinedTopBar
 import com.music.bitchord.desktop.refined.RefinedTopBarArgs
+import com.music.bitchord.desktop.refined.TrackActions
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -3181,6 +3190,51 @@ fun BitChordDesktopApp() {
         goTo(entry)
     }
 
+    /** Plays something search turned up, and keeps it among the recent searches. */
+    fun playFound(song: Song) {
+        recordSongSearch(song)
+        playSong(song, source = DesktopQueueSource(DesktopStrings["search", "Search"], PlaybackSourceType.SEARCH))
+    }
+
+    fun openRecentSearch(entity: SearchHistoryEntity) {
+        // Going back to a recent does not record it again, as on the phone.
+        when (entity.entityType) {
+            EntityType.TRACK -> playSong(
+                Song(
+                    videoId = entity.id,
+                    title = entity.title,
+                    artist = entity.subtitle,
+                    thumbnailUrl = entity.artworkUrl,
+                ),
+                source = DesktopQueueSource(entity.title, PlaybackSourceType.SEARCH),
+            )
+            EntityType.ARTIST -> openArtist(entity.id, entity.title)
+            EntityType.ALBUM, EntityType.PLAYLIST, EntityType.OTHER -> openBrowseItem(
+                BrowseItem(
+                    browseId = entity.id,
+                    title = entity.title,
+                    subtitle = entity.subtitle,
+                    thumbnailUrl = entity.artworkUrl,
+                    type = when (entity.entityType) { EntityType.ALBUM -> BrowseType.ALBUM; EntityType.PLAYLIST -> BrowseType.PLAYLIST; else -> BrowseType.OTHER },
+                ),
+            )
+        }
+    }
+
+    val searchResults = when {
+        searchLoading -> UiState.Loading
+        searchError != null -> UiState.Error(searchError!!)
+        searchCommitted -> UiState.Success(searchRows)
+        else -> null
+    }
+    // The typed text leads the list, put there by the keystroke rather than taken from the
+    // response; the shared page drops it, as the phone's does.
+    val shownSuggestions = if (searchTyping && query.isNotBlank()) {
+        listOf(query) + searchSuggestions.filterNot { it.equals(query, ignoreCase = true) }
+    } else {
+        emptyList()
+    }
+
     fun openMoodGenre(item: MoodGenre) {
         selectedMoodGenre = item
         moodGenreShelves = UiState.Loading
@@ -3510,6 +3564,7 @@ fun BitChordDesktopApp() {
         CompositionLocalProvider(
             LocalContentColor provides Color.White,
             LocalNowPlaying provides selectedSong,
+            LocalPlaying provides playback.isPlaying,
             // Home tints itself to the cover under the mouse, and lets go when the mouse leaves it.
             LocalCardHoverArt provides { url: String, hovered: Boolean ->
                 if (hovered) homeHoverArt = url else if (homeHoverArt == url) homeHoverArt = null
@@ -4703,6 +4758,84 @@ fun BitChordDesktopApp() {
                             downloadInProgress = downloadInProgress,
                             contentPadding = contentPadding,
                         )
+                        refined && destination == DesktopDestination.LISTEN_NOW -> RefinedHome(
+                            RefinedHomeArgs(
+                                state = homeState,
+                                listState = homeListState,
+                                bottom = sharedPagePadding.calculateBottomPadding(),
+                                signedIn = youtubeSignedIn,
+                                recentsLoading = homeRecentsLoading,
+                                loadingMore = homeLoadingMore,
+                                onOpen = { item, shelfTitle -> openShelfItem(item, shelfTitle) },
+                                onMenu = { item -> if (item.videoId != null) openMenu(item.toSong()) },
+                                onRetry = ::loadHome,
+                                onLoadMore = ::loadMoreHome,
+                                onSignIn = { overlays.accounts = true },
+                                onRadio = { selectDestination(DesktopDestination.RADIO) },
+                            ),
+                        )
+                        refined && destination == DesktopDestination.RADIO -> RefinedRadio(
+                            state = radioState,
+                            signedIn = youtubeSignedIn,
+                            listState = radioListState,
+                            bottom = sharedPagePadding.calculateBottomPadding(),
+                            onOpen = { item -> openShelfItem(item, "Radio") },
+                            onRetry = { radioReloads++ },
+                            onSignIn = { overlays.accounts = true },
+                        )
+                        refined && destination == DesktopDestination.EXPLORE && selectedMoodGenre != null -> RefinedCategory(
+                            title = selectedMoodGenre!!.title,
+                            state = moodGenreShelves,
+                            listState = moodGenreListState,
+                            bottom = sharedPagePadding.calculateBottomPadding(),
+                            onOpen = { item -> openShelfItem(item, selectedMoodGenre?.title) },
+                            onMenu = { item -> if (item.videoId != null) openMenu(item.toSong()) },
+                            onRetry = {
+                                moodGenreShelves = UiState.Loading
+                                moodGenreReloads++
+                            },
+                        )
+                        refined && destination == DesktopDestination.EXPLORE -> RefinedExplore(
+                            state = exploreState,
+                            listState = exploreListState,
+                            bottom = sharedPagePadding.calculateBottomPadding(),
+                            onOpen = ::openMoodGenre,
+                            onRetry = { exploreReloads++ },
+                        )
+                        refined && destination == DesktopDestination.SEARCH -> RefinedSearch(
+                            RefinedSearchArgs(
+                                query = query,
+                                filter = searchFilter,
+                                onFilter = {
+                                    searchFilter = it
+                                    if (query.isNotBlank()) search()
+                                },
+                                results = searchResults,
+                                listState = searchListState,
+                                scrollReset = searchScrollReset,
+                                bottom = sharedPagePadding.calculateBottomPadding(),
+                                suggestions = shownSuggestions,
+                                typeahead = if (searchTyping && query.isNotBlank()) searchTypeahead else emptyList(),
+                                history = searchHistory,
+                                similarTitle = searchSimilarTo?.let { "Similar to $it" },
+                                similar = if (searchCommitted && !searchLoading) searchSimilar else emptyList(),
+                                actions = TrackActions(::playFound, openMenu, likedIds = likedIds, onToggleLike = ::toggleLike),
+                                onPlaySimilar = { song -> playSong(song, source = DesktopQueueSource(DesktopStrings["search", "Search"], PlaybackSourceType.SEARCH)) },
+                                onOpen = { item ->
+                                    recordBrowseSearch(item)
+                                    openBrowseItem(item)
+                                },
+                                onAddToPlaylist = { song ->
+                                    recordSongSearch(song)
+                                    playlistTarget = song
+                                },
+                                onSuggestion = ::runSearch,
+                                onHistory = ::openRecentSearch,
+                                onHistoryRemove = DesktopSearchHistory::remove,
+                                onHistoryClear = DesktopSearchHistory::clear,
+                                onRetry = ::search,
+                            ),
+                        )
                         destination == DesktopDestination.LISTEN_NOW -> HomeScreen(
                             state = homeState,
                             listState = homeListState,
@@ -4772,12 +4905,7 @@ fun BitChordDesktopApp() {
                                 searchFilter = it
                                 if (query.isNotBlank()) search()
                             },
-                            results = when {
-                                searchLoading -> UiState.Loading
-                                searchError != null -> UiState.Error(searchError!!)
-                                searchCommitted -> UiState.Success(searchRows)
-                                else -> null
-                            },
+                            results = searchResults,
                             loadingMore = false,
                             onLoadMore = {},
                             listState = searchListState,
@@ -4794,10 +4922,7 @@ fun BitChordDesktopApp() {
                             onSongSwipe = { song ->
                                 if (DesktopAppUiHost.swipeToPlayNext.value) playNext(song) else addToQueue(song)
                             },
-                            onTopResultPlay = { song ->
-                                recordSongSearch(song)
-                                playSong(song, source = DesktopQueueSource(DesktopStrings["search", "Search"], PlaybackSourceType.SEARCH))
-                            },
+                            onTopResultPlay = ::playFound,
                             onTopResultPlaylist = { song ->
                                 recordSongSearch(song)
                                 playlistTarget = song
@@ -4809,12 +4934,7 @@ fun BitChordDesktopApp() {
                             history = searchHistory,
                             // The typed text leads the list, put there by the keystroke rather than
                             // taken from the response — the page drops it, as the phone's does.
-                            suggestions = if (searchTyping && query.isNotBlank()) {
-                                listOf(query) +
-                                    searchSuggestions.filterNot { it.equals(query, ignoreCase = true) }
-                            } else {
-                                emptyList()
-                            },
+                            suggestions = shownSuggestions,
                             typeaheadResults = if (searchTyping && query.isNotBlank()) searchTypeahead else emptyList(),
                             similarTitle = searchSimilarTo?.let { "Similar to $it" },
                             similar = if (searchCommitted && !searchLoading) searchSimilar else emptyList(),
@@ -4825,30 +4945,7 @@ fun BitChordDesktopApp() {
                             },
                             onSubmit = ::search,
                             onSuggestionClick = ::runSearch,
-                            onHistoryClick = { entity ->
-                                // Going back to a recent does not record it again, as on the phone.
-                                when (entity.entityType) {
-                                    EntityType.TRACK -> playSong(
-                                        Song(
-                                            videoId = entity.id,
-                                            title = entity.title,
-                                            artist = entity.subtitle,
-                                            thumbnailUrl = entity.artworkUrl,
-                                        ),
-                                        source = DesktopQueueSource(entity.title, PlaybackSourceType.SEARCH),
-                                    )
-                                    EntityType.ARTIST -> openArtist(entity.id, entity.title)
-                                    EntityType.ALBUM, EntityType.PLAYLIST, EntityType.OTHER -> openBrowseItem(
-                                        BrowseItem(
-                                            browseId = entity.id,
-                                            title = entity.title,
-                                            subtitle = entity.subtitle,
-                                            thumbnailUrl = entity.artworkUrl,
-                                            type = when (entity.entityType) { EntityType.ALBUM -> BrowseType.ALBUM; EntityType.PLAYLIST -> BrowseType.PLAYLIST; else -> BrowseType.OTHER },
-                                        ),
-                                    )
-                                }
-                            },
+                            onHistoryClick = ::openRecentSearch,
                             onHistoryRemove = DesktopSearchHistory::remove,
                             onHistoryClear = DesktopSearchHistory::clear,
                             onTypeaheadLongPress = ::openMenu,
@@ -8292,7 +8389,7 @@ private fun DesktopCollectionSongRow(
 
 
 /** The track playing, for rows that want to say so. */
-private val LocalNowPlaying = compositionLocalOf<Song?> { null }
+internal val LocalNowPlaying = compositionLocalOf<Song?> { null }
 
 /**
  * Opens the app's song menu where the pointer is, for the desktop's own rows.
@@ -8308,7 +8405,7 @@ private fun Song.isNowPlaying(): Boolean = isSameTrackAs(LocalNowPlaying.current
 
 /** Which of [rows] is the track being played: the one that was played, not every namesake. */
 @Composable
-private fun rememberPlayingRowMatcher(rows: List<Song>): (Song) -> Boolean {
+internal fun rememberPlayingRowMatcher(rows: List<Song>): (Song) -> Boolean {
     val current = LocalNowPlaying.current
     return remember(rows, current) { playingRowMatcher(rows, current) }
 }
@@ -9166,7 +9263,7 @@ private fun SearchResult.key(): String = when (this) {
     is SearchResult.Browse -> "browse:${item.browseId}"
 }
 
-private fun ShelfItem.toSong(): Song {
+internal fun ShelfItem.toSong(): Song {
     val parts = subtitle.split(" • ", " · ", " | ").filter(String::isNotBlank)
     // Android's InnertubeParser uses the first non-type/non-tally segment.
     val artist = parts.firstOrNull {
@@ -9190,7 +9287,7 @@ private fun String.isUnknownArtist(): Boolean =
         trim().equals("unknown artist(s)", ignoreCase = true) ||
         isBlank()
 
-private val SHELF_DURATION = Regex("""\d{1,2}:\d{2}(?::\d{2})?""")
+internal val SHELF_DURATION = Regex("""\d{1,2}:\d{2}(?::\d{2})?""")
 private val SHELF_TALLY = Regex("[0-9,.]+\\s*(?:views?|likes?|songs?)", RegexOption.IGNORE_CASE)
 private val SHELF_TYPE_WORDS = setOf("song", "video", "album", "ep", "single", "playlist", "mix")
 
