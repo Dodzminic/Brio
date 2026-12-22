@@ -1,5 +1,8 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.runtime.derivedStateOf
+import kotlin.math.abs
+import com.music.bitchord.ui.components.rememberPacedLoop
 import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -38,11 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
@@ -57,7 +56,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
-import androidx.compose.ui.draw.alpha
 import com.music.bitchord.ui.player.AudioQualityIcon
 import com.music.bitchord.ui.player.QualityForm
 import com.music.bitchord.ui.player.qualityForm
@@ -111,8 +109,7 @@ internal fun DesktopAudioPipelineDialog(
             val still = LocalReduceMotion.current
             // One signal for the whole chain: a pulse that leaves Source and runs, at one steady
             // speed, through every stage to Output, with a second one half a lap behind it.
-            val flow = if (still) remember { mutableFloatOf(-1f) } else rememberInfiniteTransition(label = "signal")
-                .animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart), label = "signalPulse")
+            val flow = if (still) remember { mutableFloatOf(-1f) } else rememberPacedLoop(3200)
             val linkColor = scoreColor(fidelity.score)
             val line = remember(flow) { SignalLine(flow) }
             Column(Modifier.signalLine(line, linkColor)) {
@@ -349,9 +346,10 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
     val perfect = assessment.score >= 100
     // A slow breath of light behind a perfect score; nothing for anything less.
     val glow = if (perfect && !still) {
-        rememberInfiniteTransition(label = "perfect").animateFloat(
-            0.55f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "perfectGlow",
-        )
+        val breath = rememberPacedLoop(3600)
+        remember(breath) {
+            derivedStateOf { 0.55f + 0.45f * FastOutSlowInEasing.transform(1f - abs(1f - 2f * breath.value)) }
+        }
     } else {
         remember { mutableFloatOf(0.75f) }
     }
@@ -462,7 +460,7 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
                     )
                     if (perfect) {
                         Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Rounded.CheckCircle, null, tint = accent, modifier = Modifier.size(17.dp).alpha(glow.value))
+                        Icon(Icons.Rounded.CheckCircle, null, tint = accent, modifier = Modifier.size(17.dp).graphicsLayer { alpha = glow.value })
                     }
                 }
                 Box(

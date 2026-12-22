@@ -27,7 +27,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -773,15 +772,16 @@ fun SearchPlayingBars(modifier: Modifier = Modifier) {
     // re-lays out the row it sits in.
     val elapsedNanos = remember { mutableLongStateOf(0L) }
     val running = LocalPlayingBarsMotion.current
-    LaunchedEffect(running) {
+    val pace = LocalMotionPace.current.decorNanos
+    LaunchedEffect(running, pace) {
         if (!running) return@LaunchedEffect
         var last = Long.MIN_VALUE
         while (true) {
-            withFrameNanos { now ->
+            pacedFrame(pace) { now ->
                 if (last != Long.MIN_VALUE) elapsedNanos.longValue += now - last
                 last = now
             }
-            delay(MOTION_FRAME_GAP_MS)
+            if (pace == 0L) delay(MOTION_FRAME_GAP_MS)
         }
     }
     // The plate is a fixed square so only the bars move, never the box around them.

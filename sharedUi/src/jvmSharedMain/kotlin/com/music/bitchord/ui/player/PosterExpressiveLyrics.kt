@@ -5,6 +5,8 @@
  */
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.components.LocalMotionPace
+import com.music.bitchord.ui.components.pacedFrame
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -1151,12 +1153,14 @@ private fun PosterInterludeRow(
     }
 
     val foreground = com.music.bitchord.ui.rememberIsForeground()
-    LaunchedEffect(gap.startMs, gap.endMs, visible, foreground) {
+    val pace = LocalMotionPace.current.decorNanos
+    LaunchedEffect(gap.startMs, gap.endMs, visible, foreground, pace) {
         if (!visible || !foreground) return@LaunchedEffect
         var lastDotMs = 0L
         while (true) {
-            withFrameMillis { frameMs ->
-                if (lastDotMs != 0L && frameMs - lastDotMs < 30L) return@withFrameMillis
+            pacedFrame(pace) { frameNanos ->
+                val frameMs = frameNanos / 1_000_000L
+                if (pace == 0L && lastDotMs != 0L && frameMs - lastDotMs < 30L) return@pacedFrame
                 lastDotMs = frameMs
                 frameMsState.longValue = frameMs
                 val progress = ((clock.longValue - gap.startMs).toFloat() / span).coerceIn(0f, 1f)

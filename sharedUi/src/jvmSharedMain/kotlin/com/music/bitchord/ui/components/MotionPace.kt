@@ -3,6 +3,11 @@ package com.music.bitchord.ui.components
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.CoroutineScope
@@ -86,4 +91,15 @@ suspend fun pacedRun(millis: Int, periodNanos: Long, easing: Easing = LinearEasi
             ((now - start) / 1_000_000f / millis).coerceIn(0f, 1f).also { onFraction(easing.transform(it)) }
         }
     } while (passed < 1f)
+}
+
+/** 0 to 1 over [periodMs], again and again at the machines' pace. Read it only while drawing. */
+@Composable
+fun rememberPacedLoop(periodMs: Int): State<Float> {
+    val phase = remember { mutableFloatStateOf(0f) }
+    val pace = LocalMotionPace.current.machineNanos
+    LaunchedEffect(periodMs, pace) {
+        while (true) pacedRun(periodMs, pace) { phase.floatValue = it }
+    }
+    return phase
 }

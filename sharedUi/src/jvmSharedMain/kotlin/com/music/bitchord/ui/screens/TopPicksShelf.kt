@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.LocalMotionPace
+import com.music.bitchord.ui.components.pacedFrame
 import com.music.bitchord.ui.graphics.rememberBrowseArtworkRequest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -48,7 +50,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.gestures.ScrollableState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -730,7 +731,8 @@ private fun loopPhase(periodMs: Int): State<Float> {
     val phase = remember { mutableFloatStateOf(0f) }
     val running = LocalArtworkMotion.current
     val scrolling = LocalArtworkScrolling.current
-    LaunchedEffect(running, periodMs, scrolling) {
+    val pace = LocalMotionPace.current.decorNanos
+    LaunchedEffect(running, periodMs, scrolling, pace) {
         if (!running) return@LaunchedEffect
         var last = Long.MIN_VALUE
         while (true) {
@@ -740,7 +742,7 @@ private fun loopPhase(periodMs: Int): State<Float> {
                 snapshotFlow { scrolling() }.first { !it }
                 last = Long.MIN_VALUE
             }
-            withFrameNanos { now ->
+            pacedFrame(pace) { now ->
                 if (last != Long.MIN_VALUE) {
                     phase.floatValue = (phase.floatValue + (now - last) / (periodMs * 1_000_000f)) % 1f
                 }
@@ -748,7 +750,7 @@ private fun loopPhase(periodMs: Int): State<Float> {
             }
             // A nine-second breath doesn't need every vsync, and each frame of
             // it redraws the page under the glass — see MOTION_FRAME_GAP_MS.
-            delay(MOTION_FRAME_GAP_MS)
+            if (pace == 0L) delay(MOTION_FRAME_GAP_MS)
         }
     }
     return phase
