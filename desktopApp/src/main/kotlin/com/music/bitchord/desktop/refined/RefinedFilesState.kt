@@ -1,5 +1,14 @@
 package com.music.bitchord.desktop.refined
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +71,12 @@ internal class RefinedFilesState(store: DesktopPersistence, /** The app's own, s
         }
     }
 
+    fun pickDownloadFolder() {
+        scope.launch {
+            DesktopFolderPicker.pick(DesktopStrings["d_pick_download_folder", "Where to save downloads"], downloadFolder).firstOrNull()?.let(::useDownloadFolder)
+        }
+    }
+
     fun useDownloadFolder(path: Path?) {
         scope.launch {
             val done = withContext(Dispatchers.IO) { DesktopDownloadManager.setFolder(path) }
@@ -70,6 +85,20 @@ internal class RefinedFilesState(store: DesktopPersistence, /** The app's own, s
                 if (done) DesktopStrings["d_location_changed", "New downloads go to %s. Songs you already have stay where they are."].format(downloadFolder)
                 else DesktopStrings["d_location_refused", "Brio cannot save files in that folder"],
             )
+        }
+    }
+}
+
+/** Settings' own view of where downloads go. */
+@Composable
+internal fun DownloadLocation(state: RefinedFilesState) {
+    val tokens = LocalBrioTokens.current
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
+        Text(state.downloadFolder.toString(), color = tokens.textSoft, style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BrioButton(DesktopStrings["d_change", "Change"], state::pickDownloadFolder)
+            BrioButton(DesktopStrings["d_open_folder", "Open folder"], { openOrSay(state.downloadFolder) })
+            if (state.downloadFolder != DesktopDownloadManager.defaultFolder) BrioButton(DesktopStrings["d_restore_default", "Restore default"], { state.useDownloadFolder(null) })
         }
     }
 }
@@ -109,12 +138,7 @@ internal fun RefinedDownloadsRoute(
             onToggleLike = onToggleLike,
             onRemove = onRemove,
             onOpenFolder = { openOrSay(folder) },
-            onChangeFolder = {
-                scope.launch {
-                    DesktopFolderPicker.pick(DesktopStrings["d_pick_download_folder", "Where to save downloads"], folder).firstOrNull()
-                        ?.let { state.useDownloadFolder(it) }
-                }
-            },
+            onChangeFolder = state::pickDownloadFolder,
             onRestoreFolder = { state.useDownloadFolder(null) }.takeIf { folder != DesktopDownloadManager.defaultFolder },
             onFindFiles = {
                 scope.launch {

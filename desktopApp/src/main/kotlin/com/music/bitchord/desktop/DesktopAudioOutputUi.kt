@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.BrioSwitch
 import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -69,7 +70,7 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit, onOpenPipeline: () 
                             color = DesktopSecondary,
                         )
                     }
-                    Switch(checked = exclusive, onCheckedChange = DesktopAudioDevices::setExclusive, colors = desktopSwitchColors())
+                    BrioSwitch(exclusive, DesktopAudioDevices::setExclusive)
                 }
             }
             OutputRow(

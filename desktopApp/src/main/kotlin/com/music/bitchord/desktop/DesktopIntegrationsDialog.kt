@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.BrioSwitch
 import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -668,7 +669,7 @@ private fun PanelSwitchRow(
             }
         }
         Spacer(Modifier.width(10.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled, colors = desktopSwitchColors())
+        BrioSwitch(checked, onCheckedChange, enabled)
     }
 }
 

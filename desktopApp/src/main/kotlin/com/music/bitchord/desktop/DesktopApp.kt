@@ -1,5 +1,21 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.RefinedSlider
+import com.music.bitchord.desktop.refined.DialogAction
+import com.music.bitchord.desktop.refined.DesktopAlert
+import com.music.bitchord.desktop.refined.DownloadLocation
+import com.music.bitchord.desktop.refined.brioChoices
+import com.music.bitchord.desktop.refined.BrioMenu
+import com.music.bitchord.desktop.refined.BrioSearchField
+import com.music.bitchord.desktop.refined.refinedLook
+import com.music.bitchord.desktop.refined.RefinedSettingsGroup
+import com.music.bitchord.desktop.refined.LocalSettingsHeading
+import com.music.bitchord.desktop.refined.SettingsPart
+import com.music.bitchord.desktop.refined.SettingsBody
+import com.music.bitchord.desktop.refined.SettingsTab
+import com.music.bitchord.desktop.refined.SettingsPlace
+import com.music.bitchord.desktop.refined.BrioSwitch
+import com.music.bitchord.desktop.refined.SettingsChoice
 import com.music.bitchord.ui.components.brioVerticalScroll
 import com.music.bitchord.desktop.refined.RefinedQueueArgs
 import com.music.bitchord.desktop.refined.RefinedQueue
@@ -226,7 +242,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -4713,6 +4728,11 @@ fun BitChordDesktopApp() {
                                     },
                                     onOpenIntegrations = { overlays.settingsPage = DesktopSettingsPage.INTEGRATIONS },
                                     onOpenLicenses = { overlays.settingsPage = DesktopSettingsPage.LICENSES },
+                                    files = files,
+                                    onManageFolders = {
+                                        selectDestination(DesktopDestination.LOCAL_MUSIC)
+                                        files.managing = true
+                                    },
                                 )
                                 DesktopSettingsPage.EQUALIZER -> DesktopEqualizerDialog(onDismiss = ::goBack)
                                 DesktopSettingsPage.AUDIO_OUTPUT -> DesktopAudioOutputDialog(
@@ -6958,7 +6978,7 @@ private fun DesktopLibraryGroupingContent(
  * sounds, then what plays alongside, then files, then the rarely touched. Desktop-only groups sit
  * next to their closest neighbour.
  */
-private enum class DesktopSettingsSection {
+internal enum class DesktopSettingsSection {
     ACCOUNT,
     APPEARANCE,
     LANGUAGE,
@@ -6983,7 +7003,7 @@ private enum class DesktopSettingsSection {
  * so they are where they were when back returns from one of the pages it opens.
  */
 @Composable
-private fun DesktopSettingsScreen(
+internal fun DesktopSettingsScreen(
     query: String,
     onQueryChange: (String) -> Unit,
     listState: LazyListState,
@@ -7063,6 +7083,8 @@ private fun DesktopSettingsScreen(
     onTestSource: (DesktopSourceConfig) -> Unit,
     onOpenIntegrations: () -> Unit,
     onOpenLicenses: () -> Unit,
+    files: RefinedFilesState,
+    onManageFolders: () -> Unit,
 ) {
     var editingSource by remember { mutableStateOf<DesktopSourceConfig?>(null) }
     val sourceProbeKey = sourceConfigs
@@ -7073,7 +7095,10 @@ private fun DesktopSettingsScreen(
             .filter { it.kind.needsServer && it.isComplete }
             .forEach(onTestSource)
     }
-    DesktopSettingsPageFrame {
+    val refined = refinedLook()
+    val searching = query.isNotBlank()
+    val shown = SettingsPlace.tab.takeIf { refined && !searching }
+    DesktopSettingsPageFrame(if (refined) 1040.dp else DesktopSettingsPageWidth) {
             Column(Modifier.fillMaxSize()) {
                 val settingsQuery = query
                 Row(
@@ -7086,7 +7111,8 @@ private fun DesktopSettingsScreen(
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    DesktopSearchField(
+                    if (refined) BrioSearchField(settingsQuery, onQueryChange, DesktopStrings["settings_search_hint", "Search settings"], Modifier.padding(start = 24.dp).width(280.dp))
+                    else DesktopSearchField(
                         query = settingsQuery,
                         onQueryChange = onQueryChange,
                         onSearch = {},
@@ -7094,13 +7120,19 @@ private fun DesktopSettingsScreen(
                         modifier = Modifier.padding(start = 24.dp).width(280.dp),
                     )
                 }
-                CompositionLocalProvider(LocalSettingsQuery provides settingsQuery.trim()) {
+                CompositionLocalProvider(LocalSettingsQuery provides settingsQuery.trim(), LocalSettingsHeading provides shown?.label.orEmpty()) {
+                val scope = rememberCoroutineScope()
+                SettingsBody(refined, searching, { tab ->
+                    onQueryChange("")
+                    scope.launch { listState.scrollToItem(0) }
+                    SettingsPlace.tab = tab
+                }, Modifier.weight(1f)) {
                 LazyColumn(
-                    modifier = Modifier.weight(1f).brioScrollbar(listState),
+                    modifier = Modifier.fillMaxSize().brioScrollbar(listState),
                     state = listState,
-                    contentPadding = pagePadding(top = 12.dp, bottom = 28.dp),
+                    contentPadding = pagePadding(top = if (refined) 0.dp else 12.dp, bottom = 28.dp),
                 ) {
-            DesktopSettingsSection.entries.forEach { section ->
+            (shown?.sections?.asList() ?: DesktopSettingsSection.entries).forEach { section ->
             if (section == DesktopSettingsSection.PLAYBACK) item {
                     SettingsGroup(DesktopStrings["playback", "Playback"], Icons.Rounded.PlayCircle) {
                     if (!automix) {
@@ -7153,16 +7185,7 @@ private fun DesktopSettingsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 Spacer(Modifier.height(10.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf(0, 8, 16).forEach { bars ->
-                                        FilterChip(
-                                            colors = desktopChipColors(),
-                                            selected = automixPhraseBars == bars,
-                                            onClick = { onAutomixPhraseBarsChange(bars) },
-                                            label = { Text(phraseBarsLabel(bars)) },
-                                        )
-                                    }
-                                }
+                                SettingsChoice(listOf(0, 8, 16), automixPhraseBars, { onAutomixPhraseBarsChange(it) }) { bars -> phraseBarsLabel(bars) }
                                 Spacer(Modifier.height(8.dp))
                                 Text(
                                     phraseBarsDetail(automixPhraseBars),
@@ -7181,16 +7204,7 @@ private fun DesktopSettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AutomixPerformanceMode.entries.forEach { mode ->
-                                    FilterChip(
-                                        colors = desktopChipColors(),
-                                        selected = automixPerformance == mode,
-                                        onClick = { onAutomixPerformanceChange(mode) },
-                                        label = { Text(mode.label()) },
-                                    )
-                                }
-                            }
+                            SettingsChoice(AutomixPerformanceMode.entries, automixPerformance, { onAutomixPerformanceChange(it) }) { mode -> mode.label() }
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 automixPerformance.detail(),
@@ -7329,7 +7343,10 @@ private fun DesktopSettingsScreen(
                             DesktopStrings["app_language", "App language"],
                             DesktopStrings.languageLabel(),
                         ) { languageMenuOpen = true }
-                        DropdownMenu(languageMenuOpen, onDismissRequest = { languageMenuOpen = false }) {
+                        if (refined) BrioMenu(
+                            languageMenuOpen, { languageMenuOpen = false },
+                            brioChoices(DesktopStrings.available, DesktopStrings.available.firstOrNull { it.tag == chosen }, { it.label }) { DesktopStrings.setLanguage(it.tag) },
+                        ) else DropdownMenu(languageMenuOpen, onDismissRequest = { languageMenuOpen = false }) {
                             DesktopStrings.available.forEach { language ->
                                 DropdownMenuItem(
                                     text = { Text(language.label) },
@@ -7399,14 +7416,21 @@ private fun DesktopSettingsScreen(
             if (section == DesktopSettingsSection.LOCAL_MUSIC) item {
                 SettingsGroup(DesktopStrings["local_music", "Local Music"], Icons.Rounded.LibraryMusic) {
                     var folderLabel by remember { mutableStateOf(DesktopLocalMusic.folderLabel()) }
-                    SettingsRow(
+                    if (refined) {
+                        val folders = remember { DesktopLocalMusic.folders() }
+                        SettingsNavigationRow(
+                            DesktopStrings["d_music_folders", "Music folders"],
+                            if (folders.isEmpty()) DesktopStrings["d_usual_folders", "The usual music folders on this PC"] else folders.joinToString(" · "),
+                            onManageFolders,
+                        )
+                    } else SettingsRow(
                         Icons.Rounded.Folder,
                         "Local music folder",
                         folderLabel,
                     ) {
                         onChooseLocalMusicFolder { folderLabel = DesktopLocalMusic.folderLabel() }
                     }
-                    if (DesktopLocalMusic.folder() != null) {
+                    if (!refined && DesktopLocalMusic.folder() != null) {
                         SettingsRow(
                             BitChordIcons.Library,
                             DesktopStrings["use_all_audio_folders", "Use all audio folders"],
@@ -7438,16 +7462,7 @@ private fun DesktopSettingsScreen(
                             Text(lookTitle, fontWeight = FontWeight.Medium)
                             Text(lookSubtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                DesktopLook.entries.forEach { option ->
-                                    FilterChip(
-                                        colors = desktopChipColors(),
-                                        selected = look == option,
-                                        onClick = { DesktopAppearanceSettings.setLook(option) },
-                                        label = { Text(option.label) },
-                                    )
-                                }
-                            }
+                            SettingsChoice(DesktopLook.entries, look, { DesktopAppearanceSettings.setLook(it) }) { option -> option.label }
                         }
                     }
                     val performanceMode by DesktopAppearanceSettings.performanceMode.collectAsState()
@@ -7502,6 +7517,7 @@ private fun DesktopSettingsScreen(
                             TextButton(onClick = DesktopAppearanceSettings::resetGlass) { Text("Reset glass to default") }
                         }
                     }
+                    SettingsPart(DesktopStrings["d_part_layout", "Layout"], searching)
                     val grainTexture by DesktopAppearanceSettings.grain.collectAsState()
                     SettingsToggle(
                         DesktopStrings["d_grain_texture", "Grain texture"],
@@ -7516,6 +7532,7 @@ private fun DesktopSettingsScreen(
                         panelLayout,
                         DesktopAppearanceSettings::setPanels,
                     )
+                    SettingsPart(DesktopStrings["d_part_motion", "Motion"], searching)
                     val hoverEffects by DesktopAppearanceSettings.hoverEffects.collectAsState()
                     SettingsToggle(
                         DesktopStrings["d_hover_effects", "Hover effects"],
@@ -7534,6 +7551,7 @@ private fun DesktopSettingsScreen(
                         DesktopAppearanceSettings::setAnimations,
                     )
                     QualityIndicatorSettings()
+                    if (DesktopPlatform.drawsOwnWindowFrame || DesktopWindowBackdrop.available) SettingsPart(DesktopStrings["d_part_window", "Window"], searching)
                     // Window furniture belongs beside the visual settings it changes, rather than
                     // interrupting playback controls. These rows remain Windows-only.
                     if (DesktopPlatform.drawsOwnWindowFrame) {
@@ -7562,16 +7580,7 @@ private fun DesktopSettingsScreen(
                                 Text(materialTitle, fontWeight = FontWeight.Medium)
                                 Text(materialSubtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
                                 Spacer(Modifier.height(10.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    DesktopBackdrop.entries.forEach { option ->
-                                        FilterChip(
-                                            colors = desktopChipColors(),
-                                            selected = backdropChoice == option,
-                                            onClick = { DesktopWindowBackdrop.set(option) },
-                                            label = { Text(option.label) },
-                                        )
-                                    }
-                                }
+                                SettingsChoice(DesktopBackdrop.entries, backdropChoice, { DesktopWindowBackdrop.set(it) }) { option -> option.label }
                                 Spacer(Modifier.height(8.dp))
                                 Text(
                                     when {
@@ -7611,6 +7620,7 @@ private fun DesktopSettingsScreen(
                             DesktopAppearanceSettings::setAmbientBackdrop,
                         )
                     }
+                    SettingsPart(DesktopStrings["d_part_player", "Full player"], searching)
                     SettingsToggle(
                         DesktopStrings["full_screen_cover_art", "Full-screen cover art"],
                         DesktopStrings["full_screen_cover_art_subtitle", "Runs the cover to the edges of the player instead of a square sleeve"],
@@ -7680,16 +7690,7 @@ private fun DesktopSettingsScreen(
                 SettingsGroup(DesktopStrings["audio_quality", "Audio quality"], Icons.Rounded.HighQuality) {
                     if (settingsRowVisible(DesktopStrings["audio_quality", "Audio quality"])) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DesktopAudioQuality.entries.forEach { rung ->
-                                FilterChip(
-                                    colors = desktopChipColors(),
-                                    selected = audioQuality == rung,
-                                    onClick = { onAudioQualityChange(rung) },
-                                    label = { Text(rung.label) },
-                                )
-                            }
-                        }
+                        SettingsChoice(DesktopAudioQuality.entries, audioQuality, { onAudioQualityChange(it) }) { rung -> rung.label }
                         Spacer(Modifier.height(8.dp))
                         // A rung is not a bitrate: it decides which kinds of source are allowed to
                         // answer, so say which.
@@ -7724,16 +7725,7 @@ private fun DesktopSettingsScreen(
                 SettingsGroup(DesktopStrings["d_output_precision", "Output precision"], Icons.Rounded.GraphicEq) {
                     if (settingsRowVisible(DesktopStrings["d_output_precision", "Output precision"])) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("PCM_16" to "16-bit PCM", "FLOAT_32" to "32-bit float").forEach { (value, label) ->
-                                FilterChip(
-                                    colors = desktopChipColors(),
-                                    selected = outputPrecision == value,
-                                    onClick = { onOutputPrecisionChange(value) },
-                                    label = { Text(label) },
-                                )
-                            }
-                        }
+                        SettingsChoice(listOf("PCM_16" to "16-bit PCM", "FLOAT_32" to "32-bit float"), outputPrecision, onOutputPrecisionChange)
                         Spacer(Modifier.height(8.dp))
                         // What was asked for and what the device agreed to are not the same
                         // question, and a setting that silently did not take is worse than one that
@@ -7750,21 +7742,19 @@ private fun DesktopSettingsScreen(
             if (section == DesktopSettingsSection.DOWNLOADS) item {
                 SettingsGroup(DesktopStrings["download_channel_name", "Downloads"], Icons.Rounded.Download) {
                     if (settingsRowVisible(DesktopStrings["download_channel_name", "Downloads"])) {
-                    Row(
+                    if (refined) Text(DesktopStrings["d_download_quality", "Download quality"], Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                    SettingsChoice(
+                        listOf("STANDARD" to "Standard", "HIGH" to "High", "LOSSLESS" to "Lossless"),
+                        downloadQuality,
+                        onDownloadQualityChange,
                         Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf("STANDARD" to "Standard", "HIGH" to "High", "LOSSLESS" to "Lossless").forEach { (value, label) ->
-                            FilterChip(
-                                colors = desktopChipColors(),
-                                selected = downloadQuality == value,
-                                onClick = { onDownloadQualityChange(value) },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
+                    )
                     }
                 }
+            }
+            if (section == DesktopSettingsSection.DOWNLOADS && refined) item {
+                val title = DesktopStrings["d_download_location", "Download location"]
+                SettingsGroup(title) { if (settingsRowVisible(title)) DownloadLocation(files) }
             }
             if (section == DesktopSettingsSection.SOURCES) item {
                 SettingsGroup(DesktopStrings["sources_order_header", "Sources · tried in this order"], Icons.Rounded.Hub) {
@@ -7834,9 +7824,10 @@ private fun DesktopSettingsScreen(
                 }
             }
             }
-            item {
+            if (shown == null || shown == SettingsTab.ABOUT) item {
                 DesktopSettingsFooter(onLicenses = onOpenLicenses)
             }
+        }
         }
         }
             }
@@ -8046,7 +8037,7 @@ private fun DesktopSourceSettingsRow(
         if (onToggle == null) {
             Text(DesktopStrings["always_on", "Always on"], color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
         } else {
-            Switch(checked = config.enabled, onCheckedChange = onToggle, colors = desktopSwitchColors())
+            BrioSwitch(config.enabled, onToggle)
         }
     }
 }
@@ -8111,7 +8102,7 @@ private fun DesktopSourceEditorDialog(
         }
     }
 
-    AlertDialog(
+    DesktopAlert(
 
         modifier = Modifier.desktopPopIn(),
         onDismissRequest = onDismiss,
@@ -8153,27 +8144,17 @@ private fun DesktopSourceEditorDialog(
         },
         dismissButton = {
             Row {
-                if (!isNew) TextButton(onClick = onRemove) { Text(DesktopStrings["remove", "Remove"]) }
-                TextButton(onClick = onDismiss) { Text(DesktopStrings["cancel", "Cancel"]) }
+                if (!isNew) DialogAction(DesktopStrings["remove", "Remove"], onRemove)
+                DialogAction(DesktopStrings["cancel", "Cancel"], onDismiss)
             }
         },
         confirmButton = {
             Row {
-                TextButton(
-                    onClick = {
-                        onTest(candidate)
-                        identify(thenSave = false)
-                    },
-                    enabled = candidate.baseUrl.isNotBlank() && !checking,
-                ) {
-                    Text(if (checking) "Checking…" else "Test")
-                }
-                TextButton(
-                    onClick = { identify(thenSave = true) },
-                    enabled = candidate.baseUrl.isNotBlank() && !checking,
-                ) {
-                    Text(DesktopStrings["save", "Save"])
-                }
+                DialogAction(if (checking) "Checking…" else "Test", {
+                    onTest(candidate)
+                    identify(thenSave = false)
+                }, enabled = candidate.baseUrl.isNotBlank() && !checking)
+                DialogAction(DesktopStrings["save", "Save"], { identify(thenSave = true) }, candidate.baseUrl.isNotBlank() && !checking, primary = true)
             }
         },
     )
@@ -9158,6 +9139,9 @@ private fun SettingsGroup(
     val wholeGroup = query.isBlank() || title.contains(query, ignoreCase = true)
     val matched = remember(query) { androidx.compose.runtime.mutableStateListOf<String>() }
     val visible = wholeGroup || matched.isNotEmpty()
+    if (refinedLook()) return RefinedSettingsGroup(title, visible) {
+        CompositionLocalProvider(LocalSettingsQuery provides if (wholeGroup) "" else query, LocalSettingsMatches provides matched) { content() }
+    }
     // The gap belongs to the group, not to the list: as list spacing, every filtered-out group
     // still left its 18dp behind and the surviving ones sat under a band of empty space.
     // A search opens every group, so the rows can say whether they matched.
@@ -9299,6 +9283,7 @@ internal fun DesktopBareSlider(
     steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
+    if (refinedLook()) return RefinedSlider(value, onValueChange, modifier, valueRange, steps, onValueChangeFinished)
     val colors = SliderDefaults.colors(
         thumbColor = Color.White,
         activeTrackColor = Color.White,
@@ -9338,16 +9323,7 @@ private fun DesktopMiniPlayerSettings() {
     if (enabled && settingsRowVisible(title)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DesktopMiniPlayer.Style.entries.forEach { value ->
-                    FilterChip(
-                        colors = desktopChipColors(),
-                        selected = style == value,
-                        onClick = { DesktopMiniPlayer.setStyle(value) },
-                        label = { Text(value.label) },
-                    )
-                }
-            }
+            SettingsChoice(DesktopMiniPlayer.Style.entries, style, { DesktopMiniPlayer.setStyle(it) }, Modifier.padding(top = 8.dp)) { value -> value.label }
         }
     }
 }
@@ -9370,20 +9346,16 @@ private fun DesktopVolumeLevelingSettings() {
         Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsChoice(
                 listOf(
                     DesktopVolumeLeveling.Mode.OFF to DesktopStrings["off", "Off"],
                     DesktopVolumeLeveling.Mode.TRACK to DesktopStrings["d_replaygain_track", "Track"],
                     DesktopVolumeLeveling.Mode.ALBUM to DesktopStrings["d_replaygain_album", "Album"],
-                ).forEach { (value, label) ->
-                    FilterChip(
-                        colors = desktopChipColors(),
-                        selected = mode == value,
-                        onClick = { DesktopVolumeLeveling.setReplayGain(value) },
-                        label = { Text(label) },
-                    )
-                }
-            }
+                ),
+                mode,
+                DesktopVolumeLeveling::setReplayGain,
+                Modifier.padding(top = 8.dp),
+            )
         }
     }
     if (mode != DesktopVolumeLeveling.Mode.OFF) {
@@ -9440,7 +9412,7 @@ internal fun SettingsToggle(title: String, subtitle: String, checked: Boolean, o
             Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
         }
         Spacer(Modifier.width(18.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange, colors = desktopSwitchColors())
+        BrioSwitch(checked, onCheckedChange)
     }
 }
 
@@ -9543,13 +9515,13 @@ private fun formatSleepTimer(ms: Long): String = formatTime(ms)
 
 /** "Keep playing or quit?", asked the first time the window is closed while ReChord could stay. */
 @Composable
-private fun DesktopClosePrompt() {
+internal fun DesktopClosePrompt() {
     val asking by DesktopWindowVisibility.closePrompt.collectAsState()
     if (!asking) return
     var remember by remember { mutableStateOf(true) }
     // Asked before the app's own theme is in scope, so it brings the theme with it.
     MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
-    AlertDialog(
+    DesktopAlert(
         modifier = Modifier.desktopPopIn(),
         onDismissRequest = { DesktopWindowVisibility.closePrompt.value = false },
         title = { Text(DesktopStrings["d_close_prompt_title", "Keep the music playing?"]) },
@@ -9572,14 +9544,10 @@ private fun DesktopClosePrompt() {
             }
         },
         confirmButton = {
-            TextButton(onClick = { DesktopWindowVisibility.answerClosePrompt(keepPlaying = true, remember = remember) }) {
-                Text(DesktopStrings["d_keep_playing", "Keep playing"])
-            }
+            DialogAction(DesktopStrings["d_keep_playing", "Keep playing"], { DesktopWindowVisibility.answerClosePrompt(keepPlaying = true, remember = remember) }, primary = true)
         },
         dismissButton = {
-            TextButton(onClick = { DesktopWindowVisibility.answerClosePrompt(keepPlaying = false, remember = remember) }) {
-                Text(DesktopStrings["d_quit", "Quit"])
-            }
+            DialogAction(DesktopStrings["d_quit", "Quit"], { DesktopWindowVisibility.answerClosePrompt(keepPlaying = false, remember = remember) })
         },
     )
     }
@@ -9593,20 +9561,15 @@ private fun DesktopCloseActionSetting() {
     if (!settingsRowVisible(title, "quit tray keep playing ask")) return
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsChoice(
             listOf(
                 DesktopWindowVisibility.CloseAction.ASK to DesktopStrings["d_ask", "Ask"],
                 DesktopWindowVisibility.CloseAction.BACKGROUND to DesktopStrings["d_keep_playing", "Keep playing"],
                 DesktopWindowVisibility.CloseAction.QUIT to DesktopStrings["d_quit", "Quit"],
-            ).forEach { (value, label) ->
-                FilterChip(
-                    colors = desktopChipColors(),
-                    selected = action == value,
-                    onClick = { DesktopWindowVisibility.setCloseAction(value) },
-                    label = { Text(label) },
-                )
-            }
-        }
+            ),
+            action,
+            DesktopWindowVisibility::setCloseAction,
+        )
     }
 }
 

@@ -1,5 +1,10 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.shadow
+import com.music.bitchord.desktop.refined.LocalBrioTokens
+import com.music.bitchord.desktop.refined.refinedLook
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
@@ -184,8 +189,18 @@ internal fun panelInset(card: Dp): Dp = if (LocalDesktopPanelIsPage.current) 0.d
 internal fun Modifier.desktopRowClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val interaction = remember { MutableInteractionSource() }
     // Every row answers the mouse now, on a page too, with the app's rounded fading highlight.
-    return clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
+    if (!refinedLook() || !LocalDesktopPanelIsPage.current) {
+        return clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
+    }
+    // The highlight reaches a little past the words on both sides, which stay on the page's own line.
+    return layout { measurable, constraints ->
+        val reach = ROW_REACH.roundToPx()
+        val placed = measurable.measure(constraints.offset(horizontal = reach * 2))
+        layout(placed.width - reach * 2, placed.height) { placed.place(-reach, 0) }
+    }.clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = enabled, onClick = onClick).padding(horizontal = ROW_REACH)
 }
+
+private val ROW_REACH = 10.dp
 
 /**
  * The dialog shell: the same card the song menu is drawn on — or, inside Settings, a page of it.
@@ -255,7 +270,9 @@ internal fun DesktopDialogPanel(
                     onClick = close,
                 ),
         )
-        val shape = RoundedCornerShape(20.dp)
+        val refined = refinedLook()
+        val tokens = LocalBrioTokens.current
+        val shape = RoundedCornerShape(if (refined) 16.dp else 20.dp)
         Box(
             Modifier
                 .widthIn(max = maxWidth.dp)
@@ -270,7 +287,8 @@ internal fun DesktopDialogPanel(
                     }
                 }
                 .then(
-                    if (liquidGlass) Modifier.desktopLiquidGlass(shape, Color(0xFF1C1C1F).copy(alpha = 0.78f))
+                    if (liquidGlass) Modifier.desktopLiquidGlass(shape, (if (refined) tokens.panel else Color(0xFF1C1C1F)).copy(alpha = 0.78f))
+                    else if (refined) Modifier.shadow(36.dp, shape).clip(shape).background(tokens.panel).border(1.dp, tokens.edge, shape)
                     else Modifier.desktopCard(shape),
                 ),
         ) {

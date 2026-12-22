@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.DialogAction
+import com.music.bitchord.desktop.refined.DesktopAlert
 import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -77,7 +78,7 @@ internal fun DesktopUpdateDialog(
         }
     }
 
-    AlertDialog(
+    DesktopAlert(
 
         modifier = Modifier.desktopPopIn(),
         onDismissRequest = { if (!downloading) onLater() },
@@ -125,18 +126,16 @@ internal fun DesktopUpdateDialog(
         },
         confirmButton = {
             if (downloading) {
-                TextButton(onClick = { job?.cancel() }) { Text(DesktopStrings["cancel", "Cancel"]) }
+                DialogAction(DesktopStrings["cancel", "Cancel"], { job?.cancel() })
             } else {
-                TextButton(onClick = ::updateNow) {
-                    Text(if (canInstall) "Update now" else DesktopStrings["d_download", "Download"])
-                }
+                DialogAction(if (canInstall) "Update now" else DesktopStrings["d_download", "Download"], ::updateNow, primary = true)
             }
         },
         dismissButton = {
             if (!downloading) {
                 Row {
-                    TextButton(onClick = onSkip) { Text("Skip this version") }
-                    TextButton(onClick = onLater) { Text(DesktopStrings["d_later", "Remind me later"]) }
+                    DialogAction("Skip this version", onSkip)
+                    DialogAction(DesktopStrings["d_later", "Remind me later"], onLater)
                 }
             }
         },

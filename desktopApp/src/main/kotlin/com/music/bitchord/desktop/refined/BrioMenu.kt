@@ -387,6 +387,10 @@ private fun MenuList(
                 }
                 MenuLine()
             }
+            // Room for an icon or a tick is kept only where some row has one, and then on every row.
+            val items = entries.filterIsInstance<BrioMenuEntry.Item>()
+            val icons = items.any { it.icon != null }
+            val ticks = items.any { it.selected || it.keepOpen }
             entries.forEachIndexed { index, entry ->
                 when (entry) {
                     BrioMenuEntry.Divider -> MenuLine()
@@ -397,7 +401,7 @@ private fun MenuList(
                         style = MaterialTheme.typography.labelMedium,
                     )
                     is BrioMenuEntry.Item -> MenuRow(
-                        entry,
+                        entry, icons, ticks,
                         Modifier
                             .onPlaced { rows[index] = it.positionInParent().y to it.size.height.toFloat() }
                             .onPointerEvent(PointerEventType.Move) { byKeys = false; at = if (entry.enabled) index else -1 }
@@ -417,7 +421,7 @@ private fun MenuLine() {
 }
 
 @Composable
-private fun MenuRow(item: BrioMenuEntry.Item, modifier: Modifier, onClick: () -> Unit) {
+private fun MenuRow(item: BrioMenuEntry.Item, icons: Boolean, ticks: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val tokens = LocalBrioTokens.current
     val ink = when {
         !item.enabled -> tokens.textDim.copy(alpha = 0.5f)
@@ -436,7 +440,7 @@ private fun MenuRow(item: BrioMenuEntry.Item, modifier: Modifier, onClick: () ->
         if (item.icon != null) {
             Icon(item.icon, null, tint = if (item.destructive || !item.enabled) ink else tokens.textSoft, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(12.dp))
-        }
+        } else if (icons) Spacer(Modifier.width(29.dp))
         Text(
             item.label,
             Modifier.weight(1f).padding(vertical = 8.dp),
@@ -453,7 +457,7 @@ private fun MenuRow(item: BrioMenuEntry.Item, modifier: Modifier, onClick: () ->
         if (item.submenu != null) {
             Spacer(Modifier.width(10.dp))
             Icon(BitChordIcons.ChevronRight, null, tint = tokens.textDim, modifier = Modifier.size(15.dp))
-        } else {
+        } else if (ticks) {
             Spacer(Modifier.width(12.dp))
             BrioTick(item.selected)
         }

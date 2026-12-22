@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.DialogAction
+import com.music.bitchord.desktop.refined.DesktopAlert
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +35,6 @@ import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.Voicemail
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -217,19 +218,19 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
         }
     }
     if (confirmReset) {
-        AlertDialog(
+        DesktopAlert(
             onDismissRequest = { confirmReset = false },
             containerColor = Surface,
             title = { Text("Reset player style?") },
             text = { Text("Every choice here goes back to how Brio first starts. Nothing changes until you press Apply.") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogAction("Reset", {
                     draft = StyleDraft.DEFAULTS
                     confirmReset = false
-                }) { Text("Reset", color = Color.White) }
+                }, primary = true)
             },
             dismissButton = {
-                TextButton(onClick = { confirmReset = false }) { Text(DesktopStrings["cancel", "Cancel"], color = Color.White) }
+                DialogAction(DesktopStrings["cancel", "Cancel"], { confirmReset = false })
             },
         )
     }

@@ -1,5 +1,8 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.BrioSwitch
+import com.music.bitchord.desktop.refined.DialogAction
+import com.music.bitchord.desktop.refined.DesktopAlert
 import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,7 +37,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.LaunchedEffect
@@ -110,11 +112,7 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
                     color = DesktopSecondary,
                 )
             }
-            Switch(
-                checked = enabled,
-                onCheckedChange = DesktopEqualizerSettings::setEnabled,
-                colors = desktopSwitchColors(),
-            )
+            BrioSwitch(enabled, DesktopEqualizerSettings::setEnabled)
         }
 
         // Off, the apparatus below reads as unavailable rather than merely idle: dimmed, and it
@@ -639,7 +637,7 @@ private fun SavePresetDialog(onDismiss: () -> Unit) {
         DesktopEqualizerSettings.savePreset(name)
         onDismiss()
     }
-    AlertDialog(
+    DesktopAlert(
         modifier = Modifier.desktopPopIn(),
         onDismissRequest = onDismiss,
         title = { Text(DesktopStrings["eq_save_preset_title", "Save preset"]) },
@@ -656,12 +654,10 @@ private fun SavePresetDialog(onDismiss: () -> Unit) {
             LaunchedEffect(Unit) { focus.requestFocus() }
         },
         confirmButton = {
-            TextButton(onClick = save, enabled = name.isNotBlank()) {
-                Text(DesktopStrings["d_save", "Save"])
-            }
+            DialogAction(DesktopStrings["d_save", "Save"], save, name.isNotBlank(), primary = true)
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(DesktopStrings["d_cancel", "Cancel"]) }
+            DialogAction(DesktopStrings["d_cancel", "Cancel"], onDismiss)
         },
     )
 }

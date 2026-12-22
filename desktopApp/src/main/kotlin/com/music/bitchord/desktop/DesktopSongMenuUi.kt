@@ -1,5 +1,23 @@
 package com.music.bitchord.desktop
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.draw.shadow
+import com.music.bitchord.desktop.refined.settle
+import com.music.bitchord.desktop.refined.BrioMotion
+import com.music.bitchord.desktop.refined.LocalBrioTokens
+import com.music.bitchord.desktop.refined.refinedLook
 import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.ReportProblem
@@ -325,7 +343,8 @@ internal fun DesktopSongMenu(
     // such as rating, downloading and sharing still depend on the track's online identity.
     val isOffline = song.localUri != null
 
-    DesktopMenuSurface(onDismiss = onDismiss) {
+    val level = if (pickingLyricsProvider) 1 else if (pickingLyricsOffset) 2 else if (pickingSleepTimer) 3 else 0
+    DesktopMenuSurface(onDismiss = onDismiss, level = level) {
         // One drawer for both: the manual search box on top, and under it every
         // provider with what its lookup turned up — the lyric sheet's old footer
         // and its provider picker, folded into the song menu.
@@ -691,20 +710,37 @@ private const val MAX_LYRICS_OFFSET_MS = 5_000
 
 /** The panel a menu is drawn in: a floating card in the app's own glass. */
 @Composable
-private fun DesktopMenuSurface(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun DesktopMenuSurface(onDismiss: () -> Unit, /** Which of the menu's lists is showing. */ level: Int = 0, content: @Composable () -> Unit) {
+    val refined = refinedLook()
+    val tokens = LocalBrioTokens.current
+    val leaving = rememberCoroutineScope()
+    val keys = LocalFocusManager.current
+    val currentDismiss by rememberUpdatedState(onDismiss)
+    // Keeps the arrow keys on the menu instead of seeking the song behind it.
+    if (refined) DisposableEffect(Unit) {
+        DesktopKeys.menus.incrementAndGet()
+        onDispose { DesktopKeys.menus.decrementAndGet() }
+    }
+    val stillNow = LocalReduceMotion.current
+    val open = remember { Animatable(if (stillNow) 1f else 0f) }
     val position = remember { DesktopMenuPosition() }
     Popup(
         popupPositionProvider = position,
-        onDismissRequest = onDismiss,
+        // Leaves the way it came when it is waved away; a choice has already acted and takes it at once.
+        onDismissRequest = {
+            if (refined) leaving.launch {
+                open.animateTo(0f, BrioMotion.spec(BrioMotion.MENU_OUT, stillNow))
+                currentDismiss()
+            } else onDismiss()
+        },
         properties = PopupProperties(focusable = true),
     ) {
-        val shape = RoundedCornerShape(14.dp)
+        val shape = RoundedCornerShape(if (refined) 12.dp else 14.dp)
         val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
         val still = LocalReduceMotion.current
         // A spring rather than a fixed curve: it grows out of the button with a little give at
         // the end, the way Apple's menus land.
-        val open = remember { Animatable(if (still) 1f else 0f) }
-        LaunchedEffect(Unit) { open.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
+        LaunchedEffect(Unit) { open.animateTo(1f, if (refined) BrioMotion.spec(BrioMotion.MENU_IN, still) else spring(dampingRatio = 0.72f, stiffness = 420f)) }
         Column(
             Modifier
                 .widthIn(min = 232.dp, max = 300.dp)
@@ -719,16 +755,25 @@ private fun DesktopMenuSurface(onDismiss: () -> Unit, content: @Composable () ->
                     transformOrigin = TransformOrigin(0f, if (position.placedAbove) 1f else 0f)
                 }
                 .then(
-                    if (liquidGlass) Modifier.desktopLiquidGlass(shape, Color(0xFF1C1C1F).copy(alpha = 0.72f))
+                    if (liquidGlass) Modifier.desktopLiquidGlass(shape, (if (refined) tokens.panel else Color(0xFF1C1C1F)).copy(alpha = 0.72f))
+                    else if (refined) Modifier.shadow(24.dp, shape).clip(shape).background(tokens.panel).border(1.dp, tokens.edge, shape)
                     else Modifier.clip(shape).desktopCard(shape),
                 )
+                .then(if (refined) Modifier.animateContentSize(BrioMotion.spec(BrioMotion.MENU_IN, still)) else Modifier)
+                .onKeyEvent { event ->
+                    if (!refined || event.type != KeyEventType.KeyDown) false else when (event.key) {
+                        Key.DirectionDown -> keys.moveFocus(FocusDirection.Next)
+                        Key.DirectionUp -> keys.moveFocus(FocusDirection.Previous)
+                        else -> false
+                    }
+                }
                 .padding(vertical = 6.dp)
                 // A menu with every optional row on it is taller than a small window; capped and
                 // scrolled rather than run off the screen.
                 .heightIn(max = 460.dp)
                 .brioVerticalScroll(),
         ) {
-            content()
+            Column(if (refined) Modifier.settle(level, sideways = true) else Modifier) { content() }
         }
     }
 }
@@ -818,6 +863,8 @@ private fun DesktopMenuRow(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val refined = refinedLook()
     val still = LocalReduceMotion.current
     // A soft glass pill that eases in under the pointer and brightens on press, while the row
     // gives a little, instead of a flat hover block and a ripple.
@@ -825,7 +872,7 @@ private fun DesktopMenuRow(
         when {
             !enabled -> Color.Transparent
             pressed -> Color.White.copy(alpha = 0.16f)
-            hovered -> Color.White.copy(alpha = 0.09f)
+            hovered || focused -> Color.White.copy(alpha = 0.09f)
             else -> Color.Transparent
         },
         if (still) snap() else tween(140),
@@ -845,7 +892,7 @@ private fun DesktopMenuRow(
             .background(highlight)
             .hoverable(interaction, enabled = enabled)
             .clickable(interaction, indication = null, enabled = enabled, onClick = onClick)
-            .heightIn(min = 32.dp)
+            .heightIn(min = if (refined) 36.dp else 32.dp)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

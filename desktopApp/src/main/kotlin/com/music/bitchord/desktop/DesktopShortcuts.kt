@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.DialogAction
+import com.music.bitchord.desktop.refined.DesktopAlert
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
@@ -21,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -117,7 +118,7 @@ internal fun DesktopShortcutsDialog(onDismiss: () -> Unit) {
     )
     // Opened outside the app's theme scope, like the close prompt, so it brings the theme along.
     MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
-        AlertDialog(
+        DesktopAlert(
             modifier = Modifier.desktopPopIn(),
             onDismissRequest = onDismiss,
             title = { Text(DesktopStrings["d_keyboard_shortcuts", "Keyboard shortcuts"]) },
@@ -138,7 +139,7 @@ internal fun DesktopShortcutsDialog(onDismiss: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismiss) { Text(DesktopStrings["d_done", "Done"]) }
+                DialogAction(DesktopStrings["d_done", "Done"], onDismiss, primary = true)
             },
         )
     }

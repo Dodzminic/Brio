@@ -1,5 +1,10 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import com.music.bitchord.desktop.refined.BrioButton
+import com.music.bitchord.desktop.refined.LocalBrioTokens
+import com.music.bitchord.desktop.refined.refinedLook
 import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -603,13 +608,17 @@ private fun DesktopDialogFrame(onDismiss: () -> Unit, content: @Composable () ->
                     onClick = onDismiss,
                 ),
         )
-        val shape = RoundedCornerShape(20.dp)
+        val refined = refinedLook()
+        val tokens = LocalBrioTokens.current
+        val shape = RoundedCornerShape(if (refined) 16.dp else 20.dp)
         Box(
             Modifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                .clip(shape)
-                .desktopBarGlass(shape),
+                .then(
+                    if (refined) Modifier.desktopPopIn().shadow(36.dp, shape).clip(shape).background(tokens.panel).border(1.dp, tokens.edge, shape)
+                    else Modifier.clip(shape).desktopBarGlass(shape),
+                ),
         ) {
             // Swallows clicks that land on the panel's own background so they do not reach the
             // scrim behind it and dismiss what was just clicked.
@@ -709,13 +718,19 @@ private fun DialogButtons(
     onDismiss: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(top = if (refinedLook()) 10.dp else 0.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (busy) {
             CircularProgressIndicator(color = DesktopAccent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(12.dp))
+        }
+        if (refinedLook()) {
+            BrioButton(DesktopStrings["cancel", "Cancel"], onDismiss, enabled = !busy)
+            Spacer(Modifier.width(10.dp))
+            BrioButton(confirmLabel, onConfirm, primary = true, enabled = confirmEnabled && !busy)
+            return@Row
         }
         TextButton(onClick = onDismiss, enabled = !busy) { Text(DesktopStrings["cancel", "Cancel"], color = DesktopSecondary) }
         TextButton(onClick = onConfirm, enabled = confirmEnabled && !busy) {

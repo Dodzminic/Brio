@@ -1,5 +1,12 @@
 package com.music.bitchord.desktop.refined
 
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -91,6 +98,68 @@ internal fun BrioDialog(
     subtitle: String = "",
     buttons: @Composable RowScope.(close: () -> Unit) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
+) = DialogShell(onDismiss, width) { close ->
+    val tokens = LocalBrioTokens.current
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = tokens.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (subtitle.isNotBlank()) Text(subtitle, color = tokens.textDim, style = MaterialTheme.typography.bodyMedium)
+        }
+        BrioIconButton(Icons.Rounded.Close, DesktopStrings["close", "Close"], close)
+    }
+    Column(Modifier.weight(1f, fill = false).padding(vertical = 16.dp), content = content)
+    DialogButtons { buttons(close) }
+}
+
+@Composable
+private fun DialogButtons(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), Arrangement.spacedBy(10.dp, Alignment.End), Alignment.CenterVertically, content)
+
+/** Material's alert in the Original look, and Brio's own dialog in the Refined one. */
+@Composable
+internal fun DesktopAlert(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    containerColor: Color? = null,
+    properties: DialogProperties = DialogProperties(),
+) {
+    if (!refinedLook()) return AlertDialog(
+        onDismissRequest, confirmButton, modifier, dismissButton, title = title, text = text,
+        containerColor = containerColor ?: AlertDialogDefaults.containerColor, properties = properties,
+    )
+    DialogShell(onDismissRequest, 480.dp, properties.dismissOnClickOutside) {
+        val tokens = LocalBrioTokens.current
+        CompositionLocalProvider(LocalContentColor provides tokens.text) {
+            Box(Modifier.padding(horizontal = 24.dp)) { ProvideTextStyle(MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), title) }
+        }
+        CompositionLocalProvider(LocalContentColor provides tokens.textSoft) {
+            Box(Modifier.weight(1f, fill = false).padding(horizontal = 24.dp, vertical = 16.dp)) { ProvideTextStyle(MaterialTheme.typography.bodyMedium, text) }
+        }
+        DialogButtons {
+            dismissButton?.invoke()
+            confirmButton()
+        }
+    }
+}
+
+/** A button of a [DesktopAlert]. */
+@Composable
+internal fun DialogAction(label: String, onClick: () -> Unit, enabled: Boolean = true, primary: Boolean = false) {
+    if (refinedLook()) Box(Modifier.padding(start = 6.dp)) { BrioButton(label, onClick, primary = primary, enabled = enabled) }
+    else TextButton(onClick, enabled = enabled) { Text(label) }
+}
+
+@Composable
+private fun DialogShell(
+    onDismiss: () -> Unit,
+    width: Dp,
+    /** Off while something is under way that a stray click must not end. */
+    wavesAway: Boolean = true,
+    content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
     val tokens = LocalBrioTokens.current
     val still = LocalReduceMotion.current
@@ -126,7 +195,7 @@ internal fun BrioDialog(
                 .focusRequester(focus)
                 .focusable()
                 .drawBehind { drawRect(Color.Black, alpha = 0.58f * shown.value) }
-                .clickable(remember { MutableInteractionSource() }, null, onClick = close)
+                .clickable(remember { MutableInteractionSource() }, null) { if (wavesAway) close() }
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -148,19 +217,7 @@ internal fun BrioDialog(
                     .clickable(remember { MutableInteractionSource() }, null) {}
                     .padding(vertical = 20.dp),
             ) {
-                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(title, color = tokens.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        if (subtitle.isNotBlank()) Text(subtitle, color = tokens.textDim, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    BrioIconButton(Icons.Rounded.Close, DesktopStrings["close", "Close"], close)
-                }
-                Column(Modifier.weight(1f, fill = false).padding(vertical = 16.dp), content = content)
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                    Arrangement.spacedBy(10.dp, Alignment.End),
-                    Alignment.CenterVertically,
-                ) { buttons(close) }
+                content(close)
             }
         }
     }

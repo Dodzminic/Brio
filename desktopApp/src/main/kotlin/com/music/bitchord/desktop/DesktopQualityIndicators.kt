@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.refinedLook
+import com.music.bitchord.desktop.refined.SettingsChoice
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -146,7 +148,8 @@ internal fun QualityIndicatorSettings() {
 private fun <T> Choices(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     Column {
         Text(title, color = DesktopSecondary, style = MaterialTheme.typography.labelMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (refinedLook()) SettingsChoice(options, selected, onSelect, Modifier.padding(top = 6.dp, bottom = 8.dp))
+        else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { (value, label) ->
                 FilterChip(
                     colors = desktopChipColors(),
