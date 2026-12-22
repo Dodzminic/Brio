@@ -64,6 +64,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -77,6 +78,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import bitchord.desktopapp.generated.resources.Res
 import bitchord.desktopapp.generated.resources.logo
+import bitchord.desktopapp.generated.resources.studio_mark
+import bitchord.desktopapp.generated.resources.studio_wordmark
 import bitchord.desktopapp.generated.resources.wordmark
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.desktop.DOWNLOADS_KEY
@@ -128,6 +131,8 @@ internal class RefinedTopBarArgs(
     val onOpenLyrics: () -> Unit,
     val onOpenQueue: () -> Unit,
     val sidePanel: DesktopSidePanel?,
+    /** Opens the BRIO Studio page of Settings. */
+    val onOpenStudio: () -> Unit = {},
 )
 
 @Composable
@@ -154,6 +159,7 @@ internal fun RefinedTopBar(args: RefinedTopBarArgs) {
                 BrioIconButton(BitChordIcons.LyricsQuote, DesktopStrings["lyrics", "Lyrics"], args.onOpenLyrics, active = args.sidePanel == DesktopSidePanel.LYRICS)
                 BrioIconButton(BitChordIcons.Queue, DesktopStrings["queue", "Queue"], args.onOpenQueue, active = args.sidePanel == DesktopSidePanel.QUEUE)
             }
+            if (LocalBrioTokens.current.material != null) StudioButton(args.onOpenStudio)
             DesktopAccountButton(args.avatar, args.onOpenAccounts)
             Spacer(Modifier.width(10.dp))
             if (inlineCaption) DesktopWindowsCaptionButtons(Modifier.fillMaxHeight())
@@ -220,6 +226,8 @@ internal class SidebarSize(private val store: DesktopPersistence) {
     }
 
     companion object {
+        /** The one the window uses; the Studio page changes the same one. */
+        val shared by lazy { SidebarSize(DesktopPersistence()) }
         const val MIN = 180f
         const val MAX = 320f
         const val DEFAULT = 232f
@@ -250,7 +258,7 @@ private class Place(val destination: DesktopDestination, val icon: ImageVector, 
 @Composable
 internal fun RefinedSidebar(args: RefinedSidebarArgs) {
     val tokens = LocalBrioTokens.current
-    val size = remember { SidebarSize(DesktopPersistence()) }
+    val size = SidebarSize.shared
     val density = LocalDensity.current
     var dragging by remember { mutableStateOf(false) }
     val wanted = (if (size.folded) SidebarSize.FOLDED else size.width).dp
@@ -329,6 +337,8 @@ private fun SidebarEdge(modifier: Modifier, onStart: () -> Unit, onDrag: (from: 
 
 @Composable
 private fun SidebarHead(folded: Boolean, labels: Float, onToggle: () -> Unit, onHome: () -> Unit) {
+    // The Studio mark, in the look's own ink; Original and Refined keep Brio's.
+    val studio = LocalBrioTokens.current.let { tokens -> if (tokens.material != null) ColorFilter.tint(tokens.text) else null }
     val titleBar by DesktopTitleBarSetting.enabled.collectAsState()
     DesktopTitleBarDragArea(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
@@ -337,16 +347,17 @@ private fun SidebarHead(folded: Boolean, labels: Float, onToggle: () -> Unit, on
             }
             if (folded) {
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(painterResource(Res.drawable.logo), "Brio", Modifier.size(34.dp).brioClick(RoundedCornerShape(9.dp), onClick = onHome))
+                    Image(painterResource(if (studio != null) Res.drawable.studio_mark else Res.drawable.logo), "Brio", Modifier.size(34.dp).brioClick(RoundedCornerShape(9.dp), onClick = onHome), colorFilter = studio)
                     Spacer(Modifier.height(6.dp))
                     BrioIconButton(Icons.Rounded.Menu, DesktopStrings["d_expand_sidebar", "Expand sidebar"], onToggle, size = 34.dp)
                 }
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Image(
-                        painterResource(Res.drawable.wordmark),
+                        painterResource(if (studio != null) Res.drawable.studio_wordmark else Res.drawable.wordmark),
                         "Brio",
-                        Modifier.graphicsLayer { alpha = labels }.brioClick(RoundedCornerShape(9.dp), onClick = onHome).padding(horizontal = 8.dp, vertical = 3.dp).height(36.dp),
+                        Modifier.graphicsLayer { alpha = labels }.brioClick(RoundedCornerShape(9.dp), onClick = onHome).padding(horizontal = 8.dp, vertical = 3.dp).height(if (studio != null) 30.dp else 36.dp),
+                        colorFilter = studio,
                     )
                     Spacer(Modifier.weight(1f))
                     BrioIconButton(Icons.Rounded.MenuOpen, DesktopStrings["d_collapse_sidebar", "Collapse sidebar"], onToggle, size = 34.dp)

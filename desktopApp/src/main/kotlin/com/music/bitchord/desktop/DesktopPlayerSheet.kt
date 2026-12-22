@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.PlayerDress
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
@@ -73,7 +74,7 @@ internal fun DesktopPlayerSheet(
         val scope = rememberCoroutineScope()
         val reduceMotion = LocalReduceMotion.current
         val look by DesktopAppearanceSettings.look.collectAsState()
-        val refined = look == DesktopLook.REFINED
+        val refined = look.refined
         // Speed of the drag that dismissed the sheet, carried into the close so a flick keeps going.
         var releaseVelocity by remember { mutableStateOf(0f) }
         // The two ends of the phone's movement: how open the sheet is, and over what distance.
@@ -133,7 +134,7 @@ internal fun DesktopPlayerSheet(
             val haze = LocalDesktopHaze.current
             Box(if (haze != null) Modifier.fillMaxSize().hazeSource(haze, zIndex = 1f) else Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalPlayerDock provides desktopPlayerDock) {
-                    content(windowWidth, windowHeight)
+                    PlayerDress { content(windowWidth, windowHeight) }
                 }
             }
             // The handle the landscape player draws at its top edge, made to do

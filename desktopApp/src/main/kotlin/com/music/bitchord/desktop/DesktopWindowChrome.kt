@@ -125,7 +125,7 @@ internal fun DesktopWindowButtons(modifier: Modifier = Modifier) {
     val maximized by DesktopWindowMode.maximized.collectAsState()
     val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
     val isFocused = windowInfo.isWindowFocused
-    val inactiveFill = if (!isFocused && DesktopPlatform.isMac) Color.White.copy(alpha = 0.22f) else null
+    val inactiveFill = if (!isFocused && DesktopPlatform.isMac) PanelInk.copy(alpha = 0.22f) else null
 
     Row(
         modifier = modifier.height(CAPTION_HEIGHT).padding(start = 2.dp),
@@ -329,14 +329,14 @@ private fun WindowsCaptionButton(
     val background = when {
         isClose && pressed -> Color(0xFF94241A)
         isClose && hovered -> Color(0xFFC42B1C)
-        pressed -> Color.White.copy(alpha = 0.06f)
-        hovered -> Color.White.copy(alpha = 0.09f)
+        pressed -> PanelInk.copy(alpha = 0.06f)
+        hovered -> PanelInk.copy(alpha = 0.09f)
         else -> Color.Transparent
     }
     val tint = when {
         isClose && (hovered || pressed) -> Color.White
-        focused || hovered -> Color.White.copy(alpha = 0.92f)
-        else -> Color.White.copy(alpha = 0.45f)
+        focused || hovered -> PanelInk.copy(alpha = 0.92f)
+        else -> PanelInk.copy(alpha = 0.45f)
     }
     Box(
         Modifier

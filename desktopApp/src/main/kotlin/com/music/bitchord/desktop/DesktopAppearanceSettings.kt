@@ -10,11 +10,22 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-/** Which of Brio's two layouts the window wears. Both run on the same playback, library and account. */
-internal enum class DesktopLook(val label: String) {
-    REFINED("Refined"),
-    ORIGINAL("Original"),
+/** What the window wears. All run on the same playback, library and account. */
+internal enum class DesktopLook(val label: String, val about: String) {
+    REFINED("Refined", "Clean, dark and quiet. Brio's standard look"),
+    ORIGINAL("Original", "The layout Brio had before"),
+    LIQUID_GLASS("Liquid Glass", "Clear panels with lit edges over the album's colors"),
+    WALLPAPER("Frosted Wallpaper", "Your Windows wallpaper behind frosted panels"),
+    ATMOSPHERE("Atmosphere", "Deep, sandy color from the music around you"),
+    GRAPHITE("Graphite", "Matte charcoal and satin silver, like fine audio gear"),
+    PORCELAIN("Porcelain", "Warm ivory with dark lettering"),
     ;
+
+    /** Refined's layout, which every look but Original stands on. */
+    val refined: Boolean get() = this != ORIGINAL
+
+    /** One of the BRIO Studio collection. */
+    val studio: Boolean get() = refined && this != REFINED
 
     companion object {
         /** Refined unless Original was chosen; a value from another version falls back to Refined. */
@@ -36,7 +47,7 @@ internal object DesktopAppearanceSettings {
 
     private val _look = MutableStateFlow(DesktopLook.saved(DesktopPersistence()))
 
-    /** Refined or Original; switched live. */
+    /** The look chosen; switched live. */
     val look: StateFlow<DesktopLook> = _look
 
     fun setLook(value: DesktopLook) {

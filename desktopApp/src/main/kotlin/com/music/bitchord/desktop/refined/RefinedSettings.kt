@@ -69,7 +69,7 @@ import com.music.bitchord.desktop.desktopSwitchColors
 import com.music.bitchord.ui.components.LocalReduceMotion
 
 @Composable
-internal fun refinedLook(): Boolean = DesktopAppearanceSettings.look.collectAsState().value == DesktopLook.REFINED
+internal fun refinedLook(): Boolean = DesktopAppearanceSettings.look.collectAsState().value.refined
 
 /** The rail beside Settings. Each names the groups it shows; every group belongs to exactly one. */
 internal enum class SettingsTab(private val key: String, private val fallback: String, val icon: ImageVector, vararg val sections: DesktopSettingsSection) {
@@ -171,7 +171,7 @@ internal fun RefinedSettingsGroup(title: String, visible: Boolean, content: @Com
             Text(title, Modifier.padding(start = 4.dp, bottom = 10.dp), color = tokens.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }
         Column(
-            if (visible) Modifier.fillMaxWidth().clip(tokens.shapeLarge).background(tokens.panel.copy(alpha = 0.72f)).border(1.dp, tokens.edge, tokens.shapeLarge).padding(horizontal = 18.dp, vertical = 6.dp)
+            if (visible) Modifier.fillMaxWidth().brioCard(tokens.shapeLarge).padding(horizontal = 18.dp, vertical = 6.dp)
             else Modifier,
         ) { content() }
     }

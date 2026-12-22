@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.AppearanceFadeHost
 import androidx.compose.ui.window.WindowExceptionHandlerFactory
 import androidx.compose.ui.window.WindowExceptionHandler
 import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
@@ -312,7 +313,7 @@ private fun desktopMain() = application {
                 LocalPointerHover provides hoverEffects,
                 LocalScrollbarsEnabled provides true,
             ) {
-                TrackTyping { DesktopFileDrop(onFiles = { DesktopKeys.playFiles(it) }) { BitChordDesktopApp() } }
+                TrackTyping { DesktopFileDrop(onFiles = { DesktopKeys.playFiles(it) }) { AppearanceFadeHost { BitChordDesktopApp() } } }
             }
         }
     }

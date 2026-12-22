@@ -21,12 +21,14 @@ import kotlinx.coroutines.launch
  * Something clipped to a shape (a round button) keeps that shape, since the highlight is clipped
  * with it.
  */
-internal object DesktopIndication : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = Node(interactionSource)
-    override fun equals(other: Any?) = other === this
-    override fun hashCode() = 7
+internal enum class DesktopIndication(private val ink: Color) : IndicationNodeFactory {
+    OnDark(Color.White),
+    OnLight(Color.Black),
+    ;
 
-    private class Node(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = Node(interactionSource, ink)
+
+    private class Node(private val source: InteractionSource, private val ink: Color) : Modifier.Node(), DrawModifierNode {
         private val hover = Animatable(0f)
         private val press = Animatable(0f)
 
@@ -52,12 +54,14 @@ internal object DesktopIndication : IndicationNodeFactory {
         override fun ContentDrawScope.draw() {
             val alpha = HOVER_ALPHA * hover.value + PRESS_ALPHA * press.value
             if (alpha > 0f) {
-                drawRoundRect(Color.White.copy(alpha = alpha), cornerRadius = CornerRadius(8.dp.toPx()))
+                drawRoundRect(ink.copy(alpha = alpha), cornerRadius = CornerRadius(8.dp.toPx()))
             }
             drawContent()
         }
     }
 
-    private const val HOVER_ALPHA = 0.07f
-    private const val PRESS_ALPHA = 0.07f
+    private companion object {
+        const val HOVER_ALPHA = 0.07f
+        const val PRESS_ALPHA = 0.07f
+    }
 }

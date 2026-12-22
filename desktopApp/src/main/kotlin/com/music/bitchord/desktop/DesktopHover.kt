@@ -73,6 +73,7 @@ internal fun Modifier.desktopHoverWash(
     restAlpha: Float = 0f,
     hoverAlpha: Float = WASH_ALPHA,
 ): Modifier = composed {
+    val ink = PanelInk
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val wash by animateFloatAsState(
@@ -86,7 +87,7 @@ internal fun Modifier.desktopHoverWash(
             val alpha = restAlpha + (hoverAlpha - restAlpha) * wash
             if (alpha <= 0.001f) return@drawBehind
             drawCircle(
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = alpha),
+                color = ink.copy(alpha = alpha),
                 radius = size.minDimension / 2f,
             )
         }
@@ -108,6 +109,7 @@ internal fun Modifier.desktopHoverFill(
     corner: androidx.compose.ui.unit.Dp = ROW_HOVER_CORNER,
     alpha: Float = ROW_HOVER_ALPHA,
 ): Modifier = composed {
+    val ink = PanelInk
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val wash by animateFloatAsState(
@@ -121,7 +123,7 @@ internal fun Modifier.desktopHoverFill(
             if (wash <= 0.01f) return@drawBehind
             val radius = corner.toPx()
             drawRoundRect(
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = alpha * wash),
+                color = ink.copy(alpha = alpha * wash),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
             )
         }

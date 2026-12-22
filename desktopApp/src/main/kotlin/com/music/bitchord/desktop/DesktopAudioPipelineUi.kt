@@ -296,9 +296,9 @@ private fun PipelineRow(label: String, value: String?, quality: QualityForm? = n
         Text(
             value,
             color = when {
-                off -> Color.White.copy(alpha = 0.42f)
-                good -> GOOD_GREEN
-                else -> Color.White
+                off -> PanelInk.copy(alpha = 0.42f)
+                good -> GOOD_GREEN.onPanel()
+                else -> PanelInk
             },
             style = MaterialTheme.typography.bodySmall,
             fontWeight = if (off) FontWeight.Normal else FontWeight.SemiBold,
@@ -335,7 +335,8 @@ private fun channelLabel(channels: Int?): String? = when (channels) {
 /** The one number and the arithmetic behind it, drawn as the phone's AudioPipelineDialog does. */
 @Composable
 private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) {
-    val accent = scoreColor(assessment.score)
+    val accent = scoreColor(assessment.score).onPanel()
+    val ink = PanelInk
     val still = LocalReduceMotion.current
     // Counts up from nothing when the panel opens, then follows the score.
     val animated = remember { Animatable(if (still) assessment.score.toFloat() else 0f) }
@@ -354,10 +355,10 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
         remember { mutableFloatOf(0.75f) }
     }
     val chipColor = when {
-        assessment.outputLabel == "Bluetooth Wireless" -> Color(0xFF9DB4FF)
+        assessment.outputLabel == "Bluetooth Wireless" -> Color(0xFF9DB4FF).onPanel()
         assessment.outputLabel.startsWith("High-Precision") || assessment.outputLabel == "Direct Output" ||
             assessment.outputLabel == DesktopAudioFidelity.LABEL_DIRECT_USB ||
-            assessment.outputLabel == DesktopAudioFidelity.LABEL_USB_AUDIO -> Color(0xFF74C7FF)
+            assessment.outputLabel == DesktopAudioFidelity.LABEL_USB_AUDIO -> Color(0xFF74C7FF).onPanel()
         else -> accent
     }
     Column(
@@ -366,7 +367,7 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
             .clip(RoundedCornerShape(18.dp))
             .background(
                 Brush.radialGradient(
-                    listOf(accent.copy(alpha = 0.20f), accent.copy(alpha = 0.04f), Color.White.copy(alpha = 0.03f)),
+                    listOf(accent.copy(alpha = 0.20f), accent.copy(alpha = 0.04f), PanelInk.copy(alpha = 0.03f)),
                     center = Offset(140f, 90f),
                     radius = 520f,
                 ),
@@ -390,7 +391,7 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
                         val outer = radius + stroke / 2f + 2.5.dp.toPx()
                         val inner = outer - 2.5.dp.toPx()
                         drawLine(
-                            if (lit) accent.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.16f),
+                            if (lit) accent.copy(alpha = 0.8f) else ink.copy(alpha = 0.16f),
                             Offset(centre.x + inner * cos(angle).toFloat(), centre.y + inner * sin(angle).toFloat()),
                             Offset(centre.x + outer * cos(angle).toFloat(), centre.y + outer * sin(angle).toFloat()),
                             strokeWidth = 1.2.dp.toPx(),
@@ -398,7 +399,7 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
                         )
                     }
                     drawArc(
-                        color = Color.White.copy(alpha = 0.10f), startAngle = 135f, sweepAngle = 270f,
+                        color = ink.copy(alpha = 0.10f), startAngle = 135f, sweepAngle = 270f,
                         useCenter = false, topLeft = topLeft, size = arcSize,
                         style = Stroke(width = stroke, cap = StrokeCap.Round),
                     )
@@ -438,7 +439,7 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
                     Text(
                         "/ 100",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = Color.White.copy(alpha = 0.45f),
+                        color = PanelInk.copy(alpha = 0.45f),
                         modifier = Modifier.offset(y = (-3).dp),
                     )
                 }
@@ -450,13 +451,13 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp,
                     ),
-                    color = Color.White.copy(alpha = 0.5f),
+                    color = PanelInk.copy(alpha = 0.5f),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 1.dp)) {
                     Text(
                         assessment.grade,
                         style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = PanelInk,
                     )
                     if (perfect) {
                         Spacer(Modifier.width(6.dp))
@@ -482,7 +483,7 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
             Text(
                 assessment.activeEffects.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
-                color = Color.White.copy(alpha = 0.58f),
+                color = PanelInk.copy(alpha = 0.58f),
                 modifier = Modifier.padding(top = 10.dp),
             )
         }
@@ -497,12 +498,12 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
                     DesktopAudioFidelity.Verification.MODIFIED -> "Audio adjusted"
                 },
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                color = Color.White.copy(alpha = 0.70f),
+                color = PanelInk.copy(alpha = 0.70f),
                 modifier = Modifier.padding(top = 10.dp),
             )
         } else {
             Spacer(Modifier.height(12.dp))
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(PanelInk.copy(alpha = 0.10f)))
             shown.forEach { deduction ->
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -515,13 +516,13 @@ private fun DesktopFidelitySummary(assessment: DesktopAudioFidelity.Assessment) 
                             deduction.label
                         },
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = PanelInk.copy(alpha = 0.78f),
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         "\u2212${deduction.points}",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
-                        color = Color(0xFFFFB86B),
+                        color = Color(0xFFFFB86B).onPanel(),
                     )
                 }
             }
@@ -604,20 +605,20 @@ private fun BitPerfectVerdict(pipeline: DesktopAudioPipeline) {
     val blockers = pipeline.bitPerfectBlockers()
     if (pipeline.outputApi == null) return
     val yes = pipeline.fidelity().bitPerfectVerified
-    val tone = if (yes) GOOD_GREEN else Color(0xFFFBBF24)
+    val tone = (if (yes) GOOD_GREEN else Color(0xFFFBBF24)).onPanel()
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.035f))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+            .background(PanelInk.copy(alpha = 0.035f))
+            .border(1.dp, PanelInk.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "BIT-PERFECT",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp),
-                color = Color.White.copy(alpha = 0.5f),
+                color = PanelInk.copy(alpha = 0.5f),
                 modifier = Modifier.weight(1f),
             )
             Box(
@@ -633,7 +634,7 @@ private fun BitPerfectVerdict(pipeline: DesktopAudioPipeline) {
             Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(4.dp).clip(CircleShape).background(tone.copy(alpha = 0.8f)))
                 Spacer(Modifier.width(8.dp))
-                Text(reason, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp), color = Color.White.copy(alpha = 0.78f))
+                Text(reason, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp), color = PanelInk.copy(alpha = 0.78f))
             }
         }
         if (pipeline.lossySource) {
@@ -642,7 +643,7 @@ private fun BitPerfectVerdict(pipeline: DesktopAudioPipeline) {
                 "The source is lossy (${listOfNotNull(source?.codecLabel, source?.kbps?.let { "$it kbps" }).joinToString(" · ")}), " +
                     "so even a bit-perfect path plays a compressed copy, not the studio master.",
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
-                color = Color.White.copy(alpha = 0.50f),
+                color = PanelInk.copy(alpha = 0.50f),
                 modifier = Modifier.padding(top = 10.dp),
             )
         }

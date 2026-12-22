@@ -73,7 +73,7 @@ class RefinedSettingsTest {
                 listOf("LRCLIB", "Musixmatch"), {}, {}, {}, {}, {}, false, {}, true, {}, false, {}, true, {}, false, {}, false, {}, false, {},
                 "FLOAT_32", {}, "48 kHz, 32-bit float", "HIGH", {}, DesktopAudioQuality.entries.last(), {}, null, false, null, {},
                 listOf(DesktopSourceConfig("yt", DesktopSourceKind.YOUTUBE)), emptyMap(), { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {},
-                remember { RefinedFilesState(DesktopPersistence(node), scope) }, {},
+                {}, remember { RefinedFilesState(DesktopPersistence(node), scope) }, {},
             )
         }
     }

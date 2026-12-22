@@ -59,7 +59,7 @@ internal fun DesktopSidePanelColumn(
     // animations off the page does not slide aside; the column only fades.
     val reduceMotion = LocalReduceMotion.current
     val look by DesktopAppearanceSettings.look.collectAsState()
-    if (look == DesktopLook.REFINED) return RefinedDrawer(panel != null, shown, onClose, onSelect, content)
+    if (look.refined) return RefinedDrawer(panel != null, shown, onClose, onSelect, content)
     AnimatedVisibility(
         visible = panel != null,
         enter = if (reduceMotion) fadeIn(tween(FADE_ONLY_MS)) else
@@ -94,7 +94,7 @@ internal fun DesktopSidePanelColumn(
                             // need a name over them.
                             Text(
                                 text = if (which == DesktopSidePanel.LYRICS) DesktopStrings["lyrics", "Lyrics"] else "",
-                                color = Color.White,
+                                color = PanelInk,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),

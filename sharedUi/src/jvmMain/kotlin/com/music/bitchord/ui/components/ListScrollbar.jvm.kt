@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 actual fun ListScrollbar(state: LazyListState, modifier: Modifier) {
+    val ink = if (LocalLightSurface.current) Color.Black else Color.White
     VerticalScrollbar(
         adapter = rememberScrollbarAdapter(state),
         modifier = modifier,
@@ -20,8 +21,8 @@ actual fun ListScrollbar(state: LazyListState, modifier: Modifier) {
             thickness = 6.dp,
             shape = RoundedCornerShape(3.dp),
             hoverDurationMillis = 200,
-            unhoverColor = Color.White.copy(alpha = 0.18f),
-            hoverColor = Color.White.copy(alpha = 0.42f),
+            unhoverColor = ink.copy(alpha = 0.18f),
+            hoverColor = ink.copy(alpha = 0.42f),
         ),
     )
 }

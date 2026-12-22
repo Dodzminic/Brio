@@ -248,7 +248,7 @@ private fun TopResult(song: Song, args: RefinedSearchArgs, current: Boolean) {
             .hoverable(source)
             .contextClick { args.actions.onMenu(song) }
             .brioClick(tokens.shapeLarge, pressScale = 0.99f) { args.actions.onPlay(song) }
-            .background(tokens.raised.copy(alpha = 0.5f))
+            .background(if (tokens.light) tokens.tile else tokens.raised.copy(alpha = 0.5f))
             .padding(16.dp),
     ) {
         BrioCover(song.thumbnailUrl, Modifier.size(92.dp).clip(tokens.shape), px = 240)

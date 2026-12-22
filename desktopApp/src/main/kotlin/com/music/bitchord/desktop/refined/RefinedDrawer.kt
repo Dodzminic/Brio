@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.desktop.DesktopSidePanel
 import com.music.bitchord.desktop.DesktopStrings
@@ -47,9 +48,13 @@ internal fun RefinedDrawer(
         enter = if (still) fadeIn(brioSpec(BrioMotion.HOVER)) else expandHorizontally(brioSpec(BrioMotion.DRAWER), Alignment.Start) + fadeIn(brioSpec(BrioMotion.DRAWER)),
         exit = if (still) fadeOut(brioSpec(BrioMotion.HOVER)) else shrinkHorizontally(brioSpec(BrioMotion.PAGE), Alignment.Start) + fadeOut(brioSpec(BrioMotion.HOVER)),
     ) {
+        val studio = tokens.material != null
         Row(Modifier.width(SIDE_PANEL_WIDTH).fillMaxHeight()) {
-            Box(Modifier.width(1.dp).fillMaxHeight().background(tokens.edge))
-            Column(Modifier.fillMaxSize().background(tokens.panel.copy(alpha = 0.72f))) {
+            if (!studio) Box(Modifier.width(1.dp).fillMaxHeight().background(tokens.edge))
+            Column(
+                if (studio) Modifier.padding(end = 10.dp, bottom = 10.dp).fillMaxSize().studioPane(tokens.shapeLarge).clip(tokens.shapeLarge)
+                else Modifier.fillMaxSize().background(tokens.panel.copy(alpha = 0.72f)),
+            ) {
                 Row(Modifier.fillMaxWidth().height(60.dp).padding(start = 14.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     BrioTabs(listOf(DesktopStrings["queue", "Queue"], DesktopStrings["lyrics", "Lyrics"]), if (shown == DesktopSidePanel.LYRICS) 1 else 0, { onSelect(if (it == 1) DesktopSidePanel.LYRICS else DesktopSidePanel.QUEUE) })
                     Spacer(Modifier.weight(1f))
@@ -65,7 +70,7 @@ internal fun RefinedDrawer(
                     },
                     label = "drawer",
                 ) { which ->
-                    Box(Modifier.fillMaxSize().padding(start = 16.dp, end = if (which == DesktopSidePanel.LYRICS) 16.dp else 6.dp, bottom = 14.dp)) { content(which) }
+                    Box(Modifier.fillMaxSize().then(if (which == DesktopSidePanel.LYRICS) Modifier.inkForLight() else Modifier).padding(start = 16.dp, end = if (which == DesktopSidePanel.LYRICS) 16.dp else 6.dp, bottom = 14.dp)) { content(which) }
                 }
             }
         }

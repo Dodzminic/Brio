@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.shadow
 import com.music.bitchord.desktop.refined.settle
 import com.music.bitchord.desktop.refined.BrioMotion
 import com.music.bitchord.desktop.refined.LocalBrioTokens
+import com.music.bitchord.desktop.refined.brioSurface
 import com.music.bitchord.desktop.refined.refinedLook
 import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.material.icons.rounded.Restore
@@ -665,7 +666,7 @@ private fun DesktopLyricsOffsetControl(currentMs: Int, onChange: (Int) -> Unit) 
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
+                color = PanelInk,
             )
             DesktopOffsetStepper("+", enabled = currentMs < MAX_LYRICS_OFFSET_MS) {
                 onChange(currentMs + LYRICS_OFFSET_STEP_MS)
@@ -688,14 +689,14 @@ private fun DesktopOffsetStepper(label: String, enabled: Boolean, onClick: () ->
         Modifier
             .size(38.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (enabled) 0.08f else 0.03f))
+            .background(PanelInk.copy(alpha = if (enabled) 0.08f else 0.03f))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.titleLarge,
-            color = if (enabled) Color.White else DesktopSecondary,
+            color = if (enabled) PanelInk else DesktopSecondary,
         )
     }
 }
@@ -755,7 +756,8 @@ private fun DesktopMenuSurface(onDismiss: () -> Unit, /** Which of the menu's li
                     transformOrigin = TransformOrigin(0f, if (position.placedAbove) 1f else 0f)
                 }
                 .then(
-                    if (liquidGlass) Modifier.desktopLiquidGlass(shape, (if (refined) tokens.panel else Color(0xFF1C1C1F)).copy(alpha = 0.72f))
+                    if (tokens.material != null) Modifier.brioSurface(shape, 24.dp)
+                    else if (liquidGlass) Modifier.desktopLiquidGlass(shape, (if (refined) tokens.panel else Color(0xFF1C1C1F)).copy(alpha = 0.72f))
                     else if (refined) Modifier.shadow(24.dp, shape).clip(shape).background(tokens.panel).border(1.dp, tokens.edge, shape)
                     else Modifier.clip(shape).desktopCard(shape),
                 )
@@ -834,7 +836,7 @@ private fun DesktopMenuHeader(title: String, onBack: () -> Unit) {
             title,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
-            color = Color.White,
+            color = PanelInk,
         )
     }
 }
@@ -871,8 +873,8 @@ private fun DesktopMenuRow(
     val highlight by animateColorAsState(
         when {
             !enabled -> Color.Transparent
-            pressed -> Color.White.copy(alpha = 0.16f)
-            hovered || (refined && focused) -> Color.White.copy(alpha = 0.09f)
+            pressed -> PanelInk.copy(alpha = 0.16f)
+            hovered || (refined && focused) -> PanelInk.copy(alpha = 0.09f)
             else -> Color.Transparent
         },
         if (still) snap() else tween(140),
@@ -902,7 +904,7 @@ private fun DesktopMenuRow(
             Icon(
                 icon,
                 null,
-                tint = tint ?: if (enabled) Color.White.copy(alpha = 0.82f) else DesktopSecondary,
+                tint = tint ?: if (enabled) PanelInk.copy(alpha = 0.82f) else DesktopSecondary,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -911,7 +913,7 @@ private fun DesktopMenuRow(
             label,
             Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
-            color = tint ?: if (enabled) Color.White else DesktopSecondary,
+            color = tint ?: if (enabled) PanelInk else DesktopSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -935,7 +937,7 @@ internal fun DesktopMoreButton(onClick: () -> Unit, modifier: Modifier = Modifie
         modifier
             .size(34.dp)
             .clip(RoundedCornerShape(17.dp))
-            .background(if (hovered) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+            .background(if (hovered) PanelInk.copy(alpha = 0.12f) else Color.Transparent)
             .hoverable(interaction)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -947,7 +949,7 @@ internal fun DesktopMoreButton(onClick: () -> Unit, modifier: Modifier = Modifie
                     Modifier
                         .size(3.5.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.75f)),
+                        .background(PanelInk.copy(alpha = 0.75f)),
                 )
             }
         }

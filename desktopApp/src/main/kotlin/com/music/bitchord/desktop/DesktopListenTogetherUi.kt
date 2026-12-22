@@ -598,7 +598,7 @@ private fun Stepper(label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(32.dp).clip(CircleShape).background(DesktopCardInsetFill).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (enabled) Color.White else DesktopSecondary) }
+    ) { Text(label, color = if (enabled) PanelInk else DesktopSecondary) }
 }
 
 @Composable
@@ -613,10 +613,10 @@ private fun PrimaryButton(
         onClick = onClick,
         enabled = enabled && !busy,
         shape = RoundedCornerShape(50),
-        colors = ButtonDefaults.buttonColors(containerColor = DesktopAccent, contentColor = Color.Black),
+        colors = ButtonDefaults.buttonColors(containerColor = DesktopAccent, contentColor = PanelPaper),
         modifier = modifier.height(46.dp),
     ) {
-        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.Black)
+        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = PanelPaper)
         else Text(label, fontWeight = FontWeight.SemiBold)
     }
 }

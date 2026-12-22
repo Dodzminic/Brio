@@ -37,6 +37,15 @@ import com.music.bitchord.desktop.refined.RefinedLibraryArgs
 import com.music.bitchord.desktop.refined.RefinedLocalRoute
 import com.music.bitchord.desktop.refined.RefinedShelfPage
 import com.music.bitchord.desktop.refined.BrioTokens
+import com.music.bitchord.desktop.refined.BrioTheme
+import com.music.bitchord.desktop.refined.StudioArt
+import com.music.bitchord.desktop.refined.FrameParts
+import com.music.bitchord.desktop.refined.StudioFrame
+import com.music.bitchord.desktop.refined.StudioFrameArgs
+import com.music.bitchord.desktop.refined.StudioGallery
+import com.music.bitchord.desktop.refined.StudioImages
+import com.music.bitchord.desktop.refined.StudioWindow
+import com.music.bitchord.desktop.refined.brioSurface
 import com.music.bitchord.desktop.refined.LocalBrioTokens
 import com.music.bitchord.desktop.refined.LocalPlaying
 import com.music.bitchord.desktop.refined.RefinedAtmosphere
@@ -262,6 +271,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -450,32 +460,32 @@ private val LocalDesktopBottomInset = staticCompositionLocalOf { 0.dp }
 
 /** Android's own edge on these bars: `Color.White.copy(alpha = 0.10f)`. */
 private val DesktopBarEdge = Color(0x1AFFFFFF)
-internal val DesktopAccent = Color.White
+internal val DesktopAccent: Color @Composable @ReadOnlyComposable get() = LocalDesktopInk.current.ink
 
 /** Deleting, signing out, and anything that failed — the one place a colour survives, as on Android. */
-internal val DesktopDestructive = Color(0xFFFF453A)
+internal val DesktopDestructive: Color @Composable @ReadOnlyComposable get() = LocalDesktopInk.current.destructive
 
 /** A chip the way Android draws a chosen segment: solid white with black on it, or nothing at all. */
 @Composable
 internal fun desktopChipColors() = FilterChipDefaults.filterChipColors(
     containerColor = Color.Transparent,
     labelColor = DesktopSecondary,
-    selectedContainerColor = Color.White,
-    selectedLabelColor = Color.Black,
+    selectedContainerColor = PanelInk,
+    selectedLabelColor = PanelPaper,
 )
 
 /** Android's switch: a white track with a black knob on, a faint wash off. */
 @Composable
 internal fun desktopSwitchColors() = SwitchDefaults.colors(
-    checkedTrackColor = Color.White,
-    checkedThumbColor = Color.Black,
+    checkedTrackColor = PanelInk,
+    checkedThumbColor = PanelPaper,
     checkedBorderColor = Color.Transparent,
-    uncheckedTrackColor = Color.White.copy(alpha = 0.10f),
-    uncheckedThumbColor = Color.White.copy(alpha = 0.35f),
+    uncheckedTrackColor = PanelInk.copy(alpha = 0.10f),
+    uncheckedThumbColor = PanelInk.copy(alpha = 0.35f),
     uncheckedBorderColor = Color.Transparent,
 )
-internal val DesktopSecondary = Color(0xFF8E8E93)
-internal val DesktopDivider = Color(0xFF2C2C2E)
+internal val DesktopSecondary: Color @Composable @ReadOnlyComposable get() = LocalDesktopInk.current.secondary
+internal val DesktopDivider: Color @Composable @ReadOnlyComposable get() = LocalDesktopInk.current.divider
 private const val STATS_SAMPLE_MS = 5_000L
 
 /** How often the playhead is offered to the history tracker. */
@@ -518,8 +528,8 @@ private const val PARTY_AUTOPLAY_ECHO_TIMEOUT_MS = 5_000L
 private const val AUTOPLAY_EMPTY_REFRESH_DELAY_MS = 2_000L
 
 /** The phone's dark scheme, which the shared pages are drawn against. */
-internal fun desktopColorScheme(look: DesktopLook = DesktopAppearanceSettings.look.value) = if (look == DesktopLook.REFINED) refinedColorScheme() else darkColorScheme(
-    primary = DesktopAccent,
+internal fun desktopColorScheme(look: DesktopLook = DesktopAppearanceSettings.look.value, tokens: BrioTokens = BrioTokens()) = if (look.refined) refinedColorScheme(tokens) else darkColorScheme(
+    primary = Color.White,
     // Black on the accent, now that the accent is white.
     onPrimary = Color.Black,
     primaryContainer = Color.White.copy(alpha = 0.16f),
@@ -529,20 +539,20 @@ internal fun desktopColorScheme(look: DesktopLook = DesktopAppearanceSettings.lo
     surface = DesktopSurface,
     onSurface = Color.White,
     surfaceVariant = DesktopSurfaceRaised,
-    onSurfaceVariant = DesktopSecondary,
+    onSurfaceVariant = Color(0xFF8E8E93),
     outline = Color(0xFF2C2C2E),
-    outlineVariant = DesktopDivider,
-    surfaceTint = DesktopAccent,
+    outlineVariant = Color(0xFF2C2C2E),
+    surfaceTint = Color.White,
 )
 
-/** The Refined look on Material's slots, for the shared pages and every stock control. */
-private fun refinedColorScheme(t: BrioTokens = BrioTokens()) = darkColorScheme(
-    primary = t.accent,
-    onPrimary = t.onAccent,
+/** The tokens on Material's slots, for the shared pages and every stock control. An accent that follows the album stays out of it. */
+private fun refinedColorScheme(t: BrioTokens) = darkColorScheme(
+    primary = t.ownAccent,
+    onPrimary = t.ownOnAccent,
     primaryContainer = t.raised,
     onPrimaryContainer = t.text,
     secondary = t.textSoft,
-    onSecondary = t.onAccent,
+    onSecondary = t.ownOnAccent,
     secondaryContainer = t.raised,
     onSecondaryContainer = t.text,
     background = t.ground,
@@ -558,7 +568,7 @@ private fun refinedColorScheme(t: BrioTokens = BrioTokens()) = darkColorScheme(
     surfaceContainerHighest = t.raised,
     outline = t.textDim.copy(alpha = 0.4f),
     outlineVariant = t.edge,
-    surfaceTint = t.accent,
+    surfaceTint = t.ownAccent,
 )
 
 @Composable
@@ -3686,23 +3696,20 @@ fun BitChordDesktopApp() {
     }
 
     val look by DesktopAppearanceSettings.look.collectAsState()
-    val refined = look == DesktopLook.REFINED
-    MaterialTheme(
-        colorScheme = remember(look) { desktopColorScheme(look) },
-        typography = desktopTypography(),
-    ) {
+    val refined = look.refined
+    BrioTheme(playing = selectedSong?.thumbnailUrl) {
         val ambientBackdrop by DesktopAppearanceSettings.ambientBackdrop.collectAsState()
         val hoverEffectsOn by DesktopAppearanceSettings.hoverEffects.collectAsState()
         val windowActions = LocalDesktopWindowActions.current
         CompositionLocalProvider(
-            LocalContentColor provides Color.White,
+            LocalContentColor provides PanelInk,
             LocalNowPlaying provides selectedSong,
             LocalPlaying provides playback.isPlaying,
             // Home tints itself to the cover under the mouse, and lets go when the mouse leaves it.
             LocalCardHoverArt provides { url: String, hovered: Boolean ->
                 if (hovered) homeHoverArt = url else if (homeHoverArt == url) homeHoverArt = null
             },
-            androidx.compose.foundation.LocalIndication provides DesktopIndication,
+            androidx.compose.foundation.LocalIndication provides if (LocalDesktopInk.current.light) DesktopIndication.OnLight else DesktopIndication.OnDark,
         ) {
             // The lyrics or queue column, shared by the page's side panel and Hardware Mode.
             val playerSidePanel: @Composable (DesktopSidePanel, Song) -> Unit = { which, current ->
@@ -3732,6 +3739,14 @@ fun BitChordDesktopApp() {
                 }
             }
             DesktopFrame(
+                art = {
+                    StudioArt(
+                        hovered = homeHoverArt.takeIf { hoverEffectsOn },
+                        playing = selectedSong?.thumbnailUrl,
+                        page = (openedCollection?.let { it.thumbnailUrl ?: it.songs.firstOrNull()?.thumbnailUrl } ?: replaySummary.songs.firstOrNull()?.song?.thumbnailUrl.takeIf { overlays.replay })
+                            .takeIf { overlays.settingsPage == null },
+                    )
+                },
                 // The phone's page is black, not the near-black of its cards.
                 containerColor = if (refined) LocalBrioTokens.current.ground else DesktopBackground,
                 // Only Replay dresses itself unless ambient backdrop is on; everywhere else the chrome sits on the plain surface.
@@ -3847,6 +3862,10 @@ fun BitChordDesktopApp() {
                             onOpenLyrics = { overlays.toggleSidePanel(DesktopSidePanel.LYRICS) },
                             onOpenQueue = { overlays.toggleSidePanel(DesktopSidePanel.QUEUE) },
                             sidePanel = overlays.sidePanel,
+                            onOpenStudio = {
+                                openSettings()
+                                overlays.settingsPage = DesktopSettingsPage.STUDIO
+                            },
                         ),
                     ) else DesktopTopBar(
                         compact = compact,
@@ -4763,6 +4782,7 @@ fun BitChordDesktopApp() {
                                     },
                                     onOpenIntegrations = { overlays.settingsPage = DesktopSettingsPage.INTEGRATIONS },
                                     onOpenLicenses = { overlays.settingsPage = DesktopSettingsPage.LICENSES },
+                                    onOpenStudio = { overlays.settingsPage = DesktopSettingsPage.STUDIO },
                                     files = files,
                                     onManageFolders = {
                                         selectDestination(DesktopDestination.LOCAL_MUSIC)
@@ -4829,6 +4849,7 @@ fun BitChordDesktopApp() {
                                     onDismiss = ::goBack,
                                 )
                                 DesktopSettingsPage.LICENSES -> DesktopLicensesPage(onDismiss = ::goBack)
+                                DesktopSettingsPage.STUDIO -> StudioGallery(selectedSong, onDismiss = ::goBack)
                             }
                             }
                         }
@@ -5450,7 +5471,7 @@ private fun DesktopTopBar(
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
                         DesktopStrings["back", "Back"],
-                        tint = if (canGoBack) Color.White else DesktopSecondary.copy(alpha = 0.40f),
+                        tint = if (canGoBack) PanelInk else DesktopSecondary.copy(alpha = 0.40f),
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -5491,7 +5512,7 @@ private fun DesktopTopBar(
                         Icon(
                             BitChordIcons.LyricsQuote,
                             DesktopStrings["lyrics", "Lyrics"],
-                            tint = if (sidePanel == DesktopSidePanel.LYRICS) Color.White else DesktopSecondary,
+                            tint = if (sidePanel == DesktopSidePanel.LYRICS) PanelInk else DesktopSecondary,
                             modifier = Modifier.size(19.dp),
                         )
                     }
@@ -5499,7 +5520,7 @@ private fun DesktopTopBar(
                         Icon(
                             BitChordIcons.Queue,
                             DesktopStrings["queue", "Queue"],
-                            tint = if (sidePanel == DesktopSidePanel.QUEUE) Color.White else DesktopSecondary,
+                            tint = if (sidePanel == DesktopSidePanel.QUEUE) PanelInk else DesktopSecondary,
                             modifier = Modifier.size(19.dp),
                         )
                     }
@@ -5784,7 +5805,7 @@ private fun DesktopSidebarItem(
                 .hoverable(hover)
                 .desktopHoverFill()
                 .clip(RoundedCornerShape(7.dp))
-                .background(if (selected) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                .background(if (selected) PanelInk.copy(alpha = 0.12f) else Color.Transparent)
                 .clickable(onClick = onClick)
                 .then(
                     if (onHide == null) Modifier
@@ -5811,13 +5832,13 @@ private fun DesktopSidebarItem(
                         .background(Brush.linearGradient(listOf(Color(0xFF5B2A86), DesktopAccent))),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Favorite, null, tint = PanelInk, modifier = Modifier.size(18.dp))
                 }
                 subtitle != null -> if (artwork != null) {
                     DesktopArtwork(artwork, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)), px = 96)
                 } else {
                     Box(
-                        Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.08f)),
+                        Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(PanelInk.copy(alpha = 0.08f)),
                         contentAlignment = Alignment.Center,
                     ) { Icon(BitChordIcons.MusicNote, null, tint = DesktopSecondary, modifier = Modifier.size(18.dp)) }
                 }
@@ -5827,7 +5848,7 @@ private fun DesktopSidebarItem(
             Column(Modifier.weight(1f)) {
                 Text(
                     label,
-                    color = if (selected) DesktopAccent else if (subtitle != null) Color.White else DesktopSecondary,
+                    color = if (selected) DesktopAccent else if (subtitle != null) PanelInk else DesktopSecondary,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -5990,7 +6011,7 @@ private fun DesktopFloatingNavigation(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(iconAndLabel.first, iconAndLabel.second, tint = if (isSelected) DesktopAccent else DesktopSecondary, modifier = Modifier.size(20.dp))
-                    Text(iconAndLabel.second, color = if (isSelected) Color.White else DesktopSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text(iconAndLabel.second, color = if (isSelected) PanelInk else DesktopSecondary, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -6026,10 +6047,10 @@ private fun DesktopMiniPlayer(
             }
         }
         IconButton(onClick = onPlayPause) {
-            Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (isPlaying) "Pause" else "Play", tint = Color.White)
+            Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (isPlaying) "Pause" else "Play", tint = PanelInk)
         }
         IconButton(onClick = onNext) {
-            Icon(Icons.Rounded.FastForward, DesktopStrings["widget_next", "Next"], tint = Color.White)
+            Icon(Icons.Rounded.FastForward, DesktopStrings["widget_next", "Next"], tint = PanelInk)
         }
     }
 }
@@ -6050,8 +6071,8 @@ internal fun DesktopSearchField(
             .fillMaxWidth()
             .height(36.dp)
             .clip(searchShape)
-            .background(Color.White.copy(alpha = 0.07f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), searchShape)
+            .background(PanelInk.copy(alpha = 0.07f))
+            .border(1.dp, PanelInk.copy(alpha = 0.10f), searchShape)
             .clickable { focusRequester.requestFocus() }
             .padding(horizontal = 9.dp),
         contentAlignment = Alignment.CenterStart,
@@ -6072,7 +6093,7 @@ internal fun DesktopSearchField(
                     }
                 },
             singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = PanelInk),
             cursorBrush = SolidColor(DesktopAccent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch() }),
@@ -6099,6 +6120,8 @@ internal fun DesktopSearchField(
 
 @Composable
 private fun DesktopFrame(
+    /** The covers a Studio background may follow. */
+    art: () -> StudioArt,
     containerColor: Color,
     modifier: Modifier = Modifier,
     /**
@@ -6118,6 +6141,19 @@ private fun DesktopFrame(
     overlay: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val dress by DesktopAppearanceSettings.look.collectAsState()
+    // The parts move between the two frames rather than being made again, so the page keeps its place.
+    val parts = remember { FrameParts() }
+    parts.sidebarNow = sidebar
+    parts.trailingNow = trailing
+    parts.overlayNow = overlay
+    parts.contentNow = content
+    if (dress.studio) {
+        StudioWindow(dress, art) { scene ->
+            StudioFrame(StudioFrameArgs(modifier, scene, topBar, parts.sidebar, bottomBar, playerBar, parts.trailing, parts.overlay), parts.content)
+        }
+        return
+    }
     // Held out here rather than inside the constraints box.
     val haze = remember { HazeState() }
     // With a system material active, the window stays clear under its chrome. The app-background
@@ -6136,7 +6172,7 @@ private fun DesktopFrame(
     val fullScreen by DesktopWindowMode.fullScreen.collectAsState()
     val refinedLook by DesktopAppearanceSettings.look.collectAsState()
     val tokens = LocalBrioTokens.current
-    val refined = refinedLook == DesktopLook.REFINED
+    val refined = refinedLook.refined
     CompositionLocalProvider(LocalDesktopHaze provides haze) {
         Box(
             modifier
@@ -6173,7 +6209,7 @@ private fun DesktopFrame(
                         val panelShape = RoundedCornerShape(12.dp)
                         val panelFill = when {
                             refined -> tokens.panel.copy(alpha = if (glass) 0.55f else 1f)
-                            glass -> Color.White.copy(alpha = 0.035f)
+                            glass -> PanelInk.copy(alpha = 0.035f)
                             else -> containerColor
                         }
                         Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -6184,7 +6220,7 @@ private fun DesktopFrame(
                                     } else {
                                         Modifier
                                     },
-                                ) { sidebar() }
+                                ) { parts.sidebar() }
                             }
                             Column(Modifier.weight(1f).fillMaxHeight()) {
                             // With panels the bar sits on the ground above the page, as Spotify's
@@ -6218,7 +6254,7 @@ private fun DesktopFrame(
                                 ) {
                                     Box(Modifier.fillMaxSize().hazeSource(haze)) {
                                         if (glass) backdrop(materialBehindApp) else if (panels) backdrop(false)
-                                        content(
+                                        parts.content(
                                             PaddingValues(
                                                 start = 0.dp,
                                                 end = 0.dp,
@@ -6248,7 +6284,7 @@ private fun DesktopFrame(
                                                 Modifier
                                             },
                                         ),
-                                ) { trailing() }
+                                ) { parts.trailing() }
                             }
                             }
                             }
@@ -6256,7 +6292,7 @@ private fun DesktopFrame(
                         if (!compact && !liquidGlass) playerBar()
                         }
                     }
-                    overlay()
+                    parts.overlay()
                 }
             }
         }
@@ -7116,6 +7152,7 @@ internal fun DesktopSettingsScreen(
     onTestSource: (DesktopSourceConfig) -> Unit,
     onOpenIntegrations: () -> Unit,
     onOpenLicenses: () -> Unit,
+    onOpenStudio: () -> Unit,
     files: RefinedFilesState,
     onManageFolders: () -> Unit,
 ) {
@@ -7442,6 +7479,7 @@ internal fun DesktopSettingsScreen(
                         if (imagesCleared) "Image cache cleared" else "Frees space used by album artwork",
                     ) {
                         DesktopArtworkCache.clear()
+                        StudioImages.clear()
                         imagesCleared = true
                     }
                 }
@@ -7488,16 +7526,7 @@ internal fun DesktopSettingsScreen(
             if (section == DesktopSettingsSection.APPEARANCE) item {
                 SettingsGroup(DesktopStrings["appearance", "Appearance"], Icons.Rounded.Palette) {
                     val look by DesktopAppearanceSettings.look.collectAsState()
-                    val lookTitle = DesktopStrings["d_look", "Look"]
-                    val lookSubtitle = DesktopStrings["d_look_subtitle", "Refined is the new layout. Original is the one Brio had before"]
-                    if (settingsRowVisible(lookTitle, lookSubtitle)) {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                            Text(lookTitle, fontWeight = FontWeight.Medium)
-                            Text(lookSubtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
-                            Spacer(Modifier.height(10.dp))
-                            SettingsChoice(DesktopLook.entries, look, { DesktopAppearanceSettings.setLook(it) }) { option -> option.label }
-                        }
-                    }
+                    SettingsNavigationRow("BRIO Studio", "Now on: ${look.label}. Seven looks for the whole app, each with its own settings", onOpenStudio)
                     PerformanceProfileSetting()
                     val reduceDynamicBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
                     SettingsToggle(
@@ -7507,7 +7536,12 @@ internal fun DesktopSettingsScreen(
                         DesktopAppearanceSettings::setReduceDynamicBlur,
                     )
                     val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
-                    SettingsToggle(
+                    if (look.studio) SettingsToggle(
+                        "Floating player bar",
+                        "The player bar floats over the page instead of sitting under it",
+                        liquidGlass,
+                        DesktopAppearanceSettings::setLiquidGlass,
+                    ) else SettingsToggle(
                         DesktopStrings["d_liquid_glass", "Liquid glass"],
                         DesktopStrings[
                             "d_liquid_glass_subtitle",
@@ -7516,7 +7550,8 @@ internal fun DesktopSettingsScreen(
                         liquidGlass,
                         DesktopAppearanceSettings::setLiquidGlass,
                     )
-                    if (liquidGlass) {
+                    // A Studio look has its own glass and grain, on its page.
+                    if (liquidGlass && !look.studio) {
                         val glassBlur by DesktopAppearanceSettings.glassBlur.collectAsState()
                         val glassTint by DesktopAppearanceSettings.glassTint.collectAsState()
                         val glassShine by DesktopAppearanceSettings.glassShine.collectAsState()
@@ -7543,7 +7578,7 @@ internal fun DesktopSettingsScreen(
                     }
                     SettingsPart(DesktopStrings["d_part_layout", "Layout"], searching)
                     val grainTexture by DesktopAppearanceSettings.grain.collectAsState()
-                    SettingsToggle(
+                    if (!look.studio) SettingsToggle(
                         DesktopStrings["d_grain_texture", "Grain texture"],
                         DesktopStrings["d_grain_texture_subtitle", "A fine, sandy grain over the page background"],
                         grainTexture,
@@ -7591,7 +7626,7 @@ internal fun DesktopSettingsScreen(
                             DesktopTitleBarSetting::set,
                         )
                     }
-                    if (DesktopWindowBackdrop.available) {
+                    if (DesktopWindowBackdrop.available && !look.studio) {
                         val backdropChoice by DesktopWindowBackdrop.selected.collectAsState()
                         val backdropActive by DesktopWindowBackdrop.active.collectAsState()
                         val materialTitle = DesktopStrings["d_window_material", "Window material"]
@@ -7983,7 +8018,7 @@ private fun DesktopLicensesPage(onDismiss: () -> Unit) {
             Button(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = DesktopAccent, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = DesktopAccent, contentColor = PanelPaper),
             ) { Text(DesktopStrings["done", "Done"]) }
         }
     }
@@ -8522,7 +8557,7 @@ private fun DesktopCollectionSongRow(
             .alpha(if (song.isMatchMissing) 0.45f else 1f)
             .contextClick(if (unresolved) null else ({ openContextMenu(song) }))
             .clip(RoundedCornerShape(6.dp))
-            .background(if (striped) Color.White.copy(alpha = 0.04f) else Color.Transparent)
+            .background(if (striped) PanelInk.copy(alpha = 0.04f) else Color.Transparent)
             .desktopHoverFill(corner = 6.dp)
             .clickable(enabled = !unresolved) { onClick(song) }
             .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -8550,7 +8585,7 @@ private fun DesktopCollectionSongRow(
         Text(
             song.title,
             Modifier.weight(0.42f),
-            color = if (nowPlaying) Color.White else Color.White.copy(alpha = 0.75f),
+            color = if (nowPlaying) PanelInk else PanelInk.copy(alpha = 0.75f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.Medium,
@@ -8653,7 +8688,7 @@ internal fun rememberPlayingRowMatcher(rows: List<Song>): (Song) -> Boolean {
 /** The frosted pane the floating bars are made of. */
 @Composable
 internal fun Modifier.desktopBarGlass(shape: Shape): Modifier =
-    desktopFrosted(DesktopBarGlass, tintAlpha = 0.55f).border(0.5.dp, DesktopBarEdge, shape)
+    if (LocalBrioTokens.current.material != null) brioSurface(shape, 12.dp) else desktopFrosted(DesktopBarGlass, tintAlpha = 0.55f).border(0.5.dp, DesktopBarEdge, shape)
 
 /** The edge of a chrome pane that meets the page, and so has to dissolve into it. */
 internal enum class DesktopChromeEdge { NONE, BOTTOM, END }
@@ -8689,6 +8724,8 @@ internal fun Modifier.desktopWindowGlass(
     edge: DesktopChromeEdge = DesktopChromeEdge.NONE,
     fade: Float = 0.2f,
 ): Modifier {
+    // A Studio look's own background runs under the whole window; nothing is laid over it here.
+    if (LocalBrioTokens.current.material != null) return this
     val backdrop by DesktopWindowBackdrop.active.collectAsState()
     return if (backdrop == DesktopBackdrop.OFF) {
         desktopChromeGlass(edge, fade)
@@ -8967,7 +9004,7 @@ private fun DesktopShelfCard(item: ShelfItem, onClick: (ShelfItem) -> Unit) {
                 .size(width)
                 .clip(shape)
                 .background(DesktopGlass)
-                .border(1.dp, Color.White.copy(alpha = 0.12f), shape),
+                .border(1.dp, PanelInk.copy(alpha = 0.12f), shape),
         ) {
             DesktopArtwork(item.thumbnailUrl, Modifier.fillMaxSize())
         }
@@ -9027,7 +9064,7 @@ private fun DesktopSongRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontWeight = FontWeight.Medium,
-                color = if (isCurrent ?: song.isNowPlaying()) Color.White else Color.White.copy(alpha = 0.75f),
+                color = if (isCurrent ?: song.isNowPlaying()) PanelInk else PanelInk.copy(alpha = 0.75f),
             )
             Text(listOfNotNull(song.artist.takeIf(String::isNotBlank), song.durationText).joinToString(" · "), color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -9178,8 +9215,8 @@ private fun SettingsGroup(
             Modifier
                 .padding(bottom = 14.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color.White.copy(alpha = 0.035f))
-                .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(16.dp))
+                .background(PanelInk.copy(alpha = 0.035f))
+                .border(1.dp, PanelInk.copy(alpha = 0.05f), RoundedCornerShape(16.dp))
         } else {
             Modifier
         },
@@ -9310,9 +9347,9 @@ internal fun DesktopBareSlider(
 ) {
     if (refinedLook()) return RefinedSlider(value, onValueChange, modifier, valueRange, steps, onValueChangeFinished)
     val colors = SliderDefaults.colors(
-        thumbColor = Color.White,
-        activeTrackColor = Color.White,
-        inactiveTrackColor = Color.White.copy(alpha = 0.24f),
+        thumbColor = PanelInk,
+        activeTrackColor = PanelInk,
+        inactiveTrackColor = PanelInk.copy(alpha = 0.24f),
     )
     Slider(
         value = value,
@@ -9457,7 +9494,7 @@ private fun SettingsRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.08f)),
+            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(PanelInk.copy(alpha = 0.08f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, null, tint = DesktopAccent, modifier = Modifier.size(19.dp))
@@ -9482,9 +9519,9 @@ private fun DesktopActionButton(
     onClick: () -> Unit,
 ) {
     Row(modifier.clip(CircleShape).background(DesktopAccent).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Color.Black, modifier = Modifier.size(18.dp))
+        Icon(icon, null, tint = PanelPaper, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text(label, color = Color.Black, fontWeight = FontWeight.SemiBold)
+        Text(label, color = PanelPaper, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -9545,7 +9582,7 @@ internal fun DesktopClosePrompt() {
     if (!asking) return
     var remember by remember { mutableStateOf(true) }
     // Asked before the app's own theme is in scope, so it brings the theme with it.
-    MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
+    BrioTheme {
     DesktopAlert(
         modifier = Modifier.desktopPopIn(),
         onDismissRequest = { DesktopWindowVisibility.closePrompt.value = false },

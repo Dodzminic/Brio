@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.shadow
 import com.music.bitchord.desktop.refined.LocalBrioTokens
+import com.music.bitchord.desktop.refined.brioSurface
 import com.music.bitchord.desktop.refined.refinedLook
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.border
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -69,25 +71,27 @@ import androidx.compose.ui.unit.dp
 // The look every modal card in the app shares.
 
 /** The card fill. */
-internal val DesktopCardFill = Color(0xFA1A1A1D)
+internal val DesktopCardFill: Color @Composable @ReadOnlyComposable get() = LocalDesktopInk.current.card
 
 /** A block inside a card — a settings group — lifted just off the fill. */
-internal val DesktopCardInsetFill = Color(0x14FFFFFF)
+internal val DesktopCardInsetFill: Color @Composable @ReadOnlyComposable get() = LocalDesktopInk.current.ink.copy(alpha = 0x14 / 255f)
 
 /** The hairline that bounds a card, and separates one row from the next. */
-internal val DesktopCardEdge = Color(0x1FFFFFFF)
+internal val DesktopCardEdge: Color @Composable @ReadOnlyComposable get() = LocalDesktopInk.current.ink.copy(alpha = 0x1F / 255f)
 
 /** What a row reads at while the pointer is on it. */
-internal val DesktopRowHover = Color(0x1AFFFFFF)
+internal val DesktopRowHover: Color @Composable @ReadOnlyComposable get() = LocalDesktopInk.current.ink.copy(alpha = 0x1A / 255f)
 
 /** The scrim a modal card sits on. */
-internal val DesktopScrim = Color(0x8C000000)
+internal val DesktopScrim: Color @Composable @ReadOnlyComposable get() = if (LocalDesktopInk.current.light) LocalDesktopInk.current.ink.copy(alpha = 0.34f) else Color(0x8C000000)
 
 /** Card, hairline and all. */
+@Composable
 internal fun Modifier.desktopCard(shape: Shape): Modifier =
     clip(shape).background(DesktopCardFill).border(0.5.dp, DesktopCardEdge, shape)
 
 /** A block of rows inside a card. */
+@Composable
 internal fun Modifier.desktopCardInset(shape: Shape): Modifier =
     clip(shape).background(DesktopCardInsetFill).border(0.5.dp, DesktopCardEdge, shape)
 
@@ -287,7 +291,8 @@ internal fun DesktopDialogPanel(
                     }
                 }
                 .then(
-                    if (liquidGlass) Modifier.desktopLiquidGlass(shape, (if (refined) tokens.panel else Color(0xFF1C1C1F)).copy(alpha = 0.78f))
+                    if (tokens.material != null) Modifier.brioSurface(shape, 36.dp)
+                    else if (liquidGlass) Modifier.desktopLiquidGlass(shape, (if (refined) tokens.panel else Color(0xFF1C1C1F)).copy(alpha = 0.78f))
                     else if (refined) Modifier.shadow(36.dp, shape).clip(shape).background(tokens.panel).border(1.dp, tokens.edge, shape)
                     else Modifier.desktopCard(shape),
                 ),

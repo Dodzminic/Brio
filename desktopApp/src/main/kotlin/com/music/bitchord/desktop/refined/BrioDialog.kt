@@ -216,10 +216,7 @@ private fun DialogShell(
                     }
                     .widthIn(max = width)
                     .fillMaxWidth()
-                    .shadow(36.dp, DialogShape)
-                    .clip(DialogShape)
-                    .background(tokens.panel)
-                    .border(1.dp, tokens.edge, DialogShape)
+                    .brioSurface(DialogShape, 36.dp)
                     .clickable(remember { MutableInteractionSource() }, null) {}
                     .padding(vertical = 20.dp),
             ) {
@@ -331,10 +328,7 @@ internal fun BrioNoticeHost(modifier: Modifier = Modifier) {
             Row(
                 Modifier
                     .padding(12.dp)
-                    .shadow(20.dp, tokens.shapeLarge)
-                    .clip(tokens.shapeLarge)
-                    .background(tokens.raised)
-                    .border(1.dp, tokens.edge, tokens.shapeLarge)
+                    .brioSurface(tokens.shapeLarge, 20.dp, tokens.raised)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

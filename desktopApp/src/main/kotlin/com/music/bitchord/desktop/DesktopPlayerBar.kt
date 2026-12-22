@@ -59,7 +59,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.model.Song
+import androidx.compose.ui.graphics.RectangleShape
+import com.music.bitchord.desktop.refined.LocalBrioTokens
 import com.music.bitchord.desktop.refined.RefinedPlayerBar
+import com.music.bitchord.desktop.refined.brioSurface
+import com.music.bitchord.desktop.refined.studioPane
 import com.music.bitchord.desktop.refined.RefinedPlayerBarArgs
 import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.ui.icons.BitChordIcons
@@ -116,13 +120,19 @@ internal fun DesktopPlayerBar(
             .height(PLAYER_BAR_HEIGHT)
             // Slides up into place when the first song starts.
             .desktopPopIn(fromScale = 1f)
-            .then(if (liquidGlass) Modifier.desktopLiquidGlass(glassShape, glassTint) else Modifier.desktopWindowGlass()),
+            .then(
+                when {
+                    LocalBrioTokens.current.material != null -> if (liquidGlass) Modifier.brioSurface(glassShape, 18.dp) else Modifier.studioPane(RectangleShape)
+                    liquidGlass -> Modifier.desktopLiquidGlass(glassShape, glassTint)
+                    else -> Modifier.desktopWindowGlass()
+                },
+            ),
     ) {
         if (!liquidGlass) {
             HorizontalDivider(Modifier.align(Alignment.TopCenter), thickness = 1.dp, color = desktopChromeDivider())
         }
         val look by DesktopAppearanceSettings.look.collectAsState()
-        if (look == DesktopLook.REFINED) {
+        if (look.refined) {
             RefinedPlayerBar(
                 RefinedPlayerBarArgs(
                     song, covered, isPlaying, isLoading, liked, previousEnabled, positionMs, durationMs, volume, shuffle, repeatMode, sidePanel,
@@ -235,7 +245,7 @@ private fun Transport(
                 Icon(
                     Icons.Rounded.SkipPrevious,
                     DesktopStrings["widget_previous", "Previous"],
-                    tint = if (previousEnabled) Color.White else DesktopSecondary.copy(alpha = 0.40f),
+                    tint = if (previousEnabled) PanelInk else DesktopSecondary.copy(alpha = 0.40f),
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -244,7 +254,7 @@ private fun Transport(
                 Icon(
                     Icons.Rounded.SkipNext,
                     DesktopStrings["widget_next", "Next"],
-                    tint = Color.White,
+                    tint = PanelInk,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -290,18 +300,18 @@ private fun PlayButton(isPlaying: Boolean, isLoading: Boolean, onClick: () -> Un
             .size(38.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .background(Color.White)
+            .background(PanelInk)
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (isLoading) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = Color.Black, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(18.dp), color = PanelPaper, strokeWidth = 2.dp)
         } else {
             Icon(
                 if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 if (isPlaying) "Pause" else "Play",
-                tint = Color.Black,
+                tint = PanelPaper,
                 modifier = Modifier.size(24.dp),
             )
         }

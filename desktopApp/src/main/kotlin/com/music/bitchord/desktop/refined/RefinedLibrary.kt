@@ -260,7 +260,7 @@ private fun StatCard(label: String, value: String, detail: String, icon: ImageVe
         modifier
             .height(92.dp)
             .brioClick(tokens.shapeLarge, enabled = onClick != null, pressScale = 0.985f) { onClick?.invoke() }
-            .background(tokens.raised.copy(alpha = 0.42f))
+            .background(tokens.tile)
             .border(1.dp, tokens.edge, tokens.shapeLarge)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -294,7 +294,7 @@ private fun Places(args: RefinedLibraryArgs, width: Dp) {
                 modifier
                     .height(60.dp)
                     .brioClick(tokens.shapeLarge, pressScale = 0.985f, onClick = open)
-                    .background(tokens.raised.copy(alpha = 0.42f))
+                    .background(tokens.tile)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

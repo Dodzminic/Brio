@@ -2,6 +2,7 @@ package com.music.bitchord.desktop
 
 import com.music.bitchord.desktop.refined.DialogAction
 import com.music.bitchord.desktop.refined.DesktopAlert
+import com.music.bitchord.desktop.refined.BrioTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
@@ -117,7 +118,7 @@ internal fun DesktopShortcutsDialog(onDismiss: () -> Unit) {
         "?" to DesktopStrings["d_shortcut_list", "This list"],
     )
     // Opened outside the app's theme scope, like the close prompt, so it brings the theme along.
-    MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
+    BrioTheme {
         DesktopAlert(
             modifier = Modifier.desktopPopIn(),
             onDismissRequest = onDismiss,
@@ -131,7 +132,7 @@ internal fun DesktopShortcutsDialog(onDismiss: () -> Unit) {
                                 keys,
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier
-                                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
+                                    .background(PanelInk.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }

@@ -310,7 +310,7 @@ private fun LazyListScope.filesContent(
 private fun FolderCard(group: FilesGroup, modifier: Modifier, onClick: () -> Unit) {
     val tokens = LocalBrioTokens.current
     Row(
-        modifier.height(64.dp).brioClick(tokens.shape, pressScale = 0.985f, onClick = onClick).background(tokens.raised.copy(alpha = 0.42f)).padding(horizontal = 14.dp),
+        modifier.height(64.dp).brioClick(tokens.shape, pressScale = 0.985f, onClick = onClick).background(tokens.tile).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Folder, null, tint = tokens.textDim, modifier = Modifier.size(24.dp))
@@ -720,7 +720,7 @@ internal fun ManageFoldersDialog(
             folders.forEach { folder ->
                 val here = folder !in unavailable
                 Row(
-                    Modifier.fillMaxWidth().height(64.dp).clip(tokens.shapeLarge).background(tokens.raised.copy(alpha = 0.42f)).padding(start = 16.dp, end = 8.dp),
+                    Modifier.fillMaxWidth().height(64.dp).clip(tokens.shapeLarge).background(tokens.tile).padding(start = 16.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Rounded.Folder, null, tint = if (here) tokens.textSoft else tokens.textDim.copy(alpha = 0.5f), modifier = Modifier.size(24.dp))

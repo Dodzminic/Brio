@@ -44,9 +44,13 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,7 +93,7 @@ internal fun Modifier.brioClick(
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(shape)
         .drawWithContent {
-            if (wash > 0f) drawOutline(shape.createOutline(size, layoutDirection, this), tokens.hover.copy(alpha = tokens.hover.alpha * wash))
+            if (wash > 0f) answer(tokens, shape.createOutline(size, layoutDirection, this), wash)
             drawContent()
             if (byKeyboard) drawOutline(shape.createOutline(size, layoutDirection, this), tokens.accent, style = Stroke(3.dp.toPx()))
         }
@@ -97,6 +101,27 @@ internal fun Modifier.brioClick(
 }
 
 private const val KEY_FOCUS_MS = 400L
+
+/** What a control does under the pointer: Refined's plain wash, or the Studio look's own. */
+private fun DrawScope.answer(tokens: BrioTokens, outline: Outline, wash: Float) {
+    val fill = tokens.hover.copy(alpha = tokens.hover.alpha * wash)
+    val material = tokens.material ?: return drawOutline(outline, fill)
+    when (material.answer) {
+        StudioAnswer.WASH -> drawOutline(outline, tokens.accent.copy(alpha = 0.10f * wash))
+        // Glass catches the light along its edge.
+        StudioAnswer.EDGE -> {
+            drawOutline(outline, fill)
+            drawOutline(outline, Brush.verticalGradient(listOf(material.rimTop.copy(alpha = material.rimTop.alpha * wash), Color.Transparent)), style = Stroke(1.5.dp.toPx()))
+        }
+        // A satin band across the metal, brightest at the top.
+        StudioAnswer.SATIN -> drawOutline(outline, Brush.verticalGradient(listOf(tokens.text.copy(alpha = 0.12f * wash), tokens.text.copy(alpha = 0.04f * wash))))
+        // Paper: a deeper tone and the hint of an edge.
+        StudioAnswer.LIFT -> {
+            drawOutline(outline, fill)
+            drawOutline(outline, tokens.edge.copy(alpha = tokens.edge.alpha * wash), style = Stroke(1.dp.toPx()))
+        }
+    }
+}
 
 /** [text] beside the pointer after a short rest; a blank one shows nothing. */
 @Composable

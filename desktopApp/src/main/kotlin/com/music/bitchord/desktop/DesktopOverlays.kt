@@ -70,4 +70,5 @@ internal enum class DesktopSettingsPage {
     SPOTIFY_CANVAS,
     INTEGRATIONS,
     LICENSES,
+    STUDIO,
 }

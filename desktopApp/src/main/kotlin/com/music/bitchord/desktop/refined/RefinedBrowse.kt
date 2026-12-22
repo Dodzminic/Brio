@@ -259,7 +259,7 @@ private fun RadioShortcut(onClick: () -> Unit) {
             .fillMaxWidth()
             .height(56.dp)
             .brioClick(tokens.shape, pressScale = 0.992f, onClick = onClick)
-            .background(tokens.raised.copy(alpha = 0.42f))
+            .background(tokens.tile)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

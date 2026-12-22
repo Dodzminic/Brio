@@ -2,6 +2,7 @@ package com.music.bitchord.desktop
 
 import com.music.bitchord.desktop.refined.DialogAction
 import com.music.bitchord.desktop.refined.DesktopAlert
+import com.music.bitchord.desktop.refined.PlayerDress
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -155,9 +156,13 @@ private val Hairline = Color.White.copy(alpha = 0.09f)
 @Composable
 internal fun DesktopNowPlayingStylePicker(artwork: String?) {
     val open by DesktopNowPlayingStyle.pickerOpen.collectAsState()
-    if (!open) return
-    var draft by remember(open) { mutableStateOf(StyleDraft.saved()) }
-    var confirmReset by remember(open) { mutableStateOf(false) }
+    if (open) PlayerDress { StylePicker(artwork) }
+}
+
+@Composable
+private fun StylePicker(artwork: String?) {
+    var draft by remember { mutableStateOf(StyleDraft.saved()) }
+    var confirmReset by remember { mutableStateOf(false) }
     val accent = rememberArtworkPalette(artwork).accent
     val dismiss = { DesktopNowPlayingStyle.pickerOpen.value = false }
     DesktopDialogPanel(onDismiss = dismiss, maxWidth = 1_240, showClose = true) {

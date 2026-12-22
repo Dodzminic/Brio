@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Everything the Refined look is measured and coloured by. A later skin replaces this one value. */
+/** Everything the Refined look is measured and coloured by. A Studio look replaces this one value. */
 @Immutable
 internal data class BrioTokens(
     val ground: Color = Color(0xFF111419),
@@ -17,12 +17,12 @@ internal data class BrioTokens(
     val textSoft: Color = Color(0xFFB8BDC5),
     val textDim: Color = Color(0xFF98A6B8),
     /** The filled accent, and what is written on it. */
-    val accent: Color = Color(0xFFE8ECF1),
-    val onAccent: Color = Color(0xFF111419),
+    val ownAccent: Color = Color(0xFFE8ECF1),
+    val ownOnAccent: Color = Color(0xFF111419),
     val danger: Color = Color(0xFFFF6961),
     val edge: Color = Color(0x1FE8ECF1),
     val hover: Color = Color(0x14E8ECF1),
-    val selected: Color = Color(0x24E8ECF1),
+    val ownSelected: Color = Color(0x24E8ECF1),
     val gutter: Dp = 28.dp,
     val gap: Dp = 16.dp,
     val control: Dp = 40.dp,
@@ -30,7 +30,19 @@ internal data class BrioTokens(
     val rowComfortable: Dp = 56.dp,
     val radius: Dp = 8.dp,
     val radiusLarge: Dp = 12.dp,
+    /** Dark words on light surfaces. */
+    val light: Boolean = false,
+    /** A Studio look's surfaces; null for Refined, whose panels are plain. */
+    val material: StudioMaterial? = null,
+    /** The album's accent, where the look follows it. */
+    val live: StudioAccent? = null,
 ) {
+    val accent: Color get() = live?.color ?: ownAccent
+    val onAccent: Color get() = live?.on ?: ownOnAccent
+    /** Behind the row that is open; a Studio look lights it with the accent. */
+    val selected: Color get() = if (material != null) accent.copy(alpha = if (light) 0.13f else 0.20f) else ownSelected
+    /** A tile lying on the page: a stat, a folder, a compact card. */
+    val tile: Color get() = if (light) panel.copy(alpha = 0.82f) else raised.copy(alpha = 0.42f)
     val shape get() = RoundedCornerShape(radius)
     val shapeLarge get() = RoundedCornerShape(radiusLarge)
 }

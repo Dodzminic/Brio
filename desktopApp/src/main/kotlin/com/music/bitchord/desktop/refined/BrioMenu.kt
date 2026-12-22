@@ -240,10 +240,7 @@ internal fun BrioMenuPanel(
         entries.filterIsInstance<BrioMenuEntry.Item>().firstOrNull { it.label == label }?.submenu.orEmpty()
     Box(
         modifier
-            .shadow(24.dp, tokens.shapeLarge)
-            .clip(tokens.shapeLarge)
-            .background(tokens.panel)
-            .border(1.dp, tokens.edge, tokens.shapeLarge),
+            .brioSurface(tokens.shapeLarge, 24.dp),
     ) {
         val fade = brioSpec<Float>(BrioMotion.MENU_IN)
         val slide = brioSpec<IntOffset>(BrioMotion.MENU_IN)

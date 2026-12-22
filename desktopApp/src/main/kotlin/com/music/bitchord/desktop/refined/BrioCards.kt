@@ -217,7 +217,7 @@ internal fun CompactCard(
             .hoverable(source)
             .contextClick(onMenu)
             .brioClick(tokens.shape, pressScale = 0.985f, onClick = onClick)
-            .then(if (filled) Modifier.background(tokens.raised.copy(alpha = 0.42f)) else Modifier)
+            .then(if (filled) Modifier.background(tokens.tile) else Modifier)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -356,7 +356,7 @@ internal fun BrioTabs(options: List<String>, selected: Int, onSelect: (Int) -> U
     Row(
         modifier
             .clip(CircleShape)
-            .background(tokens.raised.copy(alpha = 0.42f))
+            .background(tokens.raised.copy(alpha = if (tokens.light) 0.8f else 0.42f))
             .padding(3.dp)
             .drawBehind {
                 if (left.value >= 0f) drawRoundRect(tokens.accent, Offset(left.value, 0f), Size(width.value, size.height), CornerRadius(size.height / 2))

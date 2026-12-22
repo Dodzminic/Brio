@@ -63,6 +63,9 @@ public class PerfDriver {
                 return String.format("samples %d mean %.2f ms over33 %d over100 %d worst %d ms", n, sum / n, slow, bad, worst[0]); }
             case "quit": Runtime.getRuntime().halt(0);
             case "style": { Class<?> e = Class.forName("com.music.bitchord.desktop.DesktopPlayerStyle"); Object v = e.getMethod("valueOf", String.class).invoke(null, arg); Class<?> k = Class.forName("com.music.bitchord.desktop.DesktopNowPlayingStyle"); Object o = k.getField("INSTANCE").get(null); onEdt(() -> { for (var m : k.getMethods()) if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == e) { m.invoke(o, v); break; } return null; }); return "ok"; }
+            case "look": { // Changes the appearance at once, as Settings does.
+                Class<?> e = Class.forName("com.music.bitchord.desktop.DesktopLook"), k = Class.forName("com.music.bitchord.desktop.DesktopAppearanceSettings"); Object v = e.getMethod("valueOf", String.class).invoke(null, arg);
+                onEdt(() -> { k.getMethod("setLook", e).invoke(k.getField("INSTANCE").get(null), v); return null; }); return "ok"; }
             case "frames": return frames(Long.parseLong(arg));
             case "prof": return prof(Long.parseLong(arg));
             case "mem": return mem();

@@ -71,6 +71,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.music.bitchord.data.NerdStats
+import com.music.bitchord.ui.components.LocalLightSurface
 import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.pacedRun
 import com.music.bitchord.sharedui.resources.*
@@ -303,7 +304,8 @@ internal fun AudioQualityIndicator(
         }
     }
     val chrome = LocalPlayerChrome.current
-    val ink = remember(prefs.finish, prefs.accent) { qualityInk(prefs.finish, prefs.accent) }
+    val onLight = LocalLightSurface.current
+    val ink = remember(prefs.finish, prefs.accent, onLight) { qualityInk(prefs.finish, prefs.accent, onLight) }
     val waiting = when (reading.wait) {
         QualityWait.LOADING -> stringResource(Res.string.loading)
         QualityWait.BUFFERING -> stringResource(Res.string.buffering)
@@ -357,7 +359,7 @@ internal fun AudioQualityIndicator(
                 label = "qualityWords",
             ) { words ->
                 Text(
-                    words, style = style, color = chromeWhite(0.66f), maxLines = 1, softWrap = false,
+                    words, style = style, color = labelInk(0.66f), maxLines = 1, softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.wholeOrNothing(waitsBeside && reading.wait == QualityWait.PREPARING).litBy(motion),
                 )
@@ -379,14 +381,14 @@ internal fun AudioQualityIndicator(
                 if (upgrading && showText) {
                     Spacer(
                         Modifier.padding(start = 8.dp, end = 2.dp).size(1.dp, iconHeight * 0.7f)
-                            .background(chromeWhite(0.28f)),
+                            .background(labelInk(0.28f)),
                     )
                 }
                 val ring = Modifier.padding(start = 6.dp)
                 if (upgrading && showText) {
                     QualitySpinner(iconHeight * 0.86f, prefs.still, onScreen, ring, rising = true)
                     Text(
-                        "${held[0]}…", style = style, color = chromeWhite(0.66f), maxLines = 1, softWrap = false,
+                        "${held[0]}…", style = style, color = labelInk(0.66f), maxLines = 1, softWrap = false,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
                     )
                 } else {
@@ -492,3 +494,7 @@ internal fun qualityMotionPrefs(): QualityMotionPrefs {
 }
 
 private const val SPIN_MS = 900L
+
+/** The label's white, or black where it stands on a light surface. */
+@Composable
+private fun labelInk(alpha: Float): Color = if (LocalLightSurface.current) Color.Black.copy(alpha = alpha) else chromeWhite(alpha)
