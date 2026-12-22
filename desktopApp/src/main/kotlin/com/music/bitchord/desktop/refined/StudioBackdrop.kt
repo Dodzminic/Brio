@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.music.bitchord.desktop.DesktopAppearanceSettings
@@ -119,10 +120,10 @@ private fun DrawScope.fill(image: ImageBitmap, area: Size, alpha: Float) {
 internal fun rememberWallpaper(style: StudioStyle): StudioInput? {
     val wanted = style.source == StudioSource.WALLPAPER
     val away by DesktopMiniPlayer.mainIconified.collectAsState()
-    val found by produceState<StudioInput?>(null, wanted, style.followWallpaper, away) {
+    val found by produceState<StudioInput?>(null, wanted, style.followWallpaper, style.kept, away) {
         if (!wanted || away) return@produceState
         while (true) {
-            value = withContext(Dispatchers.IO) { if (style.followWallpaper) StudioWallpaper.current() else StudioWallpaper.kept() }
+            value = withContext(Dispatchers.IO) { if (style.followWallpaper) StudioWallpaper.current() else StudioWallpaper.kept(style.kept) }
             if (!style.followWallpaper) break
             // shortcut: asked again rather than told, as Windows' message goes to the native window; one small call.
             delay(WALLPAPER_CHECK_MS)
@@ -145,11 +146,13 @@ internal fun StudioDirector(stage: StudioStage, look: DesktopLook, style: Studio
         // Gives Windows a moment to answer before the built-in ground is shown instead.
         if (waiting) delay(400)
         val real = if (input is StudioInput.File && input.stamp == 0L) {
-            withContext(Dispatchers.IO) { FilePath.of(input.path).takeIf { runCatching { Files.isRegularFile(it) }.getOrDefault(false) }?.let { input.copy(stamp = StudioWallpaper.stamp(it)) } } ?: StudioInput.BuiltIn
+            withContext(Dispatchers.IO) { runCatching { FilePath.of(input.path).takeIf(Files::isRegularFile) }.getOrNull()?.let { input.copy(stamp = StudioWallpaper.stamp(it)) } } ?: StudioInput.BuiltIn
         } else input
         // A cover only passed over never starts a change; a slider only pauses for its next step.
         if (before != null) delay(if (before != input) BrioMotion.AMBIENT_DWELL else SLIDER_PAUSE_MS)
-        val picture = StudioImages.of(look, style, real) ?: StudioImages.of(look, style, StudioInput.BuiltIn) ?: return@LaunchedEffect
+        val picture = StudioImages.of(look, style, real)
+            ?: (if (style.source == StudioSource.WALLPAPER) withContext(Dispatchers.IO) { StudioWallpaper.plainCopy() }?.let { StudioImages.of(look, style, it) } else null)
+            ?: StudioImages.of(look, style, StudioInput.BuiltIn) ?: return@LaunchedEffect
         val ms = if (before != null && before == input) SLIDER_MS else ambientMs
         before = input
         stage.show(picture, scope, ms, still || simple)
@@ -172,8 +175,11 @@ internal fun StudioScene(stage: StudioStage, style: StudioStyle, modifier: Modif
 internal fun rememberStudioAccent(look: DesktopLook, style: StudioStyle, playing: String?): StudioAccent {
     val light = look == DesktopLook.PORCELAIN
     val own = remember(look) { studioTokens(look, StudioStyle.of(look).copy(accent = StudioAccentFrom.LOOK)).ownAccent }
-    val accent = remember(look) { StudioAccent(own, inkOn(own)) }
     val wanted = style.accent == StudioAccentFrom.ALBUM
+    val accent = remember(look) {
+        val first = (if (wanted && playing != null) StudioImages.accentNow(playing)?.let { accentFor(it, light) } else null) ?: own
+        StudioAccent(first, inkOn(first))
+    }
     val still = LocalReduceMotion.current
     LaunchedEffect(playing, wanted, look) {
         val to = (if (wanted && playing != null) StudioImages.accent(playing)?.let { accentFor(it, light) } else null) ?: own
@@ -198,15 +204,17 @@ internal fun Modifier.studioPane(shape: Shape): Modifier = composed {
     var at by remember { mutableStateOf(Offset.Zero) }
     val path = remember { Path() }
     this
-        .onPlaced { place = it; stage?.host?.takeIf { host -> host.isAttached }?.let { host -> at = host.localPositionOf(it, Offset.Zero) } }
+        .onPlaced { place = it; at = it.positionInRoot() }
         .drawWithContent {
             path.rewind()
             path.addOutline(shape.createOutline(size, layoutDirection, this))
             clipPath(path) {
                 val host = stage?.host?.takeIf { it.isAttached }
-                if (material.pane < 1f && host != null) {
+                // Asked for here, as the host may only have been placed after this was; [at] redraws it when it moves.
+                val from = at.let { place?.takeIf { it.isAttached }?.let { pane -> host?.localPositionOf(pane, Offset.Zero) } }
+                if (material.pane < 1f && host != null && from != null) {
                     val area = Size(host.size.width.toFloat(), host.size.height.toFloat())
-                    translate(-at.x, -at.y) { stage.layers.forEach { fill(it.picture.frosted, area, it.alpha.value) } }
+                    translate(-from.x, -from.y) { stage.layers.forEach { fill(it.picture.frosted, area, it.alpha.value) } }
                 }
                 drawRect(tokens.panel.copy(alpha = material.pane))
             }

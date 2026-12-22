@@ -151,7 +151,7 @@ class StudioAppearanceTest {
         assertNotEquals(first, StudioImages.of(look, style.copy(frost = 0.9f), input))
         assertNotEquals(first, StudioImages.of(look, style, input.copy(stamp = 2)))
         repeat(40) { StudioImages.of(look, style.copy(brightness = it / 40f), input) }
-        assertTrue(StudioImages.heldBytes <= 20L * 1024 * 1024)
+        assertTrue(StudioImages.heldBytes <= 32L * 1024 * 1024)
     }
 
     @Test
@@ -187,14 +187,19 @@ class StudioAppearanceTest {
     }
 
     @Test
-    fun `a wallpaper that is kept outlives the original`() {
-        val file = png("wall.png", Color.Red)
+    fun `a kept wallpaper outlives the original, and each look has its own`() {
         val home = folder.resolve("home")
-        StudioWallpaper.keep(StudioInput.File("$file", 1), home)
-        Files.delete(file)
-        val kept = assertIs<StudioInput.File>(StudioWallpaper.kept(home))
+        val red = png("red.png", Color.Red)
+        val first = StudioWallpaper.keep(StudioInput.File("$red", 1), home)
+        val second = StudioWallpaper.keep(StudioInput.File("${png("blue.png", Color.Blue)}", 1), home)
+        assertNotEquals(first, second)
+        Files.delete(red)
+        val kept = assertIs<StudioInput.File>(StudioWallpaper.kept(first))
+        assertEquals(first, kept.path)
         assertNotNull(StudioImages.make(DesktopLook.WALLPAPER, StudioStyle(), kept, null))
-        assertEquals(1, Files.list(home).use { it.count() })
+        assertEquals(StudioInput.Solid(0xFF102030.toInt()), StudioWallpaper.kept(StudioWallpaper.keep(StudioInput.Solid(0xFF102030.toInt()), home)))
+        StudioWallpaper.tidy(setOf(second), home)
+        assertEquals(listOf(second), Files.list(home).use { all -> all.map { it.toString() }.toList() })
     }
 
     @Test
@@ -211,6 +216,11 @@ class StudioAppearanceTest {
         assertEquals(1f, draft.style.highlight, "what was tried on one look waits there")
         draft.restoreDefaults()
         assertEquals(StudioStyle.of(DesktopLook.GRAPHITE), draft.style)
+        draft.style = draft.style.copy(highlight = 0f)
+        draft.look = DesktopLook.PORCELAIN
+        draft.applied(DesktopLook.PORCELAIN)
+        draft.look = DesktopLook.GRAPHITE
+        assertEquals(0f, draft.style.highlight, "applying one look keeps what was tried on another")
         draft.cancel(DesktopLook.REFINED)
         assertFalse(draft.differs(DesktopLook.REFINED))
         assertEquals(StudioStyle.of(DesktopLook.GRAPHITE), saved.getValue(DesktopLook.GRAPHITE))

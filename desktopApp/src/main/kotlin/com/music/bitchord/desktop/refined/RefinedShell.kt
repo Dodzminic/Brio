@@ -154,7 +154,9 @@ internal fun RefinedTopBar(args: RefinedTopBarArgs) {
             Spacer(Modifier.width(12.dp))
             // A wide window has these in the player bar.
             if (args.compact) {
-                DesktopThinSlider(args.volume, args.onVolumeChange, idleHeight = 4.dp, activeHeight = 7.dp, modifier = Modifier.width(78.dp))
+                val tokens = LocalBrioTokens.current
+                if (tokens.light) DesktopThinSlider(args.volume, args.onVolumeChange, idleHeight = 4.dp, activeHeight = 7.dp, modifier = Modifier.width(78.dp), activeColor = tokens.accent, inactiveColor = tokens.text.copy(alpha = 0.18f))
+                else DesktopThinSlider(args.volume, args.onVolumeChange, idleHeight = 4.dp, activeHeight = 7.dp, modifier = Modifier.width(78.dp))
                 BrioIconButton(Icons.Rounded.Headphones, DesktopStrings["audio_output", "Audio output"], args.onOpenAudioOutput)
                 BrioIconButton(BitChordIcons.LyricsQuote, DesktopStrings["lyrics", "Lyrics"], args.onOpenLyrics, active = args.sidePanel == DesktopSidePanel.LYRICS)
                 BrioIconButton(BitChordIcons.Queue, DesktopStrings["queue", "Queue"], args.onOpenQueue, active = args.sidePanel == DesktopSidePanel.QUEUE)

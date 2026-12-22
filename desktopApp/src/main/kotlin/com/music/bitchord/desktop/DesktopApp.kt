@@ -652,14 +652,18 @@ fun BitChordDesktopApp() {
             ?.takeUnless { it.version == persistence.string(SKIPPED_UPDATE_KEY) }
     }
     availableUpdate?.let { update ->
-        DesktopUpdateDialog(
+        val dialog = @Composable {
+            DesktopUpdateDialog(
             update = update,
             onLater = { availableUpdate = null },
             onSkip = {
                 persistence.saveString(SKIPPED_UPDATE_KEY, update.version)
                 availableUpdate = null
             },
-        )
+            )
+        }
+        // Out here nothing is themed yet; the two older looks have always shown it as it comes.
+        if (DesktopAppearanceSettings.look.collectAsState().value.studio) BrioTheme(content = dialog) else dialog()
     }
     DesktopClosePrompt()
     var destination by remember { mutableStateOf(DesktopDestination.LISTEN_NOW) }

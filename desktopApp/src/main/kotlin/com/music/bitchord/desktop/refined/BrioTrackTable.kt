@@ -194,7 +194,7 @@ internal fun TrackRow(
                 when {
                     selected != null -> SelectBox(selected)
                     waiting -> CircularProgressIndicator(Modifier.size(12.dp), color = tokens.textDim, strokeWidth = 1.5.dp)
-                    current && !cover -> Marker()
+                    current && !cover -> Marker(if (tokens.light) tokens.text else Color.White)
                     hovered && !cover -> Icon(BitChordIcons.Play, null, tint = tokens.text, modifier = Modifier.size(16.dp))
                     else -> Text("$number", color = tokens.textDim, style = MaterialTheme.typography.labelMedium)
                 }
@@ -262,6 +262,6 @@ private fun SelectBox(on: Boolean) {
 }
 
 @Composable
-internal fun Marker() {
-    if (LocalPlaying.current) SearchPlayingBars() else Icon(BitChordIcons.Play, null, tint = Color.White, modifier = Modifier.size(16.dp))
+internal fun Marker(tint: Color = Color.White) {
+    if (LocalPlaying.current) SearchPlayingBars() else Icon(BitChordIcons.Play, null, tint = tint, modifier = Modifier.size(16.dp))
 }

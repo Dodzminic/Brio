@@ -23,22 +23,36 @@ internal object StudioWallpaper {
         return (file(named()) ?: file(copy()))?.let { StudioInput.File(it.toString(), stamp(it)) } ?: plain()?.let { StudioInput.Solid(it) }
     }
 
-    /** The wallpaper as it was when following was turned off, and the current one until there is such a copy. */
-    fun kept(folder: Path = home()): StudioInput? {
-        val kept = folder.resolve(KEPT)
-        return file(kept)?.let { StudioInput.File(it.toString(), stamp(it)) } ?: current()
+    /** What [keep] left as [kept]; the wallpaper there is now when that is gone. */
+    fun kept(kept: String): StudioInput? {
+        if (kept.startsWith("#")) kept.drop(1).toLongOrNull(16)?.let { return StudioInput.Solid(it.toInt()) }
+        val path = kept.takeIf(String::isNotBlank)?.let { runCatching { Path.of(it) }.getOrNull() }
+        return file(path)?.let { StudioInput.File(it.toString(), stamp(it)) } ?: current()
     }
 
-    /** Copies the current picture aside, for a look that no longer follows it. */
-    fun keep(from: StudioInput? = current(), folder: Path = home()) {
-        val source = (from as? StudioInput.File)?.path?.let(Path::of) ?: return
-        runCatching {
+    /** Sets the current wallpaper aside for a look that no longer follows it, and says where. Each has a copy of its own. */
+    fun keep(from: StudioInput? = current(), folder: Path = home()): String = when (from) {
+        is StudioInput.Solid -> "#%08X".format(from.color)
+        is StudioInput.File -> runCatching {
             Files.createDirectories(folder)
-            val part = Files.createTempFile(folder, "wallpaper", ".part")
-            Files.copy(source, part, StandardCopyOption.REPLACE_EXISTING)
-            Files.move(part, folder.resolve(KEPT), StandardCopyOption.REPLACE_EXISTING)
-        }.onFailure { DesktopTrackLog.log("studio: wallpaper not kept: ${it.javaClass.simpleName}") }
+            val to = Files.createTempFile(folder, "wallpaper", ".kept")
+            Files.copy(Path.of(from.path), to, StandardCopyOption.REPLACE_EXISTING)
+            to.toString()
+        }.onFailure { DesktopTrackLog.log("studio: wallpaper not kept: ${it.javaClass.simpleName}") }.getOrDefault("")
+        else -> ""
     }
+
+    /** Deletes the copies no look uses any more. */
+    fun tidy(used: Set<String>, folder: Path = home()) {
+        runCatching {
+            if (!Files.isDirectory(folder)) return
+            val left = Files.list(folder).use { all -> all.filter { it.fileName.toString().let { name -> name.startsWith("wallpaper") && name.endsWith(".kept") } && it.toString() !in used }.toList() }
+            left.forEach(Files::deleteIfExists)
+        }
+    }
+
+    /** Windows' own copy of the wallpaper, a plain JPEG, for an original in a format only Windows reads. */
+    fun plainCopy(): StudioInput? = file(copy())?.let { StudioInput.File(it.toString(), stamp(it)) }
 
     fun stamp(path: Path): Long = runCatching { Files.getLastModifiedTime(path).toMillis() xor Files.size(path) }.getOrDefault(0L)
 
@@ -60,7 +74,6 @@ internal object StudioWallpaper {
 
     private fun home(): Path = Path.of(System.getenv("XDG_DATA_HOME")?.takeIf(String::isNotBlank) ?: "${System.getProperty("user.home")}/.local/share", DesktopDataHome.FOLDER, "studio")
 
-    private const val KEPT = "wallpaper"
     private const val MAX_PATH = 1024
     private const val GET_DESK_WALLPAPER = 0x0073
 }

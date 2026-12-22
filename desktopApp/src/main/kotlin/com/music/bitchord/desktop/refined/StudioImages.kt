@@ -10,6 +10,8 @@ import com.music.bitchord.desktop.DesktopArtworkCache
 import com.music.bitchord.desktop.DesktopArtworkMesh
 import com.music.bitchord.desktop.DesktopByteBudgetLru
 import com.music.bitchord.desktop.DesktopLook
+import com.music.bitchord.desktop.DesktopPerformance
+import com.music.bitchord.desktop.DesktopPerformanceProfile
 import com.music.bitchord.desktop.DesktopTrackLog
 import com.music.bitchord.data.model.artworkAt
 import java.nio.file.Files
@@ -55,7 +57,7 @@ internal class StudioPicture(val image: ImageBitmap, val frosted: ImageBitmap)
  */
 internal object StudioImages {
     /** A few finished ones, so going back and forth between covers is free. */
-    private val finished = DesktopByteBudgetLru<StudioPicture>(20L * 1024 * 1024) { it.image.bytes() + it.frosted.bytes() }
+    private val finished = DesktopByteBudgetLru<StudioPicture>(32L * 1024 * 1024) { it.image.bytes() + it.frosted.bytes() }
     private val accents = DesktopByteBudgetLru<Color>(256) { 1L }
 
     private fun ImageBitmap.bytes() = width.toLong() * height * 4
@@ -67,9 +69,12 @@ internal object StudioImages {
         accents.clear()
     }
 
+    /** Maximum Visual Quality makes them at twice the size. */
+    private val fine: Int get() = if (DesktopPerformance.profile.value == DesktopPerformanceProfile.MAXIMUM) 2 else 1
+
     internal fun key(look: DesktopLook, style: StudioStyle, input: StudioInput): String {
         fun Float.percent() = (this * 100).roundToInt()
-        return with(style) { "$look ${frost.percent()} ${brightness.percent()} ${saturation.percent()} ${presence.percent()} $input" }
+        return with(style) { "$look ${frost.percent()} ${brightness.percent()} ${saturation.percent()} ${presence.percent()} $fine $input" }
     }
 
     fun cached(look: DesktopLook, style: StudioStyle, input: StudioInput): StudioPicture? = finished.get(key(look, style, input))
@@ -95,6 +100,7 @@ internal object StudioImages {
 
     internal fun make(look: DesktopLook, style: StudioStyle, input: StudioInput, cover: ImageBitmap?): StudioPicture? {
         val tokens = studioTokens(look, style)
+        val fine = fine
         val image = when (input) {
             is StudioInput.Solid -> return flat(Color(input.color), tokens)
             is StudioInput.Cover -> {
@@ -102,17 +108,17 @@ internal object StudioImages {
                 // Atmosphere melts the cover into its colours; the others keep a hint of its shapes.
                 val from = if (look == DesktopLook.ATMOSPHERE) DesktopArtworkMesh.of(art, input.url.hashCode()) ?: art else art
                 val across = from.width.toFloat()
-                tone(Image.makeFromBitmap(from.asSkiaBitmap()), COVER_PX, COVER_PX, if (look == DesktopLook.ATMOSPHERE) 0.04f else 0.03f + 0.10f * style.frost, style, tokens, across)
+                tone(Image.makeFromBitmap(from.asSkiaBitmap()), COVER_PX * fine, COVER_PX * fine, if (look == DesktopLook.ATMOSPHERE) 0.04f else 0.03f + 0.10f * style.frost, style, tokens, across)
             }
             is StudioInput.File -> read(Path.of(input.path)).let { full ->
                 val blur = 0.0008f + 0.034f * style.frost * style.frost
                 // A nearly sharp picture needs its detail; a soft one has none left to keep.
-                val width = if (blur < 0.003f) 1600 else if (blur < 0.010f) 960 else 640
+                val width = fine * if (blur < 0.003f) 1600 else if (blur < 0.010f) 960 else 640
                 val scale = (width.toFloat() / full.width).coerceAtMost(1f)
                 tone(full, (full.width * scale).roundToInt().coerceAtLeast(1), (full.height * scale).roundToInt().coerceAtLeast(1), blur, style, tokens, full.width.toFloat())
             }
-            is StudioInput.Palette -> tone(gradient(input.colors.map(::Color), tokens.ground), 480, 300, 0.02f, style, tokens, 480f)
-            StudioInput.BuiltIn -> tone(gradient(builtIn(look), tokens.ground), 480, 300, 0f, style, tokens, 480f)
+            is StudioInput.Palette -> tone(gradient(input.colors.map(::Color), tokens.ground), 480 * fine, 300 * fine, 0.02f, style, tokens, 480f)
+            StudioInput.BuiltIn -> tone(gradient(builtIn(look), tokens.ground), 480 * fine, 300 * fine, 0f, style, tokens, 480f)
         }
         return StudioPicture(image.asComposeImageBitmap(), frosted(image).asComposeImageBitmap())
     }
@@ -223,6 +229,10 @@ internal object StudioImages {
     }
 
     /** The colour a cover is remembered by: its most vivid one that is not just a speck. Null when it has none. */
+    /** The same, when it is already known or its cover is at hand. */
+    fun accentNow(url: String): Color? =
+        accents.get(url) ?: DesktopArtworkCache.cached(url.artworkAt(ACCENT_PX), ACCENT_PX)?.let(::vivid)?.also { accents.put(url, it) }
+
     suspend fun accent(url: String): Color? {
         accents.get(url)?.let { return it }
         val cover = DesktopArtworkCache.load(url.artworkAt(ACCENT_PX), ACCENT_PX) ?: return null

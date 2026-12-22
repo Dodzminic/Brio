@@ -1,6 +1,7 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.desktop.refined.LocalBrioTokens
 import com.music.bitchord.data.model.youTubeThumbnailFallback
 import java.io.FileNotFoundException
 
@@ -272,7 +273,7 @@ fun DesktopArtwork(
         value = DesktopArtworkCache.cached(sized, size) ?: withContext(Dispatchers.IO) { DesktopArtworkCache.load(sized, size) }
     }
     if (bitmap == null) {
-        Box(modifier.background(Color(0xFF2B2B35)))
+        Box(modifier.background(LocalBrioTokens.current.let { if (it.light) it.raised else Color(0xFF2B2B35) }))
     } else {
         Image(
             painter = BitmapPainter(bitmap!!),

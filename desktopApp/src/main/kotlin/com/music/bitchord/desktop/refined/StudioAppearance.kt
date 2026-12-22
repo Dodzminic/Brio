@@ -46,6 +46,8 @@ internal data class StudioStyle(
     val image: String = "",
     /** Changes along with the Windows wallpaper; off keeps the one there was. */
     val followWallpaper: Boolean = true,
+    /** The wallpaper kept when following was turned off: a copy of it as a path, or its plain colour as #AARRGGBB. */
+    val kept: String = "",
     val transparency: Float = 0.5f,
     val frost: Float = 0.6f,
     val tint: Float = 0.4f,
@@ -109,6 +111,9 @@ internal object StudioAppearance {
         save(look, value, DesktopPersistence())
         styles.getValue(look).value = value.sound()
     }
+
+    /** The wallpaper copies the saved looks stand on. */
+    fun keptWallpapers(): Set<String> = styles.values.map { it.value.kept }.filter(String::isNotBlank).toSet()
 
     internal fun save(look: DesktopLook, value: StudioStyle, store: DesktopPersistence) =
         store.saveString(key(look), json.encodeToString(StudioStyle.serializer(), value.sound()))

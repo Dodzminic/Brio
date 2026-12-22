@@ -368,7 +368,7 @@ private fun TonePad(x: Int, y: Int, onChange: (Int, Int) -> Unit) {
                 center = centre.copy(y = centre.y + ring),
             )
         }
-        drawCircle(color = Color.White, radius = inset, center = centre)
+        drawCircle(color = ink, radius = inset, center = centre)
     }
 }
 
@@ -527,7 +527,7 @@ private fun BandFader(value: Float, onChange: (Float) -> Unit) {
             radius = inset + 1.5f,
             center = Offset(centreX, knobY + 1.5f),
         )
-        drawCircle(color = Color.White, radius = inset, center = Offset(centreX, knobY))
+        drawCircle(color = ink, radius = inset, center = Offset(centreX, knobY))
     }
 }
 
@@ -749,7 +749,7 @@ private fun BalanceControl(balance: Float, onChange: (Float) -> Unit) {
                 radius = inset + 1.5f,
                 center = Offset(knobX, centreY + 1.5f),
             )
-            drawCircle(color = Color.White, radius = inset, center = Offset(knobX, centreY))
+            drawCircle(color = ink, radius = inset, center = Offset(knobX, centreY))
         }
     }
 }
