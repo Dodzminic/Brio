@@ -82,7 +82,8 @@ internal fun Song.qualityText(): String {
     val bits = localBitsPerSample?.takeIf { it > 0 }?.let { "$it-bit" }
     val rate = localSampleRateHz?.takeIf { it > 0 }?.let {
         val khz = it / 1000.0
-        (if (khz % 1.0 == 0.0) "%.0f kHz" else "%.1f kHz").format(Locale.ROOT, khz)
+        if (it >= 1_000_000) "%.1f MHz".format(Locale.ROOT, khz / 1000)
+        else (if (khz % 1.0 == 0.0) "%.0f kHz" else "%.1f kHz").format(Locale.ROOT, khz)
     }
     if (format != null || rate != null) return listOfNotNull(format, bits, rate).joinToString(" · ")
     return when (sourceQualityBadge()) {

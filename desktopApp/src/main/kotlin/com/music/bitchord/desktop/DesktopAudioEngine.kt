@@ -400,6 +400,7 @@ class DesktopPlaybackEngine internal constructor(
                 requested = DesktopPcmFormat(44_100, 2, bytesPerSample = 4, isFloat = true),
                 windowed = stream.windowedReads,
                 transport = stream.transport,
+                segment = DesktopCueSheet.segmentOf(song.videoId).takeIf { stream.isLocalFile },
             ).map {
                 if (startAtMs > 0) decoder.seek(startAtMs * 1_000)
                 // From here the decoder belongs to its own read-ahead thread: the audio thread only

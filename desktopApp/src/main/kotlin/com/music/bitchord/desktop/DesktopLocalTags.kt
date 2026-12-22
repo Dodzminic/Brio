@@ -16,6 +16,7 @@ import org.bytedeco.ffmpeg.global.avutil.AV_DICT_IGNORE_SUFFIX
 import org.bytedeco.ffmpeg.global.avutil.AV_LOG_ERROR
 import org.bytedeco.ffmpeg.global.avutil.av_dict_get
 import org.bytedeco.ffmpeg.global.avutil.av_log_set_level
+import org.bytedeco.ffmpeg.global.avutil.av_q2d
 
 /** What a local file's own tags say about it. Any field may be missing. */
 internal data class DesktopLocalTagSet(
@@ -52,8 +53,8 @@ internal object DesktopLocalTags {
      * trusting what was saved for it, for a full scan; only the saved copy is replaced.
      */
     fun forFile(audio: Path, size: Long, modified: Long, fresh: Boolean = false): DesktopLocalTagSet = runCatching {
-        // "v4": the saved copies before the codec, album-artist and length lines were added are read again once.
-        val cached = directory.resolve(key("v4|$audio|$size|$modified") + ".tags")
+        // "v5": saved copies from before a WAV or AIFF file's length was read are read again once.
+        val cached = directory.resolve(key("v5|$audio|$size|$modified") + ".tags")
         val lines = if (!fresh && Files.isRegularFile(cached)) {
             // Its date is when it was last used, which is what prune() goes by.
             val now = System.currentTimeMillis()
@@ -116,7 +117,12 @@ internal object DesktopLocalTags {
             }?.replace(Regex("[\\r\\n]+"), " ").orEmpty()
             // A length guessed from the bitrate is not one the file states.
             val length = flac?.takeIf { it.rate > 0 }?.let { it.samples * 1_000_000 / it.rate }
-                ?: context.duration().takeIf { context.duration_estimation_method() != AVFMT_DURATION_FROM_BITRATE } ?: 0L
+                ?: context.duration().takeIf { it > 0 && context.duration_estimation_method() != AVFMT_DURATION_FROM_BITRATE }
+                // WAV, AIFF and DSD files state it on the audio itself.
+                ?: (0 until context.nb_streams()).map { context.streams(it) }
+                    .firstOrNull { it.codecpar().codec_type() == AVMEDIA_TYPE_AUDIO }
+                    ?.let { if (it.duration() > 0) (it.duration() * av_q2d(it.time_base()) * 1_000_000).toLong() else 0L }
+                ?: 0L
             val seconds = length.takeIf { it > 0 }?.let { ((it + 500_000) / 1_000_000).toString() }.orEmpty()
             return tags + probe + albumArtist + seconds
         } finally {

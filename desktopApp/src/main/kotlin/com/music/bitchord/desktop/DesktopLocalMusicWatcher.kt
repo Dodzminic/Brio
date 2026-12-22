@@ -111,7 +111,8 @@ internal object DesktopLocalMusicWatcher {
     private fun matters(event: java.nio.file.WatchEvent<*>, folder: Path?): Boolean {
         val changed = event.context() as? Path ?: return false
         val name = changed.fileName?.toString().orEmpty()
-        if (name.substringAfterLast('.', "").lowercase() in DesktopLocalMusic.supportedExtensions) return true
+        val extension = name.substringAfterLast('.', "").lowercase()
+        if (extension == "cue" || extension in DesktopLocalMusic.supportedExtensions) return true
         return when (event.kind()) {
             StandardWatchEventKinds.ENTRY_CREATE -> folder != null && Files.isDirectory(folder.resolve(changed))
             // What it was can no longer be asked; a name without an ending is most likely a folder.

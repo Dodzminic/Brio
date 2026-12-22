@@ -124,6 +124,8 @@ object DesktopLyricsClient {
 
     /** The words inside the file this track plays from, when it plays from one. */
     private fun embedded(song: Song): List<LyricLine>? {
+        // A cue sheet's album file holds the whole album's words, if any.
+        if (DesktopCueSheet.segmentOf(song.videoId) != null) return null
         val path = song.localPath?.let { runCatching { java.nio.file.Paths.get(it) }.getOrNull() }
             ?: song.localUri?.let { runCatching { java.nio.file.Paths.get(java.net.URI(it)) }.getOrNull() }
             ?: return null

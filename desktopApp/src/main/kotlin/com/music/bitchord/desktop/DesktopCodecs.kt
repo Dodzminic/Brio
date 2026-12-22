@@ -34,6 +34,9 @@ internal object DesktopCodecs {
         // DSD files (.dsf, .dff), converted to PCM.
         "dsd_lsbf_planar",
         "dsd_msbf",
+        "dst",
+        "ape",
+        "wavpack",
     )
 
     /** Those of [EXPECTED] this build is missing, for a log line at startup. */

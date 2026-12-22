@@ -217,6 +217,8 @@ object DesktopDownloadManager {
 
     /** Deletes the file saved for [song]. Returns whether there was one to delete. */
     fun delete(song: Song): Boolean {
+        // One song of a cue sheet shares its file with the rest of the album.
+        if (DesktopCueSheet.segmentOf(song.videoId) != null) return false
         val file = savedFile(song) ?: return false
         return runCatching { Files.deleteIfExists(file) }
             .onFailure { DesktopTrackLog.log("could not delete the download of '${song.title}': ${it.message}") }

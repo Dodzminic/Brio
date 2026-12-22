@@ -66,6 +66,12 @@ class DesktopGaplessTest {
         return Played(speakers, ended, handed, playedOut)
     }
 
+    /** The first song of a process waits seconds for FFmpeg to load, longer than these songs last. */
+    @kotlin.test.BeforeTest
+    fun warmUp() {
+        play(part(44_100, 0, 4_410), part(44_100, 0, 4_410), exclusive = true)
+    }
+
     @Test
     fun `two halves of one recording play as one, sample for sample`() {
         val rate = 44_100

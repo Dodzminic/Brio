@@ -21,8 +21,8 @@ internal object TestAudio {
         val encoder = avcodec_find_encoder_by_name(if (codec == "mp3") "libmp3lame" else codec)
         checkNotNull(encoder) { "no $codec encoder" }
         val context = avcodec_alloc_context3(encoder)
-        val floats = codec != "flac"
-        context.sample_fmt(if (floats) AV_SAMPLE_FMT_FLTP else AV_SAMPLE_FMT_S16)
+        val floats = codec != "flac" && codec != "alac"
+        context.sample_fmt(if (floats) AV_SAMPLE_FMT_FLTP else if (codec == "alac") AV_SAMPLE_FMT_S16P else AV_SAMPLE_FMT_S16)
         context.sample_rate(RATE)
         av_channel_layout_default(context.ch_layout(), 1)
         if (floats) context.bit_rate(128_000)

@@ -143,6 +143,8 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         windowed: Boolean = false,
         /** Explicit demuxer for an extensionless add-on manifest. */
         transport: String? = null,
+        /** The one stretch of the file to play, for a song from a cue sheet. */
+        segment: DesktopCueSheet.Segment? = null,
     ): Result<Unit> = runCatching {
         av_log_set_level(AV_LOG_ERROR)
         ensureNetwork()
@@ -212,13 +214,38 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
             else -> null
         }
 
-        outputFormat = requested.copy(sampleRate = context.sample_rate())
         measuredFormat = measure(decoder.name()?.string, context, opened)
+        val rate = context.sample_rate()
+        outputFormat = requested.copy(
+            sampleRate = if (DesktopDsd.isDsd(measuredFormat?.codec)) DesktopDsd.pcmRateFor(rate, DesktopDsd.pcmRate.value) else rate,
+        )
         resampler = buildResampler(context, outputFormat)
         packet = av_packet_alloc()
         frame = av_frame_alloc()
         drained = false
+        flushed = false
+        if (segment != null) limitTo(segment)
     }.onFailure { close() }
+
+    /** Where the stretch being played starts in the file, and its length and what is left of it, in samples. */
+    private var windowStartUs = 0L
+    private var windowFrames = Long.MAX_VALUE
+    private var windowLeft = Long.MAX_VALUE
+
+    /** From here on position 0 is the segment's start and the end is its end, to the sample. */
+    private fun limitTo(segment: DesktopCueSheet.Segment) {
+        val perSecond = DesktopCueSheet.FRAMES_PER_SECOND
+        val whole = durationUs
+        windowStartUs = segment.start * 1_000_000L / perSecond
+        check(whole == null || windowStartUs < whole) { "the cue sheet starts this song past the file's end" }
+        durationUs = segment.end?.let { it * 1_000_000L / perSecond }.let { end ->
+            if (whole == null) end else minOf(end ?: whole, whole)
+        }?.minus(windowStartUs)
+        windowFrames = segment.end?.let { it * outputFormat.sampleRate / perSecond - segment.start * outputFormat.sampleRate / perSecond }
+            ?: Long.MAX_VALUE
+        windowLeft = windowFrames
+        check(windowStartUs == 0L || seek(0L)) { "could not reach the song inside its file" }
+    }
 
     /**
      * The rendition to play when a container offers more than one audio stream — lossless first,
@@ -259,14 +286,15 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
     ): DesktopStreamFormat {
         val channels = context.ch_layout().nb_channels().takeIf { it > 0 }
         val lossless = DesktopStreamFormat(codec = codecName).isLossless
-        val depth = context.bits_per_raw_sample()
+        val depth = if (DesktopDsd.isDsd(codecName)) 1 else context.bits_per_raw_sample()
             .takeIf { it > 0 }
             ?: av_get_bytes_per_sample(context.sample_fmt()).takeIf { it > 0 }?.times(8)
         val bits = context.bit_rate().takeIf { it > 0 } ?: container.bit_rate().takeIf { it > 0 }
         return DesktopStreamFormat(
             codec = codecName,
             kbps = bits?.let { (it / 1_000).toInt() }?.takeIf { it > 0 },
-            sampleRateHz = context.sample_rate().takeIf { it > 0 },
+            // FFmpeg counts DSD in bytes of eight one-bit samples.
+            sampleRateHz = context.sample_rate().takeIf { it > 0 }?.let { if (DesktopDsd.isDsd(codecName)) it * 8 else it },
             bitDepth = depth?.takeIf { lossless },
             channels = channels,
         )
@@ -358,7 +386,7 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
                 if (block.isNotEmpty()) return block
                 continue
             }
-            if (received == AVERROR_EOF) return null
+            if (received == AVERROR_EOF) return flushResampler()
             // Every other negative means "not enough input yet".
             if (!pump(container, pkt, context)) return null
         }
@@ -366,8 +394,11 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
 
     /** The next block as interleaved floats, or null at the end of the stream. */
     override fun readSamples(): FloatArray? {
+        if (windowLeft <= 0L) return null
         val block = read() ?: return null
-        val count = block.size / 4
+        val channels = outputFormat.channels
+        val count = minOf(block.size / 4L, windowLeft.coerceAtMost(Int.MAX_VALUE.toLong()) * channels).toInt()
+        if (windowFrames != Long.MAX_VALUE) windowLeft -= count / channels
         if (samples.size < count) samples = FloatArray(count)
         for (index in 0 until count) {
             val at = index * 4
@@ -400,6 +431,24 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         return true
     }
 
+    /** Set once what a rate change still held at the end of the file has been given out. */
+    private var flushed = false
+
+    /** The last few samples a rate change holds back; nothing where the rate is the file's own. */
+    private fun flushResampler(): ByteArray? {
+        val swr = resampler ?: return null
+        val context = codec ?: return null
+        if (flushed || context.sample_rate() == outputFormat.sampleRate) return null
+        flushed = true
+        val capacity = swr_get_out_samples(swr, 0)
+        if (capacity <= 0) return null
+        ensureOutputCapacity(capacity, outputFormat)
+        val produced = swr_convert(swr, outputPlanes ?: return null, capacity, null as PointerPointer<*>?, 0)
+        if (produced <= 0) return null
+        val bytes = produced * outputFormat.frameBytes
+        return ByteArray(bytes).also { outputBuffer?.position(0)?.get(it, 0, bytes) }
+    }
+
     private fun convert(decoded: AVFrame): ByteArray? {
         val swr = resampler ?: return null
         val target = outputFormat
@@ -427,7 +476,8 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
                 // another clock than the seek was — so play from wherever the seek landed.
                 trimBeforeUs = null
             } else {
-                skip = ((trimTo - frameUs) * target.sampleRate / 1_000_000L)
+                // To the nearest sample: both times were cut to whole microseconds on the way here.
+                skip = (((trimTo - frameUs) * target.sampleRate + 500_000L) / 1_000_000L)
                     .coerceIn(0L, produced.toLong())
                     .toInt()
                 if (skip < produced) trimBeforeUs = null
@@ -466,12 +516,22 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
     override fun seek(micros: Long): Boolean {
         val container = format ?: return false
         val context = codec ?: return false
-        val target = ((micros + streamStartUs) / 1_000_000.0 / streamTimeBase).toLong()
+        val inFile = micros + windowStartUs
+        val target = ((inFile + streamStartUs) / 1_000_000.0 / streamTimeBase).toLong()
         if (av_seek_frame(container, streamIndex, target, AVSEEK_FLAG_BACKWARD) < 0) return false
         avcodec_flush_buffers(context)
         drained = false
-        positionUs = micros
-        trimBeforeUs = micros.takeIf { it > 0 }
+        flushed = false
+        // Rebuilt rather than emptied: it holds samples from before the seek.
+        if (context.sample_rate() != outputFormat.sampleRate) {
+            resampler?.let { swr_free(it) }
+            resampler = buildResampler(context, outputFormat)
+        }
+        if (windowFrames != Long.MAX_VALUE) {
+            windowLeft = (windowFrames - (micros * outputFormat.sampleRate + 500_000L) / 1_000_000L).coerceAtLeast(0L)
+        }
+        positionUs = inFile
+        trimBeforeUs = inFile.takeIf { it > 0 }
         return true
     }
 

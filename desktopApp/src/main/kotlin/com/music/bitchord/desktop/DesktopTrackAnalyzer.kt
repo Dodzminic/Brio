@@ -183,14 +183,14 @@ internal class DesktopTrackAnalyzer(
         stream: DesktopStream,
         durationSeconds: Double,
     ): TrackAnalysis? {
-        val features = decode(stream, TrackFeatures.sampleRate)
+        val features = decode(trackId, stream, TrackFeatures.sampleRate)
             ?.let { TrackFeatures.analyze(it, durationSeconds) }
             ?: return null
 
         if (stopped()) return null
         // The model runs at its own rate, so it gets its own decode rather than a resample of the
         // analyser's.
-        val grid = decode(stream, MelSpectrogram.sampleRate)?.let { beats.track(it) }
+        val grid = decode(trackId, stream, MelSpectrogram.sampleRate)?.let { beats.track(it) }
 
         return TrackAnalysis(
             status = TrackAnalysis.STATUS_READY,
@@ -223,7 +223,7 @@ internal class DesktopTrackAnalyzer(
     }
 
     /** The whole track as mono float at [rate]. */
-    private fun decode(stream: DesktopStream, rate: Double): FloatArray? {
+    private fun decode(trackId: String, stream: DesktopStream, rate: Double): FloatArray? {
         val decoder = DesktopAudioDecoder()
         val opened = decoder.open(
             url = stream.url,
@@ -231,6 +231,7 @@ internal class DesktopTrackAnalyzer(
             requested = DesktopPcmFormat(rate.toInt(), channels = 1, bytesPerSample = 4, isFloat = true),
             windowed = stream.windowedReads,
             transport = stream.transport,
+            segment = DesktopCueSheet.segmentOf(trackId).takeIf { stream.isLocalFile },
         )
         if (opened.isFailure) {
             decoder.close()

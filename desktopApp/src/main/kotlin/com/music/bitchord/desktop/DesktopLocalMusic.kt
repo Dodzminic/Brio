@@ -67,7 +67,8 @@ object DesktopLocalMusic {
             .distinct()
         val kept = previous.filter { song -> unavailable.any { song.isUnder(it) } }
         val songs = (readSongs(files, skipped, full, progress, covers) + kept)
-            .distinctBy(Song::localPath)
+            // By id, not path: every song of a cue sheet shares one file.
+            .distinctBy(Song::videoId)
             .sortedBy { it.title.lowercase() }
         DesktopLocalTags.prune()
         if (skipped.isNotEmpty()) {
@@ -197,8 +198,9 @@ object DesktopLocalMusic {
         when {
             Files.isDirectory(path) ->
                 scanDirectory(path, filterNonMusic = false, skipped = mutableListOf())
-                    .sortedBy { it.localPath.orEmpty().lowercase() }
-            Files.isRegularFile(path) && path.extension.lowercase() in supportedExtensions -> listOf(path.toSong())
+                    .sortedWith(compareBy({ it.localPath.orEmpty().lowercase() }, { DesktopCueSheet.segmentOf(it.videoId)?.start ?: 0L }))
+            Files.isRegularFile(path) && path.extension.lowercase() in supportedExtensions ->
+                path.toSongs(DesktopCueSheet.forFiles(listOf(path))[path])
             else -> emptyList()
         }
     }
@@ -220,16 +222,43 @@ object DesktopLocalMusic {
     ): List<Song> {
         val read = java.util.concurrent.atomic.AtomicInteger()
         progress(0, files.size)
+        val sheets = DesktopCueSheet.forFiles(files)
         // Parallel: the first scan of a library opens every file once for its cover. One file that
         // cannot be read is passed over, not the whole list.
         return files.parallelStream().map { file ->
-            val song = runCatching { file.toSong(fresh, covers) }.getOrElse {
+            val songs = runCatching { file.toSongs(sheets[file], fresh, covers) }.getOrElse {
                 synchronized(skipped) { skipped += Skipped(file.toString(), reasonFor(it)) }
-                null
+                emptyList()
             }
             progress(read.incrementAndGet(), files.size)
-            song
-        }.toList().filterNotNull()
+            songs
+        }.toList().flatten()
+    }
+
+    /** The file as one song, or as the songs its cue [sheet] lists. */
+    private fun Path.toSongs(sheet: DesktopCueSheet.Sheet?, fresh: Boolean = false, covers: DownloadCovers? = null): List<Song> {
+        val whole = toSong(fresh, covers)
+        // Songs starting past the end belong to some other file's sheet. Unknown length: trust the sheet.
+        val seconds = whole.durationText?.durationSeconds()?.takeIf { it > 0 }
+        val tracks = sheet?.tracks.orEmpty()
+            .filter { seconds == null || it.start < seconds * DesktopCueSheet.FRAMES_PER_SECOND }
+        if (sheet == null || tracks.size < 2) return listOf(whole)
+        val albumArtist = whole.localPath?.let(albumArtists::get)
+        if (albumArtist == null) sheet.albumArtist?.let { by -> whole.localPath?.let { albumArtists[it] = by } }
+        return tracks.map { track ->
+            val length = (track.end?.toDouble()?.div(DesktopCueSheet.FRAMES_PER_SECOND) ?: seconds)
+                ?.minus(track.start.toDouble() / DesktopCueSheet.FRAMES_PER_SECOND)
+            whole.copy(
+                videoId = DesktopCueSheet.idOf(whole.videoId, track),
+                title = track.title ?: "Track ${track.number}",
+                artist = track.artist ?: sheet.albumArtist ?: whole.artist,
+                albumName = sheet.album ?: whole.albumName,
+                trackNumber = (whole.trackNumber ?: 0) / 1000 * 1000 + track.number,
+                durationText = length?.takeIf { it > 0 }?.let { clockText(it.toInt()) },
+                // The size is the whole album's, not this song's.
+                localFileSizeBytes = null,
+            )
+        }
     }
 
     /** The audio files under [root], found without opening any of them. */
@@ -346,8 +375,9 @@ object DesktopLocalMusic {
             localDateModifiedSeconds = modified?.epochSecond,
             sourceQuality = codec,
             sourceHiRes = hiRes,
-            localFormat = codec,
-            localSampleRateHz = tags.sampleRate,
+            // FFmpeg counts DSD in bytes of eight one-bit samples; the file's own rate is eight times that.
+            localFormat = if (codec == "DSD") DesktopDsd.name(tags.sampleRate?.times(8)) ?: codec else codec,
+            localSampleRateHz = if (codec == "DSD") tags.sampleRate?.times(8) else tags.sampleRate,
             // Only where it means something: a lossy file has no bit depth of its own.
             localBitsPerSample = tags.bitDepth?.takeIf { codec in LOSSLESS_LABELS && codec != "DSD" },
             localFileSizeBytes = attributes?.size(),
@@ -380,7 +410,7 @@ object DesktopLocalMusic {
             }
             codec == "flac" -> "FLAC"
             codec == "alac" -> "ALAC"
-            codec.startsWith("dsd_") -> "DSD"
+            DesktopDsd.isDsd(codec) -> "DSD"
             codec == "ape" -> "APE"
             codec == "wavpack" -> "WV"
             codec.startsWith("pcm_") -> if (ext.startsWith("aif")) "AIFF" else "WAV"

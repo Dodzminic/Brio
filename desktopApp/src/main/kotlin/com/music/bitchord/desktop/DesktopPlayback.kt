@@ -124,7 +124,7 @@ data class DesktopStreamFormat(
                 // bytes `audio/raw`.
                 codecName.orEmpty().startsWith("pcm_") ||
                 // FFmpeg decodes DSD as `dsd_lsbf`, `dsd_msbf_planar` and so on.
-                codecName.orEmpty().startsWith("dsd_") ||
+                DesktopDsd.isDsd(codecName) ||
                 codecName == "raw"
             )
 
@@ -176,7 +176,13 @@ data class DesktopStreamFormat(
             "alac" -> "ALAC"
             "eac3", "ec-3", "eac3-joc" -> "E-AC-3"
             "ac3" -> "AC-3"
-            else -> if (name.startsWith("pcm_")) "PCM" else name.uppercase()
+            "ape" -> "Monkey's Audio"
+            "wavpack" -> "WavPack"
+            else -> when {
+                name.startsWith("pcm_") -> "PCM"
+                DesktopDsd.isDsd(name) -> DesktopDsd.name(sampleRateHz) ?: "DSD"
+                else -> name.uppercase()
+            }
         }
 
     /** "FLAC · 24-bit · 96.0 kHz · 4608 kbps · Stereo" — whichever of those is actually known. */
@@ -184,7 +190,7 @@ data class DesktopStreamFormat(
         get() = listOfNotNull(
             codecLabel,
             bitDepth?.let { "$it-bit" },
-            sampleRateHz?.let { "${it / 1000f} kHz".replace(".0 ", " ") },
+            sampleRateHz?.let(::rateText),
             statedKbps?.let { "$it kbps" },
             when (channels) {
                 null -> null
@@ -194,11 +200,16 @@ data class DesktopStreamFormat(
             },
         ).joinToString(" · ").ifBlank { "Unknown format" }
 
-    private companion object {
-        val LOSSLESS_CODECS = setOf("flac", "alac", "wav", "aiff", "ape", "wv", "wavpack", "dsf", "dff", "tta")
+    companion object {
+        /** "44.1 kHz", or "2.8 MHz" for DSD. */
+        internal fun rateText(hz: Int): String =
+            if (hz >= 1_000_000) "%.1f MHz".format(java.util.Locale.ROOT, hz / 1_000_000.0)
+            else "${hz / 1000f} kHz".replace(".0 ", " ")
+
+        private val LOSSLESS_CODECS = setOf("flac", "alac", "wav", "aiff", "ape", "wv", "wavpack", "dsf", "dff", "tta")
 
         /** The bitrate a lossy stream has to reach to be worth calling out. */
-        const val HI_QUALITY_KBPS = 256
+        private const val HI_QUALITY_KBPS = 256
     }
 }
 
