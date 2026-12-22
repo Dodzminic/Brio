@@ -1,6 +1,8 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.youTubeThumbnailFallback
+import java.io.FileNotFoundException
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -43,7 +45,9 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import coil3.ImageLoader
+import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
 import coil3.memory.MemoryCache
 import org.jetbrains.skia.Image as SkiaImage
 import kotlinx.coroutines.CompletableDeferred
@@ -72,20 +76,22 @@ internal object DesktopArtworkCache {
     private fun budget(profile: DesktopPerformanceProfile) = profile.coverCacheMb * 1024L * 1024
 
     /** Holds the covers in memory to [profile]'s budget from now on. */
+    @OptIn(DelicateCoilApi::class)
     fun fit(profile: DesktopPerformanceProfile) {
         images.budgetBytes = budget(profile)
+        // This Coil cannot resize a cache, so the next cover asked for gets a new loader; a picture on screen stays.
+        SingletonImageLoader.setUnsafe(::playerCovers)
     }
 
     /**
      * The full player loads its covers through Coil, whose own default keeps 128 MB of them. Room for the
      * song playing, its neighbours and a few before is all the player ever asks for again.
      */
-    fun limitPlayerCovers() = SingletonImageLoader.setSafe { context ->
-        ImageLoader.Builder(context)
-            .memoryCache {
-                MemoryCache.Builder().maxSizeBytes(DesktopPerformance.profile.value.playerCacheMb * 1024L * 1024).build()
-            }
-            .build()
+    fun limitPlayerCovers() = SingletonImageLoader.setSafe(::playerCovers)
+
+    private fun playerCovers(context: PlatformContext): ImageLoader {
+        val bytes = DesktopPerformance.profile.value.playerCacheMb * 1024L * 1024
+        return ImageLoader.Builder(context).memoryCache { MemoryCache.Builder().maxSizeBytes(bytes).build() }.build()
     }
 
     /** What came of a load; not [finished] when whoever ran it left before it did. */
@@ -94,14 +100,20 @@ internal object DesktopArtworkCache {
     /** One load per cover and size: tiles showing the same one at once wait for it instead of each fetching it. */
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<Outcome>>()
 
-    /** Few at once, so covers scrolled past while they wait their turn are dropped without being read. */
+    /**
+     * Few at once, so covers scrolled past while they wait their turn are dropped without being read.
+     * Downloads have turns of their own: a slow connection must not hold up covers already on this PC.
+     */
     private val turns = Semaphore(LOADS_AT_ONCE)
+    private val downloads = Semaphore(LOADS_AT_ONCE)
 
     private val pruned = AtomicBoolean(false)
 
     /** Everything held, dropped — what the Storage settings' "Clear image cache" does. */
     fun clear() {
         images.clear()
+        coverPalettes.clear()
+        coverMeshes.clear()
         Thread({ runCatching { listed().forEach { Files.deleteIfExists(it) } } }, "artwork-clear").apply { isDaemon = true }.start()
     }
 
@@ -125,7 +137,7 @@ internal object DesktopArtworkCache {
             var outcome = Outcome(null, finished = false)
             try {
                 // Another load may have ended between the look above and taking the name.
-                val image = images.get(name) ?: turns.withPermit { fetch(url, size)?.also { images.put(name, it) } }
+                val image = images.get(name) ?: fetch(url, size)?.also { images.put(name, it) }
                 outcome = Outcome(image, finished = true)
                 return image
             } finally {
@@ -140,18 +152,19 @@ internal object DesktopArtworkCache {
 
     private fun name(url: String, size: Int) = "$size $url"
 
-    private fun fetch(url: String, size: Int): ImageBitmap? = runCatching {
+    private suspend fun fetch(url: String, size: Int): ImageBitmap? {
         if (pruned.compareAndSet(false, true)) Thread(::prune, "artwork-prune").apply { isDaemon = true }.start()
-        if (!url.startsWith("http")) return@runCatching local(url, size)
+        if (!url.startsWith("http")) return turns.withPermit { runCatching { local(url, size) }.getOrNull() }
         val file = directory.resolve(key(url))
-        val saved = runCatching { Files.readAllBytes(file) }.getOrNull()
         // A saved copy that no longer decodes is fetched again rather than kept failing.
-        saved?.let { bytes -> runCatching { decodeCover(bytes, size) }.getOrNull() }?.let { return@runCatching it }
-        val bytes = download(url)
-        val decoded = decodeCover(bytes, size)
-        keep(file, bytes)
-        decoded
-    }.getOrNull()
+        turns.withPermit { runCatching { decodeCover(Files.readAllBytes(file), size) }.getOrNull() }?.let { return it }
+        return downloads.withPermit {
+            runCatching {
+                val bytes = downloadCover(url, ::download)
+                decodeCover(bytes, size).also { keep(file, bytes) }
+            }.getOrNull()
+        }
+    }
 
     /** A local file's cover, whose own size is whatever its tagger left: small ones are kept on disk ready made. */
     private fun local(url: String, size: Int): ImageBitmap {
@@ -206,6 +219,13 @@ internal object DesktopArtworkCache {
     /** Larger ones are few on screen, and a second JPEG of them would show. */
     private const val SAVED_STEP_MAX = 256
     private const val SAVED_WORTH_BYTES = 40_000
+}
+
+/** The cover at [url]; an old video without the larger one asked for gives the one every video has. */
+internal fun downloadCover(url: String, get: (String) -> ByteArray): ByteArray = try {
+    get(url)
+} catch (missing: FileNotFoundException) {
+    get(youTubeThumbnailFallback(url) ?: throw missing)
 }
 
 /** [bytes] as a picture whose shorter side is at most [size]. The full-size one never outlives the call. */

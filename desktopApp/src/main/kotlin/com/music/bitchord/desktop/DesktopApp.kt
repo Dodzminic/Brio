@@ -8292,6 +8292,7 @@ private fun DesktopCollectionPage(
                         DesktopArtwork(
                             collection.thumbnailUrl ?: songs.firstOrNull()?.thumbnailUrl,
                             Modifier.fillMaxSize(),
+                            px = 600,
                         )
                         albumCanvas?.let {
                             DesktopCanvasView(it.url, Modifier.fillMaxSize(), fallbackUrl = it.fallbackUrl)

@@ -21,19 +21,19 @@ data class DesktopArtworkPalette(
 private const val PALETTE_SOURCE_PX = 120
 
 /** Colours already worked out, so a cover seen before never shows the default ones first. */
-private val palettes = DesktopByteBudgetLru<DesktopArtworkPalette>(256) { 1L }
+internal val coverPalettes = DesktopByteBudgetLru<DesktopArtworkPalette>(256) { 1L }
 
 @Composable
 fun rememberDesktopArtworkPalette(url: String?): DesktopArtworkPalette {
-    val palette by produceState(url?.let(palettes::get) ?: DesktopArtworkPalette.Default, key1 = url) {
-        val known = url?.let(palettes::get)
+    val palette by produceState(url?.let(coverPalettes::get) ?: DesktopArtworkPalette.Default, key1 = url) {
+        val known = url?.let(coverPalettes::get)
         value = known ?: DesktopArtworkPalette.Default
         if (known != null || url == null) return@produceState
         // An average needs no more than a thumbnail.
         val cover = withContext(Dispatchers.IO) {
             DesktopArtworkCache.load(url.artworkAt(PALETTE_SOURCE_PX), PALETTE_SOURCE_PX)
         } ?: return@produceState
-        value = withContext(Dispatchers.Default) { DesktopArtworkPalette.from(cover) }.also { palettes.put(url, it) }
+        value = withContext(Dispatchers.Default) { DesktopArtworkPalette.from(cover) }.also { coverPalettes.put(url, it) }
     }
     return palette
 }

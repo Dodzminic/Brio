@@ -88,4 +88,16 @@ class DesktopCoverDecodeTest {
         assertNull(DesktopArtworkCache.load("file:///C:/nowhere/at-all.jpg", 96))
         assertNull(DesktopArtworkCache.load(null, 96))
     }
+
+    @Test
+    fun anOldVideoWithoutTheLargeCoverShowsTheOneItHas() {
+        val asked = mutableListOf<String>()
+        val bytes = downloadCover("https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg") { url ->
+            asked += url
+            if ("maxres" in url) throw java.io.FileNotFoundException(url)
+            byteArrayOf(1)
+        }
+        assertEquals(1, bytes.size)
+        assertEquals("https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg", asked.last())
+    }
 }
