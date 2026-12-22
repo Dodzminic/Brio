@@ -73,6 +73,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.VinylAppearance
 import com.music.bitchord.data.settings.VinylColorMode
 import com.music.bitchord.data.settings.VinylFinish
+import com.music.bitchord.ui.components.LocalMotionPace
+import com.music.bitchord.ui.components.awaitBeat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -331,14 +333,17 @@ internal fun VinylDisc(
             else -> spinRate.snapTo(0f)
         }
     }
-    LaunchedEffect(spin, coastOnPause, foreground, trackKey) {
+    val pace = LocalMotionPace.current.machineNanos
+    LaunchedEffect(spin, coastOnPause, foreground, trackKey, pace) {
         if (!foreground || (!spin && !coastOnPause)) return@LaunchedEffect
         var previousFrame = withInfiniteAnimationFrameNanos { it }
         while (spin || spinRate.value > 0f) {
-            val frame = withInfiniteAnimationFrameNanos { it }
-            val seconds = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, 0.05f)
-            previousFrame = frame
-            rotation = (rotation + spinRate.value * seconds) % 360f
+            awaitBeat(pace)
+            withInfiniteAnimationFrameNanos { frame ->
+                val seconds = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                previousFrame = frame
+                rotation = (rotation + spinRate.value * seconds) % 360f
+            }
         }
     }
     val picture = style.finish == VinylFinish.PICTURE_DISC

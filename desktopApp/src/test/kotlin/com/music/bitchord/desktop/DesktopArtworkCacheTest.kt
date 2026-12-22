@@ -18,10 +18,21 @@ class DesktopArtworkCacheTest {
     private fun lru(budget: Long) = DesktopByteBudgetLru<Long>(budget) { it }
 
     @Test
-    fun theBudgetIsAFractionOfTheHeapRatherThanEverything() {
-        val budget = DesktopArtworkCache.budgetBytes
-        assertTrue(budget >= 32L * 1024 * 1024, "a small heap should still cache something: $budget")
-        assertTrue(budget <= 128L * 1024 * 1024, "the cache should not grow without reason: $budget")
+    fun everyProfileHoldsABoundedBudget() {
+        DesktopPerformanceProfile.entries.forEach { profile ->
+            assertTrue(profile.coverCacheMb in 16..128, "$profile caches ${profile.coverCacheMb} MB")
+            assertTrue(profile.playerCacheMb in 24..128, "$profile keeps ${profile.playerCacheMb} MB for the player")
+        }
+    }
+
+    @Test
+    fun loweringTheBudgetGivesTheColdestBackAtOnce() {
+        val cache = lru(40)
+        repeat(4) { cache.put("art-$it", 10L) }
+        cache.budgetBytes = 20
+        assertEquals(20L, cache.heldBytes)
+        assertTrue(cache.contains("art-3"))
+        assertFalse(cache.contains("art-0"))
     }
 
     @Test

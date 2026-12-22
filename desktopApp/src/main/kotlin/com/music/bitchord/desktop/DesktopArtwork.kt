@@ -5,6 +5,7 @@ import com.music.bitchord.data.model.artworkAt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -15,7 +16,24 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.graphics.decodeToImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Canvas
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorSpace
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.FilterMipmap
+import org.jetbrains.skia.FilterMode
+import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.MipmapMode
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.SamplingMode
+import kotlin.math.roundToInt
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -24,6 +42,10 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
+import org.jetbrains.skia.Image as SkiaImage
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -35,18 +57,8 @@ import kotlinx.coroutines.CompletableDeferred
  */
 internal object DesktopArtworkCache {
 
-    /**
-     * A sixth of the heap, within reason.
-     *
-     * Derived rather than fixed so the budget still makes sense against whatever `-Xmx` the
-     * launcher was given, and clamped at both ends so a small heap still caches something and a
-     * large one does not decide it may hold half a gigabyte of thumbnails.
-     */
-    internal val budgetBytes: Long =
-        (Runtime.getRuntime().maxMemory() / 6).coerceIn(32L * 1024 * 1024, 128L * 1024 * 1024)
-
-    /** Four bytes a pixel, which is what every format here decodes to. */
-    private val images = DesktopByteBudgetLru<ImageBitmap>(budgetBytes) {
+    /** Four bytes a pixel, which is what every format here decodes to. The budget is the profile's. */
+    private val images = DesktopByteBudgetLru<ImageBitmap>(budget(DesktopPerformance.profile.value)) {
         it.width.toLong() * it.height.toLong() * 4L
     }
 
@@ -57,8 +69,33 @@ internal object DesktopArtworkCache {
         Path.of(cache, DesktopDataHome.FOLDER, "artwork").also { runCatching { Files.createDirectories(it) } }
     }
 
-    /** One download per cover: tiles showing the same one at once wait for it instead of each fetching it. */
-    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<ImageBitmap?>>()
+    private fun budget(profile: DesktopPerformanceProfile) = profile.coverCacheMb * 1024L * 1024
+
+    /** Holds the covers in memory to [profile]'s budget from now on. */
+    fun fit(profile: DesktopPerformanceProfile) {
+        images.budgetBytes = budget(profile)
+    }
+
+    /**
+     * The full player loads its covers through Coil, whose own default keeps 128 MB of them. Room for the
+     * song playing, its neighbours and a few before is all the player ever asks for again.
+     */
+    fun limitPlayerCovers() = SingletonImageLoader.setSafe { context ->
+        ImageLoader.Builder(context)
+            .memoryCache {
+                MemoryCache.Builder().maxSizeBytes(DesktopPerformance.profile.value.playerCacheMb * 1024L * 1024).build()
+            }
+            .build()
+    }
+
+    /** What came of a load; not [finished] when whoever ran it left before it did. */
+    private class Outcome(val image: ImageBitmap?, val finished: Boolean)
+
+    /** One load per cover and size: tiles showing the same one at once wait for it instead of each fetching it. */
+    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<Outcome>>()
+
+    /** Few at once, so covers scrolled past while they wait their turn are dropped without being read. */
+    private val turns = Semaphore(LOADS_AT_ONCE)
 
     private val pruned = AtomicBoolean(false)
 
@@ -68,41 +105,74 @@ internal object DesktopArtworkCache {
         Thread({ runCatching { listed().forEach { Files.deleteIfExists(it) } } }, "artwork-clear").apply { isDaemon = true }.start()
     }
 
-    /** [url] if it is already decoded, for a cover that can be drawn at once. */
-    fun cached(url: String?): ImageBitmap? = url?.let(images::get)
+    /** [url] at [px] if it is already decoded, for a cover that can be drawn at once. */
+    fun cached(url: String?, px: Int): ImageBitmap? = url?.let { images.get(name(it, step(px))) }
 
-    suspend fun load(url: String?): ImageBitmap? {
+    /** The cover at [url], decoded no larger than a place [px] pixels wide can show. */
+    suspend fun load(url: String?, px: Int): ImageBitmap? {
         if (url.isNullOrBlank()) return null
-        images.get(url)?.let { return it }
-        val mine = CompletableDeferred<ImageBitmap?>()
-        inFlight.putIfAbsent(url, mine)?.let { return it.await() }
-        var image: ImageBitmap? = null
-        try {
-            image = fetch(url)?.also { images.put(url, it) }
-            return image
-        } finally {
-            mine.complete(image)
-            inFlight.remove(url, mine)
+        val size = step(px)
+        val name = name(url, size)
+        while (true) {
+            images.get(name)?.let { return it }
+            val mine = CompletableDeferred<Outcome>()
+            val other = inFlight.putIfAbsent(name, mine)
+            if (other != null) {
+                val outcome = other.await()
+                if (outcome.finished) return outcome.image
+                continue
+            }
+            var outcome = Outcome(null, finished = false)
+            try {
+                // Another load may have ended between the look above and taking the name.
+                val image = images.get(name) ?: turns.withPermit { fetch(url, size)?.also { images.put(name, it) } }
+                outcome = Outcome(image, finished = true)
+                return image
+            } finally {
+                inFlight.remove(name, mine)
+                mine.complete(outcome)
+            }
         }
     }
 
-    private fun fetch(url: String): ImageBitmap? = runCatching {
-        // Only web covers: local files' art already has its own cache (DesktopLocalArtwork).
-        if (!url.startsWith("http")) return@runCatching download(url).decodeToImageBitmap()
+    /** The next size up that covers are kept at, so places of nearly one size share one picture. */
+    internal fun step(px: Int): Int = STEPS.firstOrNull { it >= px } ?: STEPS.last()
+
+    private fun name(url: String, size: Int) = "$size $url"
+
+    private fun fetch(url: String, size: Int): ImageBitmap? = runCatching {
         if (pruned.compareAndSet(false, true)) Thread(::prune, "artwork-prune").apply { isDaemon = true }.start()
+        if (!url.startsWith("http")) return@runCatching local(url, size)
         val file = directory.resolve(key(url))
         val saved = runCatching { Files.readAllBytes(file) }.getOrNull()
         // A saved copy that no longer decodes is fetched again rather than kept failing.
-        saved?.let { bytes -> runCatching { bytes.decodeToImageBitmap() }.getOrNull() }?.let { return@runCatching it }
+        saved?.let { bytes -> runCatching { decodeCover(bytes, size) }.getOrNull() }?.let { return@runCatching it }
         val bytes = download(url)
-        val decoded = bytes.decodeToImageBitmap()
+        val decoded = decodeCover(bytes, size)
+        keep(file, bytes)
+        decoded
+    }.getOrNull()
+
+    /** A local file's cover, whose own size is whatever its tagger left: small ones are kept on disk ready made. */
+    private fun local(url: String, size: Int): ImageBitmap {
+        val source = runCatching { Path.of(URI(url)) }.getOrNull()
+        if (source == null || size > SAVED_STEP_MAX) return decodeCover(download(url), size)
+        val small = directory.resolve(key("$url|$size|${Files.getLastModifiedTime(source).toMillis()}"))
+        runCatching { decodeCover(Files.readAllBytes(small), size) }.getOrNull()?.let { return it }
+        val original = Files.readAllBytes(source)
+        val decoded = decodeCover(original, size)
+        // Only where reading the small one is clearly less work than the original.
+        if (original.size > SAVED_WORTH_BYTES) encodeCover(decoded)?.let { keep(small, it) }
+        return decoded
+    }
+
+    private fun keep(file: Path, bytes: ByteArray) {
         runCatching {
             val temporary = Files.createTempFile(directory, "art", ".part")
             Files.write(temporary, bytes)
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING)
         }
-        decoded
-    }.getOrNull()
+    }
 
     private fun download(url: String): ByteArray =
         URI(url).toURL().openConnection().apply {
@@ -129,6 +199,42 @@ internal object DesktopArtworkCache {
         MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private const val DISK_BUDGET_BYTES = 200L * 1024 * 1024
+    private const val LOADS_AT_ONCE = 8
+
+    private val STEPS = intArrayOf(96, 128, 192, 256, 384, 512, 768, 1_200)
+
+    /** Larger ones are few on screen, and a second JPEG of them would show. */
+    private const val SAVED_STEP_MAX = 256
+    private const val SAVED_WORTH_BYTES = 40_000
+}
+
+/** [bytes] as a picture whose shorter side is at most [size]. The full-size one never outlives the call. */
+internal fun decodeCover(bytes: ByteArray, size: Int): ImageBitmap = SkiaImage.makeFromEncoded(bytes).use { full ->
+    val scale = (size.toFloat() / minOf(full.width, full.height)).coerceAtMost(1f)
+    val width = (full.width * scale).roundToInt().coerceAtLeast(1)
+    val height = (full.height * scale).roundToInt().coerceAtLeast(1)
+    val picture = Bitmap()
+    picture.allocPixels(ImageInfo(width, height, ColorType.N32, if (full.isOpaque) ColorAlphaType.OPAQUE else ColorAlphaType.PREMUL, ColorSpace.sRGB))
+    val sampling = if (scale < 1f) FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR) else SamplingMode.DEFAULT
+    Canvas(picture).use { canvas ->
+        canvas.clear(0)
+        canvas.drawImageRect(full, Rect.makeWH(full.width.toFloat(), full.height.toFloat()), Rect.makeWH(width.toFloat(), height.toFloat()), sampling, null, true)
+    }
+    picture.setImmutable()
+    picture.asComposeImageBitmap()
+}
+
+private fun encodeCover(picture: ImageBitmap): ByteArray? = runCatching {
+    SkiaImage.makeFromBitmap(picture.asSkiaBitmap()).use { image ->
+        if (!image.isOpaque) null else image.encodeToData(EncodedImageFormat.JPEG, 92)?.use { it.bytes }
+    }
+}.getOrNull()
+
+/** [px] as this screen and the chosen profile want it: the asked sizes already cover a 200 % display. */
+@Composable
+internal fun coverPx(px: Int): Int {
+    val profile by DesktopPerformance.profile.collectAsState()
+    return (px * profile.coverScale * (LocalDensity.current.density / 2f).coerceAtLeast(1f)).roundToInt()
 }
 
 /** Artwork, fetched at the size the surface drawing it actually needs. */
@@ -140,11 +246,10 @@ fun DesktopArtwork(
     contentDescription: String? = null,
     px: Int? = null,
 ) {
-    val sized = if (px != null) url.artworkAt(px) else url
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = sized) {
-        value = withContext(Dispatchers.IO) {
-            DesktopArtworkCache.load(sized)
-        }
+    val size = coverPx(px ?: UNSIZED_PX)
+    val sized = if (px != null) url.artworkAt(size) else url
+    val bitmap by produceState(DesktopArtworkCache.cached(sized, size), sized, size) {
+        value = DesktopArtworkCache.cached(sized, size) ?: withContext(Dispatchers.IO) { DesktopArtworkCache.load(sized, size) }
     }
     if (bitmap == null) {
         Box(modifier.background(Color(0xFF2B2B35)))
@@ -157,3 +262,6 @@ fun DesktopArtwork(
         )
     }
 }
+
+/** For a place that names no size: no cover in the pages is drawn larger. */
+private const val UNSIZED_PX = 512

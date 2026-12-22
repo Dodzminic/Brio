@@ -570,7 +570,7 @@ private fun ReorderSongRow(
             style = MaterialTheme.typography.labelSmall,
         )
         Spacer(Modifier.width(8.dp))
-        DesktopArtwork(song.thumbnailUrl, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)))
+        DesktopArtwork(song.thumbnailUrl, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)), px = ROW_ART_PX)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(

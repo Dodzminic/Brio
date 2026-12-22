@@ -391,13 +391,17 @@ private fun EmptyReplay(period: DesktopReplayPeriod) {
 
 // ── The mesh behind all of it ───────────────────────────────────────────────
 
+/** Meshes already worked out, 4 KB each, for covers the pointer comes back to. */
+private val meshes = DesktopByteBudgetLru<ImageBitmap>(128) { 1L }
+
 /** The artwork's own colours, averaged into a mesh and held still. */
 @Composable
 internal fun DesktopMesh(url: String?) {
     val mesh by produceState<ImageBitmap?>(initialValue = null, key1 = url) {
-        value = withContext(Dispatchers.IO) {
-            DesktopArtworkCache.load(url.artworkAt(MESH_SOURCE_PX) ?: url)
+        value = url?.let(meshes::get) ?: withContext(Dispatchers.IO) {
+            DesktopArtworkCache.load(url.artworkAt(MESH_SOURCE_PX) ?: url, MESH_SOURCE_PX)
                 ?.let { DesktopArtworkMesh.of(it, seed = url.hashCode()) }
+                ?.also { if (url != null) meshes.put(url, it) }
         }
     }
     // The last mesh stays up while the next one loads, then the two crossfade, so a new cover

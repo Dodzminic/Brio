@@ -62,7 +62,10 @@ data class DesktopPlaybackState(
     /** How far Automix has got on this track and the next — see the player's line. */
     val smartAnalysis: com.music.bitchord.data.settings.SmartAnalysis =
         com.music.bitchord.data.settings.SmartAnalysis(),
-)
+) {
+    /** The state for whoever does not show the time: equal from one reading of the playhead to the next. */
+    fun withoutPlayhead(): DesktopPlaybackState = copy(positionMs = 0L, positionSampledAtNanos = 0L)
+}
 
 /** How the search for a better copy of the playing song stands, where it will not change mid-song. */
 enum class BetterCopy {

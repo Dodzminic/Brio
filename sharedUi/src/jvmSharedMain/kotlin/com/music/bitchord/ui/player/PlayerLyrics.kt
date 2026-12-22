@@ -156,6 +156,8 @@ import com.music.bitchord.data.lyrics.LyricWord
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.lyrics.translationLanguageName
+import com.music.bitchord.ui.components.LocalMotionPace
+import com.music.bitchord.ui.components.pacedFrame
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.Haptics
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -889,11 +891,12 @@ private fun rememberLyricClock(
     }
 
     // Gated on the app being on screen and the surface actively needing a ticking clock.
-    LaunchedEffect(engine, playhead, isPlaying, active, foreground) {
+    val pace = LocalMotionPace.current.machineNanos
+    LaunchedEffect(engine, playhead, isPlaying, active, foreground, pace) {
         if (!isPlaying || !active || !foreground) return@LaunchedEffect
         engine.restart()
         while (true) {
-            withFrameNanos { frameNanos ->
+            pacedFrame(pace) { frameNanos ->
                 val system = System.nanoTime()
                 val now = if (abs(system - frameNanos) < SAME_CLOCK_NANOS) frameNanos else system
                 clock.longValue = engine.frame(nanosToMs(now), playhead.reading(isPlaying))

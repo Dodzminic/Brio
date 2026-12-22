@@ -71,6 +71,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.music.bitchord.data.NerdStats
+import com.music.bitchord.ui.components.LocalMotionPace
+import com.music.bitchord.ui.components.pacedRun
 import com.music.bitchord.sharedui.resources.*
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -169,14 +171,14 @@ internal class QualityMotion(form: QualityForm?, song: String) {
     }
 
     /** [confirming] is the short pass that ends an upgrade: the light alone, over waves still settling. */
-    suspend fun flow(form: QualityForm, style: QualityMotionStyle, confirming: Boolean = false) {
+    suspend fun flow(form: QualityForm, style: QualityMotionStyle, periodNanos: Long, confirming: Boolean = false) {
         val expressive = style == QualityMotionStyle.EXPRESSIVE
         val millis = if (confirming) 460 else flowMillis(form, style)
         passForm = form
         redraws = expressive && !confirming
         lift = if (expressive) 0.2f else 0.09f
         glow = if (expressive) 1f else 0.86f
-        animate(0f, 1f, animationSpec = tween(millis, easing = LinearEasing)) { value, _ -> pass = value }
+        pacedRun(millis, periodNanos) { pass = it }
         pass = 0f
         glow = 1f
     }
@@ -187,7 +189,7 @@ internal class QualityMotion(form: QualityForm?, song: String) {
      * call again half-way: it carries on from what is on screen. True after a step up, which has
      * already had its light.
      */
-    suspend fun show(song: String, form: QualityForm?, prefs: QualityMotionPrefs): Boolean {
+    suspend fun show(song: String, form: QualityForm?, prefs: QualityMotionPrefs, periodNanos: Long = 0L): Boolean {
         val before = shownForm
         val sameSong = song == shownSong
         shownForm = form
@@ -221,7 +223,7 @@ internal class QualityMotion(form: QualityForm?, song: String) {
             // The light is for a step up only: falling back is not something to celebrate.
             if (up) {
                 delay(330)
-                flow(form!!, prefs.style, confirming = true)
+                flow(form!!, prefs.style, periodNanos, confirming = true)
             }
         }
         return up
@@ -284,8 +286,9 @@ internal fun AudioQualityIndicator(
     val motion = remember { QualityMotion(form, song) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val decorates = playing && prefs.moves && form.drawn
-    LaunchedEffect(song, form, decorates, prefs.moves, prefs.style, prefs.intervalMs) {
-        val justLit = motion.show(song, form, prefs)
+    val pace = LocalMotionPace.current.decorNanos
+    LaunchedEffect(song, form, decorates, prefs.moves, prefs.style, prefs.intervalMs, pace) {
+        val justLit = motion.show(song, form, prefs, pace)
         if (!decorates || form == null) return@LaunchedEffect
         val rest = prefs.intervalMs - flowMillis(form, prefs.style)
         // Stops with the window: minimised or in the tray, nothing is left running.
@@ -294,7 +297,7 @@ internal fun AudioQualityIndicator(
             // The first pass comes as soon as there is something to see.
             delay(if (justLit) rest else 350L)
             while (true) {
-                motion.flow(form, prefs.style)
+                motion.flow(form, prefs.style, pace)
                 delay(rest)
             }
         }

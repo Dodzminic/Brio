@@ -10,7 +10,7 @@ package com.music.bitchord.desktop
  * whatever [sizeOf] says they are.
  */
 internal class DesktopByteBudgetLru<V : Any>(
-    private val budgetBytes: Long,
+    budgetBytes: Long,
     private val sizeOf: (V) -> Long,
 ) {
 
@@ -18,6 +18,13 @@ internal class DesktopByteBudgetLru<V : Any>(
     private val entries = LinkedHashMap<String, V>(64, 0.75f, true)
 
     private var held = 0L
+
+    /** How much may be held; lowering it drops the coldest entries at once. */
+    var budgetBytes: Long = budgetBytes
+        set(value) = synchronized(entries) {
+            field = value
+            trim()
+        }
 
     /** How much is being held right now. */
     val heldBytes: Long get() = synchronized(entries) { held }

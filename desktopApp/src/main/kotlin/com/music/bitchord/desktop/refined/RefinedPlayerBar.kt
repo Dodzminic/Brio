@@ -81,7 +81,8 @@ internal class RefinedPlayerBarArgs(
     val isLoading: Boolean,
     val liked: Boolean,
     val previousEnabled: Boolean,
-    val positionMs: Long,
+    /** Asked only by the seek row, so the time passing draws nothing else again. */
+    val positionMs: () -> Long,
     val durationMs: Long,
     val volume: Float,
     val shuffle: Boolean,
@@ -228,12 +229,12 @@ private fun PlayButton(playing: Boolean, loading: Boolean, onClick: () -> Unit) 
 
 /** Times either side of the bar; dragging previews the time and seeks once, on release. */
 @Composable
-private fun SeekRow(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+private fun SeekRow(positionMs: () -> Long, durationMs: Long, onSeek: (Long) -> Unit) {
     val tokens = LocalBrioTokens.current
     var dragging by remember { mutableStateOf(false) }
     var at by remember { mutableFloatStateOf(0f) }
     val length by rememberUpdatedState(durationMs)
-    val live = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val live = if (durationMs > 0L) (positionMs().toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val shown = if (dragging) at else live
     val digits = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
     val ink by animateColorAsState(if (dragging) tokens.text else tokens.textDim, brioSpec(BrioMotion.HOVER), label = "time")

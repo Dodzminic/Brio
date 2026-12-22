@@ -103,7 +103,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -149,7 +148,9 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.NowPlayingLayout
 import com.music.bitchord.sharedui.resources.*
+import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.menuAnchor
+import com.music.bitchord.ui.components.pacedFrame
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.theme.stableStatusBarInsets
@@ -475,7 +476,8 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
             onDispose { PlayerPlatform.host.setVisualizerActive(false) }
         }
     }
-    LaunchedEffect(visualizerActive, isPlaying, reduceAnimation) {
+    val pace = LocalMotionPace.current.machineNanos
+    LaunchedEffect(visualizerActive, isPlaying, reduceAnimation, pace) {
         if (!visualizerActive || reduceAnimation) {
             visualizerLevels.fill(0f)
             visualizerTick.longValue++
@@ -483,9 +485,8 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
         }
         var lastNs = 0L
         val minStepNs = 14_000_000L // ~60 FPS on 60Hz (avoids 16ms/90Hz aliasing) without pegging 120Hz displays.
-        while (true) {
-            val now = withFrameNanos { it }
-            if (lastNs != 0L && now - lastNs < minStepNs) continue
+        fun step(now: Long): Boolean {
+            if (lastNs != 0L && now - lastNs < minStepNs) return true
             val dt = if (lastNs == 0L) 0.016f else ((now - lastNs) / 1e9f).coerceIn(0.001f, 0.08f)
             lastNs = now
             val heard = isPlaying && PlayerPlatform.host.readVisualizerSpectrum(visualizerRaw)
@@ -500,8 +501,9 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                 if (visualizerLevels[i] > maxLevel) maxLevel = visualizerLevels[i]
             }
             visualizerTick.longValue = now
-            if (!isPlaying && maxLevel == 0f) break
+            return isPlaying || maxLevel > 0f
         }
+        while (pacedFrame(pace, ::step)) Unit
     }
     var seekingArm by remember { mutableStateOf(false) }
     var tonearmSeated by remember { mutableStateOf(true) }

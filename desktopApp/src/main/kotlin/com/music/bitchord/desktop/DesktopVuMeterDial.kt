@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -25,6 +24,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import com.music.bitchord.ui.components.LocalMotionPace
+import com.music.bitchord.ui.components.pacedFrame
 import com.music.bitchord.ui.rememberIsForeground
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -58,22 +59,25 @@ internal fun rememberVuNeedles(playing: Boolean, plain: Boolean): VuNeedles {
         if (listening) DesktopVuMeter.acquire()
         onDispose { if (listening) DesktopVuMeter.release() }
     }
-    LaunchedEffect(listening, plain) {
+    val pace = LocalMotionPace.current.machineNanos
+    LaunchedEffect(listening, plain, pace) {
         var last = 0L
-        while (true) {
-            val now = if (plain) {
-                delay(50)
-                System.nanoTime()
-            } else {
-                withFrameNanos { it }
-            }
+        fun step(now: Long): Boolean {
             val dt = if (last == 0L) 1.0 / 60 else (now - last) / 1e9
             last = now
             val reading = if (listening) DesktopVuMeter.read(System.nanoTime()) else VuReading(0f, 0f, false, false)
             needles.left.advance(reading.left, reading.leftPeak, dt)
             needles.right.advance(reading.right, reading.rightPeak, dt)
-            if (!listening && needles.left.atRest() && needles.right.atRest()) break
+            return listening || !needles.left.atRest() || !needles.right.atRest()
         }
+        do {
+            val moving = if (plain) {
+                delay(50)
+                step(System.nanoTime())
+            } else {
+                pacedFrame(pace, ::step)
+            }
+        } while (moving)
     }
     return needles
 }

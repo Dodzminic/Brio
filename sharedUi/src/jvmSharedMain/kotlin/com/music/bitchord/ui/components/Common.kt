@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -889,6 +890,17 @@ fun SignInBanner(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.98f else 1f, spring(stiffness = 900f), label = "signInScale")
+    // Where the host asks for it, the card settles after a while and wakes under the pointer.
+    val restAfter = LocalMotionPace.current.decorRestMs
+    val hovered by interaction.collectIsHoveredAsState()
+    var rested by remember { mutableStateOf(false) }
+    LaunchedEffect(restAfter, hovered, motion) {
+        rested = false
+        if (restAfter <= 0L || hovered || !motion) return@LaunchedEffect
+        delay(restAfter)
+        rested = true
+    }
+    val moves = motion && !rested
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -903,10 +915,10 @@ fun SignInBanner(
         // A card is a few hundred dp the reader is looking straight at, which
         // is the case the mesh lets keep moving — see its `continuous` note.
         MeshGradientBackground(
-            palette = cyclingMeshPalette(WelcomeMeshPalettes, running = motion),
+            palette = cyclingMeshPalette(WelcomeMeshPalettes, running = moves),
             modifier = Modifier.matchParentSize(),
             continuous = true,
-            paused = !motion,
+            paused = !moves,
             driftMillis = 6_000,
             blurRadius = 36.dp,
             colorFadeMillis = MESH_CYCLE_MILLIS,

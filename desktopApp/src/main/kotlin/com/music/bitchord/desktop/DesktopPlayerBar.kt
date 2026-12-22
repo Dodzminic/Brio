@@ -79,7 +79,7 @@ internal fun DesktopPlayerBar(
     isLoading: Boolean,
     liked: Boolean,
     previousEnabled: Boolean,
-    positionMs: Long,
+    positionMs: () -> Long,
     durationMs: Long,
     volume: Float,
     shuffle: Boolean,
@@ -206,7 +206,7 @@ private fun Transport(
     isPlaying: Boolean,
     isLoading: Boolean,
     previousEnabled: Boolean,
-    positionMs: Long,
+    positionMs: () -> Long,
     durationMs: Long,
     shuffle: Boolean,
     repeatMode: DesktopRepeatMode,
@@ -310,10 +310,10 @@ private fun PlayButton(isPlaying: Boolean, isLoading: Boolean, onClick: () -> Un
 
 /** Times either side of the bar; dragging previews the time and seeks once, on release. */
 @Composable
-private fun SeekRow(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+private fun SeekRow(positionMs: () -> Long, durationMs: Long, onSeek: (Long) -> Unit) {
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
-    val live = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val live = if (durationMs > 0L) (positionMs().toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val shown = if (dragging) dragFraction else live
     val digits = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

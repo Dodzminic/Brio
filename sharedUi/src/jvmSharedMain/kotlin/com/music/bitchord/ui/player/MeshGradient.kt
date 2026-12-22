@@ -2,7 +2,6 @@ package com.music.bitchord.ui.player
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -16,6 +15,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import com.music.bitchord.ui.graphics.ColorUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
+import com.music.bitchord.ui.components.LocalMotionPace
+import com.music.bitchord.ui.components.pacedRun
 import coil3.PlatformContext
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -161,27 +163,26 @@ internal fun MeshGradientBackground(
         mix?.prepared?.palette?.tunedSlots()?.let { LegacyAmbientColors(it, it.first().dimmed()) }
     }
 
-    // Read in the draw lambda, not here: an Animatable read during draw
+    // Read in the draw lambda, not here: a state read during draw
     // invalidates only the drawing, leaving composition out of the loop.
-    val phase = remember { Animatable(0f) }
-    LaunchedEffect(trackKey, reduceAnimation, continuous, animated, paused, mix, settled) {
+    val phase = remember { mutableFloatStateOf(0f) }
+    val pace = LocalMotionPace.current.decorNanos
+    LaunchedEffect(trackKey, reduceAnimation, continuous, animated, paused, mix, settled, pace) {
         when {
-            !animated || reduceAnimation -> phase.snapTo(0f)
+            !animated || reduceAnimation -> phase.floatValue = 0f
             paused || mix != null || settled -> Unit
             // A full turn at a time, restarted rather than looped with an
             // infinite spec: the blobs' speeds are irrational multiples of each
             // other, so the pattern never repeats, and a linear phase keeps the
             // orbit even instead of easing to a halt each lap.
-            continuous -> while (isActive) {
-                phase.animateTo(
-                    targetValue = phase.value + (2 * PI).toFloat(),
-                    animationSpec = tween(driftMillis * 4, easing = LinearEasing),
-                )
-            }
-            else -> phase.animateTo(
-                targetValue = phase.value + DRIFT_RADIANS,
-                animationSpec = tween(driftMillis, easing = FastOutSlowInEasing),
-            )
+            else -> do {
+                val from = phase.floatValue
+                val by = if (continuous) (2 * PI).toFloat() else DRIFT_RADIANS
+                pacedRun(
+                    if (continuous) driftMillis * 4 else driftMillis, pace,
+                    if (continuous) LinearEasing else FastOutSlowInEasing,
+                ) { phase.floatValue = from + by * it }
+            } while (continuous)
         }
     }
 
@@ -221,7 +222,7 @@ internal fun MeshGradientBackground(
             Offset(0.25f, 0.75f),
         )
         val speeds = listOf(1f, -0.7f, 0.85f, -1.15f)
-        val drift = phase.value
+        val drift = phase.floatValue
 
         val e = mix?.ease() ?: 0f
         val slots = held?.slots ?: if (directStill) tuned else animatedColors.map { it.value }

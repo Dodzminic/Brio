@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.desktop.DesktopArtworkCache
+import com.music.bitchord.desktop.coverPx
 import com.music.bitchord.desktop.DesktopHorizontalScroll
 import com.music.bitchord.desktop.DesktopStrings
 import com.music.bitchord.desktop.SHELF_PAGE_OVERLAP_PX
@@ -103,17 +104,18 @@ internal fun BrioCover(
 ) {
     val tokens = LocalBrioTokens.current
     val still = LocalReduceMotion.current
-    val sized = remember(url, px) { url.artworkAt(px) }
+    val size = coverPx(px)
+    val sized = remember(url, size) { url.artworkAt(size) }
     Box(
         modifier.background(backdrop ?: Brush.linearGradient(listOf(tokens.raised, tokens.panel))),
         contentAlignment = Alignment.Center,
     ) {
-        key(sized) {
-            val ready = remember { DesktopArtworkCache.cached(sized) }
+        key(sized, size) {
+            val ready = remember { DesktopArtworkCache.cached(sized, size) }
             var image by remember { mutableStateOf(ready) }
             val seen = remember { Animatable(if (ready != null) 1f else 0f) }
             LaunchedEffect(Unit) {
-                if (image == null) image = withContext(Dispatchers.IO) { DesktopArtworkCache.load(sized) }
+                if (image == null) image = withContext(Dispatchers.IO) { DesktopArtworkCache.load(sized, size) }
                 if (image != null) seen.animateTo(1f, BrioMotion.spec(BrioMotion.ART, still))
             }
             if (seen.value < 1f && backdrop == null) {

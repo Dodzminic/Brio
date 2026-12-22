@@ -266,6 +266,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -401,14 +402,19 @@ import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -2063,13 +2069,21 @@ fun BitChordDesktopApp() {
             }
         }
     }
-    val playback by playbackEngine.state.collectAsState()
+    // Without the playhead, which moves four times a second and would take the whole window with it: what
+    // shows the time reads [playerPosition], and what reports it asks the engine.
+    val playback by remember(playbackEngine) {
+        playbackEngine.state.map { it.withoutPlayhead() }.distinctUntilChanged()
+    }.collectAsState(playbackEngine.state.value.withoutPlayhead())
 
     // The shared player reads the playhead off this one object, and only where it
     // draws it — see PlaybackPosition — so a tick never recomposes the player.
     val playerPosition = remember { PlaybackPosition() }
+    val pastStart by remember { derivedStateOf { playerPosition.positionMs > BACK_RESTARTS_AFTER_MS } }
     LaunchedEffect(playbackEngine) {
-        playbackEngine.state.collect {
+        // Nothing is told the time while the window is away; the first reading after it is the current one.
+        combine(
+            playbackEngine.state, DesktopWindowVisibility.visible, DesktopMiniPlayer.mainIconified,
+        ) { state, visible, iconified -> state.takeIf { visible && !iconified } }.filterNotNull().collect {
             // The audio thread's own timestamp, not this collector's: it runs on the UI thread and
             // gets to a reading as late as the UI is busy.
             playerPosition.report(it.positionMs, it.positionSampledAtNanos)
@@ -2217,7 +2231,7 @@ fun BitChordDesktopApp() {
         playbackSpeed,
     ) {
         mprisController.update(
-            playback = playback,
+            playback = playbackEngine.state.value,
             shuffle = shuffle,
             loopStatus = when (repeatMode) {
                 DesktopRepeatMode.OFF -> "None"
@@ -2228,8 +2242,9 @@ fun BitChordDesktopApp() {
         )
     }
     LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs) {
-        DesktopScrobbling.onPlaybackStateChanged(playback)
-        DesktopWindowsMedia.publish(playback)
+        val now = playbackEngine.state.value
+        DesktopScrobbling.onPlaybackStateChanged(now)
+        DesktopWindowsMedia.publish(now)
     }
     // One account's plays are never shown to the next, nor to nobody.
     LaunchedEffect(youtubeSignedIn, activeAccountId, activeProfileId) {
@@ -2255,7 +2270,7 @@ fun BitChordDesktopApp() {
     // Keyed on the same things, plus the rate: Discord counts the bar down on
     // its own clock, so only a change to what it was told is worth another push.
     LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs, playbackSpeed, playback.streamFormat) {
-        DesktopDiscordRpc.onPlaybackStateChanged(playback, playbackSpeed)
+        DesktopDiscordRpc.onPlaybackStateChanged(playbackEngine.state.value, playbackSpeed)
     }
     // The account's own history on YouTube Music, which is what the home feed is built out of.
     DisposableEffect(playback.song?.videoId) {
@@ -2276,7 +2291,7 @@ fun BitChordDesktopApp() {
     LaunchedEffect(playback.song?.videoId, playback.isPlaying) {
         val songId = playback.song?.videoId ?: return@LaunchedEffect
         if (!playback.isPlaying) return@LaunchedEffect
-        var previousPosition = playback.positionMs
+        var previousPosition = playbackEngine.state.value.positionMs
         var countedAsPlay = songId in statsCountedSongs
         while (currentCoroutineContext().isActive) {
             delay(STATS_SAMPLE_MS)
@@ -2288,7 +2303,10 @@ fun BitChordDesktopApp() {
                 val threshold = snapshot.durationMs.takeIf { it > 0L }?.let { minOf(it / 2L, SCROBBLE_THRESHOLD_MS) }
                     ?: SCROBBLE_THRESHOLD_MS
                 val reachedThreshold = !countedAsPlay && position >= threshold
-                DesktopListeningStats.record(snapshot.song, delta, reachedThreshold)
+                // Encodes and saves the whole month: 10 ms or more, which the UI thread would show as a stutter.
+                withContext(NonCancellable + Dispatchers.IO) {
+                    DesktopListeningStats.record(snapshot.song, delta, reachedThreshold)
+                }
                 if (reachedThreshold) {
                     countedAsPlay = true
                     statsCountedSongs = statsCountedSongs + songId
@@ -2468,8 +2486,9 @@ fun BitChordDesktopApp() {
         }
     }
 
+    val searches = remember { LatestSearch() }
     fun search() {
-        if (query.isBlank() || searchLoading) return
+        if (query.isBlank() || !searches.wants(query to searchFilter)) return
         overlays.settingsPage = null
         destination = DesktopDestination.SEARCH
         searchTyping = false
@@ -2488,9 +2507,12 @@ fun BitChordDesktopApp() {
         searchScrollReset++
         searchLoading = true
         searchError = null
-        scope.launch {
+        searches.run(scope, query to searchFilter) {
             try {
-                DesktopMusicSources.search(query, searchFilter).fold(
+                val found = DesktopMusicSources.search(query, searchFilter)
+                // A search replaced by a newer one comes back as a failure; it is not one to show.
+                currentCoroutineContext().ensureActive()
+                found.fold(
                     onSuccess = { rows ->
                         searchRows = rows
                         searchSimilar = emptyList()
@@ -2529,7 +2551,7 @@ fun BitChordDesktopApp() {
                 searchError = failure.message ?: "Search failed"
             } finally {
                 // OBS and other desktop capture tools can briefly interrupt focus/coroutines.
-                searchLoading = false
+                if (currentCoroutineContext().isActive) searchLoading = false
             }
         }
     }
@@ -3831,13 +3853,7 @@ fun BitChordDesktopApp() {
                         song = selectedSong,
                         isPlaying = playback.isPlaying,
                         isLoading = playback.isLoading || playback.buffering,
-                        previousEnabled = liveQueue.hasPrevious ||
-                            playback.positionMs > BACK_RESTARTS_AFTER_MS,
-                        progress = if (playback.durationMs > 0L) {
-                            playback.positionMs.toFloat() / playback.durationMs.toFloat()
-                        } else {
-                            0f
-                        },
+                        previousEnabled = liveQueue.hasPrevious || pastStart,
                         volume = playback.volume,
                         shuffle = shuffle,
                         repeatMode = repeatMode,
@@ -3916,9 +3932,8 @@ fun BitChordDesktopApp() {
                             isPlaying = playback.isPlaying,
                             isLoading = playback.isLoading || playback.buffering,
                             liked = current.videoId in likedIds,
-                            previousEnabled = liveQueue.hasPrevious ||
-                                playback.positionMs > BACK_RESTARTS_AFTER_MS,
-                            positionMs = playback.positionMs,
+                            previousEnabled = liveQueue.hasPrevious || pastStart,
+                            positionMs = { playerPosition.positionMs },
                             durationMs = playback.durationMs,
                             volume = playback.volume,
                             shuffle = shuffle,
@@ -5375,7 +5390,6 @@ private fun DesktopTopBar(
     isPlaying: Boolean,
     isLoading: Boolean,
     previousEnabled: Boolean,
-    progress: Float,
     volume: Float,
     shuffle: Boolean,
     repeatMode: DesktopRepeatMode,
@@ -5404,7 +5418,6 @@ private fun DesktopTopBar(
     val mixBlend = DesktopPlayerSettings.smartMixBlend.collectAsState()
     val reduceAnimation by DesktopPlayerSettings.reduceAnimation.collectAsState()
     val mixPulse = rememberMixPulse({ mixBlend.value }, enabled = !reduceAnimation)
-    val currentProgress by rememberUpdatedState(progress)
 
     // Apple Music uses one calm strip for both player controls and window furniture. The left
     // sidebar owns the traffic lights; the rest is a balanced transport / now-playing / utility
@@ -6980,7 +6993,7 @@ private fun DesktopLibraryGroupingContent(
                     Modifier.fillMaxWidth().clickable { onGroupClick(group.key to group.value) }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    DesktopArtwork(group.value.firstOrNull()?.thumbnailUrl, Modifier.size(54.dp).clip(CircleShape))
+                    DesktopArtwork(group.value.firstOrNull()?.thumbnailUrl, Modifier.size(54.dp).clip(CircleShape), px = ROW_ART_PX)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(group.key, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
@@ -7485,16 +7498,7 @@ internal fun DesktopSettingsScreen(
                             SettingsChoice(DesktopLook.entries, look, { DesktopAppearanceSettings.setLook(it) }) { option -> option.label }
                         }
                     }
-                    val performanceMode by DesktopAppearanceSettings.performanceMode.collectAsState()
-                    SettingsToggle(
-                        DesktopStrings["d_performance_mode", "Performance mode"],
-                        DesktopStrings[
-                            "d_performance_mode_subtitle",
-                            "For slower PCs: turns off glass, blur, grain, the cover glow and animations. Your choices come back when it's off",
-                        ],
-                        performanceMode,
-                        DesktopAppearanceSettings::setPerformanceMode,
-                    )
+                    PerformanceProfileSetting()
                     val reduceDynamicBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
                     SettingsToggle(
                         DesktopStrings["reduce_dynamic_blur", "Reduce dynamic blur"],

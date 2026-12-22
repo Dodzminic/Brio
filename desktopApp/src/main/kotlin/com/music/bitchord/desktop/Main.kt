@@ -5,6 +5,7 @@ import androidx.compose.ui.window.WindowExceptionHandler
 import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
 import androidx.compose.ui.ExperimentalComposeUiApi
 import com.music.bitchord.ui.components.LocalPointerHover
+import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.ui.components.LocalScrollbarsEnabled
 import androidx.compose.runtime.produceState
@@ -74,6 +75,7 @@ private fun startup() {
     // The player is the phone's, from the shared UI module; this is what it reads underneath.
     PlayerPlatform.install(DesktopPlayerHost)
     com.music.bitchord.ui.AppUi.install(DesktopAppUiHost)
+    DesktopArtworkCache.limitPlayerCovers()
     // The data layer both apps share logs through here, and keeps translated
     // lyrics beside the rest of the desktop's cache.
     DebugLog.sink = DebugLog.Sink { level, tag, message, error ->
@@ -256,12 +258,7 @@ private fun desktopMain() = application {
             }
             DesktopGraphicsCompat.watch(composeWindow)
             // Skia's context only exists once the first frame is drawn.
-            launch {
-                repeat(40) {
-                    if (DesktopGpuCache.limit(composeWindow)) return@launch
-                    kotlinx.coroutines.delay(250)
-                }
-            }
+            launch { DesktopGpuCache.keepLimited(composeWindow) }
         }
         val actions = remember {
             DesktopWindowActions(
@@ -310,6 +307,7 @@ private fun desktopMain() = application {
             val hoverEffects by DesktopAppearanceSettings.hoverEffects.collectAsState()
             CompositionLocalProvider(
                 LocalReduceMotion provides (reduceMotion || !animations),
+                LocalMotionPace provides rememberMotionPace(composeWindow),
                 LocalPointerHover provides hoverEffects,
                 LocalScrollbarsEnabled provides true,
             ) {

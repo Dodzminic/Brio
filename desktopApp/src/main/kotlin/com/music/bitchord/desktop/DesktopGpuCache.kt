@@ -5,7 +5,7 @@ import java.awt.Container
 import java.awt.Window
 
 /**
- * Holds Skia's texture cache to [LIMIT_BYTES] instead of its default 256 MB.
+ * Holds Skia's texture cache to the profile's size (64 MB in Balanced) instead of its default 256 MB.
  *
  * Every picture drawn is uploaded as a texture and kept until the cache is full. A playing video
  * uploads a new one per frame, so the cache filled with frames nobody would draw again, and on a
@@ -18,15 +18,25 @@ import java.awt.Window
  */
 internal object DesktopGpuCache {
 
-    private const val LIMIT_BYTES = 64L * 1024 * 1024
+    /** The profile's, taken once per window: the graphics context is not to be resized while it draws. */
+    private fun limitBytes() = DesktopPerformance.profile.value.gpuCacheMb * 1024L * 1024
+
+    /** Limits [window]'s cache once its first frame has made one. */
+    suspend fun keepLimited(window: Window) {
+        repeat(40) {
+            if (limit(window)) return
+            kotlinx.coroutines.delay(250)
+        }
+    }
 
     /** True once the limit is in place; false while the context does not exist yet. */
     fun limit(window: Window): Boolean = runCatching {
         val layer = skiaLayerIn(window) ?: return false
         val redrawer = field(field(layer, "redrawerManager") ?: return false, "redrawer") ?: return false
+        val bytes = limitBytes()
         val context = field(field(redrawer, "contextHandler") ?: return false, "context") ?: return false
-        context.javaClass.getMethod("setResourceCacheLimit", Long::class.javaPrimitiveType).invoke(context, LIMIT_BYTES)
-        DesktopTrackLog.log("graphics: texture cache held to ${LIMIT_BYTES / 1024 / 1024} MB")
+        context.javaClass.getMethod("setResourceCacheLimit", Long::class.javaPrimitiveType).invoke(context, bytes)
+        DesktopTrackLog.log("graphics: texture cache held to ${bytes / 1024 / 1024} MB")
         true
     }.getOrElse {
         DesktopTrackLog.log("graphics: could not limit the texture cache (${it.javaClass.simpleName}); keeping Skia's default")

@@ -1,8 +1,6 @@
 package com.music.bitchord.desktop
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -42,19 +40,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,6 +70,10 @@ import bitchord.desktopapp.generated.resources.logo
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import com.music.bitchord.ui.components.LocalMotionPace
+import com.music.bitchord.ui.components.pacedRun
 import org.jetbrains.compose.resources.painterResource
 
 /**
@@ -98,7 +101,8 @@ internal object DesktopMiniPlayer {
         val song: Song,
         val isPlaying: Boolean,
         val durationMs: Long,
-        val positionMs: Long,
+        /** Read only where the time is drawn. */
+        val playback: StateFlow<DesktopPlaybackState>,
         val controls: Controls,
     )
 
@@ -167,15 +171,17 @@ internal fun DesktopMiniPlayerWindow(mainVisible: Boolean) {
     val dismissed by DesktopMiniPlayer.dismissed.collectAsState()
     val style by DesktopMiniPlayer.style.collectAsState()
     val connected = link ?: return
-    val playback by connected.playback.collectAsState()
+    // First, so that nothing here follows playback while the main window is up.
+    if (!enabled || dismissed || (mainVisible && !iconified)) return
+    val playback by remember(connected) { connected.playback.map { it.withoutPlayhead() }.distinctUntilChanged() }
+        .collectAsState(connected.playback.value.withoutPlayhead())
     val playing = DesktopMiniPlayer.NowPlaying(
         song = playback.song ?: return,
         isPlaying = playback.isPlaying,
         durationMs = playback.durationMs,
-        positionMs = playback.positionMs,
+        playback = connected.playback,
         controls = connected.controls,
     )
-    if (!enabled || dismissed || (mainVisible && !iconified)) return
 
     val restore = {
         DesktopWindowVisibility.show()
@@ -223,9 +229,12 @@ internal fun DesktopMiniPlayerWindow(mainVisible: Boolean) {
             }
         },
     ) {
-        MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
-            WindowDraggableArea(Modifier.fillMaxSize().padding(SHADOW)) {
-                MiniPlayerSurface(playing, style, onRestore = restore, onClose = close)
+        LaunchedEffect(window) { DesktopGpuCache.keepLimited(window) }
+        CompositionLocalProvider(LocalMotionPace provides rememberMotionPace(window)) {
+            MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
+                WindowDraggableArea(Modifier.fillMaxSize().padding(SHADOW)) {
+                    MiniPlayerSurface(playing, style, onRestore = restore, onClose = close)
+                }
             }
         }
     }
@@ -331,11 +340,12 @@ private fun BoxScope.CardLayout(now: DesktopMiniPlayer.NowPlaying, accent: Color
 /** A record that spins while the music plays. */
 @Composable
 private fun BoxScope.VinylLayout(now: DesktopMiniPlayer.NowPlaying, accent: Color, onRestore: () -> Unit) {
-    val angle = remember { Animatable(0f) }
-    LaunchedEffect(now.isPlaying) {
+    val angle = remember { mutableFloatStateOf(0f) }
+    val pace = LocalMotionPace.current.machineNanos
+    LaunchedEffect(now.isPlaying, pace) {
         while (now.isPlaying) {
-            angle.animateTo(angle.value + 360f, tween(RECORD_TURN_MS, easing = LinearEasing))
-            angle.snapTo(angle.value % 360f)
+            val from = angle.floatValue
+            pacedRun(RECORD_TURN_MS, pace) { angle.floatValue = (from + 360f * it) % 360f }
         }
     }
     Row(Modifier.fillMaxSize().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -343,7 +353,7 @@ private fun BoxScope.VinylLayout(now: DesktopMiniPlayer.NowPlaying, accent: Colo
             Modifier.fillMaxHeight().aspectRatio(1f).shadow(10.dp, CircleShape).clip(CircleShape)
                 .background(Brush.radialGradient(listOf(Color(0xFF2A2A2E), Color(0xFF0B0B0C))))
                 .clickable(onClick = onRestore)
-                .rotate(angle.value),
+                .graphicsLayer { rotationZ = angle.floatValue },
             contentAlignment = Alignment.Center,
         ) {
             // Grooves.
@@ -433,7 +443,9 @@ private fun CornerButton(icon: ImageVector, label: String, onClick: () -> Unit) 
 @Composable
 private fun Progress(now: DesktopMiniPlayer.NowPlaying, accent: Color, showTimes: Boolean = false) {
     val duration = now.durationMs.coerceAtLeast(1L)
-    val fraction = (now.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+    val positionMs by remember(now.playback) { now.playback.map { it.positionMs }.distinctUntilChanged() }
+        .collectAsState(now.playback.value.positionMs)
+    val fraction = (positionMs.toFloat() / duration).coerceIn(0f, 1f)
     Column(Modifier.fillMaxWidth()) {
         Box(
             Modifier.fillMaxWidth().height(12.dp).pointerInput(duration) {
@@ -447,9 +459,9 @@ private fun Progress(now: DesktopMiniPlayer.NowPlaying, accent: Color, showTimes
         }
         if (showTimes) {
             Row(Modifier.fillMaxWidth()) {
-                Text(clock(now.positionMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                Text(clock(positionMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
                 Spacer(Modifier.weight(1f))
-                Text("-" + clock(now.durationMs - now.positionMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                Text("-" + clock(now.durationMs - positionMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
             }
         }
     }

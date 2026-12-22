@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import com.music.bitchord.data.model.artworkAt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -17,11 +18,22 @@ data class DesktopArtworkPalette(
     }
 }
 
+private const val PALETTE_SOURCE_PX = 120
+
+/** Colours already worked out, so a cover seen before never shows the default ones first. */
+private val palettes = DesktopByteBudgetLru<DesktopArtworkPalette>(256) { 1L }
+
 @Composable
 fun rememberDesktopArtworkPalette(url: String?): DesktopArtworkPalette {
-    val palette by produceState(DesktopArtworkPalette.Default, key1 = url) {
-        value = DesktopArtworkPalette.Default
-        value = withContext(Dispatchers.IO) { DesktopArtworkPalette.from(DesktopArtworkCache.load(url)) }
+    val palette by produceState(url?.let(palettes::get) ?: DesktopArtworkPalette.Default, key1 = url) {
+        val known = url?.let(palettes::get)
+        value = known ?: DesktopArtworkPalette.Default
+        if (known != null || url == null) return@produceState
+        // An average needs no more than a thumbnail.
+        val cover = withContext(Dispatchers.IO) {
+            DesktopArtworkCache.load(url.artworkAt(PALETTE_SOURCE_PX), PALETTE_SOURCE_PX)
+        } ?: return@produceState
+        value = withContext(Dispatchers.Default) { DesktopArtworkPalette.from(cover) }.also { palettes.put(url, it) }
     }
     return palette
 }

@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -52,7 +51,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.LocalReduceMotion
+import com.music.bitchord.ui.components.pacedFrame
 import com.music.bitchord.ui.player.PlayerArtworkFrame
 import com.music.bitchord.ui.player.PlayerArtworkClock
 import com.music.bitchord.ui.player.PlayerArtworkSeekTrack
@@ -199,15 +200,15 @@ internal fun DesktopCassetteArtwork(
         interruptedPose = null
         exchange.snapTo(1f)
     }
-    LaunchedEffect(frame.trackKey, frame.playing, frame.durationMs, reduced, visible) {
+    val pace = LocalMotionPace.current.machineNanos
+    LaunchedEffect(frame.trackKey, frame.playing, frame.durationMs, reduced, visible, pace) {
         if (reduced || !visible || frame.preview || frame.durationMs <= 0) {
             motion.settle(frame.shown(), frame.durationMs)
             clock?.reset(frame.shown(), frame.durationMs, System.nanoTime())
             return@LaunchedEffect
         }
         var previousNanos = 0L
-        suspend fun step() {
-            val now = withFrameNanos { it }
+        suspend fun step() = pacedFrame(pace) { now ->
             val dt = if (previousNanos == 0L) 1.0 / 60 else (now - previousNanos) / 1e9
             previousNanos = now
             val value = live.shown()

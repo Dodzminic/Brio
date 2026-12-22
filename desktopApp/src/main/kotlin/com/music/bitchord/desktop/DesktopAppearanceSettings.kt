@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** Which of Brio's two layouts the window wears. Both run on the same playback, library and account. */
@@ -52,22 +53,20 @@ internal object DesktopAppearanceSettings {
     private val _grain = flag(KEY_GRAIN, true)
     private val _hoverEffects = flag(KEY_HOVER_EFFECTS, true)
     private val _animations = flag(KEY_ANIMATIONS, true)
-    private val _performanceMode = flag(KEY_PERFORMANCE_MODE, false)
-
-    /**
-     * For slower PCs: glass, blur, grain, the cover glow, hover growth and animation all read as off
-     * while it is on. The owner's own choices stay saved and come back when it is turned off.
-     */
-    val performanceMode: StateFlow<Boolean> = _performanceMode
-
-    fun setPerformanceMode(value: Boolean) = write(KEY_PERFORMANCE_MODE, value, _performanceMode)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
-    /** [saved], or [light] while Performance mode is on. */
+    /**
+     * The Efficiency profile: glass, blur, grain, the cover glow, hover growth and animation all read as
+     * off while it is chosen. The owner's own choices stay saved and come back with another profile.
+     */
+    val performanceMode: StateFlow<Boolean> = DesktopPerformance.profile.map { it == DesktopPerformanceProfile.EFFICIENCY }
+        .stateIn(scope, SharingStarted.Eagerly, DesktopPerformance.profile.value == DesktopPerformanceProfile.EFFICIENCY)
+
+    /** [saved], or [light] under the Efficiency profile. */
     private fun eased(saved: StateFlow<Boolean>, light: Boolean): StateFlow<Boolean> =
-        combine(saved, _performanceMode) { value, performance -> if (performance) light else value }
-            .stateIn(scope, SharingStarted.Eagerly, if (_performanceMode.value) light else saved.value)
+        combine(saved, performanceMode) { value, performance -> if (performance) light else value }
+            .stateIn(scope, SharingStarted.Eagerly, if (performanceMode.value) light else saved.value)
 
     /** A fine grain drawn over the page background. */
     val grain: StateFlow<Boolean> = eased(_grain, light = false)
@@ -171,5 +170,4 @@ internal object DesktopAppearanceSettings {
     internal const val KEY_GLASS_CORNERS = "glass_corners"
     internal const val KEY_HOVER_EFFECTS = "hover_effects"
     internal const val KEY_ANIMATIONS = "ui_animations"
-    internal const val KEY_PERFORMANCE_MODE = "performance_mode"
 }

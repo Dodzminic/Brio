@@ -555,6 +555,9 @@ compose.desktop {
         mainClass = composeMainClass
         jvmArgs("-Xmx512m")
         jvmArgs("-XX:+UseG1GC", "-XX:G1PeriodicGCInterval=20000", "-XX:G1PeriodicGCSystemLoadThreshold=0")
+        // Java starts with a sixty-fourth of the PC's memory (240 MB of 16 GB) and hands little of it back.
+        // Starting small and keeping a third free returned 155 MB in the same session; the limit is unchanged.
+        jvmArgs("-Xms48m", "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=35")
         // The installer's own version (major.minor.build), which is what releases are tagged with.
         jvmArgs("-Dbitchord.version=$nativePackageVersion")
         if (desktopModuleIndexUrl.isNotBlank()) {

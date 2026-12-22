@@ -58,7 +58,7 @@ class RefinedPlayerTest {
     private fun song(i: Int, title: String = "Song $i") = Song("id$i", title, "Artist $i", null, durationText = "3:%02d".format(i % 60))
 
     private fun args(title: String, loading: Boolean = false, on: Boolean = true) = RefinedPlayerBarArgs(
-        song(1, title), false, true, loading, true, true, 83_000, 245_000, 0.6f, on, if (on) DesktopRepeatMode.ONE else DesktopRepeatMode.OFF,
+        song(1, title), false, true, loading, true, true, { 83_000L }, 245_000, 0.6f, on, if (on) DesktopRepeatMode.ONE else DesktopRepeatMode.OFF,
         DesktopSidePanel.QUEUE.takeIf { on }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
     )
 
