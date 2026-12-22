@@ -57,40 +57,73 @@ internal data class DesktopAudioPipeline(
     /** Why exclusive output was asked for and not given. */
     val exclusiveRefusal: ExclusiveRefusal? = null,
 ) {
-    private class Change(val processing: Boolean, val text: String)
+    /** One thing that alters the sound, and what it takes off [score]. */
+    data class Change(val processing: Boolean, val text: String, val points: Int)
 
     /** Everything that alters samples on the way, in the order a listener would look for it. */
     private fun changes(): List<Change> = buildList {
-        fun processing(text: String) = add(Change(true, text))
-        fun converting(text: String) = add(Change(false, text))
-        if (appVolume != 1f) processing("Brio's volume is at ${(appVolume * 100).roundToInt()}%")
-        if (resampling) converting("Brio resamples ${khz(decodedSampleRateHz)} → ${khz(outputSampleRateHz)}")
-        if (windowsResampling) converting("Windows resamples ${khz(outputSampleRateHz)} → ${khz(device?.sampleRateHz)}")
-        device?.takeIf { !it.exclusive && !it.isFloat }?.let { converting("Windows converts it to ${it.bits}-bit for the device") }
-        if (speedChanged) processing("Playback speed or tempo is changing")
-        if (mixing) processing("Two tracks are being mixed")
-        if (balanceChanged) processing("Channel balance is adjusted")
-        if (skipSilence) processing("Skip silence is on")
-        if (equalizerEnabled) processing(if (parametricFilters > 0) "Parametric equalizer is on" else "Equalizer is on")
-        crossfeed?.let { processing("Crossfeed is on ($it)") }
-        impulseResponse?.let { processing("An impulse response is applied") }
-        if (spatialAudio) processing("Spatial audio is on")
-        levelingDb?.takeIf { it != 0f }?.let { processing("Volume leveling %+.1f dB".format(it)) }
-        if (routeKind(deviceName, deviceBus) == DesktopAudioFidelity.RouteKind.BLUETOOTH) converting("Bluetooth re-encodes it")
+        fun processing(text: String, points: Int) = add(Change(true, text, points))
+        fun converting(text: String, points: Int) = add(Change(false, text, points))
+        // Silence is the one level at which nothing of the song arrives.
+        if (appVolume != 1f) processing("Brio's volume is at ${(appVolume * 100).roundToInt()}%", if (appVolume <= 0f) 100 else LEVEL_POINTS)
+        if (resampling) converting("Brio resamples ${khz(decodedSampleRateHz)} → ${khz(outputSampleRateHz)}", EFFECT_POINTS)
+        if (windowsResampling) converting("Windows resamples ${khz(outputSampleRateHz)} → ${khz(device?.sampleRateHz)}", EFFECT_POINTS)
+        device?.takeIf { !it.exclusive && !it.isFloat }?.let {
+            // As wide as the song's own samples, or already counted as narrowed by Brio: nothing more is lost.
+            val source = sourceFormat?.bitDepth?.takeIf { bits -> bits > 0 && !isDsd }
+            val fits = narrowedByBrio || (source != null && it.bits >= source)
+            converting("Windows converts it to ${it.bits}-bit for the device", if (fits) 0 else NARROW_POINTS)
+        }
+        if (speedChanged) processing("Playback speed or tempo is changing", EFFECT_POINTS)
+        if (mixing) processing("Two tracks are being mixed", EFFECT_POINTS)
+        if (balanceChanged) processing("Channel balance is adjusted", LEVEL_POINTS)
+        if (skipSilence) processing("Skip silence is on", LEVEL_POINTS)
+        if (equalizerEnabled) processing(if (parametricFilters > 0) "Parametric equalizer is on" else "Equalizer is on", EFFECT_POINTS)
+        crossfeed?.let { processing("Crossfeed is on ($it)", EFFECT_POINTS) }
+        impulseResponse?.let { processing("An impulse response is applied", EFFECT_POINTS) }
+        if (spatialAudio) processing("Spatial audio is on", EFFECT_POINTS)
+        levelingDb?.takeIf { it != 0f }?.let { processing("Volume leveling %+.1f dB".format(it), LEVEL_POINTS) }
+        if (routeKind(deviceName, deviceBus) == DesktopAudioFidelity.RouteKind.BLUETOOTH) converting("Bluetooth re-encodes it", NARROW_POINTS)
     }
 
     /** Stages of Brio's own that change the sound. */
     fun processing(): List<String> = changes().filter { it.processing }.map { it.text }
 
     /** Changes of format that nobody asked for as an effect. */
-    fun converting(): List<String> = buildList {
-        if (isDsd) add("DSD is converted to PCM (${khz(decodedSampleRateHz)})")
+    fun converting(): List<String> = conversions().map { it.text }
+
+    private fun conversions(): List<Change> = buildList {
+        fun converting(text: String, points: Int) = add(Change(false, text, points))
+        if (isDsd) converting("DSD is converted to PCM (${khz(decodedSampleRateHz)})", DSD_POINTS)
         val channels = sourceFormat?.channels
-        if (channels != null && channels > 2 && decodedChannels == 2) add("$channels channels are mixed down to stereo")
-        if (channels == 1 && decodedChannels == 2) add("Mono is played on both sides")
-        val bits = sourceFormat?.bitDepth
-        if (!isDsd && bits != null && bits > 16 && outputIsFloat == false && outputBytesPerSample == 2) add("$bits-bit audio is sent as 16-bit")
-        addAll(changes().filterNot { it.processing }.map { it.text })
+        if (channels != null && channels > 2 && decodedChannels == 2) converting("$channels channels are mixed down to stereo", EFFECT_POINTS)
+        if (channels == 1 && decodedChannels == 2) converting("Mono is played on both sides", 0)
+        if (narrowedByBrio) converting("${sourceFormat?.bitDepth}-bit audio is sent as 16-bit", NARROW_POINTS)
+        addAll(changes().filterNot { it.processing })
+    }
+
+    private val narrowedByBrio: Boolean
+        get() = !isDsd && (sourceFormat?.bitDepth ?: 0) > 16 && outputIsFloat == false && outputBytesPerSample == 2
+
+    /** Everything [score] is made of, the heaviest first; what cannot be checked costs its own point. */
+    fun reasons(): List<Change> {
+        if (outputApi == null) return emptyList()
+        val unproven = when {
+            device?.exclusive != true -> Change(false, "Windows mixes the sound after Brio, not verified", 1)
+            state() == PathState.UNVERIFIED -> Change(false, "Not verified", 1)
+            else -> null
+        }
+        return (changes().filter { it.processing } + conversions() + listOfNotNull(unproven)).sortedByDescending { it.points }
+    }
+
+    /**
+     * How untouched the sound is between the file and the driver, 0 to 100; null with nothing playing.
+     * The points are Brio's own scale. 100 is kept for what is proven: [PathState.UNMODIFIED] and nothing else.
+     */
+    fun score(): Int? = when (state()) {
+        null -> null
+        PathState.UNMODIFIED -> 100
+        else -> (100 - reasons().sumOf { it.points }).coerceIn(0, 99)
     }
 
     val isDsd: Boolean get() = DesktopDsd.isDsd(sourceFormat?.codec)
@@ -211,6 +244,11 @@ internal data class DesktopAudioPipeline(
         get() = decodedSampleRateHz != null && outputSampleRateHz != null &&
             decodedSampleRateHz != outputSampleRateHz
 }
+
+private const val EFFECT_POINTS = 8
+private const val LEVEL_POINTS = 4
+private const val NARROW_POINTS = 12
+private const val DSD_POINTS = 6
 
 /**
  * Windows tells us only the device's name, so this reads the giveaways in it. Anything unclear,

@@ -43,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,7 +108,7 @@ internal class RefinedPlayerBarArgs(
  * window whatever the title or the quality has to say.
  */
 @Composable
-internal fun RefinedPlayerBar(args: RefinedPlayerBarArgs) {
+internal fun RefinedPlayerBar(args: RefinedPlayerBarArgs) = CompositionLocalProvider(LocalBrioCovered provides args.covered) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         // The quality has a place of its own where there is width for one, and sits under the artist elsewhere.
         val roomy = maxWidth >= 1380.dp

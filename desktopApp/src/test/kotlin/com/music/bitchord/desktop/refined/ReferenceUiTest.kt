@@ -71,8 +71,23 @@ class ReferenceUiTest {
         DesktopAudioPages.open = {}
         for ((name, pipeline, state) in states) {
             assertEquals(state, pipeline.state(), name)
-            refinedPicture("pipeline-$name", 900, 1500) { Page { DesktopAudioPipelineDialog(null, "Local Music", pipeline, {}) } }
+            refinedPicture("pipeline-$name", 1280, 760) { DesktopAudioPipelineDialog(null, "Local Music", pipeline, {}) }
         }
+        refinedPicture("pipeline-narrow", 640, 900) { DesktopAudioPipelineDialog(null, "Local Music", exclusive, {}) }
+        refinedPicture("pipeline-small", 900, 600) { DesktopAudioPipelineDialog(null, "Local Music", shared, {}) }
+        // 100 is for what is proven, and every other score is its own reasons added up.
+        val scores = states.associate { it.first to it.second.score() }
+        assertEquals(100, scores["unmodified"])
+        assertEquals(null, scores["idle"])
+        assertEquals(0, scores["muted"])
+        assertEquals(99, scores["opus"])
+        for ((name, pipeline, state) in states) if (state != null && state != PathState.UNMODIFIED) {
+            assertEquals((100 - pipeline.reasons().sumOf { it.points }).coerceAtLeast(0), scores[name], name)
+            assert(scores[name]!! < 100) { name }
+        }
+        assertEquals(91, shared.score()) // One rate change and Windows' own mixer.
+        assertEquals(92, exclusive.copy(crossfeed = "Medium").score())
+        assertEquals(92, exclusive.copy(impulseResponse = "room.wav").score())
     }
 
     @Test

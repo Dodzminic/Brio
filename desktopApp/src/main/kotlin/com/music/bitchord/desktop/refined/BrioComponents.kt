@@ -31,6 +31,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,13 +128,24 @@ private fun DrawScope.answer(tokens: BrioTokens, outline: Outline, wash: Float) 
     }
 }
 
+/**
+ * Whether something now lies over these controls. A label is drawn above everything, and a control
+ * that gets covered is never told that the pointer left, so its label would stay up on its own.
+ */
+internal val LocalBrioCovered = compositionLocalOf { false }
+
 /** [text] beside the pointer after a short rest; a blank one shows nothing. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun BrioTooltip(text: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val tokens = LocalBrioTokens.current
+    val covered = LocalBrioCovered.current
+    // Taken down when covered, and not back until the pointer comes to the control again.
+    var down by remember { mutableStateOf(false) }
+    LaunchedEffect(covered) { if (covered) down = true }
     TooltipArea(
         tooltip = {
-            if (text.isNotBlank()) {
+            if (text.isNotBlank() && !covered && !down) {
                 Text(
                     text,
                     Modifier.clip(tokens.shape).background(tokens.raised).border(1.dp, tokens.edge, tokens.shape).padding(horizontal = 10.dp, vertical = 6.dp),
@@ -138,7 +154,7 @@ internal fun BrioTooltip(text: String, modifier: Modifier = Modifier, content: @
                 )
             }
         },
-        modifier = modifier,
+        modifier = modifier.onPointerEvent(PointerEventType.Enter) { if (!covered) down = false },
         delayMillis = 550,
         tooltipPlacement = TooltipPlacement.CursorPoint(offset = DpOffset(0.dp, 18.dp)),
         content = content,

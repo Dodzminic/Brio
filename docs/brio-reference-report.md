@@ -18,7 +18,7 @@ Everything new is off, or set to what Brio did before, until someone changes it.
 | **Device information** (DAC Inspector) | Settings > Audio > Device information, or from the audio pipeline | Implemented and verified on Realtek. A USB DAC has not been tried |
 | **Pure Mode**: Exclusive, the file's own rate, every effect left out; your settings return afterwards | Settings > Audio > Pure Mode | Implemented and verified |
 | **A question before the sound gets louder** | Appears by itself for Pure Mode, Exclusive, a device or a profile | Implemented and verified for Pure Mode; the other three use the same question and were not each seen on screen |
-| **Audio pipeline**: six steps with facts, and a plain statement in place of the 0 to 100 score | The quality badge, or Audio output > Fidelity & audio pipeline | Implemented and verified |
+| **Audio pipeline**: six steps side by side on one line, and a Fidelity score with the reason for every point. 100 only when it is proven | The quality badge in the full player, or Audio output > Fidelity & audio pipeline | Implemented and verified |
 | **Parametric equalizer**: 20 filters, a graph to drag, import and export, saved tunings | Equalizer > Parametric | Curve and sound verified by tests, page on screen. The file windows were not clicked through |
 | **Crossfeed and impulse response** | Settings > Audio > Equalizer and DSP | Verified by tests; not judged by ear |
 | **ReplayGain**: preamp, and a choice for songs without gain tags | Settings > Audio > ReplayGain and loudness | Implemented and verified |
@@ -91,7 +91,7 @@ bridge in `desktopApp/native/window`. Credits are in `NOTICE`.
 ## Proposed changelog
 
 - **Pure Mode** plays your music untouched, straight to your device. *Settings > Audio > Pure Mode*
-- **See exactly what happens to your sound**, step by step. *Click the quality badge*
+- **See exactly what happens to your sound**, step by step, with a Fidelity score that explains itself. *Audio output > Fidelity & audio pipeline*
 - **Parametric equalizer** with a graph you can drag, and AutoEq import. *Equalizer > Parametric*
 - **Crossfeed** for headphones, and impulse responses. *Settings > Audio > Equalizer and DSP*
 - **Audio analysis**: live spectrum, waveform, spectrogram and loudness. *Settings > Audio > Audio analysis*
