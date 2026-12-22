@@ -7,7 +7,6 @@ import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.lyrics.withBackgroundVocals
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
-import java.util.concurrent.ConcurrentHashMap
 
 /** A track's lyrics and which provider they came from, by its label. */
 data class DesktopLyrics(val source: String, val lines: List<LyricLine>) {
@@ -25,6 +24,7 @@ data class DesktopLyrics(val source: String, val lines: List<LyricLine>) {
  */
 object DesktopLyricsClient {
     private const val CACHE_TTL_MS = 12L * 60L * 60L * 1_000L
+    private const val KEPT_LYRICS = 60L
 
     /** Keys the settings screen writes and this reads. */
     internal const val KEY_SYNCED_LYRICS = "synced_lyrics"
@@ -51,7 +51,8 @@ object DesktopLyricsClient {
 
     private class Cached(val createdAt: Long, val result: Result<DesktopLyrics>)
 
-    private val cache = ConcurrentHashMap<String, Cached>()
+    /** The songs of an evening; the oldest go first, and are only asked for again. */
+    private val cache = DesktopByteBudgetLru<Cached>(KEPT_LYRICS) { 1L }
 
     /**
      * The track's lyrics from the configured providers — or, with [only], from that one provider,
@@ -92,7 +93,7 @@ object DesktopLyricsClient {
         // query, and a cache keyed only on the id would hand back the earlier
         // automatic answer and look as though the search had done nothing.
         val cacheKey = "${song.videoId}|$durationMs|${song.title}|${song.artist}|${only.orEmpty()}|${wrong.sorted()}"
-        cache[cacheKey]?.takeIf { System.currentTimeMillis() - it.createdAt < CACHE_TTL_MS }?.let { return it.result }
+        cache.get(cacheKey)?.takeIf { System.currentTimeMillis() - it.createdAt < CACHE_TTL_MS }?.let { return it.result }
 
         // A downloaded or local file carries its own words; asking servers for a string already
         // on disk is a round trip, and it is why a download showed nothing offline.
@@ -117,7 +118,7 @@ object DesktopLyricsClient {
                 Result.success(DesktopLyrics(found.source.label, found.lines))
             }
         }
-        cache[cacheKey] = Cached(System.currentTimeMillis(), result)
+        cache.put(cacheKey, Cached(System.currentTimeMillis(), result))
         return result
     }
 

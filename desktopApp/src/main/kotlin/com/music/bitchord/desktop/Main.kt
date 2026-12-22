@@ -51,6 +51,7 @@ import org.jetbrains.compose.resources.painterResource
 fun main() {
     // Before anything else, so even the first step's failure is written down.
     DesktopCrashReport.install()
+    DesktopStartupClasses.loadAhead()
     try {
         startup()
     } catch (error: Throwable) {
