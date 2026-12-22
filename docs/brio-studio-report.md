@@ -1,6 +1,6 @@
 # BRIO Studio: what was built, measured and left open
 
-22 December 2026. Branch `brio-refined`, commits `9852891e` and `bf11aafc`. Saved on this PC only: Studio is not pushed,
+22 December 2026. Branch `brio-refined`, commits `9852891e` and `bf11aafc`. Backed up on `fork/brio-refined`; not merged,
 tagged, versioned or released.
 
 Seven looks, chosen under Settings > Appearance > BRIO Studio, or from the palette button at the top in a Studio look.
@@ -45,8 +45,13 @@ final one only by a margin under the gallery's buttons.
   Refined 749 / 805 / 853 / 880 / 834. Both stop growing, about 70-90 MB apart.
 - **90 changes of look** in a row: private 760 at the start, then 792, 782, 792. The window's picture for the fade took 21-47 ms.
 - **12 minutes of playback** in Liquid Glass (18 songs): private 745-781 MB, no growth; no dropout or exception line.
-  **Open:** its seven one-second CPU samples were 42-147 % of one core, far above the 22 % of the session above. The samples may
-  have fallen on song changes; the cause is not proven, and the same run was not made in Refined.
+  Its seven one-second CPU samples were 42-147 % of one core, and one of the follow-up runs was high too (51 % in Liquid Glass,
+  28 % in Refined, 16 % before Studio), while the PC was also in other use. Repeated on a quiet PC, 100 s of playback after
+  the first minute: **16 % before Studio, 16 % Refined, 16 % Liquid Glass**, with a short peak at each song change in all three.
+  What raised the earlier numbers is not proven.
+- **Ten minutes of real use**: someone used the test window during the last long run, switching to Porcelain and playing online songs. CPU
+  fell from 25 % to 8-14 %, private memory stayed at 867-885 MB, and the log has no error. The window was then gone, with no crash
+  report from Brio or Windows, so it was most likely closed by hand. An undisturbed long run of CPU was therefore not made.
 - **Start to window**, median of five: 2.32 s before Studio, 2.35 s Refined, 2.37 s Liquid Glass.
 
 ## Checked on screen
