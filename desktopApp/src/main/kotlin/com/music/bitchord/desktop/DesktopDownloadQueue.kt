@@ -39,6 +39,8 @@ data class DesktopDownloadItem(
     val sequence: Long,
 )
 
+internal val DesktopDownloadItem.isUnderWay: Boolean get() = state is DesktopDownloadState.Queued || state is DesktopDownloadState.Running
+
 /**
  * The download queue, and what came out of it.
  *

@@ -98,4 +98,6 @@ internal fun historyGroups(
         older.filter { it.videoId !in seen }.map { DesktopPlay(it, null) }
     return (listOf(day(HISTORY_TODAY), day(HISTORY_YESTERDAY)) + named + DesktopHistoryGroup(HISTORY_EARLIER, before))
         .filter { it.plays.isNotEmpty() }
+        // One heading, one group: the account may repeat a heading, or have an "Earlier" of its own.
+        .groupBy { it.title }.map { (title, groups) -> DesktopHistoryGroup(title, groups.flatMap { it.plays }) }
 }

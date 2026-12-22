@@ -199,4 +199,13 @@ class DesktopLibraryDataTest {
     }
 
     private suspend fun until(met: () -> Boolean) = withTimeout(5_000) { while (!met()) delay(10) }
+
+    @Test
+    fun `account days that share a heading become one group`() {
+        fun one(id: String) = Song(id, id, "x", null)
+        val account = listOf("" to listOf(one("a")), "" to listOf(one("b")), "Earlier" to listOf(one("c")))
+        val groups = historyGroups(emptyList(), listOf(one("old")), account, java.time.LocalDate.of(2026, 12, 22), ZoneOffset.UTC)
+        assertEquals(groups.map { it.title }.distinct(), groups.map { it.title })
+        assertEquals(setOf("a", "b", "c", "old"), groups.flatMap { it.plays }.map { it.song.videoId }.toSet())
+    }
 }

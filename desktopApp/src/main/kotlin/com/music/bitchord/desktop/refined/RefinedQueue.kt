@@ -90,9 +90,8 @@ private val ROW = 56.dp
 
 /** What is playing, then everything still to come in the sections it plays in. */
 @Composable
-internal fun RefinedQueue(args: RefinedQueueArgs, list: LazyListState = rememberLazyListState()) {
+internal fun RefinedQueue(args: RefinedQueueArgs, list: LazyListState = rememberLazyListState(), drag: QueueDragging = remember(list) { QueueDragging(list) }) {
     val tracks = remember(args.songs, args.index) { splitQueue(args.songs, args.index) }
-    val drag = remember(list) { QueueDragging(list) }
     drag.tracks = tracks
     drag.rowPx = with(LocalDensity.current) { ROW.toPx() }
     drag.still = LocalReduceMotion.current

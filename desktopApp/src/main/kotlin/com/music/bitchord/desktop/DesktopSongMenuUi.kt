@@ -872,7 +872,7 @@ private fun DesktopMenuRow(
         when {
             !enabled -> Color.Transparent
             pressed -> Color.White.copy(alpha = 0.16f)
-            hovered || focused -> Color.White.copy(alpha = 0.09f)
+            hovered || (refined && focused) -> Color.White.copy(alpha = 0.09f)
             else -> Color.Transparent
         },
         if (still) snap() else tween(140),

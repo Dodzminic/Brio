@@ -95,6 +95,8 @@ import kotlinx.coroutines.withContext
 /** Settings > view of a list of files: which tab, order, search and density. It outlives the page. */
 internal class FilesView(private val key: String, private val store: DesktopPersistence) {
     val list = LazyListState()
+    /** The rows last worked out: shown at once on coming back, so the list is long enough to stand where it stood. */
+    var lastIndex: FilesIndex? = null
     var tab by mutableStateOf(FilesTab.SONGS)
     var query by mutableStateOf("")
     var opened by mutableStateOf<String?>(null)
@@ -176,8 +178,8 @@ internal fun filesIndex(songs: List<Song>, query: String, sort: DesktopLibrarySo
 private fun rememberIndex(songs: List<Song>, view: FilesView): FilesIndex? {
     val sort = view.sort
     val query = view.query
-    return produceState<FilesIndex?>(if (songs.size <= SMALL) filesIndex(songs, query, sort) else null, songs, query, sort) {
-        value = if (songs.size <= SMALL) filesIndex(songs, query, sort) else withContext(Dispatchers.Default) { filesIndex(songs, query, sort) }
+    return produceState<FilesIndex?>(if (songs.size <= SMALL) filesIndex(songs, query, sort) else view.lastIndex, songs, query, sort) {
+        value = (if (songs.size <= SMALL) filesIndex(songs, query, sort) else withContext(Dispatchers.Default) { filesIndex(songs, query, sort) }).also { view.lastIndex = it }
     }.value
 }
 
@@ -360,11 +362,14 @@ internal fun RefinedDownloads(args: RefinedDownloadsArgs) {
     val view = args.view
     val missing = args.files?.missing.orEmpty()
     val all = args.files?.songs.orEmpty()
-    val songs = remember(all, view.state, missing) {
-        when (view.state) {
+    val formats = remember(all) { all.mapNotNull { it.localFormat }.distinct().sorted() }
+    // Only a choice still on offer counts, or a list with one kind of file left could never be unfiltered.
+    val filter = view.state?.takeIf { if (it == MISSING) missing.isNotEmpty() else formats.size + (if (missing.isEmpty()) 0 else 1) > 1 && it in formats }
+    val songs = remember(all, filter, missing) {
+        when (filter) {
             null -> all
             MISSING -> all.filter { it.videoId in missing }
-            else -> all.filter { it.localFormat == view.state }
+            else -> all.filter { it.localFormat == filter }
         }
     }
     val index = rememberIndex(songs, view)
@@ -392,7 +397,6 @@ internal fun RefinedDownloads(args: RefinedDownloadsArgs) {
             }
             item("bar") {
                 FilesBar(view, index, width) {
-                    val formats = remember(all) { all.mapNotNull { it.localFormat }.distinct().sorted() }
                     val name: (String?) -> String = {
                         when (it) {
                             null -> DesktopStrings["d_all_downloads", "All downloads"]
@@ -401,7 +405,7 @@ internal fun RefinedDownloads(args: RefinedDownloadsArgs) {
                         }
                     }
                     if (formats.size > 1 || missing.isNotEmpty()) {
-                        BrioDropdown(name(view.state), brioChoices(listOf(null) + formats + listOfNotNull(MISSING.takeIf { missing.isNotEmpty() }), view.state, name) { view.state = it })
+                        BrioDropdown(name(filter), brioChoices(listOf(null) + formats + listOfNotNull(MISSING.takeIf { missing.isNotEmpty() }), filter, name) { view.state = it })
                     }
                     if (!view.grid && view.tab == FilesTab.SONGS) {
                         BrioIconButton(Icons.Rounded.Checklist, DesktopStrings["d_select", "Select"], { if (view.selecting) view.stopSelecting() else view.selecting = true }, active = view.selecting)

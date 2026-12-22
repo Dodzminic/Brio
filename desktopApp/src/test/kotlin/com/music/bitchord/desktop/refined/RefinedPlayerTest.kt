@@ -132,4 +132,32 @@ class RefinedPlayerTest {
             scene.close()
         }
     }
+
+    @Test
+    fun `a row that leaves while it is held lets go`() {
+        val list = androidx.compose.foundation.lazy.LazyListState()
+        val drag = QueueDragging(list)
+        var songs by mutableStateOf(queue())
+        val held = ImageComposeScene(360, 900, Density(1f)) {
+            MaterialTheme(desktopColorScheme(DesktopLook.REFINED), typography = desktopTypography()) { RefinedQueue(queueArgs(songs, 2), list, drag) }
+        }
+        try {
+            var t = 0L
+            fun frames(n: Int) = repeat(n) { t += 16_000_000; held.render(t) }
+            frames(5)
+            val y = (0..900 step 8).first { at ->
+                held.sendPointerEvent(PointerEventType.Move, Offset(330f, at.toFloat()))
+                held.sendPointerEvent(PointerEventType.Press, Offset(330f, at.toFloat()), button = PointerButton.Primary, buttons = PointerButtons(isPrimaryPressed = true))
+                held.sendPointerEvent(PointerEventType.Move, Offset(330f, at + 40f), buttons = PointerButtons(isPrimaryPressed = true))
+                frames(2)
+                (drag.key != null).also { if (!it) held.sendPointerEvent(PointerEventType.Release, Offset(330f, at + 40f), button = PointerButton.Primary) }
+            }
+            kotlin.test.assertNotNull(drag.key, "nothing held at $y")
+            songs = queue().take(3)
+            frames(30)
+            kotlin.test.assertNull(drag.key)
+        } finally {
+            held.close()
+        }
+    }
 }

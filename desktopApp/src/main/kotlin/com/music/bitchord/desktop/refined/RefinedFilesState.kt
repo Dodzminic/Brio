@@ -38,6 +38,8 @@ internal class RefinedFilesState(store: DesktopPersistence, /** The app's own, s
     val history = HistoryView()
     val downloads = FilesView("downloaded", store)
     val local = FilesView("local", store)
+    /** What the downloads last said about themselves, so their page opens with them rather than empty. */
+    var lastDownloads: DownloadFiles? = null
     var covers by mutableStateOf<Pair<Int, Int>?>(null)
     var managing by mutableStateOf(false)
     var downloadFolder by mutableStateOf(DesktopDownloadManager.folder())
@@ -123,7 +125,9 @@ internal fun RefinedDownloadsRoute(
     val scope = state.scope
     val folder = state.downloadFolder
     // The files are asked about themselves off the drawing thread; what they said is kept by the reader.
-    val files by produceState<DownloadFiles?>(null, records, folder) { value = withContext(Dispatchers.IO) { readDownloads(records, folder) } }
+    val files by produceState(state.lastDownloads, records, folder) {
+        value = withContext(Dispatchers.IO) { readDownloads(records, folder) }.also { state.lastDownloads = it }
+    }
     RefinedDownloads(
         RefinedDownloadsArgs(
             files = files,

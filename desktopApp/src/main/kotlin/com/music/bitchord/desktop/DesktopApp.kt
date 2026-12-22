@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.songCount
 import com.music.bitchord.desktop.refined.RefinedSlider
 import com.music.bitchord.desktop.refined.DialogAction
 import com.music.bitchord.desktop.refined.DesktopAlert
@@ -794,6 +795,8 @@ fun BitChordDesktopApp() {
     }
     val downloadQueue by DesktopDownloadQueue.active.collectAsState()
     val downloadInProgress = downloadQueue.keys
+    // A paused or failed one is not under way: its row offers to go on with it.
+    val downloadsUnderWay = remember(downloadQueue) { downloadQueue.filterValues { it.isUnderWay }.keys }
     val files = remember { RefinedFilesState(persistence, scope) }
     var playlists by remember { mutableStateOf(persistence.playlists()) }
     var statsRevision by remember { mutableStateOf(0L) }
@@ -1398,6 +1401,17 @@ fun BitChordDesktopApp() {
             withContext(Dispatchers.IO) { DesktopDownloadManager.delete(song) }
             downloads = downloads.filterNot { it.videoId == song.videoId }
             persistence.saveDownloads(downloads)
+        }
+    }
+
+    /** As above for many at once: one pass over the files, then one save. */
+    fun removeDownloads(songs: List<Song>) {
+        scope.launch {
+            val gone = withContext(Dispatchers.IO) { DesktopDownloadManager.deleteAll(songs) }.mapTo(HashSet()) { it.videoId }
+            downloads = downloads.filterNot { it.videoId in gone }
+            persistence.saveDownloads(downloads)
+            val kept = songs.count { it.videoId !in gone }
+            if (kept > 0) BrioNotices.say(DesktopStrings["d_not_removed", "Could not remove %s. The drive may be away, or the file in use."].format(songCount(kept)))
         }
     }
 
@@ -2217,9 +2231,14 @@ fun BitChordDesktopApp() {
         DesktopScrobbling.onPlaybackStateChanged(playback)
         DesktopWindowsMedia.publish(playback)
     }
+    // One account's plays are never shown to the next, nor to nobody.
+    LaunchedEffect(youtubeSignedIn, activeAccountId, activeProfileId) {
+        remoteHistory = emptyList()
+        remoteDays = emptyList()
+    }
     // Refetched on opening the page rather than cached for the session: the
     // point of it is that something played elsewhere shows up here.
-    LaunchedEffect(destination, youtubeSignedIn, sessionRevision) {
+    LaunchedEffect(destination, youtubeSignedIn, sessionRevision, activeAccountId, activeProfileId) {
         if (destination != DesktopDestination.HISTORY || !youtubeSignedIn) return@LaunchedEffect
         DesktopSearchClient.history().onSuccess { remoteHistory = it }
         DesktopSearchClient.historyByDay().onSuccess { remoteDays = it }
@@ -4579,7 +4598,8 @@ fun BitChordDesktopApp() {
                                         scope.launch {
                                             val start = DesktopLocalMusic.folder()
                                             DesktopFolderPicker.pick(DesktopStrings["d_local_music_folder", "Local music folder"], start).firstOrNull()?.let { chosen ->
-                                                DesktopLocalMusic.setFolder(chosen)
+                                                // Only the folder this row names; others were added in the Refined look.
+                                                DesktopLocalMusic.setFolders((listOf(chosen) + DesktopLocalMusic.folders().drop(1)).distinct())
                                                 onChosen()
                                                 localMusicRevision++
                                             }
@@ -4849,7 +4869,7 @@ fun BitChordDesktopApp() {
                                     onRetryMore = { openedCollection = openedCollection?.copy(stalled = false) },
                                     actions = TrackActions(
                                         {}, ::openMenu, likedIds, ::toggleLike,
-                                        remember(downloads) { downloads.mapTo(HashSet()) { it.videoId } }, downloadInProgress, ::downloadSong,
+                                        remember(downloads) { downloads.mapTo(HashSet()) { it.videoId } }, downloadsUnderWay, ::downloadSong,
                                     ),
                                     matcher = rememberPlayingRowMatcher(open.songs),
                                     onPlay = { songs, index -> playCollection(open, songs, index, shuffled = false) },
@@ -5075,7 +5095,7 @@ fun BitChordDesktopApp() {
                             files, downloads, downloadQueue, sharedPagePadding.calculateBottomPadding(),
                             likedIds, ::toggleLike, ::openMenu,
                             onPlay = { list, song -> playSongs(list, list.indexOf(song).coerceAtLeast(0), DesktopQueueSource(DesktopStrings["downloads", "Downloads"], PlaybackSourceType.BROWSE)) },
-                            onRemove = { it.forEach(::removeDownload) },
+                            onRemove = ::removeDownloads,
                             onFound = { found ->
                                 downloads = found + downloads
                                 persistence.saveDownloads(downloads)

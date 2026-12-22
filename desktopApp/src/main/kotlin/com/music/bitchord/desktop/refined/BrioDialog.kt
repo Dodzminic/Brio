@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop.refined
 
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.TextButton
@@ -157,7 +158,7 @@ internal fun DialogAction(label: String, onClick: () -> Unit, enabled: Boolean =
 private fun DialogShell(
     onDismiss: () -> Unit,
     width: Dp,
-    /** Off while something is under way that a stray click must not end. */
+    /** Off while something is under way that neither Esc nor a stray click may end. */
     wavesAway: Boolean = true,
     content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
@@ -174,9 +175,14 @@ private fun DialogShell(
             scope.launch {
                 shown.animateTo(0f, BrioMotion.spec(BrioMotion.MENU_OUT, still))
                 dismiss()
+                // Still here two frames on: its owner kept it, so it must not stay unseen over the app.
+                repeat(2) { withFrameNanos { } }
+                closing = false
+                shown.animateTo(1f, BrioMotion.spec(BrioMotion.DIALOG, still))
             }
         }
     }
+    val wave = { if (wavesAway) close() }
     DisposableEffect(Unit) {
         DesktopKeys.menus.incrementAndGet()
         onDispose { DesktopKeys.menus.decrementAndGet() }
@@ -185,17 +191,17 @@ private fun DialogShell(
         runCatching { focus.requestFocus() }
         shown.animateTo(1f, BrioMotion.spec(BrioMotion.DIALOG, still))
     }
-    Popup(popupPositionProvider = WholeWindow, onDismissRequest = close, properties = PopupProperties(focusable = true)) {
+    Popup(popupPositionProvider = WholeWindow, onDismissRequest = wave, properties = PopupProperties(focusable = true)) {
         Box(
             Modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { event ->
-                    (event.type == KeyEventType.KeyDown && event.key == Key.Escape).also { if (it) close() }
+                    (event.type == KeyEventType.KeyDown && event.key == Key.Escape).also { if (it) wave() }
                 }
                 .focusRequester(focus)
                 .focusable()
                 .drawBehind { drawRect(Color.Black, alpha = 0.58f * shown.value) }
-                .clickable(remember { MutableInteractionSource() }, null) { if (wavesAway) close() }
+                .clickable(remember { MutableInteractionSource() }, null, onClick = wave)
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -304,6 +310,7 @@ internal object BrioNotices {
 internal fun BrioNoticeHost(modifier: Modifier = Modifier) {
     val tokens = LocalBrioTokens.current
     val notice = BrioNotices.current
+    val still = LocalReduceMotion.current
     LaunchedEffect(notice) {
         if (notice == null) return@LaunchedEffect
         delay(NOTICE_MS)
@@ -314,8 +321,8 @@ internal fun BrioNoticeHost(modifier: Modifier = Modifier) {
         modifier,
         transitionSpec = {
             val time = BrioMotion.NOTICE
-            (fadeIn(BrioMotion.spec(time, false)) + slideInVertically(BrioMotion.spec(time, false)) { it / 2 }) togetherWith
-                fadeOut(BrioMotion.spec(BrioMotion.HOVER, false)) using SizeTransform(clip = false)
+            (fadeIn(BrioMotion.spec(time, still)) + slideInVertically(BrioMotion.spec(time, still)) { it / 2 }) togetherWith
+                fadeOut(BrioMotion.spec(BrioMotion.HOVER, still)) using SizeTransform(clip = false)
         },
         contentAlignment = Alignment.BottomCenter,
         label = "notice",

@@ -223,6 +223,18 @@ object DesktopDownloadManager {
             .getOrDefault(false)
     }
 
+    /**
+     * Deletes the files saved for [songs] and gives back the songs that no longer have one. A file on
+     * a drive that is away, or that something holds open, is still there, so its song is left out.
+     */
+    fun deleteAll(songs: List<Song>): List<Song> = songs.filter { song ->
+        val file = song.localPath?.let { runCatching { Path.of(it) }.getOrNull() } ?: return@filter true
+        when {
+            Files.exists(file) -> delete(song) || !Files.exists(file)
+            else -> file.root == null || Files.exists(file.root)
+        }
+    }
+
     private fun DesktopStreamFormat.fileExtension(): String {
         val codec = codec.orEmpty().substringAfterLast('/').substringBefore(';').lowercase()
         return when (codec) {

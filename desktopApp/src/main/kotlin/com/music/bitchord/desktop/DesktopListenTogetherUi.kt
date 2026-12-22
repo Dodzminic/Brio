@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.refinedLook
 import com.music.bitchord.desktop.refined.BrioSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -520,7 +521,8 @@ private fun HostControls(state: DesktopListenTogether.State) {
                 Text("Only I can control playback")
                 Text("Guests can still pause on their own device.", color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
             }
-            BrioSwitch(state.hostOnlyControl, DesktopListenTogether::setHostOnlyControl)
+            if (refinedLook()) BrioSwitch(state.hostOnlyControl, DesktopListenTogether::setHostOnlyControl)
+            else Switch(state.hostOnlyControl, onCheckedChange = DesktopListenTogether::setHostOnlyControl)
         }
         if (LocalDesktopPanelIsPage.current) {
             Spacer(Modifier.height(20.dp))
