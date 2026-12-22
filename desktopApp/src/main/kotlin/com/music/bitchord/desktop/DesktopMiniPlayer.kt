@@ -44,8 +44,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -71,6 +74,7 @@ import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.pacedRun
@@ -171,10 +175,18 @@ internal fun DesktopMiniPlayerWindow(mainVisible: Boolean) {
     val dismissed by DesktopMiniPlayer.dismissed.collectAsState()
     val style by DesktopMiniPlayer.style.collectAsState()
     val connected = link ?: return
-    // First, so that nothing here follows playback while the main window is up.
-    if (!enabled || dismissed || (mainVisible && !iconified)) return
-    val playback by remember(connected) { connected.playback.map { it.withoutPlayhead() }.distinctUntilChanged() }
-        .collectAsState(connected.playback.value.withoutPlayhead())
+    val shown = enabled && !dismissed && (!mainVisible || iconified)
+    // Once opened the window is kept and only hidden. Windows and the graphics driver never give back all
+    // that a window held, about 2 MB each time, and this one comes and goes with every minimize.
+    var opened by remember { mutableStateOf(false) }
+    if (shown && !opened) opened = true
+    if (!enabled || !opened) return
+    // Hidden, it follows nothing; shown again, it starts from what is playing then.
+    val playback = key(connected, shown) {
+        val now = connected.playback.value.withoutPlayhead()
+        remember { if (shown) connected.playback.map { it.withoutPlayhead() }.distinctUntilChanged() else emptyFlow() }
+            .collectAsState(now).value
+    }
     val playing = DesktopMiniPlayer.NowPlaying(
         song = playback.song ?: return,
         isPlaying = playback.isPlaying,
@@ -198,7 +210,7 @@ internal fun DesktopMiniPlayerWindow(mainVisible: Boolean) {
     // The low-level window, for what the ordinary one only sets after it is on screen: a tool
     // window has no taskbar button of its own, which is what a second "ReChord" there would be.
     Window(
-        visible = true,
+        visible = shown,
         create = {
             ComposeWindow().apply {
                 type = java.awt.Window.Type.UTILITY
@@ -227,10 +239,12 @@ internal fun DesktopMiniPlayerWindow(mainVisible: Boolean) {
                 // Grows and shrinks about its bottom-right corner, the one pinned to the screen's.
                 window.setBounds(window.x + window.width - width, window.y + window.height - height, width, height)
             }
+            // The screen it was left on may be gone by the time it is shown again.
+            if (!window.isVisible) window.location = DesktopMiniPlayer.startingCorner(window.size)
         },
     ) {
         LaunchedEffect(window) { DesktopGpuCache.keepLimited(window) }
-        CompositionLocalProvider(LocalMotionPace provides rememberMotionPace(window)) {
+        if (shown) CompositionLocalProvider(LocalMotionPace provides rememberMotionPace(window)) {
             MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
                 WindowDraggableArea(Modifier.fillMaxSize().padding(SHADOW)) {
                     MiniPlayerSurface(playing, style, onRestore = restore, onClose = close)

@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.yield
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -75,6 +76,8 @@ suspend fun awaitBeat(periodNanos: Long) {
             Unit
         }
     }.await()
+    // Lets everything else due on this beat wake before the first of them has the window drawn.
+    yield()
 }
 
 private val beats = ConcurrentHashMap<Long, Deferred<Unit>>()
