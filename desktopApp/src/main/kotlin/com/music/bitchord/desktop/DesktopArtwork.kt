@@ -180,6 +180,14 @@ internal object DesktopArtworkCache {
         return decoded
     }
 
+    /** The bytes saved for the picture at [url] in the largest size there is, or null. Nothing is fetched. */
+    fun saved(url: String): ByteArray? = (STEPS.reversed().map { url.artworkAt(it) } + url).distinct().firstNotNullOfOrNull { sized ->
+        sized?.let { name -> runCatching { Files.readAllBytes(directory.resolve(key(name))) }.getOrNull()?.takeIf(ByteArray::isNotEmpty) }
+    }
+
+    /** Keeps the picture fetched from [url], so it is not asked for again. */
+    fun save(url: String, bytes: ByteArray) = keep(directory.resolve(key(url)), bytes)
+
     private fun keep(file: Path, bytes: ByteArray) {
         runCatching {
             val temporary = Files.createTempFile(directory, "art", ".part")

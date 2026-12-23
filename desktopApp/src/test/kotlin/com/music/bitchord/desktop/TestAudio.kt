@@ -21,11 +21,14 @@ internal object TestAudio {
         val encoder = avcodec_find_encoder_by_name(if (codec == "mp3") "libmp3lame" else codec)
         checkNotNull(encoder) { "no $codec encoder" }
         val context = avcodec_alloc_context3(encoder)
-        val floats = codec != "flac" && codec != "alac"
-        context.sample_fmt(if (floats) AV_SAMPLE_FMT_FLTP else if (codec == "alac") AV_SAMPLE_FMT_S16P else AV_SAMPLE_FMT_S16)
-        context.sample_rate(RATE)
-        av_channel_layout_default(context.ch_layout(), 1)
-        if (floats) context.bit_rate(128_000)
+        val pcm = codec.startsWith("pcm_")
+        val floats = codec != "flac" && codec != "alac" && codec != "libopus" && !pcm
+        val rate = if (codec == "libopus") 48_000 else RATE
+        context.sample_fmt(if (floats) AV_SAMPLE_FMT_FLTP else if (codec == "alac" || codec == "wavpack") AV_SAMPLE_FMT_S16P else AV_SAMPLE_FMT_S16)
+        context.sample_rate(rate)
+        av_channel_layout_default(context.ch_layout(), if (codec == "vorbis") 2 else 1)
+        if (codec == "vorbis") context.strict_std_compliance(FF_COMPLIANCE_EXPERIMENTAL)
+        if (floats || codec == "libopus") context.bit_rate(128_000)
         if (format.oformat().flags() and AVFMT_GLOBALHEADER != 0) context.flags(context.flags() or AV_CODEC_FLAG_GLOBAL_HEADER)
         ok(avcodec_open2(context, encoder, null as AVDictionary?))
         val stream = avformat_new_stream(format, null)
@@ -47,19 +50,19 @@ internal object TestAudio {
             }
         }
         val size = context.frame_size().takeIf { it > 0 } ?: 1024
-        for (start in 0 until RATE * seconds step size) {
+        for (start in 0 until rate * seconds step size) {
             val frame = av_frame_alloc()
             // The last block is short, as a real song's is.
-            val length = minOf(size, RATE * seconds - start)
+            val length = minOf(size, rate * seconds - start)
             frame.nb_samples(length)
             frame.format(context.sample_fmt())
-            frame.sample_rate(RATE)
+            frame.sample_rate(rate)
             av_channel_layout_copy(frame.ch_layout(), context.ch_layout())
             ok(av_frame_get_buffer(frame, 0))
-            repeat(length) {
-                val level = 0.2 * sin(2 * PI * 440 * (start + it) / RATE)
-                if (floats) FloatPointer(frame.data(0)).put(it.toLong(), level.toFloat())
-                else ShortPointer(frame.data(0)).put(it.toLong(), (level * Short.MAX_VALUE).toInt().toShort())
+            repeat(length) { at ->
+                val level = 0.2 * sin(2 * PI * 440 * (start + at) / rate)
+                if (floats) repeat(context.ch_layout().nb_channels()) { side -> FloatPointer(frame.data(side)).put(at.toLong(), level.toFloat()) }
+                else ShortPointer(frame.data(0)).put(at.toLong(), (level * Short.MAX_VALUE).toInt().toShort())
             }
             frame.pts(start.toLong())
             ok(avcodec_send_frame(context, frame))

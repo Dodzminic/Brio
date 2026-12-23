@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -132,7 +133,7 @@ internal fun DesktopAlert(
         onDismissRequest, confirmButton, modifier, dismissButton, title = title, text = text,
         containerColor = containerColor ?: AlertDialogDefaults.containerColor, properties = properties,
     )
-    DialogShell(onDismissRequest, 480.dp, properties.dismissOnClickOutside) {
+    DialogShell(onDismissRequest, 480.dp, wavesAway = properties.dismissOnClickOutside) {
         val tokens = LocalBrioTokens.current
         CompositionLocalProvider(LocalContentColor provides tokens.text) {
             Box(Modifier.padding(horizontal = 24.dp)) { ProvideTextStyle(MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), title) }
@@ -155,9 +156,11 @@ internal fun DialogAction(label: String, onClick: () -> Unit, enabled: Boolean =
 }
 
 @Composable
-private fun DialogShell(
+internal fun DialogShell(
     onDismiss: () -> Unit,
     width: Dp,
+    /** Takes the height there is rather than what its content asks for. */
+    tall: Boolean = false,
     /** Off while something is under way that neither Esc nor a stray click may end. */
     wavesAway: Boolean = true,
     content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
@@ -216,6 +219,7 @@ private fun DialogShell(
                     }
                     .widthIn(max = width)
                     .fillMaxWidth()
+                    .then(if (tall) Modifier.fillMaxHeight() else Modifier)
                     .brioSurface(DialogShape, 36.dp)
                     .clickable(remember { MutableInteractionSource() }, null) {}
                     .padding(vertical = 20.dp),

@@ -1,5 +1,15 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.metadata.ArtworkProfile
+import com.music.bitchord.desktop.metadata.MetadataSettings
+import com.music.bitchord.desktop.metadata.MetadataStudio
+import com.music.bitchord.desktop.metadata.Outcome
+import com.music.bitchord.desktop.metadata.RepairNetwork
+import com.music.bitchord.desktop.metadata.RepairResult
+import com.music.bitchord.desktop.metadata.recordsAfter
+import com.music.bitchord.desktop.refined.MetadataStudioDialog
+import com.music.bitchord.desktop.refined.MetadataStudioHost
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import com.music.bitchord.desktop.refined.songCount
 import com.music.bitchord.desktop.refined.RefinedSlider
 import com.music.bitchord.desktop.refined.DialogAction
@@ -820,6 +830,21 @@ fun BitChordDesktopApp() {
     // A paused or failed one is not under way: its row offers to go on with it.
     val downloadsUnderWay = remember(downloadQueue) { downloadQueue.filterValues { it.isUnderWay }.keys }
     val files = remember { RefinedFilesState(persistence, scope) }
+    val metadataStudio = remember {
+        MetadataStudio(scope, { downloads }, { localSongs }, { persistence.playlists().flatMap { it.songs } + persistence.history() }, { done, edited ->
+            val records = withContext(Dispatchers.IO) { recordsAfter(downloads, done, edited) }
+            if (records != downloads) {
+                downloads = records
+                persistence.saveDownloads(records)
+            }
+            // Only the songs whose files changed are read again.
+            val by = withContext(Dispatchers.IO) { done.associate { it.path.toString().lowercase() to DesktopLocalMusic.songsFrom(listOf(it.path)) } }
+            localSongs = localSongs.flatMap { song ->
+                val fresh = song.localPath?.lowercase()?.let(by::get) ?: return@flatMap listOf(song)
+                listOf(fresh.firstOrNull { it.videoId == song.videoId } ?: song)
+            }
+        }).also { MetadataStudioHost.studio = it }
+    }
     var playlists by remember { mutableStateOf(persistence.playlists()) }
     var statsRevision by remember { mutableStateOf(0L) }
     var replayPeriod by remember { mutableStateOf(DesktopReplayPeriod.ALL_TIME) }
@@ -2948,6 +2973,14 @@ fun BitChordDesktopApp() {
         DesktopDownloadQueue.finished.collect { saved ->
             downloads = listOf(saved) + downloads.filterNot { it.videoId == saved.videoId }
             persistence.saveDownloads(downloads)
+            // The connection works now: what an earlier download had to leave out may be had after all.
+            scope.launch {
+                val done = DesktopDownloadTags.tryAgain(downloads).map { RepairResult(it, Outcome.REPAIRED, "") }
+                if (done.isNotEmpty()) {
+                    downloads = withContext(Dispatchers.IO) { recordsAfter(downloads, done, false) }
+                    persistence.saveDownloads(downloads)
+                }
+            }
         }
     }
 
@@ -3634,7 +3667,8 @@ fun BitChordDesktopApp() {
     val focusManager = LocalFocusManager.current
     val keySeek = remember { longArrayOf(0L, 0L) } // last arrow-key target, and when
     DesktopKeys.playFiles = { paths ->
-        if (DesktopKeys.dropAdds) files.addFolders(paths) { localMusicRevision++ } else scope.launch {
+        val studio = DesktopKeys.dropStudio
+        if (studio != null) studio(paths) else if (DesktopKeys.dropAdds) files.addFolders(paths) { localMusicRevision++ } else scope.launch {
             val songs = withContext(Dispatchers.IO) { DesktopLocalMusic.songsFrom(paths) }
             if (songs.isEmpty()) {
                 DesktopTrackLog.log("drop: nothing playable in ${paths.size} item(s)")
@@ -4512,6 +4546,7 @@ fun BitChordDesktopApp() {
                     }
                     DesktopNowPlayingStylePicker(artwork = selectedSong?.thumbnailUrl)
                     DesktopLouderQuestion()
+                    MetadataStudioDialog(metadataStudio)
                     if (overlays.pipeline) {
                         DesktopAudioPipelineDialog(
                             format = playback.streamFormat,
@@ -7884,6 +7919,7 @@ internal fun DesktopSettingsScreen(
                 val title = DesktopStrings["d_download_location", "Download location"]
                 SettingsGroup(title) { if (settingsRowVisible(title)) DownloadLocation(files) }
             }
+            if (section == DesktopSettingsSection.DOWNLOADS) item { MetadataSettingsGroup() }
             if (section == DesktopSettingsSection.SOURCES) item {
                 SettingsGroup(DesktopStrings["sources_order_header", "Sources · tried in this order"], Icons.Rounded.Hub) {
                     val sourcesHeading = DesktopStrings["sources_order_header", "Sources · tried in this order"]
@@ -9369,6 +9405,37 @@ internal fun settingsRowVisible(title: String, subtitle: String = ""): Boolean {
         onDispose { if (hit) matches?.remove(title) }
     }
     return hit
+}
+
+/** What goes inside a finished download, and how much of the connection that may use. */
+@Composable
+private fun MetadataSettingsGroup() {
+    val settings = remember { MetadataSettings() }
+    var tags by remember { mutableStateOf(settings.embedTags) }
+    var cover by remember { mutableStateOf(settings.embedCover) }
+    var profile by remember { mutableStateOf(settings.profile) }
+    var network by remember { mutableStateOf(settings.network) }
+    var preserve by remember { mutableStateOf(settings.preserve) }
+    var folderArt by remember { mutableStateOf(settings.folderArt) }
+    SettingsGroup(DesktopStrings["md_settings", "Metadata and artwork"], Icons.Rounded.AutoFixHigh) {
+        SettingsToggle(DesktopStrings["md_embed_tags", "Embed music metadata"], DesktopStrings["md_embed_tags_detail", "Writes the title, artist, album and other known details inside each download"], tags) { tags = it; settings.embedTags = it }
+        SettingsToggle(DesktopStrings["md_embed_cover", "Embed cover artwork"], DesktopStrings["md_embed_cover_detail", "Puts the cover inside each download, so it shows on USB players and in other apps"], cover) { cover = it; settings.embedCover = it }
+        val profileTitle = DesktopStrings["md_profile", "Artwork compatibility"]
+        if (settingsRowVisible(profileTitle)) {
+            Text(profileTitle, Modifier.padding(top = 13.dp), style = MaterialTheme.typography.bodyLarge)
+            Text(DesktopStrings["md_profile_detail_${profile.name.lowercase()}", profile.detail], color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium)
+            SettingsChoice(ArtworkProfile.entries, profile, { profile = it; settings.profile = it }, Modifier.padding(vertical = 10.dp)) { DesktopStrings["md_profile_${it.name.lowercase()}", it.label] }
+        }
+        val networkTitle = DesktopStrings["md_network", "Metadata internet use"]
+        if (settingsRowVisible(networkTitle)) {
+            Text(networkTitle, Modifier.padding(top = 13.dp), style = MaterialTheme.typography.bodyLarge)
+            Text(DesktopStrings["md_network_detail_${network.name.lowercase()}", network.detail], color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium)
+            SettingsChoice(RepairNetwork.entries, network, { network = it; settings.network = it }, Modifier.padding(vertical = 10.dp)) { DesktopStrings["md_network_${it.name.lowercase()}", it.label] }
+        }
+        SettingsToggle(DesktopStrings["md_preserve", "Preserve existing valid metadata"], DesktopStrings["md_preserve_detail", "Repairs only fill in what is missing or broken"], preserve) { preserve = it; settings.preserve = it }
+        SettingsToggle(DesktopStrings["md_folder_art", "Export folder artwork"], DesktopStrings["md_folder_art_detail", "Repairs also save cover.jpg in folders that hold one album. A picture already there is never replaced"], folderArt) { folderArt = it; settings.folderArt = it }
+        SettingsNavigationRow(DesktopStrings["md_title", "Metadata Studio"], DesktopStrings["md_open_detail", "Check and repair the tags and artwork of your music files"]) { MetadataStudioHost.studio?.showDownloads() }
+    }
 }
 
 /** A settings row that opens something rather than toggling it. */

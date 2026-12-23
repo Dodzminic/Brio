@@ -50,6 +50,7 @@ public class PerfDriver {
             case "hover": { String[] xy = arg.split(" "); Component c = target(); post(new MouseEvent(c, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), 0, Integer.parseInt(xy[0]), Integer.parseInt(xy[1]), 0, false)); return "ok"; }
             case "key": { String[] v = arg.split(" "); int code = KeyEvent.class.getField("VK_" + v[0]).getInt(null); int mods = v.length > 1 && v[1].equals("ctrl") ? InputEvent.CTRL_DOWN_MASK : v.length > 1 && v[1].equals("alt") ? InputEvent.ALT_DOWN_MASK : 0; Component c = target(); post(new KeyEvent(c, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), mods, code, KeyEvent.CHAR_UNDEFINED)); post(new KeyEvent(c, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), mods, code, KeyEvent.CHAR_UNDEFINED)); return "ok"; }
             case "type": { Component c = target(); for (char ch : arg.toCharArray()) { post(new KeyEvent(c, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0, KeyEvent.VK_UNDEFINED, ch)); Thread.sleep(60); } return "ok"; }
+            case "files": { String[] v = arg.split(" ", 3); return dropFiles(Integer.parseInt(v[0]), Integer.parseInt(v[1]), List.of(new File(v[2]))); } // As if dropped from Explorer.
             case "minimize": onEdt(() -> { ((Frame) window()).setExtendedState(Frame.ICONIFIED); return null; }); return "ok";
             case "restore": onEdt(() -> { ((Frame) window()).setExtendedState(Frame.NORMAL); return null; }); return "ok";
             case "size": { String[] v = arg.split(" "); onEdt(() -> { window().setSize(Integer.parseInt(v[0]), Integer.parseInt(v[1])); return null; }); return "ok"; }
@@ -122,6 +123,17 @@ public class PerfDriver {
     }
     static <T> T onEdt(Job<T> job) throws Exception { Object[] r = new Object[2]; SwingUtilities.invokeAndWait(() -> { try { r[0] = job.get(); } catch (Exception e) { r[1] = e; } }); if (r[1] != null) throw (Exception) r[1]; @SuppressWarnings("unchecked") T t = (T) r[0]; return t; }
     static void post(AWTEvent e) { Toolkit.getDefaultToolkit().getSystemEventQueue().postEvent(e); }
+    static java.awt.dnd.DropTarget dropTarget(Component c) { if (c.getDropTarget() != null) return c.getDropTarget(); if (c instanceof Container k) for (Component q : k.getComponents()) { java.awt.dnd.DropTarget t = dropTarget(q); if (t != null) return t; } return null; }
+    static String dropFiles(int x, int y, List<File> files) throws Exception { return onEdt(() -> {
+        java.awt.dnd.DropTarget t = dropTarget(window()); if (t == null) return "FAILED takes no drops";
+        java.awt.datatransfer.Transferable what = new java.awt.datatransfer.Transferable() {
+            public java.awt.datatransfer.DataFlavor[] getTransferDataFlavors() { return new java.awt.datatransfer.DataFlavor[] { java.awt.datatransfer.DataFlavor.javaFileListFlavor }; }
+            public boolean isDataFlavorSupported(java.awt.datatransfer.DataFlavor f) { return f.equals(java.awt.datatransfer.DataFlavor.javaFileListFlavor); }
+            public Object getTransferData(java.awt.datatransfer.DataFlavor f) { return files; } };
+        Point at = new Point(x, y); int copy = java.awt.dnd.DnDConstants.ACTION_COPY; boolean[] took = {false};
+        class Drag extends java.awt.dnd.DropTargetDragEvent { Drag() { super(t.getDropTargetContext(), at, copy, copy); } public java.awt.datatransfer.Transferable getTransferable() { return what; } public void acceptDrag(int a) { } public void rejectDrag() { } }
+        class Drop extends java.awt.dnd.DropTargetDropEvent { Drop() { super(t.getDropTargetContext(), at, copy, copy); } public java.awt.datatransfer.Transferable getTransferable() { return what; } public void acceptDrop(int a) { } public void rejectDrop() { } public void dropComplete(boolean ok) { took[0] = ok; } }
+        t.dragEnter(new Drag()); t.dragOver(new Drag()); t.drop(new Drop()); return took[0] ? "taken" : "FAILED not taken"; }); }
     static Component target() { Component c = skia((Container) window()); if (c == null) throw new IllegalStateException("no drawing surface"); return c; }
     static Component skia(Container c) { for (Component k : c.getComponents()) { Class<?> t = k.getClass(); while (t != null) { if (t.getName().equals("org.jetbrains.skiko.SkiaLayer")) { return inner((Container) k); } t = t.getSuperclass(); } if (k instanceof Container q) { Component f = skia(q); if (f != null) return f; } } return null; }
     static Component inner(Container layer) { for (Component k : layer.getComponents()) if (k.getMouseListeners().length > 0) return k; return layer; }

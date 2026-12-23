@@ -72,6 +72,12 @@ internal object DesktopLocalArtwork {
         )
     }.getOrDefault(false)
 
+    /** The cover saved for [audio] outside the file itself, or null. */
+    fun saved(audio: Path): ByteArray? = runCatching {
+        val attributes = Files.readAttributes(audio, java.nio.file.attribute.BasicFileAttributes::class.java)
+        kept(key("$audio|${attributes.size()}|${attributes.lastModifiedTime().toMillis()}"))?.let(Files::readAllBytes)
+    }.getOrNull()
+
     /** The MIME type of a picture's own first bytes, for the two kinds a music file can carry. */
     internal fun pictureType(bytes: ByteArray): String? = when {
         bytes.size < 4 -> null

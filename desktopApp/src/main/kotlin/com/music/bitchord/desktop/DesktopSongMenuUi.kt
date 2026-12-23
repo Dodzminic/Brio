@@ -14,6 +14,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.draw.shadow
+import com.music.bitchord.desktop.refined.MetadataStudioHost
 import com.music.bitchord.desktop.refined.settle
 import com.music.bitchord.desktop.refined.BrioMotion
 import com.music.bitchord.desktop.refined.LocalBrioTokens
@@ -63,7 +64,9 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Person
@@ -481,6 +484,18 @@ internal fun DesktopSongMenu(
             ) {
                 onDismiss()
                 DesktopLocalMusic.showInFolder(file)
+            }
+            // One song of a cue sheet shares its file, and its tags, with the whole album.
+            if (present && DesktopCueSheet.segmentOf(song.videoId) == null) MetadataStudioHost.studio?.let { studio ->
+                val filed = song.copy(localPath = file.toString())
+                DesktopMenuRow(Icons.Rounded.AutoFixHigh, DesktopStrings["md_repair", "Repair Metadata & Artwork"]) {
+                    onDismiss()
+                    studio.showSongs(listOf(filed), song.title, repair = true)
+                }
+                DesktopMenuRow(Icons.Rounded.Edit, DesktopStrings["md_edit_menu", "Edit details…"]) {
+                    onDismiss()
+                    studio.showSongs(listOf(filed), song.title)
+                }
             }
         }
         // What the player's content column shows, and the ways of reading the

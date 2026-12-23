@@ -112,6 +112,8 @@ internal sealed interface BrioMenuEntry {
         val keepOpen: Boolean = false,
         /** Slides in over this list; [onClick] is then unused. */
         val submenu: List<BrioMenuEntry>? = null,
+        /** A quieter second line, for what is too long to stand at the end. */
+        val about: String = "",
         val onClick: () -> Unit = {},
     ) : BrioMenuEntry
 }
@@ -438,15 +440,17 @@ private fun MenuRow(item: BrioMenuEntry.Item, icons: Boolean, ticks: Boolean, mo
             Icon(item.icon, null, tint = if (item.destructive || !item.enabled) ink else tokens.textSoft, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(12.dp))
         } else if (icons) Spacer(Modifier.width(29.dp))
-        Text(
-            item.label,
-            Modifier.weight(1f).padding(vertical = 8.dp),
-            color = ink,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Text(
+                item.label,
+                color = ink,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.about.isNotBlank()) Text(item.about, color = tokens.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (item.value.isNotBlank()) {
             Spacer(Modifier.width(16.dp))
             Text(item.value, color = tokens.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1)

@@ -58,11 +58,7 @@ object DesktopDownloadManager {
             val stream = DesktopMusicSources.resolve(song, quality, forDownload = true).getOrThrow()
             val directory = folder()
             Files.createDirectories(directory)
-            val safeName = buildString {
-                append(song.artist)
-                append(" - ")
-                append(song.title)
-            }.replace(ILLEGAL_FILENAME, "_").trim().take(180).ifBlank { song.videoId }
+            val safeName = fileName(song)
             // A manifest is an index of the audio, not the audio: fetched as a file it saved a few
             // KB of XML as `.flac`. Its segments are fMP4, so it can only become FLAC or M4A.
             val manifest = DesktopManifestDownload.isManifest(stream)
@@ -71,9 +67,10 @@ object DesktopDownloadManager {
             val temporary = directory.resolve(".$safeName.$extension.part")
             if (manifest) segmented += song.videoId
             writing.computeIfAbsent(temporary.toString().lowercase()) { Mutex() }.withLock {
-            if (Files.isRegularFile(target) && Files.size(target) > 0L) {
-                return Result.success(song.savedAt(target))
-            }
+            // A WebM is finished as an Ogg file, so that is how an earlier one would be found.
+            listOf(target, directory.resolve("$safeName.ogg")).take(if (extension == "webm") 2 else 1)
+                .firstOrNull { Files.isRegularFile(it) && Files.size(it) > 0L }
+                ?.let { return Result.success(song.savedAt(it)) }
 
             if (manifest) {
                 // Segments are fetched and joined whole, so there is no partial file to resume.
@@ -88,9 +85,7 @@ object DesktopDownloadManager {
                     ) { done, total -> onProgress(done, total) }
                 }
                 check(Files.size(temporary) > 0L) { "Download failed: nothing was sent" }
-                DesktopDownloadTags.apply(temporary, extension, song)
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
-                return Result.success(song.savedAt(target))
+                return Result.success(song.savedAt(complete(temporary, target, extension, song)))
             }
 
             // The whole length is noted beside the part file. Bytes from another copy of the song would
@@ -143,13 +138,7 @@ object DesktopDownloadManager {
             check(Files.size(temporary) > 0L) { "Download failed: nothing was sent" }
             check(whole == null || Files.size(temporary) == whole) { "Download failed: only part of it was sent" }
             Files.deleteIfExists(lengthNote)
-            DesktopDownloadTags.apply(temporary, extension, song)
-            runCatching {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            }.getOrElse {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
-            }
-            Result.success(song.savedAt(target))
+            Result.success(song.savedAt(complete(temporary, target, extension, song)))
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -160,6 +149,27 @@ object DesktopDownloadManager {
             segmented -= song.videoId
         }
     }
+
+    /** Puts the song's name and cover inside it and gives it its own name, with the ending that is true of it. */
+    private suspend fun complete(temporary: Path, target: Path, extension: String, song: Song): Path {
+        val finished = DesktopDownloadTags.finish(temporary, extension, song)
+        var file = target
+        if (finished.extension != extension) {
+            val name = target.fileName.toString().removeSuffix(".$extension")
+            file = generateSequence(1) { it + 1 }.map { target.resolveSibling(if (it == 1) "$name.${finished.extension}" else "$name ($it).${finished.extension}") }.first { !Files.exists(it) }
+        }
+        runCatching {
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        }.getOrElse {
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING)
+        }
+        if (!finished.whole) DesktopDownloadTags.later(file)
+        return file
+    }
+
+    /** What a download of [song] is called, without its ending. */
+    internal fun fileName(song: Song): String =
+        "${song.artist} - ${song.title}".replace(ILLEGAL_FILENAME, "_").trim().take(180).ifBlank { song.videoId }
 
     private fun Song.savedAt(file: Path) = copy(
         localUri = file.toUri().toString(),

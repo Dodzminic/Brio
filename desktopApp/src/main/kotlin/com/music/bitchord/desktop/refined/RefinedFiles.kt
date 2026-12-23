@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
@@ -256,7 +257,13 @@ private fun LazyListScope.filesContent(
                 BrioIconButton(Icons.AutoMirrored.Rounded.ArrowBack, DesktopStrings["back", "Back"], { view.open(null) })
                 Spacer(Modifier.width(8.dp))
                 Text(group.name, Modifier.weight(1f, fill = false), color = LocalBrioTokens.current.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("   " + songCount(songs.size), color = LocalBrioTokens.current.textDim, style = MaterialTheme.typography.bodyMedium)
+                Text("   " + songCount(songs.size), Modifier.weight(1f), color = LocalBrioTokens.current.textDim, style = MaterialTheme.typography.bodyMedium)
+                MetadataStudioHost.studio?.let { studio ->
+                    BrioButton(DesktopStrings["md_repair", "Repair Metadata & Artwork"], { studio.showSongs(songs, group.name, repair = true) }, icon = Icons.Rounded.AutoFixHigh)
+                    Spacer(Modifier.width(8.dp))
+                    BrioButton(DesktopStrings["md_edit_menu", "Edit details…"], { studio.showSongs(songs, group.name) })
+                    Spacer(Modifier.width(8.dp))
+                }
             }
         }
         val actions = actionsFor(songs)
@@ -379,6 +386,10 @@ internal fun RefinedDownloads(args: RefinedDownloadsArgs) {
         BrowseList(view.list, args.bottom) {
             item("heading") {
                 PageHeading(DesktopStrings["downloads", "Downloads"], subtitle = downloadsLine(args.files)) {
+                    MetadataStudioHost.studio?.let { studio ->
+                        BrioButton(DesktopStrings["md_title", "Metadata Studio"], studio::showDownloads, icon = Icons.Rounded.AutoFixHigh)
+                        Spacer(Modifier.width(8.dp))
+                    }
                     BrioButton(DesktopStrings["d_open_folder", "Open folder"], args.onOpenFolder, icon = Icons.Rounded.FolderOpen)
                     Spacer(Modifier.width(8.dp))
                     LocationMenu(args)
@@ -418,6 +429,7 @@ internal fun RefinedDownloads(args: RefinedDownloadsArgs) {
                     Text(DesktopStrings["d_n_selected", "%d selected"].format(chosen.size), Modifier.weight(1f), color = tokens.textSoft, style = MaterialTheme.typography.bodyMedium)
                     QuietAction(DesktopStrings["d_select_all", "Select all"]) { view.selected.clear(); view.selected.addAll(index?.songs.orEmpty().map { it.videoId }) }
                     BrioButton(DesktopStrings["play", "Play"], { args.onPlay(chosen, chosen.first()); view.stopSelecting() }, icon = BitChordIcons.Play, enabled = chosen.isNotEmpty())
+                    BrioButton(DesktopStrings["md_repair_short", "Repair"], { MetadataStudioHost.studio?.showSongs(chosen, DesktopStrings["downloads", "Downloads"], repair = true) }, icon = Icons.Rounded.AutoFixHigh, enabled = chosen.isNotEmpty())
                     BrioButton(DesktopStrings["d_remove", "Remove"], { removing = chosen }, icon = Icons.Rounded.DeleteOutline, enabled = chosen.isNotEmpty())
                     BrioButton(DesktopStrings["done", "Done"], view::stopSelecting, primary = true)
                 }
@@ -576,6 +588,10 @@ internal fun RefinedLocalMusic(args: RefinedLocalArgs) {
                 ) {
                     BrioButton(DesktopStrings["d_add_folder", "Add folder"], args.onAddFolder, icon = Icons.Rounded.CreateNewFolder, primary = true)
                     Spacer(Modifier.width(8.dp))
+                    MetadataStudioHost.studio?.let { studio ->
+                        BrioButton(DesktopStrings["md_title", "Metadata Studio"], studio::showLibrary, icon = Icons.Rounded.AutoFixHigh)
+                        Spacer(Modifier.width(8.dp))
+                    }
                     ScanMenu(args)
                 }
             }
@@ -583,7 +599,7 @@ internal fun RefinedLocalMusic(args: RefinedLocalArgs) {
             item("drop") { DropPanel(args) }
             if (args.songs.isEmpty()) {
                 if (args.progress == null) item("empty") {
-                    BrioMessage(BitChordIcons.MusicNote, DesktopStrings["d_no_local_music", "No music found yet"], DesktopStrings["d_no_local_music_detail", "Add the folder your music is in. Brio only reads your files; it never moves or changes them."])
+                    BrioMessage(BitChordIcons.MusicNote, DesktopStrings["d_no_local_music", "No music found yet"], DesktopStrings["d_no_local_music_detail", "Add the folder your music is in. Brio never moves your files, and changes their tags only when you ask it to."])
                 } else items(6) { RowSkeleton() }
                 return@BrowseList
             }
@@ -672,7 +688,7 @@ private fun DropPanel(args: RefinedLocalArgs) {
         }
         if (open) Row(Modifier.fillMaxWidth().padding(start = 47.dp, end = 16.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Text(
-                DesktopStrings["d_drop_detail", "Folders inside them are included. Your files stay where they are and are never changed."],
+                DesktopStrings["d_drop_detail", "Folders inside them are included. Your files stay where they are; their tags change only when you ask."],
                 Modifier.weight(1f), color = tokens.textDim, style = MaterialTheme.typography.bodySmall,
             )
             BrioButton(DesktopStrings["d_manage_folders", "Manage folders…"], args.onManage, icon = Icons.Rounded.Folder)

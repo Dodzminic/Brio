@@ -67,10 +67,13 @@ internal object DesktopKeys {
     @Volatile
     var lastKeyDownMs = 0L
 
-    /** Plays files and folders dropped on the window; the app fills it in. */
     /** Whether a drop adds to Local Music, on its page, instead of playing. */
     var dropAdds = false
 
+    /** Takes what is dropped while the Metadata Studio is up. */
+    var dropStudio: ((List<java.nio.file.Path>) -> Unit)? = null
+
+    /** Plays files and folders dropped on the window; the app fills it in. */
     @Volatile
     var playFiles: (List<java.nio.file.Path>) -> Unit = {}
 }
@@ -186,7 +189,8 @@ internal fun DesktopFileDrop(onFiles: (List<java.nio.file.Path>) -> Unit, conten
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (DesktopKeys.dropAdds) DesktopStrings["d_drop_to_add", "Drop to add to Local Music"] else DesktopStrings["d_drop_to_play", "Drop to play"],
+                    if (DesktopKeys.dropStudio != null) DesktopStrings["md_drop", "Drop a picture for the artwork, or folders to check"]
+                    else if (DesktopKeys.dropAdds) DesktopStrings["d_drop_to_add", "Drop to add to Local Music"] else DesktopStrings["d_drop_to_play", "Drop to play"],
                     style = MaterialTheme.typography.headlineSmall,
                     color = Color.White,
                 )
