@@ -214,7 +214,7 @@ private fun Summary(studio: MetadataStudio) {
     if (studio.scanning != null || files.isEmpty()) return
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 12.dp), Arrangement.spacedBy(22.dp)) {
         listOf(
-            t("count_files", "files") to tokens.text,
+            (if (files.size == 1) t("count_file", "file") else t("count_files", "files")) to tokens.text,
             t("count_artwork", "without artwork") to if (counts[1] > 0) tokens.care else tokens.good,
             t("count_details", "with missing details") to if (counts[2] > 0) tokens.care else tokens.good,
         ).forEachIndexed { at, (label, ink) ->
@@ -325,7 +325,7 @@ private fun FilesFooter(studio: MetadataStudio, shown: List<TrackFile>) {
             Modifier.weight(1f), color = tokens.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         BrioButton(
-            if (some) t("repair_selected", "Repair %s").format(MetadataStudio.count(chosen.size)) else t("repair_all", "Repair all %s").format(MetadataStudio.count(chosen.size)),
+            if (some || chosen.size == 1) t("repair_selected", "Repair %s").format(MetadataStudio.count(chosen.size)) else t("repair_all", "Repair all %s").format(MetadataStudio.count(chosen.size)),
             { studio.startRepair(chosen) }, icon = Icons.Rounded.AutoFixHigh, primary = true, enabled = chosen.isNotEmpty(),
         )
     }
