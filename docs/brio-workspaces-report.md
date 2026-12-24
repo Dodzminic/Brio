@@ -33,6 +33,7 @@ Built on `brio-refined`, saved locally, not pushed and not released.
 - On screen, on separate silent profiles: Liquid Glass, Graphite, Porcelain, Refined and Original; collapsed sidebar; 900 px window; 125% scaling.
 - 16 fast switches with a song playing: it moved 46 seconds in 47 seconds of real time, and each workspace came back as it was left.
 - Resolve with a real Deezer link: 1 right copy and 21 others, told apart; quality check and playing worked.
+- The packaged 1.22.13 starts on a separate profile, in the workspace it was last in, and opens all four.
 - One real edit on copies of songs: written, and listed in Repair History.
 
 ## Not checked yet
