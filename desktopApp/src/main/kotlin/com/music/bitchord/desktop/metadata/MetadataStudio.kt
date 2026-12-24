@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop.metadata
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,9 +63,15 @@ internal class MetadataStudio(
     private val changed: suspend (List<RepairResult>, edited: Boolean) -> Unit,
     private val fetch: (RepairNetwork) -> MusicCatalogue = ::MusicCatalogue,
     private val settings: MetadataSettings = MetadataSettings(),
+    private val diary: RepairHistory = RepairHistory(),
 ) {
 
+    /** The studio is up in a window of its own. */
     var open by mutableStateOf(false)
+    /** Set while Brio Metadata is open: shows the studio's files there, in place of a window. */
+    var home: (() -> Unit)? = null
+    /** How far down the list of files is, which outlives a visit to another page. */
+    val scroll = LazyListState()
     var page by mutableStateOf(StudioPage.FILES)
         private set
     var source by mutableStateOf<StudioSource?>(null)
@@ -116,6 +123,7 @@ internal class MetadataStudio(
     var usedBytes by mutableStateOf(0L)
         private set
 
+
     private val read = ConcurrentHashMap<Path, TrackFile>()
     private var reading: Job? = null
     private var work: Job? = null
@@ -137,30 +145,68 @@ internal class MetadataStudio(
 
     fun showDownloads() = show(StudioSource(DesktopStrings["downloads", "Downloads"], paths(downloads()), files = true))
     fun showLibrary() = show(StudioSource(DesktopStrings["local_music", "Local Music"], paths(local()), files = true))
+    fun showEverything() = show(StudioSource(DesktopStrings["md_all_music", "All your music"], paths(downloads() + local()), files = true))
     fun showSongs(songs: List<Song>, label: String, repair: Boolean = false) = show(StudioSource(label, paths(songs), files = true), repair)
+    fun showFiles(files: List<TrackFile>, label: String, repair: Boolean = false, only: StudioFilter = StudioFilter.ALL, edit: Boolean = false) = show(StudioSource(label, files.map { it.path }, files = true), repair, only, edit)
     fun showFolders(folders: List<Path>) = show(StudioSource(folders.joinToString(", "), folders))
 
     /** Songs without a file here, or sharing one with the rest of a cue sheet, come out as their files. */
     private fun paths(songs: List<Song>) = songs.mapNotNull { song -> song.localPath?.let { runCatching { Path.of(it) }.getOrNull() } }.distinct()
 
-    /** [repair] goes straight on to what can be repaired in everything that is found. */
-    fun show(next: StudioSource, repair: Boolean = false) {
-        open = true
+    /** [repair] goes straight on to what can be repaired in everything that is found, and [edit] to the editor with all of it. */
+    fun show(next: StudioSource, repair: Boolean = false, only: StudioFilter = StudioFilter.ALL, edit: Boolean = false) {
+        home?.invoke() ?: run { open = true }
         // Work under way is shown rather than pushed aside.
         if (busy) return
         source = next
         page = StudioPage.FILES
-        filter = StudioFilter.ALL
+        filter = only
         query = ""
         ticked = emptySet()
         focused = null
         forget()
-        scan(repair)
+        scroll.requestScrollToItem(0)
+        scan(repair, edit)
+    }
+
+    // ── The whole library, for Brio Metadata's own pages ──
+
+    /** Every song of Brio's that has a file, as last read; null until it has been. */
+    var all by mutableStateOf<List<TrackFile>?>(null)
+        private set
+    var checking by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    private var check: Job? = null
+
+    /** Reads the library's files. One that has not changed since it was last read is only looked at. */
+    fun checkLibrary() {
+        if (check?.isActive == true) return
+        check = scope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) { paths(downloads() + local()).filter(Files::isRegularFile) }
+                checking = 0 to found.size
+                all = refresh(found, mutableListOf()) { checking = it to found.size }
+            } finally {
+                checking = null
+            }
+        }
+    }
+
+    var history by mutableStateOf<List<RepairRun>?>(null)
+        private set
+
+    fun readHistory() { scope.launch { history = withContext(Dispatchers.IO) { diary.read() } } }
+    fun clearHistory() { scope.launch { withContext(Dispatchers.IO) { diary.clear() }; history = emptyList() } }
+
+    private suspend fun note(run: RepairRun) {
+        if (run.total == 0) return
+        withContext(Dispatchers.IO) { diary.add(run) }
+        history = history?.let { listOf(run) + it }
     }
 
     fun rescan() { if (!busy) scan(false) }
 
-    private fun scan(repair: Boolean) {
+    private fun scan(repair: Boolean, edit: Boolean = false) {
         val from = source ?: return
         reading?.cancel()
         scanning = 0 to 0
@@ -173,6 +219,7 @@ internal class MetadataStudio(
                 files = refresh(found, missed) { scanning = it to found.size }
                 skipped = missed
                 if (files.size == 1) focused = files.single().path
+                else if (edit) ticked = files.mapTo(LinkedHashSet()) { it.path }
                 if (repair && files.isNotEmpty()) startRepair(files)
             } finally {
                 scanning = null
@@ -238,15 +285,18 @@ internal class MetadataStudio(
             var same = 0
             var refused: Pair<TrackFile, String>? = null
             var refusals = 0
+            val refusedAll = mutableListOf<RepairResult>()
             try {
                 withContext(Dispatchers.IO) {
                     for (song in songs) when (val result = song.limit?.let { WriteResult.Failed(it) } ?: writer.write(song.path, change)) {
                         WriteResult.Done -> done += RepairResult(song.path, Outcome.REPAIRED, "", change.fields.mapValues { it.value.orEmpty() }, change.cover != CoverChange.Keep)
                         WriteResult.Same -> same++
-                        is WriteResult.Failed -> { refusals++; refused = refused ?: (song to result.reason) }
+                        is WriteResult.Failed -> { refusals++; refused = refused ?: (song to result.reason); refusedAll += RepairResult(song.path, Outcome.FAILED, result.reason) }
                     }
                 }
                 took(done, edited = true)
+                val written = change.fields.keys.joinToString(", ") { it.label.lowercase() }.ifEmpty { "artwork" } + if (change.cover != CoverChange.Keep && change.fields.isNotEmpty()) ", artwork" else ""
+                note(RepairRun.of(System.currentTimeMillis(), true, source?.label.orEmpty(), done.map { RepairResult(it.path, it.outcome, "Changed $written") } + refusedAll))
                 draft = if (refusals == 0) StudioDraft() else draft
                 savedNote = when {
                     refusals == 0 -> DesktopStrings["md_saved", "Saved in %s. The sound is unchanged"].format(count(done.size + same))
@@ -358,6 +408,7 @@ internal class MetadataStudio(
                     results = done.toList()
                     usedBytes += catalogue.bytes.get()
                     took(done.filter { it.outcome == Outcome.REPAIRED }, edited = false)
+                    note(RepairRun.of(System.currentTimeMillis(), false, source?.label.orEmpty(), done.toList(), stopped, catalogue.bytes.get()))
                     page = StudioPage.RESULTS
                 }
             }
@@ -381,6 +432,7 @@ internal class MetadataStudio(
         val paths = done.flatMap { listOfNotNull(it.path, it.made) }
         val by = refresh(paths, mutableListOf()).associateBy { it.path }
         files = files.map { by[it.path] ?: it } + by.values.filter { new -> files.none { it.path == new.path } }
+        all = all?.map { by[it.path] ?: it }
         changed(done, edited)
     }
 

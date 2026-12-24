@@ -6,6 +6,7 @@ import com.music.bitchord.desktop.metadata.MetadataStudio
 import com.music.bitchord.desktop.metadata.Outcome
 import com.music.bitchord.desktop.metadata.RepairNetwork
 import com.music.bitchord.desktop.metadata.RepairResult
+import com.music.bitchord.desktop.metadata.StudioPage
 import com.music.bitchord.desktop.metadata.recordsAfter
 import com.music.bitchord.desktop.refined.MetadataStudioDialog
 import com.music.bitchord.desktop.refined.MetadataStudioHost
@@ -47,7 +48,25 @@ import com.music.bitchord.desktop.refined.RefinedLibraryArgs
 import com.music.bitchord.desktop.refined.RefinedLocalRoute
 import com.music.bitchord.desktop.refined.RefinedShelfPage
 import com.music.bitchord.desktop.refined.BrioTokens
+import com.music.bitchord.desktop.refined.BrioMotion
 import com.music.bitchord.desktop.refined.BrioTheme
+import com.music.bitchord.desktop.refined.MetadataAlbums
+import com.music.bitchord.desktop.refined.MetadataDrives
+import com.music.bitchord.desktop.refined.MetadataFolders
+import com.music.bitchord.desktop.refined.MetadataHistory
+import com.music.bitchord.desktop.refined.MetadataOverview
+import com.music.bitchord.desktop.refined.MetadataPagesState
+import com.music.bitchord.desktop.refined.MetadataSongs
+import com.music.bitchord.desktop.refined.ResolveArgs
+import com.music.bitchord.desktop.refined.ResolveHistoryPage
+import com.music.bitchord.desktop.refined.ResolveHome
+import com.music.bitchord.desktop.refined.ResolveMatches
+import com.music.bitchord.desktop.refined.ResolveScrolls
+import com.music.bitchord.desktop.refined.WorkspaceSwitch
+import com.music.bitchord.desktop.refined.WorkspaceSwitcher
+import com.music.bitchord.desktop.resolve.ResolveDesk
+import com.music.bitchord.desktop.workspace.BrioWorkspace
+import com.music.bitchord.desktop.workspace.Workspaces
 import com.music.bitchord.desktop.refined.StudioArt
 import com.music.bitchord.desktop.refined.FrameParts
 import com.music.bitchord.desktop.refined.StudioFrame
@@ -368,7 +387,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bitchord.desktopapp.generated.resources.Res
 import bitchord.desktopapp.generated.resources.logo
-import bitchord.desktopapp.generated.resources.wordmark
 import bitchord.desktopapp.generated.resources.inter_bold
 import bitchord.desktopapp.generated.resources.inter_extrabold
 import bitchord.desktopapp.generated.resources.inter_medium
@@ -615,7 +633,8 @@ internal fun desktopTypography(): Typography {
 /** How many "Similar to …" songs search lists under the results. */
 private const val SIMILAR_IN_SEARCH = 15
 
-internal enum class DesktopDestination(val id: String, val label: String) {
+/** Every page of the app. One with a [workspace] is that workspace's own; the rest are where Brio listens. */
+internal enum class DesktopDestination(val id: String, val label: String, val workspace: BrioWorkspace? = null) {
     LISTEN_NOW("listen-now", "Home"),
     EXPLORE("explore", "Explore"),
     RADIO("radio", "Radio"),
@@ -625,6 +644,16 @@ internal enum class DesktopDestination(val id: String, val label: String) {
     DOWNLOADS("downloads", "Downloads"),
     LOCAL_MUSIC("local-music", "Local Music"),
     SETTINGS("settings", "Settings"),
+    METADATA("metadata", "Overview", BrioWorkspace.METADATA),
+    METADATA_SONGS("metadata-songs", "Songs", BrioWorkspace.METADATA),
+    METADATA_ALBUMS("metadata-albums", "Albums", BrioWorkspace.METADATA),
+    METADATA_FOLDERS("metadata-folders", "Folders", BrioWorkspace.METADATA),
+    METADATA_DRIVES("metadata-drives", "External Drives", BrioWorkspace.METADATA),
+    METADATA_HISTORY("metadata-history", "Repair History", BrioWorkspace.METADATA),
+    RESOLVE("resolve", "Resolve", BrioWorkspace.RESOLVE),
+    RESOLVE_MATCHES("resolve-matches", "Source Matches", BrioWorkspace.RESOLVE),
+    RESOLVE_DOWNLOADS("resolve-downloads", "Downloads", BrioWorkspace.RESOLVE),
+    RESOLVE_HISTORY("resolve-history", "Resolve History", BrioWorkspace.RESOLVE),
 }
 
 internal enum class DesktopRepeatMode {
@@ -678,7 +707,9 @@ fun BitChordDesktopApp() {
         if (DesktopAppearanceSettings.look.collectAsState().value.studio) BrioTheme(content = dialog) else dialog()
     }
     DesktopClosePrompt()
-    var destination by remember { mutableStateOf(DesktopDestination.LISTEN_NOW) }
+    val workspaces = remember { Workspaces(persistence, DesktopAppearanceSettings.look.value.studio) }
+    // Brio opens on the first page of the workspace it was left in, never on a heavy one.
+    var destination by remember { mutableStateOf(workspaces.current.first) }
     var query by remember { mutableStateOf("") }
     var searchFilter by remember { mutableStateOf(SearchFilter.ALL) }
     var searchRows by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
@@ -2546,6 +2577,17 @@ fun BitChordDesktopApp() {
         }
     }
 
+    val metadataPages = remember { MetadataPagesState() }
+    val resolveScrolls = remember { ResolveScrolls() }
+    val resolveDesk = remember {
+        ResolveDesk(
+            scope,
+            search = { words -> DesktopSearchClient.search(words, SearchFilter.SONGS).map { rows -> rows.mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song }.distinctBy(Song::videoId) } },
+            whoHas = DesktopSourceRegistry::whoHas,
+            formatOf = DesktopSourceRegistry::formatOf,
+        )
+    }
+
     val searches = remember { LatestSearch() }
     fun search() {
         if (query.isBlank() || !searches.wants(query to searchFilter)) return
@@ -3327,7 +3369,41 @@ fun BitChordDesktopApp() {
         showAll = libraryShowAll,
         replay = overlays.replay,
         settings = overlays.settingsPage,
+        workspace = workspaces.current,
     )
+
+    // ── Workspaces ──
+    // Each keeps the page it was on, its own way back and its search. Nothing else belongs to one:
+    // the player, the queue, downloads and repairs never hear of a switch.
+    val workspaceSlots = remember { HashMap<BrioWorkspace, WorkspaceSlot>() }
+
+    fun leaveWorkspace(place: DesktopNavEntry) {
+        // What is typed at the top is a search of Brio's music, never of Metadata's or Resolve's pages.
+        workspaceSlots[workspaces.current] = if (!workspaces.current.listens) WorkspaceSlot(place, navHistory.toList(), navForward.toList()) else WorkspaceSlot(
+            place, navHistory.toList(), navForward.toList(),
+            query, searchFilter, searchRows, searchCommitted, unfinished = searchLoading,
+        )
+    }
+
+    fun takeUp(slot: WorkspaceSlot?) {
+        navHistory.clear()
+        navForward.clear()
+        slot?.let { navHistory.addAll(it.back); navForward.addAll(it.forward) }
+    }
+
+    /**
+     * A page that is Brio's own was asked for from a workspace without such pages: a search, or the
+     * artist of the song playing. Goes over to where they are, keeping what was asked for.
+     */
+    fun followToListening(before: DesktopNavEntry) {
+        leaveWorkspace(before)
+        val home = workspaces.homeOf(destination, listeningPage = true)
+        val slot = workspaceSlots[home]
+        takeUp(slot)
+        navHistory.add(slot?.place ?: DesktopNavEntry(home.first, null, null, null, null, replay = false, settings = null, workspace = home))
+        if (destination.workspace != null) destination = slot?.place?.destination ?: DesktopDestination.LISTEN_NOW
+        workspaces.open(home)
+    }
 
     // Every move between places is a visit, however it was made — the sidebar, a card, a search
     // hit, the player's credits. The place left is what back returns to.
@@ -3335,7 +3411,14 @@ fun BitChordDesktopApp() {
         var last: DesktopNavEntry? = null
         snapshotFlow { here() }.collect { now ->
             val before = last
-            if (before != null && before.key != now.key) {
+            if (before != null && before.workspace == now.workspace && !now.workspace.listens && now.listens) {
+                navRestoring[0] = false
+                followToListening(before)
+                last = here()
+                return@collect
+            }
+            // Another workspace is not a step on the way back: each has its own.
+            if (before != null && before.workspace == now.workspace && before.key != now.key) {
                 if (navRestoring[0]) {
                     navRestoring[0] = false
                 } else {
@@ -3350,9 +3433,7 @@ fun BitChordDesktopApp() {
         }
     }
 
-    /** Back to the place before this one — the top bar's arrow, the mouse's back button, Alt+Left. */
-    fun goTo(entry: DesktopNavEntry) {
-        navRestoring[0] = true
+    fun show(entry: DesktopNavEntry) {
         destination = entry.destination
         overlays.replay = entry.replay
         overlays.settingsPage = entry.settings
@@ -3373,6 +3454,63 @@ fun BitChordDesktopApp() {
                 artistReloads++
             }
         }
+    }
+
+    /** Back to the place before this one — the top bar's arrow, the mouse's back button, Alt+Left. */
+    fun goTo(entry: DesktopNavEntry) {
+        navRestoring[0] = true
+        show(entry)
+    }
+
+    /** From the list under the logo. The workspace already open goes to its first page, as the logo always did. */
+    fun chooseWorkspace(next: BrioWorkspace) {
+        overlays.nowPlaying = false
+        if (next == workspaces.current) return selectDestination(next.first)
+        leaveWorkspace(here())
+        val slot = workspaceSlots[next]
+        workspaces.open(next)
+        navRestoring[0] = false
+        takeUp(slot)
+        searches.stop()
+        searchLoading = false
+        searchError = null
+        searchTyping = false
+        searchSuggestions = emptyList()
+        searchTypeahead = emptyList()
+        searchSimilar = emptyList()
+        searchSimilarTo = null
+        query = slot?.query.orEmpty()
+        searchFilter = slot?.filter ?: SearchFilter.ALL
+        searchRows = slot?.rows.orEmpty()
+        searchCommitted = slot?.committed == true
+        val first = DesktopNavEntry(next.first, null, null, null, null, replay = false, settings = null, workspace = next)
+        when {
+            slot != null -> {
+                show(slot.place)
+                // A search the switch cut short is asked for again.
+                if (slot.unfinished && slot.place.destination == DesktopDestination.SEARCH) search()
+            }
+            // The Studio's own page is its looks; back from it is Home.
+            next == BrioWorkspace.STUDIO -> {
+                navHistory.add(first)
+                show(first.copy(settings = DesktopSettingsPage.STUDIO))
+            }
+            else -> show(first)
+        }
+    }
+
+    DisposableEffect(workspaces.current) {
+        metadataStudio.home = if (workspaces.current == BrioWorkspace.METADATA) { { selectDestination(DesktopDestination.METADATA_SONGS) } } else null
+        if (workspaces.current == BrioWorkspace.METADATA) metadataStudio.open = false
+        onDispose { metadataStudio.home = null }
+    }
+    val workspaceSwitch = WorkspaceSwitch(workspaces.current, ::chooseWorkspace)
+    // Brio Studio has a row of its own for this page; elsewhere it is one of Settings'.
+    val studioPageOpen = workspaces.current == BrioWorkspace.STUDIO && overlays.settingsPage == DesktopSettingsPage.STUDIO
+
+    fun openStudioPage() {
+        openSettings()
+        overlays.settingsPage = DesktopSettingsPage.STUDIO
     }
 
     fun goBack() {
@@ -3929,13 +4067,12 @@ fun BitChordDesktopApp() {
                             onOpenLyrics = { overlays.toggleSidePanel(DesktopSidePanel.LYRICS) },
                             onOpenQueue = { overlays.toggleSidePanel(DesktopSidePanel.QUEUE) },
                             sidePanel = overlays.sidePanel,
-                            onOpenStudio = {
-                                openSettings()
-                                overlays.settingsPage = DesktopSettingsPage.STUDIO
-                            },
+                            onOpenStudio = ::openStudioPage,
+                            switch = workspaceSwitch,
                         ),
                     ) else DesktopTopBar(
                         compact = compact,
+                        switch = workspaceSwitch,
                         song = selectedSong,
                         isPlaying = playback.isPlaying,
                         isLoading = playback.isLoading || playback.buffering,
@@ -3972,7 +4109,7 @@ fun BitChordDesktopApp() {
                         RefinedSidebarArgs(
                             destination = destination,
                             onDestinationPage = overlays.settingsPage == null && openedCollection == null && openedArtist == null && !overlays.replay,
-                            settingsOpen = overlays.settingsPage != null,
+                            settingsOpen = overlays.settingsPage != null && !studioPageOpen,
                             accountPlaylists = sidebarAccountPlaylists,
                             localPlaylists = playlists,
                             openedCollectionId = openedCollection?.browseId.takeIf { overlays.settingsPage == null },
@@ -3981,10 +4118,18 @@ fun BitChordDesktopApp() {
                             onOpenLocalPlaylist = ::openPlaylist,
                             onNewPlaylist = { overlays.playlistDialog = true },
                             onOpenSettings = ::openSettings,
+                            switch = workspaceSwitch,
+                            studioOpen = studioPageOpen,
+                            onStudio = ::openStudioPage,
+                            onPlayerStyle = { DesktopNowPlayingStyle.pickerOpen.value = true },
+                            valueOf = { if (it == DesktopDestination.METADATA_SONGS) repairShare(metadataStudio) else "" },
                         ),
                     ) else DesktopSidebar(
+                        switch = workspaceSwitch,
+                        studioOpen = studioPageOpen,
+                        onStudio = ::openStudioPage,
                         destination = destination,
-                        settingsOpen = overlays.settingsPage != null,
+                        settingsOpen = overlays.settingsPage != null && !studioPageOpen,
                         accountPlaylists = sidebarAccountPlaylists,
                         localPlaylists = playlists,
                         openedCollectionId = openedCollection?.browseId,
@@ -4050,6 +4195,7 @@ fun BitChordDesktopApp() {
                 bottomBar = { compact ->
                     DesktopBottomChrome(
                         compact = compact,
+                        workspace = workspaces.current,
                         destination = destination,
                         song = selectedSong,
                         isPlaying = playback.isPlaying,
@@ -4596,16 +4742,19 @@ fun BitChordDesktopApp() {
                 // rise, keyed on which page this is, not on its loading states.
                 val pageKey = listOf(
                     destination, overlays.settingsPage, openedCollection?.browseId,
-                    openedArtist?.browseId, selectedMoodGenre,
+                    openedArtist?.browseId, selectedMoodGenre, workspaces.current,
                 )
                 val pageIn = remember { Animatable(1f) }
+                val pageSpace = remember { arrayOf(workspaces.current) }
                 val reduceMotion = com.music.bitchord.ui.components.LocalReduceMotion.current
                 LaunchedEffect(pageKey) {
                     // Keyboard navigation happens many times a day and should feel instant.
+                    val moved = pageSpace[0] != workspaces.current
+                    pageSpace[0] = workspaces.current
                     val fromKeyboard = System.currentTimeMillis() - DesktopKeys.lastKeyDownMs < KEY_NAV_WINDOW_MS
                     if (reduceMotion || fromKeyboard) return@LaunchedEffect pageIn.snapTo(1f)
                     pageIn.snapTo(0f)
-                    pageIn.animateTo(1f, tween(PAGE_IN_MS, easing = DesktopEaseOut))
+                    pageIn.animateTo(1f, tween(if (moved) BrioMotion.PAGE else PAGE_IN_MS, easing = DesktopEaseOut))
                 }
                 Box(
                     Modifier
@@ -4852,6 +5001,7 @@ fun BitChordDesktopApp() {
                                     onOpenIntegrations = { overlays.settingsPage = DesktopSettingsPage.INTEGRATIONS },
                                     onOpenLicenses = { overlays.settingsPage = DesktopSettingsPage.LICENSES },
                                     onOpenStudio = { overlays.settingsPage = DesktopSettingsPage.STUDIO },
+                                    workspaces = workspaces,
                                     files = files,
                                     onManageFolders = {
                                         selectDestination(DesktopDestination.LOCAL_MUSIC)
@@ -5208,7 +5358,30 @@ fun BitChordDesktopApp() {
                                 rememberPlayingRowMatcher(remember(groups) { groups.flatMap { group -> group.plays.map { it.song } } }),
                             )
                         }
-                        refined && destination == DesktopDestination.DOWNLOADS -> RefinedDownloadsRoute(
+                        destination == DesktopDestination.METADATA -> MetadataOverview(metadataStudio, metadataPages, sharedPagePadding.calculateBottomPadding()) { selectDestination(DesktopDestination.METADATA_HISTORY) }
+                        destination == DesktopDestination.METADATA_SONGS -> MetadataSongs(metadataStudio, sharedPagePadding.calculateBottomPadding())
+                        destination == DesktopDestination.METADATA_ALBUMS -> MetadataAlbums(metadataStudio, metadataPages, sharedPagePadding.calculateBottomPadding())
+                        destination == DesktopDestination.METADATA_FOLDERS -> MetadataFolders(metadataStudio, metadataPages, sharedPagePadding.calculateBottomPadding())
+                        destination == DesktopDestination.METADATA_DRIVES -> MetadataDrives(metadataStudio, sharedPagePadding.calculateBottomPadding())
+                        destination == DesktopDestination.METADATA_HISTORY -> MetadataHistory(metadataStudio, metadataPages, sharedPagePadding.calculateBottomPadding())
+                        destination == DesktopDestination.RESOLVE || destination == DesktopDestination.RESOLVE_MATCHES -> {
+                            val args = ResolveArgs(
+                                resolveDesk, sharedPagePadding.calculateBottomPadding(),
+                                onPlay = { playSong(it, source = DesktopQueueSource("Brio Resolve", PlaybackSourceType.SEARCH)) },
+                                onDownload = ::downloadSong,
+                                onMatches = { selectDestination(DesktopDestination.RESOLVE_MATCHES) },
+                                isPlaying = { it.videoId == selectedSong?.videoId },
+                                playing = playback.streamFormat,
+                                downloaded = remember(downloads) { downloads.mapTo(HashSet()) { it.videoId } },
+                                underWay = downloadsUnderWay,
+                            )
+                            if (destination == DesktopDestination.RESOLVE) ResolveHome(args, resolveScrolls.home) else ResolveMatches(args, resolveScrolls.matches)
+                        }
+                        destination == DesktopDestination.RESOLVE_HISTORY -> ResolveHistoryPage(resolveDesk, sharedPagePadding.calculateBottomPadding(), resolveScrolls.history) { recording ->
+                            resolveDesk.again(recording)
+                            selectDestination(DesktopDestination.RESOLVE)
+                        }
+                        refined && destination in DOWNLOAD_PAGES -> RefinedDownloadsRoute(
                             files, downloads, downloadQueue, sharedPagePadding.calculateBottomPadding(),
                             likedIds, ::toggleLike, ::openMenu,
                             onPlay = { list, song -> playSongs(list, list.indexOf(song).coerceAtLeast(0), DesktopQueueSource(DesktopStrings["downloads", "Downloads"], PlaybackSourceType.BROWSE)) },
@@ -5437,7 +5610,7 @@ fun BitChordDesktopApp() {
                             contentPadding = contentPadding,
                             menu = { song -> songMenu(song) },
                         )
-                        destination == DesktopDestination.DOWNLOADS -> Box(Modifier.fillMaxSize()) {
+                        destination in DOWNLOAD_PAGES -> Box(Modifier.fillMaxSize()) {
                             DesktopDownloadsPage(
                                 downloads = downloads,
                                 onSongClick = { list, song ->
@@ -5488,6 +5661,7 @@ fun BitChordDesktopApp() {
 @Composable
 private fun DesktopTopBar(
     compact: Boolean,
+    switch: WorkspaceSwitch,
     song: Song?,
     isPlaying: Boolean,
     isLoading: Boolean,
@@ -5548,6 +5722,10 @@ private fun DesktopTopBar(
                     .padding(start = 14.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (compact) {
+                    WorkspaceSwitcher(switch, null, emblem = 30.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
                 DesktopToolbarButton(onClick = onBack, enabled = canGoBack, size = 32.dp) {
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
@@ -5648,6 +5826,9 @@ internal fun DesktopToolbarButton(
 
 @Composable
 private fun DesktopSidebar(
+    switch: WorkspaceSwitch,
+    studioOpen: Boolean,
+    onStudio: () -> Unit,
     destination: DesktopDestination,
     settingsOpen: Boolean,
     accountPlaylists: List<ShelfItem>,
@@ -5715,18 +5896,8 @@ private fun DesktopSidebar(
         Column(
             Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = if (inlineCaption) 4.dp else 16.dp, bottom = 16.dp),
         ) {
-            // Brio's wordmark, centered at the head of the sidebar; a click goes home, as an app's logo does.
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(Res.drawable.wordmark),
-                    contentDescription = "Brio",
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .height(42.dp),
-                )
-            }
+            // Brio's wordmark at the head of the sidebar, which also leads to the other workspaces.
+            WorkspaceSwitcher(switch, 196.dp)
             Spacer(Modifier.height(14.dp))
             DesktopSearchField(
                 query = query,
@@ -5736,6 +5907,13 @@ private fun DesktopSidebar(
                 onFocusChanged = { searchFocused = it },
             )
             Spacer(Modifier.height(20.dp))
+            if (switch.current.listens) {
+            if (switch.current == BrioWorkspace.STUDIO) {
+                DesktopSidebarItem(Icons.Rounded.Palette, DesktopStrings["ws_appearances", "Appearances"], studioOpen, onClick = onStudio)
+                Spacer(Modifier.height(6.dp))
+                HorizontalDivider(color = desktopChromeDivider())
+                Spacer(Modifier.height(12.dp))
+            }
             DesktopSidebarItem(BitChordIcons.Home, DesktopStrings["home", "Home"], destination == DesktopDestination.LISTEN_NOW) {
                 onDestinationSelected(DesktopDestination.LISTEN_NOW)
             }
@@ -5830,9 +6008,15 @@ private fun DesktopSidebar(
                     }
                 }
             }
+            } else {
+                switch.current.places.forEach { place ->
+                    DesktopSidebarItem(place.icon, place.label, destination == place.destination && !settingsOpen) { onDestinationSelected(place.destination) }
+                }
+                Spacer(Modifier.weight(1f))
+            }
             HorizontalDivider(color = desktopChromeDivider())
             Spacer(Modifier.height(8.dp))
-            if (hiddenSidebar.isNotEmpty()) {
+            if (hiddenSidebar.isNotEmpty() && switch.current.listens) {
                 DesktopSidebarRestoreRow(hiddenSidebar)
             }
             DesktopSidebarItem(Icons.Rounded.Settings, "Settings", settingsOpen) {
@@ -6023,6 +6207,7 @@ private fun DesktopSidebarRestoreRow(hidden: Map<String, String>) {
 @Composable
 private fun DesktopBottomChrome(
     compact: Boolean,
+    workspace: BrioWorkspace,
     destination: DesktopDestination,
     song: Song?,
     isPlaying: Boolean,
@@ -6047,26 +6232,27 @@ private fun DesktopBottomChrome(
                 onNext = onNext,
             )
         }
-        DesktopFloatingNavigation(destination, onDestinationSelected)
+        DesktopFloatingNavigation(workspace, destination, onDestinationSelected)
     }
 }
 
 @Composable
 private fun DesktopFloatingNavigation(
+    workspace: BrioWorkspace,
     destination: DesktopDestination,
     onDestinationSelected: (DesktopDestination) -> Unit,
 ) {
-    val tabs = listOf(
+    val tabs = if (!workspace.listens) workspace.places.map { it.destination to (it.icon to it.label) } else listOf(
         DesktopDestination.LISTEN_NOW to (BitChordIcons.Play to "Play"),
         DesktopDestination.EXPLORE to (BitChordIcons.Explore to "Explore"),
         DesktopDestination.LIBRARY to (BitChordIcons.Library to "Library"),
         DesktopDestination.SEARCH to (BitChordIcons.Search to "Search"),
     )
-    val selected = tabs.firstOrNull { it.first == destination }?.first ?: DesktopDestination.LIBRARY
+    val selected = tabs.firstOrNull { it.first == destination }?.first ?: DesktopDestination.LIBRARY.takeIf { workspace.listens }
     val shape = RoundedCornerShape(percent = 50)
     Surface(
         modifier = Modifier
-            .widthIn(max = 440.dp)
+            .widthIn(max = if (workspace.places.size > 4) 640.dp else 440.dp)
             .fillMaxWidth()
             .clip(shape)
             .desktopBarGlass(shape),
@@ -6092,7 +6278,8 @@ private fun DesktopFloatingNavigation(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(iconAndLabel.first, iconAndLabel.second, tint = if (isSelected) DesktopAccent else DesktopSecondary, modifier = Modifier.size(20.dp))
-                    Text(iconAndLabel.second, color = if (isSelected) PanelInk else DesktopSecondary, style = MaterialTheme.typography.labelSmall)
+                    // Six pages go in the room of four, so theirs are cut rather than broken over two lines.
+                    Text(iconAndLabel.second, color = if (isSelected) PanelInk else DesktopSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -6718,11 +6905,36 @@ private data class DesktopNavEntry(
     val showAll: HomeShelf?,
     val replay: Boolean,
     val settings: DesktopSettingsPage?,
+    val workspace: BrioWorkspace,
 ) {
+    /** One of the pages where Brio listens, which Metadata and Resolve have none of. Settings belongs to all. */
+    val listens: Boolean
+        get() = settings == null && (destination.workspace == null || artist != null || collection != null || mood != null || showAll != null || replay)
+
     /** What makes two entries the same place: an album that paged in more tracks has not moved. */
     val key: List<Any?>
         get() = listOf(destination, artist?.browseId, collection?.browseId, mood?.browseId, mood?.params, showAll?.title, replay, settings)
 }
+
+/** How a workspace was left. */
+private class WorkspaceSlot(
+    val place: DesktopNavEntry,
+    val back: List<DesktopNavEntry>,
+    val forward: List<DesktopNavEntry>,
+    val query: String = "",
+    val filter: SearchFilter = SearchFilter.ALL,
+    val rows: List<SearchResult> = emptyList(),
+    val committed: Boolean = false,
+    /** Its search had not come back yet. */
+    val unfinished: Boolean = false,
+)
+
+/** The one Downloads page, as either workspace lists it. */
+private val DOWNLOAD_PAGES = setOf(DesktopDestination.DOWNLOADS, DesktopDestination.RESOLVE_DOWNLOADS)
+
+/** How far a repair has got, for the end of its row in the sidebar. */
+private fun repairShare(studio: MetadataStudio): String =
+    if (studio.page == StudioPage.WORKING) "${studio.results.size * 100 / maxOf(1, studio.workTotal)}%" else ""
 
 /** Deep enough for any way back anyone takes; the oldest fall off. */
 private const val NAV_HISTORY_LIMIT = 50
@@ -7239,6 +7451,7 @@ internal fun DesktopSettingsScreen(
     onOpenIntegrations: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenStudio: () -> Unit,
+    workspaces: Workspaces,
     files: RefinedFilesState,
     onManageFolders: () -> Unit,
     localSongs: () -> List<Song> = { emptyList() },
@@ -7598,6 +7811,7 @@ internal fun DesktopSettingsScreen(
                 SettingsGroup(DesktopStrings["appearance", "Appearance"], Icons.Rounded.Palette) {
                     val look by DesktopAppearanceSettings.look.collectAsState()
                     SettingsNavigationRow("BRIO Studio", "Now on: ${look.label}. Seven looks for the whole app, each with its own settings", onOpenStudio)
+                    WorkspaceStartSetting(workspaces)
                     PerformanceProfileSetting()
                     val reduceDynamicBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
                     SettingsToggle(

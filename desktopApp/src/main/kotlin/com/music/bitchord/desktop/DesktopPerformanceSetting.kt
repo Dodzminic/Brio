@@ -13,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.desktop.workspace.BrioWorkspace
+import com.music.bitchord.desktop.workspace.Workspaces
 import com.music.bitchord.desktop.refined.SettingsChoice
 
 /** Settings > Appearance > Performance: the three profiles, and what the chosen one does. */
@@ -54,4 +56,18 @@ private fun DesktopPerformanceProfile.detail(): String = when (this) {
         "d_performance_maximum_detail",
         "Sharper covers and movement at your screen's full rate. Uses more memory and graphics",
     ]
+}
+
+/** Which workspace Brio opens in: the one it was closed in, or always the same one. */
+@Composable
+internal fun WorkspaceStartSetting(workspaces: Workspaces) {
+    val title = DesktopStrings["ws_start", "Open Brio in"]
+    val detail = DesktopStrings["ws_start_subtitle", "The workspace you see first. Switch any time from the logo"]
+    if (!settingsRowVisible(title, detail + BrioWorkspace.entries.map { it.label })) return
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Text(title, fontWeight = FontWeight.Medium)
+        Text(detail, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(10.dp))
+        SettingsChoice(listOf(null) + BrioWorkspace.entries, workspaces.startsIn, workspaces::startIn) { it?.label ?: DesktopStrings["ws_start_last", "Last used"] }
+    }
 }

@@ -2,12 +2,19 @@
 
 package com.music.bitchord.desktop.refined
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -41,9 +48,11 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MenuOpen
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,7 +73,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -75,12 +83,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import bitchord.desktopapp.generated.resources.Res
-import bitchord.desktopapp.generated.resources.logo
-import bitchord.desktopapp.generated.resources.studio_mark
-import bitchord.desktopapp.generated.resources.studio_wordmark
-import bitchord.desktopapp.generated.resources.wordmark
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.desktop.DOWNLOADS_KEY
 import com.music.bitchord.desktop.DesktopAccountButton
@@ -100,6 +104,7 @@ import com.music.bitchord.desktop.DesktopWindowButtons
 import com.music.bitchord.desktop.DesktopWindowsCaptionButtons
 import com.music.bitchord.desktop.HISTORY_KEY
 import com.music.bitchord.desktop.LOCAL_MUSIC_KEY
+import com.music.bitchord.desktop.workspace.BrioWorkspace
 import com.music.bitchord.ui.components.LocalCardHoverArt
 import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.ui.components.brioScrollbar
@@ -107,7 +112,6 @@ import com.music.bitchord.ui.components.contextClick
 import com.music.bitchord.ui.icons.BitChordIcons
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
-import org.jetbrains.compose.resources.painterResource
 
 // ── Top bar ─────────────────────────────────────────────────────────────────
 
@@ -133,6 +137,8 @@ internal class RefinedTopBarArgs(
     val sidePanel: DesktopSidePanel?,
     /** Opens the BRIO Studio page of Settings. */
     val onOpenStudio: () -> Unit = {},
+    /** The logo, for a window too narrow to have a sidebar. */
+    val switch: WorkspaceSwitch = WorkspaceSwitch(BrioWorkspace.BRIO) {},
 )
 
 @Composable
@@ -145,6 +151,10 @@ internal fun RefinedTopBar(args: RefinedTopBarArgs) {
                 Box(Modifier.padding(start = 16.dp)) { DesktopWindowButtons() }
             }
             Spacer(Modifier.width(12.dp))
+            if (args.compact) {
+                WorkspaceSwitcher(args.switch, null, emblem = 30.dp)
+                Spacer(Modifier.width(6.dp))
+            }
             BrioIconButton(Icons.AutoMirrored.Rounded.ArrowBack, DesktopStrings["back", "Back"], args.onBack, enabled = args.canGoBack)
             BrioIconButton(Icons.AutoMirrored.Rounded.ArrowForward, DesktopStrings["d_forward", "Forward"], args.onForward, enabled = args.canGoForward)
             Spacer(Modifier.width(12.dp))
@@ -253,6 +263,13 @@ internal class RefinedSidebarArgs(
     val onOpenLocalPlaylist: (DesktopPlaylist) -> Unit,
     val onNewPlaylist: () -> Unit,
     val onOpenSettings: () -> Unit,
+    val switch: WorkspaceSwitch = WorkspaceSwitch(BrioWorkspace.BRIO) {},
+    /** The Studio's own page is showing. */
+    val studioOpen: Boolean = false,
+    val onStudio: () -> Unit = {},
+    val onPlayerStyle: () -> Unit = {},
+    /** What stands at the end of a page's row: how far work there has got. */
+    val valueOf: (DesktopDestination) -> String = { "" },
 )
 
 private class Place(val destination: DesktopDestination, val icon: ImageVector, val label: String, val hideKey: String? = null)
@@ -281,24 +298,44 @@ internal fun RefinedSidebar(args: RefinedSidebarArgs) {
 
     Box(Modifier.width(width).fillMaxHeight()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
-            SidebarHead(size.folded, labels, size::toggle) { args.onDestination(DesktopDestination.LISTEN_NOW) }
-            PlaceList(places, args, size.folded, labels, queued.size)
-            SidebarLine()
-            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!size.folded) {
-                    Text(
-                        DesktopStrings["playlists", "Playlists"],
-                        Modifier.weight(1f).padding(start = 12.dp).graphicsLayer { alpha = labels },
-                        color = tokens.textDim,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                    )
-                } else Spacer(Modifier.width(7.dp))
-                BrioIconButton(Icons.Rounded.Add, DesktopStrings["new_playlist", "New playlist"], args.onNewPlaylist, size = 32.dp)
+            SidebarHead(size.folded, labels, size.width.dp, args.switch, size::toggle)
+            val fade = brioSpec<Float>(BrioMotion.WORKSPACE)
+            val slide = brioSpec<IntOffset>(BrioMotion.WORKSPACE)
+            AnimatedContent(
+                args.switch.current,
+                Modifier.fillMaxWidth().weight(1f),
+                transitionSpec = { fadeIn(fade) + slideInVertically(slide) { it / 60 } togetherWith fadeOut(brioSpecOut(fade)) using null },
+                label = "workspaceSidebar",
+            ) { workspace ->
+                Column(Modifier.fillMaxSize()) {
+                    if (!workspace.listens) {
+                        PlaceList(workspace.places.map { Place(it.destination, it.icon, it.label) }, args, size.folded, labels, queued.size)
+                        return@Column
+                    }
+                    if (workspace == BrioWorkspace.STUDIO) {
+                        SidebarRow(Icons.Rounded.Palette, DesktopStrings["ws_appearances", "Appearances"], args.studioOpen, size.folded, labels, ownFill = true, onClick = args.onStudio)
+                        SidebarRow(Icons.Rounded.Style, DesktopStrings["ws_player_style", "Player style"], false, size.folded, labels, onClick = args.onPlayerStyle)
+                        SidebarLine()
+                    }
+                    PlaceList(places, args, size.folded, labels, queued.size)
+                    SidebarLine()
+                    Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!size.folded) {
+                            Text(
+                                DesktopStrings["playlists", "Playlists"],
+                                Modifier.weight(1f).padding(start = 12.dp).graphicsLayer { alpha = labels },
+                                color = tokens.textDim,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        } else Spacer(Modifier.width(7.dp))
+                        BrioIconButton(Icons.Rounded.Add, DesktopStrings["new_playlist", "New playlist"], args.onNewPlaylist, size = 32.dp)
+                    }
+                    SidebarPlaylists(args, hidden.keys, size.folded, labels, Modifier.weight(1f))
+                }
             }
-            SidebarPlaylists(args, hidden.keys, size.folded, labels, Modifier.weight(1f))
             SidebarLine()
-            if (hidden.isNotEmpty()) RestoreRow(hidden, size.folded, labels)
+            if (hidden.isNotEmpty() && args.switch.current.listens) RestoreRow(hidden, size.folded, labels)
             SidebarRow(Icons.Rounded.Settings, DesktopStrings["settings", "Settings"], args.settingsOpen, size.folded, labels, ownFill = true, onClick = args.onOpenSettings)
             Spacer(Modifier.height(10.dp))
         }
@@ -337,10 +374,11 @@ private fun SidebarEdge(modifier: Modifier, onStart: () -> Unit, onDrag: (from: 
     )
 }
 
+/** What is leaving goes in half the time. */
+private fun brioSpecOut(spec: FiniteAnimationSpec<Float>): FiniteAnimationSpec<Float> = if (spec is TweenSpec) tween(BrioMotion.WORKSPACE / 2, easing = BrioMotion.Move) else spec
+
 @Composable
-private fun SidebarHead(folded: Boolean, labels: Float, onToggle: () -> Unit, onHome: () -> Unit) {
-    // The Studio mark, in the look's own ink; Original and Refined keep Brio's.
-    val studio = LocalBrioTokens.current.let { tokens -> if (tokens.material != null) ColorFilter.tint(tokens.text) else null }
+private fun SidebarHead(folded: Boolean, labels: Float, wide: Dp, switch: WorkspaceSwitch, onToggle: () -> Unit) {
     val titleBar by DesktopTitleBarSetting.enabled.collectAsState()
     DesktopTitleBarDragArea(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
@@ -349,19 +387,16 @@ private fun SidebarHead(folded: Boolean, labels: Float, onToggle: () -> Unit, on
             }
             if (folded) {
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(painterResource(if (studio != null) Res.drawable.studio_mark else Res.drawable.logo), "Brio", Modifier.size(34.dp).brioClick(RoundedCornerShape(9.dp), onClick = onHome), colorFilter = studio)
+                    WorkspaceSwitcher(switch, null)
                     Spacer(Modifier.height(6.dp))
                     BrioIconButton(Icons.Rounded.Menu, DesktopStrings["d_expand_sidebar", "Expand sidebar"], onToggle, size = 34.dp)
                 }
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painterResource(if (studio != null) Res.drawable.studio_wordmark else Res.drawable.wordmark),
-                        "Brio",
-                        Modifier.graphicsLayer { alpha = labels }.brioClick(RoundedCornerShape(9.dp), onClick = onHome).padding(horizontal = 8.dp, vertical = 3.dp).height(if (studio != null) 30.dp else 36.dp),
-                        colorFilter = studio,
-                    )
-                    Spacer(Modifier.weight(1f))
+                    // The room left between the sidebar's own margins and the button that folds it.
+                    Box(Modifier.weight(1f).height(38.dp), Alignment.CenterStart) {
+                        WorkspaceSwitcher(switch, wide - 20.dp - 34.dp, Modifier.graphicsLayer { alpha = labels })
+                    }
                     BrioIconButton(Icons.Rounded.MenuOpen, DesktopStrings["d_collapse_sidebar", "Collapse sidebar"], onToggle, size = 34.dp)
                 }
             }
@@ -407,12 +442,14 @@ private fun PlaceList(places: List<Place>, args: RefinedSidebarArgs, folded: Boo
                 folded,
                 labels,
                 Modifier.onPlaced { rows[place.destination] = it.positionInParent().y to it.size.height.toFloat() },
-                value = if (place.destination == DesktopDestination.DOWNLOADS && queued > 0) "$queued" else "",
+                value = if (place.destination in DOWNLOAD_PLACES && queued > 0) "$queued" else args.valueOf(place.destination),
                 onHide = place.hideKey?.let { key -> { DesktopSidebarVisibility.hide(key, place.label) } },
             ) { args.onDestination(place.destination) }
         }
     }
 }
+
+private val DOWNLOAD_PLACES = setOf(DesktopDestination.DOWNLOADS, DesktopDestination.RESOLVE_DOWNLOADS)
 
 @Composable
 private fun SidebarRow(

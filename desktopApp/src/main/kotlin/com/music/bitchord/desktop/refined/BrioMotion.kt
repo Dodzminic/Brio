@@ -18,11 +18,13 @@ internal object BrioMotion {
     const val PAGE = 260
     const val TAB = 210
     const val MENU_IN = 180
-    const val MENU_OUT = 110
+    const val MENU_OUT = 130
     const val DIALOG = 250
     const val DRAWER = 320
     const val NOTICE = 300
     const val ART = 200
+    const val WORDMARK = 200
+    const val WORKSPACE = 230
 
     /** Answers at once and settles softly: arrivals. */
     val Out = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)

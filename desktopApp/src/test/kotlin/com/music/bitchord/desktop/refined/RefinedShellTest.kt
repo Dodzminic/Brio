@@ -66,6 +66,21 @@ class RefinedShellTest {
         }
     }
 
+    @Test
+    fun `the four wordmarks share one height and leave the folding button its room`() {
+        assertEquals(wordmarkHeight(170.dp), wordmarkHeight(170.dp)!!.coerceIn(23.dp, 30.dp))
+        assertEquals(30.dp, wordmarkHeight(400.dp))
+        assertEquals(null, wordmarkHeight(110.dp))
+        val png = refinedPicture("wordmarks", 760, 420) {
+            Column(Modifier.background(BrioTokens().panel).padding(16.dp)) {
+                for (one in com.music.bitchord.desktop.workspace.BrioWorkspace.entries) Row(Modifier.padding(vertical = 8.dp)) {
+                    for (room in listOf(196.dp, 178.dp, 126.dp, null)) Box(Modifier.padding(end = 24.dp)) { WorkspaceSwitcher(WorkspaceSwitch(one) {}, room) }
+                }
+            }
+        }
+        assertTrue(png.size > 5_000)
+    }
+
     private fun sidebar() = RefinedSidebarArgs(
         DesktopDestination.LIBRARY, true, false,
         listOf(

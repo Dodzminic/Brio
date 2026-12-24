@@ -100,8 +100,8 @@ private fun t(key: String, text: String) = DesktopStrings["md_$key", text]
 private fun name(field: TagField) = t("field_${field.name.lowercase()}", field.label)
 
 /** Good and take-care, readable on dark and light alike; what failed uses the look's own red. */
-private val BrioTokens.good get() = if (light) Color(0xFF1E7A4B) else Color(0xFF7FCFA2)
-private val BrioTokens.care get() = if (light) Color(0xFF8A5A00) else Color(0xFFE6BE72)
+internal val BrioTokens.good get() = if (light) Color(0xFF1E7A4B) else Color(0xFF7FCFA2)
+internal val BrioTokens.care get() = if (light) Color(0xFF8A5A00) else Color(0xFFE6BE72)
 
 /** Where any menu finds the studio; the app fills it in. */
 internal object MetadataStudioHost {
@@ -112,28 +112,32 @@ internal object MetadataStudioHost {
 @Composable
 internal fun MetadataStudioDialog(studio: MetadataStudio) {
     if (!studio.open) return
+    DialogShell({ studio.open = false }, 1240.dp, tall = true, wavesAway = studio.draft.isEmpty && !studio.saving) { close -> StudioBody(studio, close) }
+}
+
+/** The studio in whatever holds it: a window, which has [close], or Brio Metadata's own page. */
+@Composable
+internal fun ColumnScope.StudioBody(studio: MetadataStudio, close: (() -> Unit)?) {
     DisposableEffect(studio) {
         DesktopKeys.dropStudio = studio::dropped
         onDispose { DesktopKeys.dropStudio = null }
     }
-    DialogShell({ studio.open = false }, 1240.dp, tall = true, wavesAway = studio.draft.isEmpty && !studio.saving) { close ->
-        Header(studio, close)
-        Box(Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp)) {
-            DesktopFileDrop({ DesktopKeys.playFiles(it) }) {
-                Crossfade(studio.page, animationSpec = brioSpec(BrioMotion.TAB), label = "studio") { page ->
-                    when (page) {
-                        StudioPage.FILES -> FilesPage(studio)
-                        StudioPage.REPAIR -> RepairPage(studio)
-                        StudioPage.WORKING, StudioPage.RESULTS -> ResultsPage(studio)
-                    }
-                }
+    val pages: @Composable () -> Unit = {
+        Crossfade(studio.page, animationSpec = brioSpec(BrioMotion.TAB), label = "studio") { page ->
+            when (page) {
+                StudioPage.FILES -> FilesPage(studio)
+                StudioPage.REPAIR -> RepairPage(studio)
+                StudioPage.WORKING, StudioPage.RESULTS -> ResultsPage(studio, close != null)
             }
         }
     }
+    Header(studio, close)
+    // A window of its own needs its own place to drop on; the page has the app's.
+    Box(Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp)) { if (close != null) DesktopFileDrop({ DesktopKeys.playFiles(it) }) { pages() } else pages() }
 }
 
 @Composable
-private fun Header(studio: MetadataStudio, close: () -> Unit) {
+private fun Header(studio: MetadataStudio, close: (() -> Unit)?) {
     val tokens = LocalBrioTokens.current
     val scope = rememberCoroutineScope()
     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -143,7 +147,7 @@ private fun Header(studio: MetadataStudio, close: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(
                 when (studio.page) {
-                    StudioPage.FILES -> t("title", "Metadata Studio")
+                    StudioPage.FILES -> if (close == null) t("songs", "Songs") else t("title", "Metadata Studio")
                     StudioPage.REPAIR -> t("repair", "Repair Metadata & Artwork")
                     StudioPage.WORKING -> t("repairing", "Repairing")
                     StudioPage.RESULTS -> if (studio.stopped) t("stopped", "Repair stopped") else t("done", "Repair finished")
@@ -156,6 +160,7 @@ private fun Header(studio: MetadataStudio, close: () -> Unit) {
             BrioDropdown(
                 t("source", "Look in"),
                 listOf(
+                    BrioMenuEntry.Item(t("all_music", "All your music"), BitChordIcons.Library, onClick = studio::showEverything),
                     BrioMenuEntry.Item(DesktopStrings["downloads", "Downloads"], BitChordIcons.Download, onClick = studio::showDownloads),
                     BrioMenuEntry.Item(DesktopStrings["local_music", "Local Music"], BitChordIcons.MusicNote, onClick = studio::showLibrary),
                     BrioMenuEntry.Divider,
@@ -169,7 +174,7 @@ private fun Header(studio: MetadataStudio, close: () -> Unit) {
             )
             BrioIconButton(Icons.Rounded.Refresh, t("rescan", "Read the files again"), studio::rescan, enabled = studio.scanning == null && studio.source != null)
         }
-        BrioIconButton(Icons.Rounded.Close, DesktopStrings["close", "Close"], close)
+        if (close != null) BrioIconButton(Icons.Rounded.Close, DesktopStrings["close", "Close"], close)
     }
 }
 
@@ -191,7 +196,7 @@ private fun FilesPage(studio: MetadataStudio) {
                         studio.scanning != null -> Scanning(studio)
                         studio.files.isEmpty() -> BrioMessage(BitChordIcons.MusicNote, t("nothing", "No music files here"), t("nothing_detail", "Choose another place above, or drop folders on this window."))
                         shown.isEmpty() -> BrioMessage(Icons.Rounded.Check, t("none_match", "Nothing to show"), t("none_match_detail", "No file matches this filter."))
-                        else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
+                        else -> LazyColumn(Modifier.fillMaxSize(), studio.scroll, PaddingValues(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
                             items(shown, { it.path.toString() }, { "file" }) { FileRow(studio, it, roomy = !editor) }
                         }
                     }
@@ -265,7 +270,7 @@ private fun Tick(state: ToggleableState, label: String, onClick: () -> Unit) {
 
 /** A file's own cover; nothing stands in for one that is not in it. */
 @Composable
-private fun FileCover(file: TrackFile, size: Dp) {
+internal fun FileCover(file: TrackFile, size: Dp) {
     val url by produceState<String?>(null, file) {
         value = if (file.wantsArtwork) null else withContext(Dispatchers.IO) { DesktopLocalArtwork.urlFor(file.path, file.size, file.modified) }
     }
@@ -611,7 +616,7 @@ private fun ProposalRow(studio: MetadataStudio, job: Proposal, options: RepairOp
 }
 
 @Composable
-private fun ResultsPage(studio: MetadataStudio) {
+private fun ResultsPage(studio: MetadataStudio, inWindow: Boolean) {
     val tokens = LocalBrioTokens.current
     val results = studio.results
     val working = studio.page == StudioPage.WORKING
@@ -650,7 +655,7 @@ private fun ResultsPage(studio: MetadataStudio) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp), Arrangement.spacedBy(10.dp, Alignment.End), Alignment.CenterVertically) {
             if (working) {
-                Text(t("may_close", "You can close this window; the repair goes on."), Modifier.weight(1f), color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
+                Text(if (inWindow) t("may_close", "You can close this window; the repair goes on.") else t("may_leave", "You can go to any other page; the repair goes on."), Modifier.weight(1f), color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
                 BrioButton(t("stop", "Stop"), studio::stopWork, enabled = !studio.stopped)
             } else {
                 if (counts[Outcome.FAILED]!! > 0) BrioButton(t("again", "Try the failed ones again"), studio::tryFailedAgain, icon = Icons.Rounded.Refresh)

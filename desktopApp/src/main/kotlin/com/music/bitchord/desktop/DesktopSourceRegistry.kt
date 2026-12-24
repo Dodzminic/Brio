@@ -12,6 +12,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -138,6 +139,57 @@ internal object DesktopSourceRegistry {
         DesktopAddonSource.parseTrack(song.videoId) != null -> null
         else -> youTubeMatches(song).firstOrNull()
     }
+
+    /** One source's answer to "which copies have you of this?", for Brio Resolve. */
+    class SourceAnswer(
+        val source: DesktopSourceDescriptor,
+        /** What it holds, the recording asked for and other versions alike; nothing has been opened. */
+        val copies: List<Song>,
+        /** The source itself says its songs may be saved. */
+        val saysDownloads: Boolean,
+        /** Not asked, because the sound quality in Settings leaves it out. */
+        val leftOut: Boolean = false,
+        val silent: Boolean = false,
+    )
+
+    /**
+     * Asks every source that is switched on which copies it has, each heard as it answers. Only names
+     * and lengths come back: no stream is opened, and which copy is the right one is not decided here.
+     */
+    suspend fun whoHas(song: Song, heard: (SourceAnswer) -> Unit) = coroutineScope {
+        val asked = playbackAdapters(null).map { it.config.id }.toSet()
+        adapters().forEach { source ->
+            launch(Dispatchers.IO) {
+                val says = source.config.kind == DesktopSourceKind.ADDON && DesktopAddonSource.allowsDownloads(source.config)
+                if (source.config.id !in asked) return@launch heard(SourceAnswer(source.descriptor, emptyList(), says, leftOut = true))
+                val found = withTimeoutOrNull(SUBSTITUTE_TIMEOUT_MS) { runCatching { candidates(source, song) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() }
+                // The addon's word on downloads is learned with its first answer.
+                val nowSays = source.config.kind == DesktopSourceKind.ADDON && DesktopAddonSource.allowsDownloads(source.config)
+                heard(SourceAnswer(source.descriptor, found.orEmpty(), nowSays, silent = found == null))
+            }
+        }
+    }
+
+    /** What a search turns up, whether or not it is the same recording; a module answers only with what matches. */
+    private suspend fun candidates(source: SourceAdapter, song: Song): List<Song> {
+        val search: (suspend (String) -> Result<List<SearchResult>>)? = when (source.config.kind) {
+            DesktopSourceKind.ADDON -> { query -> DesktopAddonSource.search(source.config, query, WHO_HAS_LIMIT) }
+            DesktopSourceKind.YOUTUBE -> { query -> DesktopSearchClient.search(query, SearchFilter.SONGS) }
+            DesktopSourceKind.JIOSAAVN -> { query -> DesktopJioSaavn.search(query, WHO_HAS_LIMIT) }
+            else -> null
+        }
+        if (search == null) return source.matches(song)
+        val query = DesktopTrackMatcher.queries(song).firstOrNull() ?: return emptyList()
+        return search(query).getOrThrow().mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song }.distinctBy { it.videoId }.take(WHO_HAS_LIMIT)
+    }
+
+    /** What [copy]'s own source says it would send for it now, or null when it would send nothing playable. */
+    suspend fun formatOf(copy: Song, sourceId: String): DesktopStreamFormat? {
+        val source = playbackAdapters(null).firstOrNull { it.config.id == sourceId } ?: return null
+        return source.resolveOwned(copy, null).getOrNull()?.takeIf { playableHere(source, it) }?.format
+    }
+
+    private const val WHO_HAS_LIMIT = 25
 
     /**
      * Whether resolving [song] could ask an addon for it — an addon's own row, or a YouTube row

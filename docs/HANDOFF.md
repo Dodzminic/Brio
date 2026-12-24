@@ -126,6 +126,9 @@ gh auth login
   `LocalBrioTokens` or `LocalDesktopInk`, never fixed white, or it vanishes in Porcelain.
 - **BRIO Metadata Studio** (tags and artwork inside the files, repair for USB and car units) on the same branch, saved locally only, not
   pushed: `docs/brio-metadata-studio-report.md` has the cause, what was checked, and what is next.
+- **BRIO Workspaces** (Brio, Studio, Metadata and Resolve, switched from the logo) on the same branch, saved locally only, not pushed:
+  `docs/brio-workspaces-report.md` has the rules Resolve keeps, what was checked, and what is not. A new page belongs to a
+  `BrioWorkspace`; switching must never touch the player, queue, downloads or repairs.
 - **BRIO Reference** (audiophile features) on the same branch, backed up to the fork, not released: `docs/brio-reference-report.md` has the
   results, limits, what needs hardware and the proposed changelog. ASIO and DoP wait for the owner's decision. Every new sound stage
   goes through `DesktopSoundShaper` and must be named in `DesktopAudioPipeline.processing()`; anything that could get louder goes

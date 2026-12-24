@@ -12,6 +12,8 @@ internal class LatestSearch {
     /** False while exactly [what] is already on its way, as when Enter is held down. */
     fun wants(what: Any): Boolean = job?.isActive != true || asked != what
 
+    fun stop() { job?.cancel(); asked = null }
+
     fun run(scope: CoroutineScope, what: Any, search: suspend CoroutineScope.() -> Unit) {
         job?.cancel()
         asked = what

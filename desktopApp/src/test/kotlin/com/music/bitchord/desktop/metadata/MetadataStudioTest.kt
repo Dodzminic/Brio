@@ -24,7 +24,7 @@ class MetadataStudioTest {
     private val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
     private val told = java.util.concurrent.CopyOnWriteArrayList<RepairResult>()
     private var records = listOf<Song>()
-    private val studio = MetadataStudio(scope, { records }, { emptyList() }, { emptyList() }, { done, edited -> told += done; records = recordsAfter(records, done, edited) }, { MusicCatalogue(it, Fetch { _ -> error("online") }, null, 0) })
+    private val studio = MetadataStudio(scope, { records }, { emptyList() }, { emptyList() }, { done, edited -> told += done; records = recordsAfter(records, done, edited) }, { MusicCatalogue(it, Fetch { _ -> error("online") }, null, 0) }, diary = RepairHistory(null))
 
     @AfterTest
     fun clean() { scope.cancel(); folder.toFile().deleteRecursively() }
