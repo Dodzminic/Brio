@@ -1,6 +1,6 @@
 # BRIO Metadata Studio: where it stands (2026-12-24)
 
-Built on `brio-refined`, saved locally, not pushed and not released.
+Built on `brio-refined`, backed up to the fork, not released.
 
 ## Why the car showed no artwork
 Brio 1.22.10 never wrote tags. Of 81 downloads (71 FLAC, 10 WebM), 70 FLACs had no title, artist,

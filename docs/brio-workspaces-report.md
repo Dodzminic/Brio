@@ -1,6 +1,6 @@
 # BRIO Workspaces: where it stands (2026-12-24)
 
-Built on `brio-refined`, saved locally, not pushed and not released.
+Built on `brio-refined`, backed up to the fork, not released.
 
 ## What was built
 - **The logo is the switcher.** Brio, Brio Studio, Brio Metadata and Brio Resolve open from a list under it. Mouse, arrow keys,
