@@ -52,7 +52,7 @@ Checked on this PC's Realtek output, silently:
 
 - Shared: 705.6 kHz and 2.8 MHz now open at 352.8 kHz. Exclusive: 44.1 and 176.4 kHz open as asked.
 - A DoP stream opens at 176.4 kHz and ran for one second with DSD silence only. DSD128's 352.8 kHz is refused, and so is a missing device.
-- In a separate copy of the app at volume 0: DSD128 and DSD64 play on default settings; Shared to Exclusive in mid-song went from
+- The files inside the 1.22.14 installer play DSD128 on default settings. In a separate copy of the app at volume 0: DSD128 and DSD64 play on default settings; Shared to Exclusive in mid-song went from
   88.2 to 176.4 kHz at the same place; settings, question, pipeline and badge.
 
 ## Remaining limits
