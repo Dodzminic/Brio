@@ -47,6 +47,21 @@ internal object DesktopAudioDevices {
     private val _customBufferMs = MutableStateFlow(customFor(_selected.value))
     val customBufferMs: StateFlow<Int> = _customBufferMs
 
+    private val _dopUpTo = MutableStateFlow(dopFor(_selected.value))
+
+    /** The highest DSD the selected device was set up to take as it is, over DoP; 0 when it was not. */
+    val dopUpTo: StateFlow<Int> = _dopUpTo
+
+    /** Never for the system default, which can become another device at any moment. */
+    private fun dopFor(id: String): Int = settingsFor(id)?.dopUpTo ?: 0
+
+    fun setDopUpTo(times: Int) {
+        if (!DesktopPlatform.isWindows || _selected.value == SYSTEM_DEFAULT) return
+        val wanted = times.takeIf { it in DesktopDsd.DOP_CHOICES } ?: 0
+        save({}) { copy(dopUpTo = wanted.takeIf { it > 0 }) }
+        _dopUpTo.value = wanted
+    }
+
     /** Whether the output is asked for exclusively: by the listener's setting, or by Pure Mode over it. */
     val wantsExclusive: Boolean
         get() = DesktopPlatform.isWindows && (_exclusive.value || DesktopPureMode.active.value)
@@ -112,6 +127,7 @@ internal object DesktopAudioDevices {
         _exclusive.value = exclusiveFor(id)
         _customBufferMs.value = customFor(id)
         _buffer.value = bufferFor(id)
+        _dopUpTo.value = dopFor(id)
         _selected.value = id
     }
 

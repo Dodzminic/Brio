@@ -163,6 +163,9 @@ class DesktopPlaybackEngine internal constructor(
      */
     @Volatile private var nextDeckOpenId: String? = null
 
+    /** Whether that deck is DSD going out as it is, which cannot be blended into. */
+    @Volatile private var nextDeckDop = false
+
     /** Whether a blend is currently running, so a second skip cannot interrupt one at its seam. */
     @Volatile private var blendActive = false
 
@@ -186,7 +189,12 @@ class DesktopPlaybackEngine internal constructor(
          */
         var startUs: Long,
         var replayGain: DesktopVolumeLeveling.Tags? = null,
+        /** How it is being sent, for a DSD file; null for everything else. */
+        val dsdPlan: DesktopDsd.Plan? = null,
     ) {
+        /** Its samples are DSD bits, which nothing between here and the device may touch. */
+        val dop: Boolean get() = decoder.outputFormat.dop
+
         var finished = false
 
         /** Compared with the copy playing and found to be the same recording; see [alignToPlaying]. */
@@ -207,7 +215,7 @@ class DesktopPlaybackEngine internal constructor(
 
         /** The level applied to it in dB, or null when it is left alone. */
         fun levelDb(): Float? {
-            if (DesktopPureMode.active.value) return null
+            if (DesktopPureMode.active.value || dop) return null
             val gain = DesktopVolumeLeveling.gainDb(replayGain, song.videoId)
             return if (trimDb == 0f) gain else (gain ?: 0f) + trimDb
         }
@@ -246,6 +254,8 @@ class DesktopPlaybackEngine internal constructor(
         /** Replaces only the playing deck; a quality upgrade must not discard the prepared next deck. */
         class ReplaceCurrent(val track: Track, val playWhenReady: Boolean) : Command
         class Upcoming(val track: Track) : Command
+        /** [old], opened again for an output that changed; see [replan]. */
+        class Replanned(val old: Track, val track: Track) : Command
         /** A better copy of the incoming track, found after it was opened; see [upgradeIncoming]. */
         class ReplaceUpcoming(val track: Track) : Command
         class SeekTo(val millis: Long) : Command
@@ -391,7 +401,7 @@ class DesktopPlaybackEngine internal constructor(
     }
 
     /** Opens a decoder on [stream], off the audio thread. */
-    private suspend fun openTrack(song: Song, stream: DesktopStream, startAtMs: Long): Result<Track> =
+    private suspend fun openTrack(song: Song, stream: DesktopStream, startAtMs: Long, dopFailed: String? = null): Result<Track> =
         withContext(Dispatchers.IO) {
             val decoder = DesktopAudioDecoder()
             decoder.open(
@@ -403,6 +413,14 @@ class DesktopPlaybackEngine internal constructor(
                 windowed = stream.windowedReads,
                 transport = stream.transport,
                 segment = DesktopCueSheet.segmentOf(song.videoId).takeIf { stream.isLocalFile },
+                dsd = { source ->
+                    DesktopDsd.plan(
+                        source.sampleRateHz ?: 0, source.codec, source.channels, DesktopDsd.pcmRate.value,
+                        DesktopDsd.currentOutput(sink.wantsExclusive, volume, playbackSpeed, dopFailed),
+                    ).also { plan ->
+                        DesktopTrackLog.log("'${song.title}' is ${source.codecLabel}: ${if (plan.dop) "DoP" else "PCM"} at ${plan.sampleRate} Hz${plan.note?.let { " ($it)" } ?: ""}")
+                    }
+                },
             ).map {
                 if (startAtMs > 0) decoder.seek(startAtMs * 1_000)
                 // From here the decoder belongs to its own read-ahead thread: the audio thread only
@@ -418,7 +436,7 @@ class DesktopPlaybackEngine internal constructor(
                 val tags = decoder.replayGainTags ?: stream.takeIf { it.isLocalFile }?.let {
                     runCatching { DesktopVolumeLeveling.measuredTags(java.nio.file.Path.of(it.url), DesktopCueSheet.segmentOf(song.videoId)) }.getOrNull()
                 }
-                Track(song, ahead, stream, startAtMs * 1_000, tags)
+                Track(song, ahead, stream, startAtMs * 1_000, tags, decoder.dsdPlan)
             }.onFailure { decoder.close() }
         }
 
@@ -834,6 +852,8 @@ class DesktopPlaybackEngine internal constructor(
      */
     fun beginSkipMix(nextVideoId: String, fadeSeconds: Int): Boolean {
         if (blendActive || nextDeckOpenId != nextVideoId) return false
+        // DSD can only be cut to, never mixed.
+        if (nextDeckDop || current?.dop == true) return false
         commands += Command.MixNow(fadeSeconds.coerceIn(2, MAX_CROSSFADE_SECONDS * 2))
         return true
     }
@@ -1172,6 +1192,12 @@ class DesktopPlaybackEngine internal constructor(
             Thread.sleep(20)
             return
         }
+        if (replanning === track) {
+            // Being opened again another way: nothing more of this copy may go out.
+            Thread.sleep(5)
+            return
+        }
+        if (mustReplan(track)) return replan(track)
         // Even at 1x the incoming deck can still hold audio converted at the outgoing rate.
         // Empty its FIFO (and any tempo easing) before the first read at the new rate.
         if (track.tempoDrained && track.tempo?.available == 0) {
@@ -1223,6 +1249,7 @@ class DesktopPlaybackEngine internal constructor(
         }
         sink.resume()
         pendingSwap?.let { swap -> if (spliceIfDue(track, swap)) return }
+        if (track.dop) return playDop(track)
 
         val blockStartUs = if (pendingSwap != null) nextUs(track) else 0L
         val block = readCurrent(track)
@@ -1267,6 +1294,79 @@ class DesktopPlaybackEngine internal constructor(
         publishPosition(track)
     }
 
+    /** Plays the next block of DSD as it is: no level, no effect, no mix, no speed. */
+    private fun playDop(track: Track) {
+        val block = track.decoder.readSamples() ?: return finishTrack(track)
+        play(track, block, track.decoder.sampleCount)
+        if (sink.lostMillis > 0) return replan(track, "the device stopped taking it")
+        publishPosition(track)
+    }
+
+    /**
+     * The DSD song being opened again because the way it was sent no longer holds. Audio thread, or
+     * the opening itself once it has failed.
+     */
+    @Volatile private var replanning: Track? = null
+
+    /** Where the listener moved to while that was going on. Audio thread only. */
+    private var replanSeekMs: Long? = null
+
+    /**
+     * Whether [track] is DSD on its way out in a form its output no longer suits: another device or
+     * mode was chosen, or, over DoP, Brio's volume or speed was touched or DoP was turned off.
+     */
+    private fun mustReplan(track: Track): Boolean {
+        val plan = track.dsdPlan ?: return false
+        val device = DesktopAudioDevices.selected.value
+        if (plan.dop) return !DesktopDsd.stillDop(plan, device, sink.wantsExclusive, DesktopAudioDevices.dopUpTo.value, volume, playbackSpeed)
+        return plan.output.device != device || plan.output.exclusive != sink.wantsExclusive
+    }
+
+    /**
+     * Opens [track]'s file again from where it is heard, for the output as it is now. [dopFailed]
+     * says why DoP is not to be tried this time. Opened off the audio thread; the output is let go
+     * first, so a DAC reading DSD is never handed what comes next.
+     */
+    private fun replan(track: Track, dopFailed: String? = null) {
+        if (fadeRemaining > 0 || displaySwitched) {
+            fadeRemaining = 0
+            blendActive = false
+            endBlend()
+        }
+        dropPendingSwap()
+        val positionMs = (playhead.at(sink.framesPlayed()) / 1_000).coerceAtLeast(0L)
+        DesktopTrackLog.log("opening '${track.song.title}' again at ${positionMs}ms for the output as it is now${dopFailed?.let { ": $it" } ?: ""}")
+        replanSeekMs = null
+        replanning = track
+        if (track.dop) sink.flush()
+        if (sink.isOpen) sink.close()
+        scope.launch {
+            withContext(kotlinx.coroutines.NonCancellable) { openTrack(track.song, track.stream, positionMs, dopFailed) }.fold(
+                onSuccess = { commands += Command.Replanned(track, it) },
+                onFailure = { failure ->
+                    if (replanning === track) {
+                        paused = true
+                        _state.update { it.copy(isPlaying = false, error = "Could not play this track: ${failure.message}") }
+                        replanning = null
+                    }
+                },
+            )
+        }
+    }
+
+    /**
+     * Lets a DAC settle on DSD before the music: a moment of DSD silence, which the position does
+     * not count. Without it the first notes are lost, or start with a click, while it switches over.
+     */
+    private fun leadIn(track: Track, positionUs: Long) {
+        if (!track.dop || !sink.format.dop || paused) return
+        val frames = sink.format.sampleRate * DOP_LEAD_IN_MS / 1_000
+        sink.resume()
+        sink.write(FloatArray(frames * sink.format.channels), frames * sink.format.channels)
+        framesWritten += frames
+        playhead.reset(sink.framesPlayed(), positionUs - (framesWritten - sink.framesPlayed()) * 1_000_000L / sink.format.sampleRate, usPerFrame(track))
+    }
+
     /**
      * Hands a block to the sink, first telling [playhead] how it maps onto [track]: at what rate,
      * and how much silence was cut ahead of it. Recorded against the frame it starts on, so it
@@ -1291,11 +1391,13 @@ class DesktopPlaybackEngine internal constructor(
             pause()
             _state.update { it.copy(error = "Lost the audio device. Press play to continue.") }
         }
+        framesWritten += count / sink.format.channels.coerceAtLeast(1)
+        if (count > 0 && _state.value.awaitingAudio) _state.update { it.copy(awaitingAudio = false) }
+        // DSD bits are not levels: the meters rest rather than show something made up.
+        if (sink.format.dop) return
         DesktopSpectrum.feed(samples, count, sink.format.channels, sink.format.sampleRate)
         DesktopVuMeter.feed(samples, count, sink.format.channels)
         DesktopSoundMonitor.feed(samples, count, sink.format.channels, sink.format.sampleRate)
-        framesWritten += count / sink.format.channels.coerceAtLeast(1)
-        if (count > 0 && _state.value.awaitingAudio) _state.update { it.copy(awaitingAudio = false) }
     }
 
     /** The beatmatch stretch [track] is actually rendered at — [DesktopTempoBuffer]'s clamp included. */
@@ -1585,8 +1687,7 @@ class DesktopPlaybackEngine internal constructor(
                 return
             }
             onPlayedOut()
-            val gapless = sink.format.sampleRate == next.decoder.outputFormat.sampleRate &&
-                sink.format.channels == next.decoder.outputFormat.channels
+            val gapless = sink.format.sameLine(next.decoder.outputFormat)
             promoteUpcoming(joined = gapless)
             // Another rate: the last song plays out, then the output opens again at this one's own.
             if (!gapless) reopenAtBoundary = true
@@ -1654,8 +1755,7 @@ class DesktopPlaybackEngine internal constructor(
         resetPlayhead(incoming, handoverUs)
         // A blend still has one final block at the previous rate to write. Switch only after
         // that block and the old endpoint's queued audio have finished on the audio thread.
-        reopenAtBoundary = sink.requestedExclusive &&
-            sink.format.sampleRate != incoming.decoder.outputFormat.sampleRate
+        reopenAtBoundary = sink.requestedExclusive && !sink.format.sameLine(incoming.decoder.outputFormat)
         DesktopTrackLog.log(
             (if (joined) "gapless: " else "transition complete: ") + "'${incoming.song.title}' resumes at " +
                 "${"%.1f".format(handoverUs / 1_000_000.0)}s " +
@@ -1763,10 +1863,19 @@ class DesktopPlaybackEngine internal constructor(
         while (true) {
             when (val command = commands.poll() ?: return) {
                 is Command.Start -> startTrack(command.track, command.playWhenReady)
+                is Command.Replanned -> {
+                    // Skipped past, or replanned again, while it was opening: nobody's any more.
+                    if (current === command.old && replanning === command.old) {
+                        replanning = null
+                        startTrack(command.track, playWhenReady = !paused)
+                        replanSeekMs?.let(::performSeek)
+                    } else command.track.decoder.close()
+                }
                 is Command.ReplaceCurrent -> replaceCurrent(command.track, command.playWhenReady)
                 is Command.Upcoming -> {
                     upcoming?.decoder?.close()
                     upcoming = command.track
+                    nextDeckDop = command.track.dop
                     nextDeckOpenId = command.track.song.videoId
                 }
                 is Command.ReplaceUpcoming -> {
@@ -1778,6 +1887,7 @@ class DesktopPlaybackEngine internal constructor(
                         )
                         upcoming?.decoder?.close()
                         upcoming = track
+                        nextDeckDop = track.dop
                         settleIncomingSearch(track.song)
                     } else {
                         // The blend began while it was opening: it is heard on the playing deck instead.
@@ -1826,6 +1936,13 @@ class DesktopPlaybackEngine internal constructor(
         val outgoing = current ?: return
         val incoming = upcoming ?: return
         if (fadeRemaining > 0) return
+        if (outgoing.dop || incoming.dop) {
+            // Became DSD since it was asked: cut to it instead, or the skip would do nothing.
+            sink.flush()
+            promoteUpcoming()
+            reopenAtBoundary = true
+            return
+        }
         val positionMs = _state.value.positionMs
         val remainingOutMs = (outgoing.decoder.durationUs ?: 0L).let { if (it > 0) it / 1_000 - positionMs else Long.MAX_VALUE }
         val remainingInMs = incoming.decoder.durationUs?.let { it / 1_000 } ?: Long.MAX_VALUE
@@ -1911,6 +2028,7 @@ class DesktopPlaybackEngine internal constructor(
         // Exclusive output is never fed a converted copy; there the device itself changes rate.
         val sameOutput = sink.isOpen &&
             sink.isUsingSelection(DesktopAudioDevices.selected.value) &&
+            sink.format.dop == decoded.dop &&
             (sink.format.sampleRate == decoded.sampleRate || !sink.requestedExclusive) &&
             sink.format.channels == decoded.channels
         // Unasked, it never costs a gap: it waits for the output, or for a beatmatch to ease out.
@@ -1992,14 +2110,19 @@ class DesktopPlaybackEngine internal constructor(
         val output = if (
             !sink.isOpen ||
             !sink.isUsingSelection(DesktopAudioDevices.selected.value) ||
-            sink.format.sampleRate != decoded.sampleRate ||
-            sink.format.channels != decoded.channels
+            !sink.format.sameLine(decoded)
         ) {
             sink.open(decoded.copy(bytesPerSample = precisionBytes(), isFloat = preferFloat))
         } else {
             Result.success(sink.format)
         }
         output.onFailure { failure ->
+            if (track.dop) {
+                paused = !playWhenReady
+                resetPlayhead(track, track.startUs)
+                publishTrack(track, isPlaying = playWhenReady)
+                return replan(track, failure.message ?: "the device refused it")
+            }
             paused = true
             DesktopTrackLog.log("audio output failed: ${failure.message}")
             _state.update { it.copy(isPlaying = false, error = "No audio output: ${failure.message}") }
@@ -2018,6 +2141,7 @@ class DesktopPlaybackEngine internal constructor(
         incomingFilter.configure(sink.format.channels, sink.format.sampleRate)
         resetPlayhead(track, track.startUs)
         paused = !playWhenReady
+        leadIn(track, track.startUs)
         publishTrack(track, isPlaying = playWhenReady)
     }
 
@@ -2045,8 +2169,10 @@ class DesktopPlaybackEngine internal constructor(
                 // A reopened line counts frames from zero again, so the clock has to be rebased
                 // onto wherever the track had got to.
                 resetPlayhead(track, positionUs)
+                leadIn(track, positionUs)
             }
             .onFailure { failure ->
+                if (track.dop) return@onFailure replan(track, failure.message ?: "the device refused it")
                 if (!sink.isOpen) pause()
                 _state.update { it.copy(error = "No audio output: ${failure.message}") }
             }
@@ -2095,6 +2221,12 @@ class DesktopPlaybackEngine internal constructor(
             startTrack(swap, playWhenReady = !paused)
         }
         val track = current ?: return
+        if (replanning === track) {
+            // The copy being opened takes it: this one is not heard again.
+            replanSeekMs = millis
+            _state.update { it.copy(positionMs = millis, positionSampledAtNanos = System.nanoTime(), seeks = it.seeks + 1) }
+            return
+        }
         val landed = track.decoder.seek(millis * 1_000)
         // TEMP seek diagnostics.
         DesktopTrackLog.log("seek performed: ${millis}ms on '${track.song.title}' ${if (landed) "ok" else "FAILED"}")
@@ -2114,6 +2246,7 @@ class DesktopPlaybackEngine internal constructor(
         equalizerIncoming.reset()
         silence?.reset()
         resetPlayhead(track, millis * 1_000)
+        leadIn(track, millis * 1_000)
         // Cleared by [play] once the first of the new position's audio is on its way out.
         _state.update {
             it.copy(
@@ -2256,6 +2389,11 @@ class DesktopPlaybackEngine internal constructor(
             return
         }
         if (fadeRemaining > 0) return
+        if (track.dop || incoming.dop) {
+            // DSD plays to its end and the next song follows: there is no mix to announce.
+            if (_state.value.transitionWindow != null) _state.update { it.copy(transitionWindow = null) }
+            return
+        }
         val duration = (track.decoder.durationUs ?: return) / 1_000
         if (duration <= 0) return
 
@@ -2519,7 +2657,8 @@ class DesktopPlaybackEngine internal constructor(
         val out = sink.format
         val device = sink.deviceFormat
         val direct = device?.takeIf { it.exclusive }
-        val shape = if (pure) SoundShape.NONE else soundShape
+        val dop = track?.dop == true
+        val shape = if (pure || dop) SoundShape.NONE else soundShape
         // What FFmpeg actually found in the stream wins over what its URL said: a YouTube stream's
         // URL only names the container ("webm"), not the Opus inside it.
         val advertised = track?.stream?.format
@@ -2562,9 +2701,11 @@ class DesktopPlaybackEngine internal constructor(
             impulseResponse = shape.impulse?.name,
             pureMode = pure,
             exclusiveRefusal = sink.exclusiveRefusal.takeIf { sink.isOpen },
-            skipSilence = skipSilenceEnabled && !pure,
+            dop = dop,
+            dsdNote = track?.dsdPlan?.note,
+            skipSilence = skipSilenceEnabled && !pure && !dop,
             // As the processor itself decides: Atmos streams are never widened.
-            spatialAudio = spatialEnabled && !pure && track?.stream?.isDolbyAtmos != true,
+            spatialAudio = spatialEnabled && !pure && !dop && track?.stream?.isDolbyAtmos != true,
             levelingDb = track?.levelDb(),
             appVolume = volume,
         )
@@ -2611,6 +2752,8 @@ class DesktopPlaybackEngine internal constructor(
         private val KEEP_UP_MS = DesktopDecodeAhead.AHEAD_SECONDS * 1_000L
         /** How long the output may fail to play before playback pauses and says so. */
         private const val DEVICE_LOST_PAUSE_MS = 3_000L
+        /** DSD silence ahead of a DSD song; DACs mute for about this long while they change over. */
+        private const val DOP_LEAD_IN_MS = 200
 
         /** Enough of a measurement on the incoming track to cue into it. */
         val MEASURED_ENOUGH_TO_ENTER_ON = setOf(

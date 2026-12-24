@@ -43,8 +43,9 @@ Everything new is off, or set to what Brio did before, until someone changes it.
 | FLAC, ALAC, WAV, WavPack, MP3, AAC, DSF | Decoded in tests with generated files |
 | AIFF, AIFC | Length and quality are read in tests; playing one was not checked |
 | Monkey's Audio, DFF | The decoder is present; no file was available to try |
-| DSD (DSF, DFF) | Converted to PCM, and says so. Never called native |
-| DoP, native DSD | **Deferred.** Windows cannot say whether a DAC takes DoP, and one that does not plays loud noise |
+| DSD (DSF, DFF) | Converted to PCM unless DoP is turned on, and says so. Never called native |
+| DoP | Built later, off by default, not verified with a DAC: `docs/brio-dsd-report.md` |
+| Native DSD | Not built: `docs/brio-asio-report.md` |
 | SACD ISO | **Unsupported.** FFmpeg has no reader |
 | WASAPI Shared, WASAPI Exclusive | Working. Realtek here reports 16 and 24-bit from 44.1 to 192 kHz |
 | ASIO | **Deferred.** Needs Steinberg's SDK and its licence, and a real driver to test with |

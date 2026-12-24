@@ -450,6 +450,10 @@ UINT32 g_audio_bytes_per_sample = 0;
 bool g_audio_float = false;
 bool g_want_exclusive = false;
 bool g_audio_exclusive = false;
+// DSD over PCM: the samples are DSD bits, for the one device the listener set up for it. Never
+// another device, never the shared mixer, never scaled; see [brio::write_dop].
+bool g_dop = false;
+bool g_dop_odd = false;
 // The buffer length asked for, in ms; 0 leaves it to Brio's own values.
 int g_buffer_ms = 0;
 constexpr int kExclusiveBufferMs = 100;
@@ -620,6 +624,7 @@ void release_client_locked() {
 void release_audio_locked() {
     release_client_locked();
     g_want_exclusive = false;
+    g_dop = false;
     g_audio_rate = 0;
     g_audio_channels = 0;
     g_audio_bytes_per_sample = 0;
@@ -829,7 +834,7 @@ bool initialize_exclusive_locked(IMMDevice* device) {
     }
     WAVEFORMATEXTENSIBLE wave{};
     HRESULT answer = S_FALSE;
-    const bool supported = brio::choose_pcm(g_audio_float, [&](brio::Pcm pcm) {
+    const auto accept = [&](brio::Pcm pcm) {
         const HRESULT status = exclusive_supports(g_audio_client, g_audio_rate, pcm, wave);
         if (status == S_OK) {
             g_wire = pcm;
@@ -838,7 +843,8 @@ bool initialize_exclusive_locked(IMMDevice* device) {
         // "In use" or "not allowed" says more than the plain "no" the other formats may get.
         if (refusal_for(status) != REFUSED_FORMAT) answer = status;
         return false;
-    });
+    };
+    const bool supported = g_dop ? brio::choose_dop(accept) : brio::choose_pcm(g_audio_float, accept);
     if (!supported) {
         g_exclusive_refusal = refusal_for(answer);
         return false;
@@ -923,6 +929,11 @@ bool start_format_locked(IMMDevice* device, bool exclusive) {
 }
 
 bool start_client_locked(IMMDevice* device) {
+    if (g_dop && endpoint_id(device) != g_audio_wanted) {
+        g_exclusive_refusal = REFUSED_OTHER;
+        g_audio_error = L"The device set up for DSD is not there";
+        return false;
+    }
     if (g_want_exclusive) {
         if (start_format_locked(device, true)) {
             g_exclusive_refusal = REFUSED_NONE;
@@ -931,6 +942,10 @@ bool start_client_locked(IMMDevice* device) {
         if (g_exclusive_refusal == REFUSED_NONE) g_exclusive_refusal = REFUSED_OTHER;
         // An IAudioClient cannot be initialized twice, even after a failed attempt.
         release_client_locked();
+    }
+    if (g_dop) {
+        if (g_audio_error.empty()) g_audio_error = L"The device did not take DSD over PCM";
+        return false;
     }
     return start_format_locked(device, false);
 }
@@ -999,7 +1014,7 @@ void stream_died_locked(std::unique_lock<std::mutex>& guard, int& deaths) {
     }
 }
 
-int open_audio(const std::wstring& wanted, int sample_rate, int channels, int bytes_per_sample, bool floating, bool exclusive, int buffer_ms) {
+int open_audio(const std::wstring& wanted, int sample_rate, int channels, int bytes_per_sample, bool floating, bool exclusive, int buffer_ms, bool dop) {
     std::lock_guard<std::mutex> guard(g_audio_mutex);
     release_audio_locked();
     g_audio_error.clear();
@@ -1020,7 +1035,8 @@ int open_audio(const std::wstring& wanted, int sample_rate, int channels, int by
     g_audio_channels = static_cast<UINT32>(channels);
     g_audio_bytes_per_sample = static_cast<UINT32>(bytes_per_sample);
     g_audio_float = floating;
-    g_want_exclusive = exclusive;
+    g_want_exclusive = exclusive || dop;
+    g_dop = dop;
     g_exclusive_refusal = REFUSED_NONE;
     g_buffer_ms = std::clamp(buffer_ms, 0, 1000);
     g_audio_started = true;
@@ -1093,6 +1109,12 @@ int write_audio(const float* samples, int sample_count, float gain) {
                     return -1;
                 }
                 g_exclusive_refusal = REFUSED_STALLED;
+                if (g_dop) {
+                    // There is no other way to send DSD: let go of the device and say it is lost.
+                    release_client_locked();
+                    mark_audio_lost();
+                    return -1;
+                }
                 g_want_exclusive = false;
                 g_audio_rebuild = true;
                 g_audio_reroute = true;
@@ -1117,7 +1139,9 @@ int write_audio(const float* samples, int sample_count, float gain) {
         }
         const size_t first = static_cast<size_t>(frame_at) * g_audio_channels;
         const size_t values = static_cast<size_t>(frames) * g_audio_channels;
-        if (g_wire.floating) {
+        if (g_dop) {
+            brio::write_dop(target, samples + first, frames, gain != 1.0f, g_wire, g_dop_odd);
+        } else if (g_wire.floating) {
             auto* output = reinterpret_cast<float*>(target);
             for (size_t index = 0; index < values; ++index) {
                 output[index] = std::clamp(samples[first + index] * gain, -1.0f, 1.0f);
@@ -1328,7 +1352,8 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeOpen(
     jint bytes_per_sample,
     jboolean floating,
     jboolean exclusive,
-    jint buffer_ms) {
+    jint buffer_ms,
+    jboolean dop) {
     if (g_vm == nullptr) env->GetJavaVM(&g_vm);
     const jchar* chars = env->GetStringChars(device, nullptr);
     const jsize length = env->GetStringLength(device);
@@ -1341,7 +1366,8 @@ Java_com_music_bitchord_desktop_DesktopWindowsAudio_nativeOpen(
         static_cast<int>(bytes_per_sample),
         floating == JNI_TRUE,
         exclusive == JNI_TRUE,
-        static_cast<int>(buffer_ms)));
+        static_cast<int>(buffer_ms),
+        dop == JNI_TRUE));
 }
 
 JNIEXPORT jobjectArray JNICALL

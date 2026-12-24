@@ -24,7 +24,7 @@ class DesktopFormatsTest {
     @AfterTest
     fun cleanUp() {
         folder.toFile().deleteRecursively()
-        DesktopDsd.pcmRate.value = DesktopDsd.PcmRate.FULL
+        DesktopDsd.pcmRate.value = DesktopDsd.PcmRate.AUTOMATIC
     }
 
     private fun decode(file: Path, segment: DesktopCueSheet.Segment? = null, seekUs: Long = 0): Pair<DesktopAudioDecoder, FloatArray> {
@@ -173,7 +173,7 @@ class DesktopFormatsTest {
         assertEquals("DSD64" to 2_822_400, song.localFormat to song.localSampleRateHz)
 
         for ((limit, expected) in listOf(
-            DesktopDsd.PcmRate.FULL to 352_800, DesktopDsd.PcmRate.HZ_176 to 176_400, DesktopDsd.PcmRate.HZ_88 to 88_200,
+            DesktopDsd.PcmRate.AUTOMATIC to 176_400, DesktopDsd.PcmRate.FULL to 352_800, DesktopDsd.PcmRate.HZ_176 to 176_400, DesktopDsd.PcmRate.HZ_88 to 88_200,
         )) {
             DesktopDsd.pcmRate.value = limit
             val (decoder, samples) = decode(file)

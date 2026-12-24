@@ -29,8 +29,10 @@ internal data class OutputDeviceSettings(
     val exclusive: Boolean? = null,
     val buffer: OutputBuffer? = null,
     val customMs: Int? = null,
+    /** The highest DSD the listener says this DAC takes over DoP: 64, 128 or 256. Only ever set for a device by name. */
+    val dopUpTo: Int? = null,
 ) {
-    val isEmpty: Boolean get() = exclusive == null && buffer == null && customMs == null
+    val isEmpty: Boolean get() = exclusive == null && buffer == null && customMs == null && dopUpTo == null
 
     companion object {
         const val MIN_MS = 20
@@ -40,10 +42,10 @@ internal data class OutputDeviceSettings(
         /** Devices come and go; the oldest are dropped past this many. */
         const val MAX_DEVICES = 40
 
-        /** One device a line: its id, then the three settings, blank where not set. */
+        /** One device a line: its id, then the four settings, blank where not set. */
         fun encode(all: Map<String, OutputDeviceSettings>): String =
             all.entries.filterNot { it.value.isEmpty }.toList().takeLast(MAX_DEVICES).joinToString("\n") { (id, s) ->
-                listOf(id, s.exclusive?.toString().orEmpty(), s.buffer?.name.orEmpty(), s.customMs?.toString().orEmpty())
+                listOf(id, s.exclusive?.toString().orEmpty(), s.buffer?.name.orEmpty(), s.customMs?.toString().orEmpty(), s.dopUpTo?.toString().orEmpty())
                     .joinToString("\t")
             }
 
@@ -54,6 +56,8 @@ internal data class OutputDeviceSettings(
                 parts.getOrNull(1)?.toBooleanStrictOrNull(),
                 parts.getOrNull(2)?.let { name -> OutputBuffer.entries.firstOrNull { it.name == name } },
                 parts.getOrNull(3)?.toIntOrNull()?.coerceIn(MIN_MS, MAX_MS),
+                // Anything but a choice Brio offers is off: a wrong one is noise in the speakers.
+                parts.getOrNull(4)?.toIntOrNull()?.takeIf { it > 0 && it in DesktopDsd.DOP_CHOICES },
             ).also { if (it.isEmpty) return@mapNotNull null }
         }.toMap(LinkedHashMap())
     }

@@ -102,9 +102,18 @@ internal open class DesktopAudioSink {
         joinOffset = null
         val selectedDevice = DesktopAudioDevices.selected.value
         requestedExclusive = wantsExclusive
+        if (requested.dop) check(DesktopPlatform.isWindows && requestedExclusive) { "DSD over PCM needs WASAPI Exclusive" }
         openedBufferMs = wantedBufferMs
         if (DesktopPlatform.isWindows) {
-            val native = DesktopWindowsAudio.open(selectedDevice, requested, requestedExclusive, openedBufferMs)
+            // Windows refuses to open at all above a certain rate, so a file past it is stepped down
+            // to one it takes. A DSD stream has only the one rate: it opens as it is or not at all.
+            var taken = requested
+            var native = DesktopWindowsAudio.open(selectedDevice, taken, requestedExclusive, openedBufferMs)
+            while (native.isFailure && !requested.dop && taken.sampleRate > HIGHEST_COMMON_HZ && taken.sampleRate % 2 == 0) {
+                DesktopTrackLog.log("the output did not open at ${taken.sampleRate} Hz; trying half: ${native.exceptionOrNull()?.message}")
+                taken = taken.copy(sampleRate = taken.sampleRate / 2)
+                native = DesktopWindowsAudio.open(selectedDevice, taken, requestedExclusive, openedBufferMs)
+            }
             if (native.isSuccess) {
                 val previous = line
                 line = null
@@ -114,16 +123,21 @@ internal open class DesktopAudioSink {
                 // Windows default changes or a chosen device is unplugged.
                 openedOn = null
                 openedForSelection = selectedDevice
-                format = requested
+                format = taken
                 diagnosticBlocks = 0
                 closeLine(previous)
                 DesktopTrackLog.log(
                     "audio output opened: ${deviceName ?: "Windows system default"} · " +
-                        "${requested.sampleRate} Hz · ${requested.channels} ch · ${outputApi(deviceFormat)}" +
+                        "${taken.sampleRate} Hz · ${taken.channels} ch · ${outputApi(deviceFormat)}" + (if (taken.dop) " · DoP" else "") +
                         (exclusiveRefusal?.let { " (${it.reason})" } ?: "") +
                         (if (openedBufferMs > 0) " · buffer $openedBufferMs ms asked" else ""),
                 )
-                return@runCatching requested
+                return@runCatching taken
+            }
+            if (requested.dop) {
+                windowsOutput = false
+                windowsBufferBytes = 0
+                error(DesktopWindowsAudio.exclusiveRefusal()?.reason ?: native.exceptionOrNull()?.message ?: "the device refused it")
             }
             DesktopTrackLog.log("WASAPI output unavailable; trying Java Sound: ${native.exceptionOrNull()?.message}")
         }
@@ -134,8 +148,11 @@ internal open class DesktopAudioSink {
             windowsBufferBytes = 0
         }
         val ladder = buildList {
-            add(requested)
-            if (requested.isFloat) add(requested.copy(bytesPerSample = 2, isFloat = false))
+            // Java Sound says yes to rates no line of its own opens at, so it is not asked for them.
+            if (requested.sampleRate <= HIGHEST_COMMON_HZ) {
+                add(requested)
+                if (requested.isFloat) add(requested.copy(bytesPerSample = 2, isFloat = false))
+            }
             // A device that will not take the source's own rate is rare, but a 44.1k-only or
             // 48k-only card does exist and silence is not the right answer for it.
             for (rate in intArrayOf(48_000, 44_100)) {
@@ -225,6 +242,7 @@ internal open class DesktopAudioSink {
 
     /** Writes [count] interleaved samples, blocking until the device takes them. */
     fun write(samples: FloatArray, count: Int): Int {
+        if (format.dop) return writeRaw(samples, count)
         val channels = format.channels
         if (lastFrame.size != channels) lastFrame = FloatArray(channels)
         if (joinPending && count >= channels) {
@@ -317,7 +335,7 @@ internal open class DesktopAudioSink {
     }
 
     /** How long the output has had nowhere to play, in ms; 0 while it is working. */
-    val lostMillis: Long get() = if (windowsOutput) DesktopWindowsAudio.lostMillis() else 0L
+    open val lostMillis: Long get() = if (windowsOutput) DesktopWindowsAudio.lostMillis() else 0L
 
     /** Frames the device has actually rendered — the honest playback position. */
     open fun framesPlayed(): Long =
@@ -362,7 +380,8 @@ internal open class DesktopAudioSink {
                 DesktopDeclick.frames(DesktopDeclick.MAX_PAD_MS, format.sampleRate),
             )
             val ramp = DesktopDeclick.frames(DesktopDeclick.JOIN_MS, format.sampleRate)
-            val tail = DesktopDeclick.tail(lastFrame, format.channels, ramp, pad)
+            // DSD has no ramp to zero: the native side turns plain zeros into DSD silence.
+            val tail = if (format.dop) FloatArray(pad * format.channels) else DesktopDeclick.tail(lastFrame, format.channels, ramp, pad)
             writeRaw(tail, tail.size)
             lastFrame.fill(0f)
         }
@@ -371,7 +390,7 @@ internal open class DesktopAudioSink {
         if (windowsOutput) DesktopWindowsAudio.drain() else runCatching { line?.drain() }
     }
 
-    fun close() {
+    open fun close() {
         if (windowsOutput) {
             DesktopWindowsAudio.close()
             windowsOutput = false
@@ -404,6 +423,8 @@ internal open class DesktopAudioSink {
     private companion object {
         const val DIAGNOSTIC_BLOCK_LIMIT = 50
         const val AUDIBLE_SIGNAL_FLOOR = 0.001f
+        /** Every output Brio has met opens up to here; past it a refusal may be about the rate. */
+        const val HIGHEST_COMMON_HZ = 192_000
     }
 }
 

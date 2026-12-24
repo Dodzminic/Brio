@@ -103,7 +103,8 @@ internal fun DesktopDeviceInfoPage(onDismiss: () -> Unit) {
             }
 
             InfoCard("Cannot be known from here", null) {
-                InfoRow("DSD input (native or DoP)", "Unverified. Brio converts DSD to PCM")
+                val dop by DesktopAudioDevices.dopUpTo.collectAsState()
+                InfoRow("DSD input (DoP)", if (dop > 0) "Unverified. You turned it on up to DSD$dop" else "Unverified. Brio converts DSD to PCM")
                 InfoRow("Processing inside the device", UNKNOWN)
                 InfoRow("DAC chip", UNKNOWN)
             }

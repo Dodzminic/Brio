@@ -392,7 +392,7 @@ internal fun AudioQualityIndicator(
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
                     )
                 } else {
-                    WaitingFor(held[0]) {
+                    QualityNote(held[0]) {
                         QualitySpinner(iconHeight * 0.8f, prefs.still, onScreen, ring, held[0], rising = upgrading)
                     }
                 }
@@ -413,7 +413,7 @@ private fun Modifier.wholeOrNothing(on: Boolean): Modifier = if (!on) this else 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WaitingFor(reason: String, content: @Composable () -> Unit) {
+internal fun QualityNote(reason: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         // Not PlainTooltip, for the reason QueueAddAllButton gives.
@@ -428,6 +428,7 @@ private fun WaitingFor(reason: String, content: @Composable () -> Unit) {
             }
         },
         state = rememberTooltipState(),
+        modifier = modifier,
         focusable = false,
         content = content,
     )

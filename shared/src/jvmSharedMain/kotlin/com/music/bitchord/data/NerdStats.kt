@@ -289,6 +289,9 @@ object NerdStats {
     /** Null leaves the badge blank for such a stream. */
     val fallback = MutableStateFlow<Fallback?>(null)
 
+    /** What the playing stream leaves as, where a host can say: the badge names only the source. */
+    val output = MutableStateFlow<String?>(null)
+
     fun onLosslessRaceStart(videoId: String) {
         // Upgrade lookups also run for read-ahead items, so two loader threads
         // can arrive here together. Assigning `value += videoId` is a

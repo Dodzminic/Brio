@@ -69,7 +69,12 @@ internal data class DesktopPcmFormat(
     val channels: Int,
     val bytesPerSample: Int,
     val isFloat: Boolean = false,
+    /** The samples are DSD bits in DoP frames, not sound: nothing may scale, mix or resample them. */
+    val dop: Boolean = false,
 ) {
+    /** Whether audio in [other] can follow on the same open output. */
+    fun sameLine(other: DesktopPcmFormat) = sampleRate == other.sampleRate && channels == other.channels && dop == other.dop
+
     val frameBytes: Int get() = channels * bytesPerSample
 
     /** Bytes per second, which is what turns a buffer length into a duration. */
@@ -131,6 +136,13 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
     var measuredFormat: DesktopStreamFormat? = null
         private set
 
+    /** How this file's DSD is being sent, when it is DSD and the caller had a say. */
+    var dsdPlan: DesktopDsd.Plan? = null
+        private set
+
+    /** Packs the file's own DSD bits when they go out as they are; see [readDop]. */
+    private var dop: DesktopDopFrames? = null
+
     /** Opens [url] and prepares to decode it as [requested]. */
     fun open(
         url: String,
@@ -147,6 +159,8 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         segment: DesktopCueSheet.Segment? = null,
         /** Whether [requested]'s rate must be met. The player wants the file's own; an analyser has one it was made for. */
         fixedRate: Boolean = false,
+        /** Decides how a DSD file is sent, from its measured format. Without it, it becomes PCM at the rate set. */
+        dsd: ((DesktopStreamFormat) -> DesktopDsd.Plan)? = null,
     ): Result<Unit> = runCatching {
         av_log_set_level(AV_LOG_ERROR)
         ensureNetwork()
@@ -218,10 +232,18 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
 
         measuredFormat = measure(decoder.name()?.string, context, opened)
         val rate = context.sample_rate()
+        val isDsd = !fixedRate && DesktopDsd.isDsd(measuredFormat?.codec)
+        dsdPlan = if (isDsd) measuredFormat?.let { dsd?.invoke(it) } else null
         outputFormat = requested.copy(
-            sampleRate = if (fixedRate) requested.sampleRate else if (DesktopDsd.isDsd(measuredFormat?.codec)) DesktopDsd.pcmRateFor(rate, DesktopDsd.pcmRate.value) else rate,
+            sampleRate = when {
+                fixedRate -> requested.sampleRate
+                isDsd -> dsdPlan?.sampleRate ?: DesktopDsd.pcmRateFor(rate, DesktopDsd.pcmRate.value)
+                else -> rate
+            },
+            dop = dsdPlan?.dop == true,
         )
-        resampler = buildResampler(context, outputFormat)
+        if (outputFormat.dop) dop = DesktopDopFrames(measuredFormat?.codec.orEmpty(), outputFormat.channels)
+        else resampler = buildResampler(context, outputFormat)
         packet = av_packet_alloc()
         frame = av_frame_alloc()
         drained = false
@@ -416,8 +438,14 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
     /** The next block as interleaved floats, or null at the end of the stream. */
     override fun readSamples(): FloatArray? {
         if (windowLeft <= 0L) return null
-        val block = read() ?: return null
         val channels = outputFormat.channels
+        dop?.let { frames ->
+            val packed = readDop(frames) ?: return null
+            sampleCount = minOf(frames.count.toLong(), windowLeft.coerceAtMost(Int.MAX_VALUE.toLong()) * channels).toInt()
+            if (windowFrames != Long.MAX_VALUE) windowLeft -= sampleCount / channels
+            return packed
+        }
+        val block = read() ?: return null
         val count = minOf(block.size / 4L, windowLeft.coerceAtMost(Int.MAX_VALUE.toLong()) * channels).toInt()
         if (windowFrames != Long.MAX_VALUE) windowLeft -= count / channels
         if (samples.size < count) samples = FloatArray(count)
@@ -432,6 +460,34 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         }
         sampleCount = count
         return samples
+    }
+
+    /** The next packet of the file's own DSD bits, undecoded, or null at the end. */
+    private fun readDop(frames: DesktopDopFrames): FloatArray? {
+        val container = format ?: return null
+        val pkt = packet ?: return null
+        while (av_read_frame(container, pkt) >= 0) {
+            val mine = pkt.stream_index() == streamIndex
+            val bytes = if (mine) ByteArray(pkt.size()).also { pkt.data().get(it) } else null
+            val stamp = pkt.pts().takeIf { it != AV_NOPTS_VALUE } ?: pkt.dts()
+            av_packet_unref(pkt)
+            if (bytes == null) continue
+            var skip = 0L
+            val trimTo = trimBeforeUs
+            if (stamp != AV_NOPTS_VALUE) positionUs = (stamp * streamTimeBase * 1_000_000L).toLong() - streamStartUs
+            if (trimTo != null) {
+                // Two bytes a side make one frame. Without a time to trim by, it plays from where the seek landed.
+                if (stamp == AV_NOPTS_VALUE || trimTo - positionUs > MAX_SEEK_TRIM_US) trimBeforeUs = null
+                else {
+                    skip = (((trimTo - positionUs) * outputFormat.sampleRate + 500_000L) / 1_000_000L).coerceAtLeast(0L) * 2
+                    if (skip < bytes.size / outputFormat.channels) trimBeforeUs = null
+                }
+            }
+            if (skip >= bytes.size / outputFormat.channels) continue
+            val packed = frames.pack(bytes, skip.toInt())
+            if (frames.count > 0) return packed
+        }
+        return null
     }
 
     /** How much of the array [readSamples] returned is actually this block. */
@@ -541,10 +597,11 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         val target = ((inFile + streamStartUs) / 1_000_000.0 / streamTimeBase).toLong()
         if (av_seek_frame(container, streamIndex, target, AVSEEK_FLAG_BACKWARD) < 0) return false
         avcodec_flush_buffers(context)
+        dop?.reset()
         drained = false
         flushed = false
         // Rebuilt rather than emptied: it holds samples from before the seek.
-        if (context.sample_rate() != outputFormat.sampleRate) {
+        if (dop == null && context.sample_rate() != outputFormat.sampleRate) {
             resampler?.let { swr_free(it) }
             resampler = buildResampler(context, outputFormat)
         }
@@ -572,6 +629,7 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         outputPlanes = null
         outputBufferSamples = 0
         measuredFormat = null
+        dop = null
         // Custom I/O is not freed by avformat_close_input.
         avio?.let {
             av_free(it.buffer())

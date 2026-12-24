@@ -21,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.desktop.refined.DialogAction
 import com.music.bitchord.desktop.refined.SettingsChoice
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** A title, what it does, and a control under them, hidden by a search that does not match. */
@@ -85,9 +87,40 @@ internal fun OutputBufferSetting() {
 @Composable
 internal fun DsdRateSetting() {
     val rate by DesktopDsd.pcmRate.collectAsState()
-    AudioSetting("DSD files", "Brio converts DSD to PCM. This is the rate it converts to, from the next song on.") {
+    val device by DesktopAudioDevices.selected.collectAsState()
+    val changes by DesktopAudioDevices.changes.collectAsState()
+    val exclusive by DesktopAudioDevices.exclusive.collectAsState()
+    val pure by DesktopPureMode.active.collectAsState()
+    val dopUpTo by DesktopAudioDevices.dopUpTo.collectAsState()
+    val pipeline by DesktopPlayerHost.pipeline.collectAsState()
+    var output by remember { mutableStateOf<DesktopDsd.Output?>(null) }
+    // The driver is asked, so never on the UI thread.
+    LaunchedEffect(device, changes, exclusive, pure, dopUpTo) {
+        output = withContext(Dispatchers.IO) {
+            runCatching { DesktopDsd.currentOutput(DesktopAudioDevices.wantsExclusive, 1f, 1f) }.getOrNull()
+        }
+    }
+    @Composable
+    fun Small(text: String) = Text(text, Modifier.padding(top = 8.dp), DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+    AudioSetting("DSD to PCM rate", "The rate DSD files are turned into PCM at. If your device does not take it, Brio uses the next lower one. Applies from the next song.") {
         SettingsChoice(DesktopDsd.PcmRate.entries, rate, DesktopDsd::setPcmRate) { it.label }
-        Text(rate.detail, Modifier.padding(top = 8.dp), DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+        Small(rate.detail)
+        output?.let { Small("On ${DesktopAudioDevices.label()}: ${DesktopDsd.summary(rate, it)}.") }
+        if (pipeline.isDsd) pipeline.outputLine?.let { now ->
+            Small("Playing now: ${pipeline.sourceFormat?.codecLabel} as $now." + pipeline.dsdNote?.let { " $it." }.orEmpty())
+        }
+    }
+    if (!DesktopPlatform.isWindows) return
+    AudioSetting(
+        "DSD output",
+        "DSD over PCM (DoP) sends the file's own DSD to a DAC that reads it, in WASAPI Exclusive. Not yet verified with a real DAC. Kept for each device.",
+    ) {
+        if (device == DesktopAudioDevices.SYSTEM_DEFAULT) {
+            Small("Brio turns DSD into PCM. To use DoP, first choose your DAC by name as the output device; the system default can change to another device.")
+        } else {
+            SettingsChoice(DesktopDsd.DOP_CHOICES, dopUpTo, DesktopLouderGate::setDopUpTo) { if (it == 0) "DSD to PCM" else "DoP up to DSD$it" }
+            if (dopUpTo > 0 && !exclusive && !pure) Small("DoP needs WASAPI Exclusive, which is off. DSD plays as PCM until you turn it on.")
+        }
     }
 }
 

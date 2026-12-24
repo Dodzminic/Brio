@@ -360,11 +360,12 @@ fun PlaybackQualityLabel(
     val hostPhase by PlayerSettings.playbackPhase.collectAsStateWithLifecycle()
     val phase = hostPhase ?: if (isLoading) PlaybackPhase.LOADING else PlaybackPhase.PLAYING
     val reading = qualityReading(nerdStats, phase, preparing = song.videoId in racingLossless)
+    val output by NerdStats.output.collectAsStateWithLifecycle()
     val badge: @Composable (Modifier) -> Unit = { placement ->
         val words = qualityWords(reading, nerdStats, fallback, compact)
         // Nothing playing and nothing on its way, or a stream there is nothing to say about.
         if (words != null || (reading.form == null && reading.wait != null)) {
-            AudioQualityIndicator(
+            val indicator: @Composable (Modifier) -> Unit = { place -> AudioQualityIndicator(
                 song = song.videoId,
                 reading = reading,
                 text = words.orEmpty(),
@@ -378,11 +379,13 @@ fun PlaybackQualityLabel(
                         fontSize = (MaterialTheme.typography.labelMedium.fontSize.value + BADGE_SIZE_BUMP).sp,
                     )
                 },
-                modifier = placement,
+                modifier = place,
                 iconHeight = if (compact) 16.dp else 18.dp,
                 showText = showText,
                 onScreen = onScreen,
-            )
+            ) }
+            // The badge names the source; pointing at it says what leaves the app.
+            output?.let { QualityNote(it, placement) { indicator(Modifier) } } ?: indicator(placement)
         }
     }
     if (reserveSpace) {

@@ -3703,6 +3703,7 @@ fun BitChordDesktopApp() {
         } while (playback.isPlaying && (pipelineViewed || exclusiveOutput || pureOutput || DesktopPlayerHost.pipeline.value.device?.exclusive == true))
         DesktopPlayerHost.pipeline.value = withContext(Dispatchers.IO) { playbackEngine.pipeline() }
     }
+    LaunchedEffect(Unit) { DesktopPlayerHost.pipeline.collect { NerdStats.output.value = it.outputLine?.let { line -> "Playing as $line" } } }
     DesktopAudioPages.open = { page ->
         openSettings()
         overlays.settingsPage = page

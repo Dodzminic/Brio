@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
  * output or Pure Mode goes through here; what is not louder happens at once.
  */
 internal object DesktopLouderGate {
-    class Question(val title: String, val reasons: List<DesktopPureMode.Louder>, val act: () -> Unit)
+    class Question(val title: String, val lines: List<String>, val confirm: String = "Continue", val act: () -> Unit)
 
     val question = MutableStateFlow<Question?>(null)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -29,8 +29,29 @@ internal object DesktopLouderGate {
     fun ask(title: String, reasons: () -> List<DesktopPureMode.Louder>, act: () -> Unit) {
         scope.launch {
             val found = runCatching(reasons).getOrDefault(emptyList())
-            if (found.isEmpty()) act() else question.value = Question(title, found, act)
+            if (found.isEmpty()) act() else question.value = Question(
+                title,
+                listOf("The music may get louder:") +
+                    found.map { "• ${it.reason}${it.db?.let { db -> ", about ${"%.0f".format(db)} dB" } ?: ""}." } +
+                    "Turn Brio's own volume down first if you are listening on headphones.",
+                act = act,
+            )
         }
+    }
+
+    /** DoP is only ever turned on by someone who says their DAC reads it: nothing here can check. */
+    fun setDopUpTo(times: Int) {
+        if (times <= DesktopAudioDevices.dopUpTo.value) return DesktopAudioDevices.setDopUpTo(times)
+        val device = DesktopAudioDevices.selected.value
+        question.value = Question(
+            "Does this DAC take DSD$times over DoP?",
+            listOf(
+                "${DesktopAudioDevices.label()} must say so in its manual. Windows cannot tell Brio, and Brio has not been tested with a real DAC yet.",
+                "A device that does not read DoP plays it as hiss. Turn your amplifier or headphones down before the first song.",
+                "DSD leaves at full level: Brio's volume must stay at 100%, and volume leveling, the equalizer and other effects do not apply. Moving Brio's volume goes back to PCM.",
+            ),
+            "Yes, turn on DoP",
+        ) { if (DesktopAudioDevices.selected.value == device) DesktopAudioDevices.setDopUpTo(times) }
     }
 
     fun setPureMode(on: Boolean) {
@@ -70,12 +91,10 @@ internal fun DesktopLouderQuestion() {
         title = { Text(asked.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("The music may get louder:")
-                asked.reasons.forEach { Text("• ${it.reason}${it.db?.let { db -> ", about ${"%.0f".format(db)} dB" } ?: ""}.") }
-                Text("Turn Brio's own volume down first if you are listening on headphones.")
+                asked.lines.forEach { Text(it) }
             }
         },
-        confirmButton = { DialogAction("Continue", { close(); asked.act() }, primary = true) },
+        confirmButton = { DialogAction(asked.confirm, { close(); asked.act() }, primary = true) },
         dismissButton = { DialogAction(DesktopStrings["cancel", "Cancel"], ::close) },
     )
 }

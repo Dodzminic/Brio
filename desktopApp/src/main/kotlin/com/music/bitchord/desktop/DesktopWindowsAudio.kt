@@ -28,6 +28,7 @@ internal object DesktopWindowsAudio {
             format.isFloat,
             exclusive,
             bufferMs,
+            format.dop,
         )
         check(bytes > 0) { nativeLastError().ifBlank { "WASAPI could not open the audio endpoint" } }
         bytes
@@ -188,6 +189,7 @@ internal object DesktopWindowsAudio {
         floatingPoint: Boolean,
         exclusive: Boolean,
         bufferMs: Int,
+        dop: Boolean,
     ): Int
 
     @JvmStatic private external fun nativeExclusiveRefusal(): Int

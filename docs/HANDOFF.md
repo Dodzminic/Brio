@@ -130,9 +130,12 @@ gh auth login
   `docs/brio-workspaces-report.md` has the rules Resolve keeps, what was checked, and what is not. A new page belongs to a
   `BrioWorkspace`; switching must never touch the player, queue, downloads or repairs.
 - **BRIO Reference** (audiophile features) on the same branch, backed up to the fork, not released: `docs/brio-reference-report.md` has the
-  results, limits, what needs hardware and the proposed changelog. ASIO and DoP wait for the owner's decision. Every new sound stage
+  results, limits, what needs hardware and the proposed changelog. ASIO waits for the owner's decision. Every new sound stage
   goes through `DesktopSoundShaper` and must be named in `DesktopAudioPipeline.processing()`; anything that could get louder goes
   through `DesktopLouderGate`.
+- **DSD and DoP** on the same branch, not released: `docs/brio-dsd-report.md`. `DesktopDsd.plan` decides how every DSD file is sent; a DoP stream
+  (`DesktopPcmFormat.dop`) must never pass through anything that changes samples, the shared mixer or another device. DoP is unverified
+  until a real DAC confirms it: do not remove that wording before then.
 - Measuring kit: `tools/perf`. After large updates refresh the startup list with `tools/perf/startup-classes.sh`.
 - New endless animations must use `LocalMotionPace`; new covers must pass `px`.
 

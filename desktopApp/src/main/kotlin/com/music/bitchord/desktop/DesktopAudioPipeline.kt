@@ -56,6 +56,10 @@ internal data class DesktopAudioPipeline(
     val pureMode: Boolean = false,
     /** Why exclusive output was asked for and not given. */
     val exclusiveRefusal: ExclusiveRefusal? = null,
+    /** A DSD file's own bits are going out inside PCM frames, for a DAC set up to read them. */
+    val dop: Boolean = false,
+    /** Why a DSD file is not sent the way that was asked for. */
+    val dsdNote: String? = null,
 ) {
     /** One thing that alters the sound, and what it takes off [score]. */
     data class Change(val processing: Boolean, val text: String, val points: Int)
@@ -94,7 +98,7 @@ internal data class DesktopAudioPipeline(
 
     private fun conversions(): List<Change> = buildList {
         fun converting(text: String, points: Int) = add(Change(false, text, points))
-        if (isDsd) converting("DSD is converted to PCM (${khz(decodedSampleRateHz)})", DSD_POINTS)
+        if (isDsd && !dop) converting("DSD is converted to PCM (${khz(decodedSampleRateHz)})", DSD_POINTS)
         val channels = sourceFormat?.channels
         if (channels != null && channels > 2 && decodedChannels == 2) converting("$channels channels are mixed down to stereo", EFFECT_POINTS)
         if (channels == 1 && decodedChannels == 2) converting("Mono is played on both sides", 0)
@@ -149,6 +153,24 @@ internal data class DesktopAudioPipeline(
         else -> state()?.detail
     }
 
+    /** "Yes", or no with the reason, or that it cannot be told; null with nothing playing. */
+    val bitPerfect: String?
+        get() = when (state()) {
+            null -> null
+            PathState.UNMODIFIED -> "Yes"
+            PathState.UNVERIFIED -> if (lossySource) "No, the source is lossy" else "Not verified"
+            else -> "No, " + if (isDsd && !dop) "DSD is converted to PCM" else (processing() + converting()).first().replaceFirstChar { c -> if (c == 'B') c else c.lowercaseChar() }
+        }
+
+    /** What leaves Brio, in one line: the badge names the source, and this is what became of it. */
+    val outputLine: String?
+        get() = if (outputApi == null) null else listOfNotNull(
+            if (dop) "DSD over PCM (DoP)" else "PCM",
+            if (dop) null else pcmLabel?.removeSuffix(" PCM"),
+            (device?.sampleRateHz ?: outputSampleRateHz)?.let(DesktopStreamFormat::rateText),
+            outputApi.substringBefore(" ("),
+        ).joinToString(" · ")
+
     /** How much sound the device holds, in ms. */
     val bufferMillis: Int?
         get() {
@@ -161,9 +183,12 @@ internal data class DesktopAudioPipeline(
         if (outputApi == null) return@buildList
         if (device?.exclusive != true) {
             add("Windows mixes the audio (shared mode)")
+        } else if (dop) {
+            // The bits leave as they were. What the DAC makes of them cannot be seen from here.
+            add("The DSD leaves unchanged, but Brio cannot see whether your DAC reads it as DSD")
         } else {
             val pcm = measuredPcm
-            if (pcm?.isLossless != true || pcm.codec.orEmpty().startsWith("dsd", true)) {
+            if (pcm?.isLossless != true || DesktopDsd.isDsd(pcm.codec)) {
                 add("A lossless PCM source could not be verified")
             }
             if (pcm?.sampleRateHz == null || pcm.sampleRateHz != decodedSampleRateHz ||
@@ -213,7 +238,7 @@ internal data class DesktopAudioPipeline(
                 equalizerActive = equalizerEnabled,
                 spatialActive = spatialAudio,
                 loudnessActive = levelingDb != null && levelingDb != 0f,
-                dsd = source?.codec?.contains("dsd", ignoreCase = true) == true,
+                dsd = isDsd && !dop,
                 sourceBits = sourceBits,
                 outputBits = outputBits,
                 sourceRateHz = decodedSampleRateHz,
@@ -229,6 +254,7 @@ internal data class DesktopAudioPipeline(
 
     val pcmLabel: String?
         get() = when {
+            dop -> "DSD in 24-bit frames"
             outputIsFloat == true -> "32-bit float"
             device?.exclusive == true -> "${device.bits}-bit PCM"
             outputBytesPerSample != null -> "${outputBytesPerSample * 8}-bit PCM"

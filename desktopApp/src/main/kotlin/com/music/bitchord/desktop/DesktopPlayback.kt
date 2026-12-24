@@ -147,7 +147,14 @@ data class DesktopStreamFormat(
     fun nerdSnapshot(sourceId: String?): NerdStats.Snapshot =
         NerdStats.Snapshot(
             // Plain samples under the one name the shared badge knows, not FFmpeg's `pcm_s16le`.
-            mimeType = codecName?.let { if (it.startsWith("pcm_")) "audio/raw" else "audio/$it" },
+            // DSD, packed with DST or not, goes by its rate: `audio/dsd64`.
+            mimeType = codecName?.let {
+                when {
+                    it.startsWith("pcm_") -> "audio/raw"
+                    DesktopDsd.isDsd(it) -> "audio/" + (DesktopDsd.name(sampleRateHz) ?: "DSD").lowercase()
+                    else -> "audio/$it"
+                }
+            },
             bitrateKbps = kbps,
             sampleRateHz = sampleRateHz,
             channels = channels,

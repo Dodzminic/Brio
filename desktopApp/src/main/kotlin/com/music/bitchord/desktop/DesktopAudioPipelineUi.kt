@@ -154,17 +154,23 @@ internal fun DesktopAudioPipelineDialog(
                 // What the source is, not a verdict on the output: that is the panel above's.
                 quality = source?.nerdSnapshot(null)?.qualityForm(),
             ) {
-                PipelineRow(DesktopStrings["pipeline_format", "Format"], source?.codec?.let { if (source.isLossless) "Lossless" else "Lossy" })
-                PipelineRow("Quality", joined(source?.bitDepth?.let { "$it-bit" }, rate(source?.sampleRateHz)))
+                PipelineRow(DesktopStrings["pipeline_format", "Format"], source?.codec?.let { if (it.equals("dst", true)) "Lossless (DST)" else if (source.isLossless) "Lossless" else "Lossy" })
+                PipelineRow("Quality", joined(source?.bitDepth?.let { "$it-bit" }, source?.sampleRateHz?.let(com.music.bitchord.data.NerdStats::megahertzLabel) ?: rate(source?.sampleRateHz)))
                 PipelineRow(DesktopStrings["pipeline_bitrate", "Bitrate"], source?.kbps?.let { "$it kbps" })
                 PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(source?.channels))
                 PipelineRow("From", sourceName)
             },
-            Stage(DesktopStrings["pipeline_decoder", "Decoder"], Icons.Rounded.Memory, pipeline.decodedSampleRateHz?.let { "32-bit float" }) {
-                PipelineRow(DesktopStrings["pipeline_decoder_name", "Decoder"], pipeline.decoderLabel?.let { "FFmpeg · $it" })
+            Stage(
+                DesktopStrings["pipeline_decoder", "Decoder"], Icons.Rounded.Memory,
+                pipeline.decodedSampleRateHz?.let { if (pipeline.dop) "DSD, not decoded" else if (pipeline.isDsd) "DSD to PCM" else "32-bit float" },
+            ) {
+                PipelineRow(DesktopStrings["pipeline_decoder_name", "Decoder"], if (pipeline.dop) "Bypassed" else pipeline.decoderLabel?.let { "FFmpeg · $it" })
                 PipelineRow(DesktopStrings["pipeline_sample_rate", "Sample rate"], rate(pipeline.decodedSampleRateHz))
                 PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.decodedChannels))
-                if (pipeline.isDsd) PipelineRow("DSD", "Converted to PCM")
+                if (pipeline.isDsd) PipelineRow("Conversion", if (pipeline.dop) "None, sent as DoP" else "DSD to PCM")
+                pipeline.dsdNote?.takeIf { pipeline.isDsd }?.let {
+                    Text("$it.", Modifier.padding(top = 2.dp), DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+                }
             },
             Stage(
                 "Digital processing", Icons.Rounded.Equalizer,
@@ -234,8 +240,9 @@ internal fun DesktopAudioPipelineDialog(
             Stage("Output", Icons.Rounded.Tune, pipeline.outputApi?.substringBefore(" (")) {
                 PipelineRow("Exclusive refused", pipeline.exclusiveRefusal?.reason)
                 if (pipeline.outputApi != null) PipelineRow("Mode", if (pipeline.device?.exclusive == true) "Only Brio" else "Shared with other apps")
-                PipelineRow(DesktopStrings["pipeline_pcm_format", "PCM format"], joined(pipeline.pcmLabel, rate(pipeline.outputSampleRateHz)))
+                PipelineRow(if (pipeline.dop) "Format" else DesktopStrings["pipeline_pcm_format", "PCM format"], joined(pipeline.pcmLabel, rate(pipeline.outputSampleRateHz)))
                 PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.outputChannels))
+                PipelineRow("Bit-perfect", pipeline.bitPerfect)
                 PipelineRow(DesktopStrings["pipeline_buffers", "Buffer"], pipeline.bufferMillis?.let { "$it ms" })
             },
             run {
