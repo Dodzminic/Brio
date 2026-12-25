@@ -61,7 +61,9 @@ import com.music.bitchord.ui.rememberIsForeground
 import com.music.bitchord.playback.PlaybackPosition
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -70,7 +72,7 @@ internal const val CASSETTE_HEIGHT = 354f
 private val LEFT_HUB = Offset(177f, 174f)
 private val RIGHT_HUB = Offset(423f, 174f)
 internal val cassetteTape = DesktopTapeSimulation()
-private val zeroRotation = TapeRotation(0.0, 0.0)
+internal val zeroRotation = TapeRotation(0.0, 0.0)
 
 private data class CassetteSnapshot(
     val frame: PlayerArtworkFrame,
@@ -103,6 +105,8 @@ internal fun DesktopCassetteArtwork(
     val savedSkin by DesktopAnalogSkins.cassette.collectAsState()
     val skin = skinOverride ?: LocalHardwareLook.current?.cassette ?: savedSkin
     val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
+    // The rendered pictures could not be read: the drawn clear cassette takes over rather than an empty player.
+    val signature = skin == CassetteSkin.SIGNATURE && !SignatureAssets.failed.collectAsState().value
     val reduced = frame.reducedMotion || LocalReduceMotion.current
     val visible = rememberIsForeground()
     val live by rememberUpdatedState(frame)
@@ -116,9 +120,11 @@ internal fun DesktopCassetteArtwork(
     val seated by remember(reduced) {
         derivedStateOf { DesktopCassetteExchange.canSeek(exchange.value, reduced) }
     }
-    val motion = remember(frame.trackKey) { TapeReelMotion(cassetteTape, frame.shown()) }
+    val motion = remember(frame.trackKey, signature) { TapeReelMotion(cassetteTape, frame.shown(), if (signature) METAL_REEL_EASING else PLASTIC_REEL_EASING) }
     val clock = remember(frame.trackKey, position) { position?.let(::PlayerArtworkClock) }
     var rotation by remember(frame.trackKey) { mutableStateOf(zeroRotation) }
+    // Signature's packs follow a seek in a blink of winding; the playhead they follow is the real one.
+    var wound by remember(frame.trackKey) { mutableStateOf(frame.shown()) }
     val rewind = remember(frame.trackKey) { Animatable(1f) }
     var rewindStart by remember(frame.trackKey) { mutableStateOf<CassetteSnapshot?>(null) }
     fun visualFraction(): Float {
@@ -176,7 +182,7 @@ internal fun DesktopCassetteArtwork(
                     }
                     progress < DesktopCassetteExchange.INSERT_START -> progress
                     else -> {
-                        interruptedPose = DesktopCassetteExchange.incoming(progress, direction)
+                        interruptedPose = if (signature && !hardware) DesktopCassetteExchange.signatureIncoming(progress, direction) else DesktopCassetteExchange.incoming(progress, direction)
                         outgoing = previous
                         direction = nextDirection
                         DesktopCassetteExchange.RELEASE_END
@@ -205,6 +211,7 @@ internal fun DesktopCassetteArtwork(
         if (reduced || !visible || frame.preview || frame.durationMs <= 0) {
             motion.settle(frame.shown(), frame.durationMs)
             clock?.reset(frame.shown(), frame.durationMs, System.nanoTime())
+            wound = Float.NaN
             return@LaunchedEffect
         }
         var previousNanos = 0L
@@ -217,6 +224,7 @@ internal fun DesktopCassetteArtwork(
                 motion.rebase(smooth?.fraction ?: value, live.durationMs)
             }
             rotation = motion.sample(smooth?.fraction ?: value, live.durationMs, dt)
+            if (signature) wound = follow(wound, value, dt)
             if (history.latest.frame.trackKey == live.trackKey) {
                 history.latest = CassetteSnapshot(live, value, rotation)
             }
@@ -227,18 +235,19 @@ internal fun DesktopCassetteArtwork(
             // A paused seek still winds the reels, then all frame work comes to a stop.
             snapshotFlow { live.shown() }.collectLatest {
                 previousNanos = 0
-                repeat(16) { step() }
+                repeat(if (signature) 45 else 16) { step() }
             }
         }
     }
 
     CassetteDeckFrame(!hardware && skin == CassetteSkin.DECK, plain, frame.playing && !frame.preview, modifier) { frameModifier ->
-    // In Hardware Mode the cassette can rise out of the deck's bay, so nothing clips it there.
-    BoxWithConstraints(if (hardware) frameModifier else frameModifier.clipToBounds(), contentAlignment = Alignment.Center) {
-        val width = minOf(maxWidth * 0.96f, maxHeight * 0.92f * (CASSETTE_WIDTH / CASSETTE_HEIGHT))
-        val height = width * (CASSETTE_HEIGHT / CASSETTE_WIDTH)
+    // In Hardware Mode the cassette can rise out of the deck's bay, and Signature is lifted away, so nothing clips them.
+    BoxWithConstraints(if (hardware || signature) frameModifier else frameModifier.clipToBounds(), contentAlignment = Alignment.Center) {
+        val aspect = if (signature) SIGNATURE_ASPECT else CASSETTE_WIDTH / CASSETTE_HEIGHT
+        val width = if (signature) minOf(maxWidth, maxHeight * aspect) else minOf(maxWidth * 0.96f, maxHeight * 0.92f * aspect)
+        val height = width / aspect
         // The receiver has the same fixed coordinate grid as the cassette and never inherits its pose.
-        Canvas(Modifier.size(width, height)) {
+        if (!signature) Canvas(Modifier.size(width, height)) {
             scale(size.width / CASSETTE_WIDTH, size.height / CASSETTE_HEIGHT, Offset.Zero) {
                 cassetteReceiver()
             }
@@ -249,7 +258,7 @@ internal fun DesktopCassetteArtwork(
                 if (reduced) {
                     alpha = 1f - t
                 } else {
-                    val pose = DesktopCassetteExchange.outgoing(t, direction, interruptedPose)
+                    val pose = if (signature && !hardware) DesktopCassetteExchange.signatureOutgoing(t, direction, interruptedPose) else DesktopCassetteExchange.outgoing(t, direction, interruptedPose)
                     rotationX = pose.tilt
                     rotationZ = pose.lean
                     translationX = pose.x * size.width
@@ -260,7 +269,7 @@ internal fun DesktopCassetteArtwork(
                     transformOrigin = TransformOrigin(0.5f, 0.72f)
                     cameraDistance = size.width * 1.4f
                     shape = RoundedCornerShape(15.dp)
-                    shadowElevation = (4f + kotlin.math.abs(pose.y) * 18f) * density
+                    shadowElevation = if (signature) 0f else (4f + kotlin.math.abs(pose.y) * 18f) * density
                 }
             }) {
                 SkinnedCassette(skin, plain,
@@ -286,7 +295,7 @@ internal fun DesktopCassetteArtwork(
                 if (reduced) {
                     alpha = t
                 } else {
-                    val pose = DesktopCassetteExchange.incoming(t, direction)
+                    val pose = if (signature && !hardware) DesktopCassetteExchange.signatureIncoming(t, direction) else DesktopCassetteExchange.incoming(t, direction)
                     translationX = pose.x * size.width
                     translationY = pose.y * size.height
                     rotationX = pose.tilt
@@ -297,7 +306,7 @@ internal fun DesktopCassetteArtwork(
                     transformOrigin = TransformOrigin(0.5f, 0.72f)
                     cameraDistance = size.width * 1.4f
                     shape = RoundedCornerShape(15.dp)
-                    shadowElevation = (4f + kotlin.math.abs(pose.y) * 18f) * density
+                    shadowElevation = if (signature) 0f else (4f + kotlin.math.abs(pose.y) * 18f) * density
                 }
             } else {
                 val lift = ejected()
@@ -307,7 +316,7 @@ internal fun DesktopCassetteArtwork(
                     transformOrigin = TransformOrigin(0.5f, 0.72f)
                     cameraDistance = size.width * 1.4f
                     shape = RoundedCornerShape(15.dp)
-                    shadowElevation = 6f * lift * density
+                    shadowElevation = if (signature) 0f else 6f * lift * density
                 }
             }
         }) {
@@ -322,11 +331,18 @@ internal fun DesktopCassetteArtwork(
                     {
                         if (!isCurrent) history.latest.rotation else rewindRotation()
                     }, width, height,
+                    tape = { if (isCurrent && rewindStart == null && !wound.isNaN()) wound else shownFrame.let { if (isCurrent) visualFraction() else it.shown() } },
                 )
             }
         }
     }
     }
+}
+
+/** One frame of a tape pack on its way to [target]: most of a jump is wound in a quarter of a second. */
+internal fun follow(shown: Float, target: Float, seconds: Double): Float {
+    val next = shown + (target - shown) * (1 - exp(-seconds.coerceIn(0.0, 0.1) * 11)).toFloat()
+    return if (next.isNaN() || abs(target - next) < 0.0005f) target else next
 }
 
 /** Deck holds the clear cassette; Studio and Classic are opaque shells over the same parts. */
@@ -338,7 +354,10 @@ private fun SkinnedCassette(
     rotation: () -> TapeRotation,
     width: Dp,
     height: Dp,
+    tape: () -> Float = { frame.shown() },
 ) = when (skin) {
+    CassetteSkin.SIGNATURE -> if (SignatureAssets.failed.collectAsState().value) TransparentCassette(frame, rotation, width, height)
+        else SignatureCassette(frame, plain, rotation, tape, width)
     CassetteSkin.STUDIO, CassetteSkin.CLASSIC -> OpaqueCassette(skin, plain, frame, rotation, width, height)
     CassetteSkin.TRANSPARENT, CassetteSkin.DECK -> TransparentCassette(frame, rotation, width, height)
 }

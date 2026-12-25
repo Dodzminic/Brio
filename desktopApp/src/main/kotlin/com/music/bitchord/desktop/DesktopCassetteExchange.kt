@@ -79,6 +79,27 @@ internal object DesktopCassetteExchange {
         return engaged.toward(seated, ease(progress, ENGAGE_START, SEATED_AT))
     }
 
+    /** Signature has no machine around it: the old cassette is lifted towards the viewer and away, the next follows it in and is set down. */
+    fun signatureOutgoing(progress: Float, direction: Int, interrupted: CassettePose? = null): CassettePose {
+        val way = if (direction < 0) -1f else 1f
+        val raised = CassettePose(y = -0.03f * way, tilt = -5f * way, scale = 1.04f)
+        if (progress < RELEASE_END) return seated.toward(raised, ease(progress, TRANSFER_END, RELEASE_END))
+        val from = interrupted ?: raised
+        val gone = CassettePose(y = -0.62f * way, tilt = -42f * way, lean = -1.5f * direction, scale = 0.86f)
+        return from.toward(gone, ease(progress, RELEASE_END, INSERT_START))
+            .copy(opacity = from.opacity * (1f - ease(progress, 0.44f, 0.62f)))
+    }
+
+    fun signatureIncoming(progress: Float, direction: Int): CassettePose {
+        val way = if (direction < 0) -1f else 1f
+        val held = CassettePose(y = 0.62f * way, tilt = 38f * way, lean = 1.5f * direction, scale = 0.88f, opacity = 0f)
+        val above = CassettePose(y = -0.015f * way, tilt = -2f * way, scale = 1.03f)
+        if (progress >= ENGAGE_START) return above.toward(seated, ease(progress, ENGAGE_START, SEATED_AT))
+        return held.toward(above, ease(progress, SIGNATURE_ENTERS, ENGAGE_START)).copy(opacity = ease(progress, SIGNATURE_ENTERS, SIGNATURE_ENTERS + 0.12f))
+    }
+
+    private const val SIGNATURE_ENTERS = 0.40f
+
     fun canSeek(progress: Float, reducedMotion: Boolean): Boolean =
         progress >= if (reducedMotion) 1f else SEATED_AT
 

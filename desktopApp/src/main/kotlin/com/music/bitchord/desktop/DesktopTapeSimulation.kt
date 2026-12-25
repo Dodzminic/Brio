@@ -42,8 +42,16 @@ internal class DesktopTapeSimulation(
 internal data class TapeRadii(val supply: Double, val takeUp: Double)
 internal data class TapeRotation(val supply: Double, val takeUp: Double)
 
+/** How quickly a reel answers the tape, per second. Metal ones take about half a second to run up and to stop. */
+internal const val PLASTIC_REEL_EASING = 24.0
+internal const val METAL_REEL_EASING = 8.0
+
 /** A short visual settling motion follows the sampled playhead without advancing its tape packs. */
-internal class TapeReelMotion(private val simulation: DesktopTapeSimulation, initial: Float) {
+internal class TapeReelMotion(
+    private val simulation: DesktopTapeSimulation,
+    initial: Float,
+    private val easing: Double = PLASTIC_REEL_EASING,
+) {
     private var previous = initial
     private var supplyTarget = 0.0
     private var takeUpTarget = 0.0
@@ -57,9 +65,9 @@ internal class TapeReelMotion(private val simulation: DesktopTapeSimulation, ini
         // A several-minute jump transfers the tape immediately and shows a short winding motion.
         supplyTarget += delta.supply.coerceIn(-180.0, 180.0)
         takeUpTarget += delta.takeUp.coerceIn(-180.0, 180.0)
-        val easing = 1.0 - exp(-seconds.coerceIn(0.0, 0.1) * 24.0)
-        supply += (supplyTarget - supply) * easing
-        takeUp += (takeUpTarget - takeUp) * easing
+        val share = 1.0 - exp(-seconds.coerceIn(0.0, 0.1) * easing)
+        supply += (supplyTarget - supply) * share
+        takeUp += (takeUpTarget - takeUp) * share
         if (abs(supplyTarget - supply) < 0.05) supply = supplyTarget
         if (abs(takeUpTarget - takeUp) < 0.05) takeUp = takeUpTarget
         return TapeRotation(supply % 360.0, takeUp % 360.0)

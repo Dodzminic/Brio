@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** The Cassette player's looks. The mechanics are shared; only the materials differ. */
 internal enum class CassetteSkin(val label: String, val blurb: String) {
+    SIGNATURE("Signature", "Clear acrylic, platinum reels and champagne hubs, photographed from the original Brio cassette"),
     TRANSPARENT("Transparent", "A clear shell with the cover on its label"),
     STUDIO("Studio", "Brushed charcoal metal with a silver label"),
     CLASSIC("Classic", "Warm ivory with the cover and burgundy stripes"),

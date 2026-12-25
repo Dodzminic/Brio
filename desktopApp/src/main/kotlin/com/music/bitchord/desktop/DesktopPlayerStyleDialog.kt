@@ -376,7 +376,7 @@ private fun ColumnScope.SettingsColumn(draft: StyleDraft, accent: Color, onChang
     }
     when (draft.style) {
         DesktopPlayerStyle.CASSETTE -> SettingRow("Skin") {
-            Segmented(CassetteSkin.entries.map { it.label }, draft.cassetteSkin.ordinal) {
+            Segmented(CassetteSkin.entries.map { it.label }, draft.cassetteSkin.ordinal, fitted = true) {
                 onChange(draft.copy(cassetteSkin = CassetteSkin.entries[it]))
             }
         }
@@ -495,7 +495,9 @@ private fun SettingRow(label: String, blurb: String? = null, control: @Composabl
 
 /** One pill split into options; a lifted highlight slides to the chosen one. */
 @Composable
-private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+private fun Segmented(options: List<String>, selected: Int, fitted: Boolean = false, onSelect: (Int) -> Unit) {
+    // Fitted, a longer word gets a wider segment, so five skins fit in the row whole.
+    val shares = options.map { if (fitted) it.length + 5f else 1f }
     val shape = RoundedCornerShape(10.dp)
     val reduced = com.music.bitchord.ui.components.LocalReduceMotion.current
     BoxWithConstraints(
@@ -507,8 +509,9 @@ private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> U
             .border(BorderStroke(1.dp, Hairline), shape)
             .padding(3.dp),
     ) {
-        val segment = maxWidth / options.size
-        val offset by animateDpAsState(segment * selected, if (reduced) snap() else tween(240, easing = FastOutSlowInEasing), label = "segment")
+        val unit = maxWidth / shares.sum()
+        val segment by animateDpAsState(unit * shares[selected], if (reduced) snap() else tween(240, easing = FastOutSlowInEasing), label = "segmentWidth")
+        val offset by animateDpAsState(unit * shares.take(selected).sum(), if (reduced) snap() else tween(240, easing = FastOutSlowInEasing), label = "segment")
         Box(
             Modifier
                 .offset(x = offset)
@@ -534,7 +537,7 @@ private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> U
                 )
                 Box(
                     Modifier
-                        .weight(1f)
+                        .weight(shares[index])
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(interactionSource = interaction, indication = null) { onSelect(index) }
