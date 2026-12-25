@@ -10,8 +10,8 @@ Manager cannot close a program without a window (error 351) and then closes neit
 - reported success and removed the entry from Installed apps, but left Brio running and 141 files behind;
 - logged "access denied" (error 5) on Windows Installer's own backup files, `Config.Msi\*.rbf`, and asked for a restart.
 
-**The user's exact message (error 1926, "Could not set file security"): reproduced on a second drive, and NOT fixed yet.** Tested on a temporary virtual D: drive
-(NTFS, default permissions). It is separate from the defect above: it happens with Brio closed, on a plain uninstall, with the released and the new installer alike.
+**The user's exact message (error 1926, "Could not set file security"): reproduced on a second drive, and fixed in 1.22.16 (last section).** Tested on a temporary virtual D: drive
+(NTFS, default permissions). It is separate from the defect above: it happens with Brio closed, on a plain uninstall, with the released installer and with 1.22.15.
 
 - Brio installs per user, without administrator rights. When files are removed from a drive other than C:, Windows Installer tries to change the security of its backup files
   in `D:\Config.Msi` as that user and is refused (error 5). With full rights on Brio's folder the refusal becomes 1307, "may not be assigned as the owner", so it is
@@ -62,14 +62,27 @@ Not done: a physical second drive, clicking through Settings and Control Panel (
 
 1. If the message box is on screen, Brio is already removed. Press OK until it stops, or end that Windows Installer window.
 2. Restart the PC. Do not delete `Config.Msi` by hand.
-3. To use Brio again, install it. Until this is fixed, the default folder on C: avoids the error. Playlists, settings and music are kept.
+3. To use Brio again, install 1.22.16 or later once it is out. Until then, the default folder on C: avoids the error. Playlists, settings and music are kept.
 
 For Equalizer APO: turn WASAPI Exclusive and Pure Mode off in Brio. If it still does not work with Brio closed, Brio is not holding the device; open Equalizer APO's
 Configurator and check that the output device is still ticked.
 
-## Open: the fix for other drives
+## The fix for other drives (1.22.16)
 
-Letting the package ask for administrator rights should avoid 1926, since an administrator uninstall was clean. It would add a Windows prompt to installs, updates and
-uninstalls, so it is the owner's decision. Not built or tested as a package change. Hiding the message or turning rollback off is not a fix.
+The package now asks for administrator permission (`Add-AdminPrompt` in `harden-installer.ps1`). Brio is still installed for the current user only.
+Tested with the full 1.22.15 app in throwaway installs, started by a normal user with real Windows prompts:
+
+| Case | Result |
+|---|---|
+| D:, 1.22.10-style version updated | Same folder, one entry, no error 1926 |
+| D:, uninstalled with Brio in the tray | Quit politely, 0 files left, no error 1926, nothing left in `D:\Config.Msi` |
+| C:, update, install over itself, uninstall | Clean |
+| C:, silent update and uninstall without rights | Work without a prompt, as before |
+
+- Every install, update and uninstall with a window now shows a Windows prompt, with an unknown publisher because Brio is not signed. A user without administrator rights
+  needs an administrator's password.
+- Not tested: answering No (the log shows Windows asks before the old version is removed), a standard account with someone else's password, a physical second drive,
+  a silent uninstall on D: (it gets no permission, so 1926 is expected there), and the finished 1.22.16 file itself, which was only inspected.
+- Someone who already has an older version on D: should update rather than uninstall: the update is clean, the old uninstaller is not.
 
 A damaged Brio that cannot start its Java shows the launcher's own error box when the installer runs `--quit`; the uninstall waits until that box is closed.

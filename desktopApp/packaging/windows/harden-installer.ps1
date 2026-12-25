@@ -9,7 +9,8 @@
 #   3. before the old version is removed, deletes the registry value that old version's recursive
 #      delete reads its folder from, so updating from 1.21.35/1.21.37 cannot wipe a custom folder.
 #   4. makes the folder page safe to offer again; see Add-FolderChoice;
-#   5. closes a running Brio before its files are touched; see Add-QuitFirst.
+#   5. closes a running Brio before its files are touched; see Add-QuitFirst;
+#   6. asks for administrator permission; see Add-AdminPrompt.
 param(
     [Parameter(Mandatory = $true)][string]$Path,
     [Parameter(Mandatory = $true)][string]$RegistryKey,  # e.g. Software\ReChord contributors\ReChord
@@ -55,7 +56,7 @@ function Invoke-Sql($db, [string]$sql, [object[]]$values = @(), [int]$Columns = 
 function Protect-Msi([string]$msi) {
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $db = Invoke-Com $installer 'OpenDatabase' $call @($msi, 1)  # 1 = transact
-    try { Update-Msi $db $msi; Add-FolderChoice $db; Add-QuitFirst $db } finally {
+    try { Update-Msi $db $msi; Add-FolderChoice $db; Add-QuitFirst $db; Add-AdminPrompt $db } finally {
         [System.Runtime.InteropServices.Marshal]::ReleaseComObject($db) | Out-Null
         [System.Runtime.InteropServices.Marshal]::ReleaseComObject($installer) | Out-Null
         # The COM views and records keep the file open until collected, and the exe step rewrites it next.
@@ -102,7 +103,7 @@ function Update-Msi($db, [string]$msi) {
 # Lets people choose the install folder without the harm that once did: the page offers the usual
 # folder, and whatever is picked
 #   1. ends in a folder of the app's own, so its files never mix with others' (D:\ becomes D:\Brio);
-#   2. is not one only administrators can write to, as this installer never asks for those rights;
+#   2. is not one only administrators can write to, as Brio is still installed for one user;
 #   3. is remembered, for the next update to go to and for uninstall to find. jpackage's components
 #      are keyed on the registry, so Windows Installer cannot tell from them where the files are.
 function Add-FolderChoice($db) {
@@ -179,6 +180,20 @@ function Add-QuitFirst($db) {
     Invoke-Sql $db 'INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES (?, ?, ?)' @('RcQuitRunning', 'RC_QUIT_EXE AND NOT UPGRADINGPRODUCTCODE', 795) | Out-Null
     Invoke-Com $db 'Commit' $call | Out-Null
     Write-Host 'harden-installer: closes a running copy first'
+}
+
+# Removing files from a drive other than C: makes Windows Installer change the owner of its backup files,
+# which it may not do for a user without administrator rights: error 1926, once for every file. jpackage
+# marks a per-user package as needing no such rights (bit 8); without the mark Windows asks for them.
+# Brio is still installed for the current user only. See docs/brio-reliability-report.md.
+function Add-AdminPrompt($db) {
+    $summary = Invoke-Com $db 'SummaryInformation' $get @(1)
+    $flags = [int](Invoke-Com $summary 'Property' $get @(15))
+    if (-not ($flags -band 8)) { return }
+    Invoke-Com $summary 'Property' $set @(15, ($flags -band (-bnot 8))) | Out-Null
+    Invoke-Com $summary 'Persist' $call | Out-Null
+    Invoke-Com $db 'Commit' $call | Out-Null
+    Write-Host 'harden-installer: asks for administrator permission'
 }
 
 Add-Type @'
