@@ -64,6 +64,7 @@ internal fun PureModeSettings() {
             pipeline.state()?.label ?: "Nothing is playing",
             pipeline.exclusiveRefusal?.let { "Exclusive mode was refused: ${it.reason}" },
             "Brio's volume is still in charge of the level; set it to 100% for untouched samples".takeIf { pipeline.appVolume != 1f },
+            "System-wide effects such as Equalizer APO and Peace are bypassed".takeIf { pipeline.device?.exclusive == true },
         ).joinToString(". ") + ".",
         Modifier.padding(bottom = 12.dp), DesktopSecondary, style = MaterialTheme.typography.bodySmall,
     )

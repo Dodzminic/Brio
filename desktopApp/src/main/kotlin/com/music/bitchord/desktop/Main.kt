@@ -49,7 +49,12 @@ import java.awt.Toolkit
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.painterResource
 
-fun main() {
+fun main(args: Array<String>) {
+    // The installer's way of closing a running Brio before it touches the files; see harden-installer.ps1.
+    if ("--quit" in args) {
+        DesktopSingleInstance.quitRunning()
+        exitProcess(0)
+    }
     // Before anything else, so even the first step's failure is written down.
     DesktopCrashReport.install()
     DesktopStartupClasses.loadAhead()

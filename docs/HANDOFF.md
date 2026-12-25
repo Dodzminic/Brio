@@ -133,6 +133,7 @@ gh auth login
   results, limits, what needs hardware and the proposed changelog. ASIO waits for the owner's decision. Every new sound stage
   goes through `DesktopSoundShaper` and must be named in `DesktopAudioPipeline.processing()`; anything that could get louder goes
   through `DesktopLouderGate`.
+- **Uninstall and external equalizers**: `docs/brio-reliability-report.md`. Do not move `RemoveExistingProducts` or set `REINSTALLMODE`: both were tried and break per-user installs.
 - **DSD and DoP** on the same branch, not released: `docs/brio-dsd-report.md`. `DesktopDsd.plan` decides how every DSD file is sent; a DoP stream
   (`DesktopPcmFormat.dop`) must never pass through anything that changes samples, the shared mixer or another device. DoP is unverified
   until a real DAC confirms it: do not remove that wording before then.

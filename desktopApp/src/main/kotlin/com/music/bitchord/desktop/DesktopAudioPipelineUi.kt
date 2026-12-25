@@ -240,6 +240,8 @@ internal fun DesktopAudioPipelineDialog(
             Stage("Output", Icons.Rounded.Tune, pipeline.outputApi?.substringBefore(" (")) {
                 PipelineRow("Exclusive refused", pipeline.exclusiveRefusal?.reason)
                 if (pipeline.outputApi != null) PipelineRow("Mode", if (pipeline.device?.exclusive == true) "Only Brio" else "Shared with other apps")
+                // Whether an equalizer such as Equalizer APO is installed or working cannot be seen from here.
+                if (pipeline.device != null) PipelineRow("System-wide effects", if (pipeline.device.exclusive) "Bypassed" else "May apply")
                 PipelineRow(if (pipeline.dop) "Format" else DesktopStrings["pipeline_pcm_format", "PCM format"], joined(pipeline.pcmLabel, rate(pipeline.outputSampleRateHz)))
                 PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.outputChannels))
                 PipelineRow("Bit-perfect", pipeline.bitPerfect)

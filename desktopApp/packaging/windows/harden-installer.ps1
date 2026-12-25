@@ -8,11 +8,13 @@
 #   2. gives every component a GUID of ReChord's own instead of jpackage's path-derived one;
 #   3. before the old version is removed, deletes the registry value that old version's recursive
 #      delete reads its folder from, so updating from 1.21.35/1.21.37 cannot wipe a custom folder.
-#   4. makes the folder page safe to offer again; see Add-FolderChoice.
+#   4. makes the folder page safe to offer again; see Add-FolderChoice;
+#   5. closes a running Brio before its files are touched; see Add-QuitFirst.
 param(
     [Parameter(Mandatory = $true)][string]$Path,
     [Parameter(Mandatory = $true)][string]$RegistryKey,  # e.g. Software\ReChord contributors\ReChord
-    [Parameter(Mandatory = $true)][string]$ProductName
+    [Parameter(Mandatory = $true)][string]$ProductName,
+    [string]$LauncherName = $ProductName
 )
 $ErrorActionPreference = 'Stop'
 
@@ -53,7 +55,7 @@ function Invoke-Sql($db, [string]$sql, [object[]]$values = @(), [int]$Columns = 
 function Protect-Msi([string]$msi) {
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $db = Invoke-Com $installer 'OpenDatabase' $call @($msi, 1)  # 1 = transact
-    try { Update-Msi $db $msi; Add-FolderChoice $db } finally {
+    try { Update-Msi $db $msi; Add-FolderChoice $db; Add-QuitFirst $db } finally {
         [System.Runtime.InteropServices.Marshal]::ReleaseComObject($db) | Out-Null
         [System.Runtime.InteropServices.Marshal]::ReleaseComObject($installer) | Out-Null
         # The COM views and records keep the file open until collected, and the exe step rewrites it next.
@@ -152,6 +154,31 @@ function Add-FolderChoice($db) {
     Invoke-Sql $db "UPDATE ``Control`` SET ``Text`` = ? WHERE ``Dialog_``='InstallDirDlg' AND ``Control``='FolderLabel'" @("Install [ProductName] to: (it always gets its own `"$ProductName`" folder, so D:\ becomes D:\$ProductName)") | Out-Null
     Invoke-Com $db 'Commit' $call | Out-Null
     Write-Host 'harden-installer: the install folder can be chosen'
+}
+
+# Uninstalling 1.22.10 with it open in the tray reported success but left it running with a third of
+# its files behind: Windows cannot close the launcher, which has no window, and then closes neither.
+# So the installed version closes itself first. The registry names the program that knows --quit;
+# versions before this one have no such value and are never started, as they would open instead.
+#
+# The old version is still removed before the update's own transaction (798). Moved inside it, a failed
+# update brought the files back but not the entry in Installed apps: Windows cannot restore that for one user.
+function Add-QuitFirst($db) {
+    if ((Invoke-Sql $db "SELECT ``Action`` FROM ``CustomAction`` WHERE ``Action``='RcQuitRunning'").Count -gt 0) { return }
+    $row = Invoke-Sql $db 'SELECT `Key`, `Component_`, `Name` FROM `Registry`' -Columns 3 |
+        Where-Object { $_[2] -eq 'ProductCode' -and $_[1] -like 'cfile*' } | Select-Object -First 1
+    if (-not $row) { throw 'harden-installer: no file component with a registry key; jpackage changed, check the patch' }
+    $key = Split-Path $row[0]
+    $launcher = Invoke-Sql $db 'SELECT `FileName` FROM `File`' | ForEach-Object { ($_ -split '\|')[-1] } | Where-Object { $_ -eq "$LauncherName.exe" }
+    if (-not $launcher) { throw "harden-installer: no $LauncherName.exe in the package" }
+    Invoke-Sql $db 'INSERT INTO `Registry` (`Registry`, `Root`, `Key`, `Name`, `Value`, `Component_`) VALUES (?, ?, ?, ?, ?, ?)' @('RcQuitExe', 1, $key, 'QuitExe', "[INSTALLDIR]$LauncherName.exe", $row[1]) | Out-Null
+    # Type 2 + 16: the value as it is, from the 64-bit registry.
+    Invoke-Sql $db 'INSERT INTO `RegLocator` (`Signature_`, `Root`, `Key`, `Name`, `Type`) VALUES (?, ?, ?, ?, ?)' @('RcQuitExeSearch', 1, $key, 'QuitExe', 18) | Out-Null
+    Invoke-Sql $db 'INSERT INTO `AppSearch` (`Property`, `Signature_`) VALUES (?, ?)' @('RC_QUIT_EXE', 'RcQuitExeSearch') | Out-Null
+    Invoke-Sql $db 'INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES (?, ?, ?, ?)' @('RcQuitRunning', 114, 'RC_QUIT_EXE', '--quit') | Out-Null
+    Invoke-Sql $db 'INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES (?, ?, ?)' @('RcQuitRunning', 'RC_QUIT_EXE AND NOT UPGRADINGPRODUCTCODE', 795) | Out-Null
+    Invoke-Com $db 'Commit' $call | Out-Null
+    Write-Host 'harden-installer: closes a running copy first'
 }
 
 Add-Type @'

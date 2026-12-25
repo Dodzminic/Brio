@@ -69,6 +69,7 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit, onOpenPipeline: () 
                             style = MaterialTheme.typography.bodySmall,
                             color = DesktopSecondary,
                         )
+                        Text(EXCLUSIVE_BYPASSES, Modifier.padding(top = 4.dp), DesktopSecondary, style = MaterialTheme.typography.bodySmall)
                     }
                     BrioSwitch(exclusive, DesktopLouderGate::setExclusive)
                 }
@@ -148,3 +149,8 @@ private fun OutputRow(name: String, description: String, chosen: Boolean, onClic
         }
     }
 }
+
+/** Said wherever exclusive output is turned on. Brio cannot see whether such an equalizer is installed or working. */
+internal const val EXCLUSIVE_BYPASSES =
+    "Exclusive mode bypasses the Windows audio mixer and system-wide audio effects, including Equalizer APO and Peace. " +
+        "Use Shared mode if you want to keep external equalizer processing."
