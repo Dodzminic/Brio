@@ -255,6 +255,10 @@ internal class DesktopAddonNotFound : DesktopAddonException("Not found")
 /** A transient outage rather than a configuration error; the row says so. */
 internal class DesktopAddonUnavailable(message: String) : DesktopAddonException(message)
 
+/** The addon answered that this link may not be used: an expired or blocked one. */
+internal class DesktopAddonRefused(code: Int) :
+    DesktopAddonException("This addon refused Brio (HTTP $code). Its link may have expired: get a new one from the addon's own page.")
+
 // ── Client ───────────────────────────────────────────────────────────────
 
 /** One addon server, and every question this app knows how to ask it. */
@@ -271,6 +275,18 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
     /** When this addon may be spoken to again after it said it was being asked too often. */
     @Volatile
     private var quietUntilMs = 0L
+
+    /** The last refusal of a search, and until when it is taken as this addon's answer to every other. */
+    @Volatile
+    private var refusal: DesktopAddonRefused? = null
+    @Volatile
+    private var refusedUntilMs = 0L
+
+    // shortcut: the last call alone decides, whichever song it was for; keep it per song if the badge is seen to waver.
+    /** Whether the last call went wrong, so "nothing better" cannot be concluded from this addon. */
+    @Volatile
+    var inTrouble = false
+        private set
 
     /** What the addon says it is, or a failure explaining why it cannot be used. */
     suspend fun manifest(): Result<DesktopAddonManifest> = manifests.get(baseUrl) {
@@ -292,18 +308,32 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
 
     /** Whether the search endpoint answers, asked without reference to a manifest. */
     suspend fun probeSearch(): Result<Int> =
-        fetch<DesktopAddonSearchResponse>(endpoint(listOf("search"), mapOf("q" to PROBE_QUERY)))
+        fetch<DesktopAddonSearchResponse>(endpoint(listOf("search"), settingsFor(TIER_LOSSLESS) + ("q" to PROBE_QUERY)))
+            .also(::noteSearch)
             .map { it.tracks.size }
+
+    private fun noteSearch(answer: Result<*>) {
+        val refused = answer.exceptionOrNull() as? DesktopAddonRefused
+        refusal = refused
+        refusedUntilMs = if (refused != null) System.currentTimeMillis() + REFUSED_REST_MS else 0L
+        note(answer)
+    }
+
+    private fun note(answer: Result<*>) {
+        inTrouble = answer.exceptionOrNull().let { it != null && it !is DesktopAddonNotFound }
+    }
 
     /** Tracks the addon holds for [query]. */
     suspend fun search(query: String, tier: String): Result<List<DesktopAddonTrack>> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return Result.success(emptyList())
+        // Asked again for every song, a refusing addon was sent hundreds of requests an hour.
+        refusal?.takeIf { System.currentTimeMillis() < refusedUntilMs }?.let { return Result.failure(it) }
         val params = settingsFor(tier)
         // The parameters are in the key because they are in the request: the same query at a
         // different quality is a different question.
         return searches.get(keyOf(trimmed, params.toString())) {
-            fetch<DesktopAddonSearchResponse>(endpoint(listOf("search"), params + ("q" to trimmed)))
+            fetch<DesktopAddonSearchResponse>(endpoint(listOf("search"), params + ("q" to trimmed))).also(::noteSearch)
         }.map { it.tracks }
     }
 
@@ -312,7 +342,7 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
     suspend fun stream(trackId: String, tier: String, stereoOnly: Boolean = false): Result<DesktopAddonStream> {
         val params = settingsFor(tier, stereoOnly)
         return streams.get(keyOf(trackId, params.toString())) {
-            fetch<DesktopAddonStream>(endpoint(listOf("stream", trackId), params))
+            fetch<DesktopAddonStream>(endpoint(listOf("stream", trackId), params)).also(::note)
         }
     }
 
@@ -322,6 +352,8 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
         searches.clear()
         streams.clear()
         quietUntilMs = 0L
+        refusal = null
+        inTrouble = false
     }
 
     /** Forces a real retry for completed track calls while retaining work already on the wire. */
@@ -409,6 +441,7 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
                     ?: throw DesktopAddonException("Empty response")
                 code == 404 -> throw DesktopAddonNotFound()
                 code >= 500 -> throw DesktopAddonUnavailable("HTTP $code")
+                code == 401 || code == 403 -> throw DesktopAddonRefused(code)
                 code != 429 -> throw DesktopAddonException("HTTP $code")
                 attempt >= MAX_RETRIES -> throw DesktopAddonUnavailable("This addon is rate limiting BitChord")
                 else -> retryAfterMs(response.headers["Retry-After"], attempt)
@@ -445,6 +478,9 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
         const val MANIFEST_TTL_MS = 10 * 60 * 1000L
         const val SEARCH_TTL_MS = 10 * 60 * 1000L
         const val STREAM_TTL_MS = 5 * 60 * 1000L
+
+        /** How long a refusing addon is left alone before a song asks it again. */
+        const val REFUSED_REST_MS = 5 * 60 * 1000L
 
         private const val QUALITY_KEY = "quality"
         private const val ATMOS_KEY = "atmos"
@@ -539,6 +575,9 @@ internal object DesktopAddonSource {
         rows.keys.removeIf { it.startsWith("$sourceId$SEPARATOR") }
     }
 
+    /** Whether [config]'s last answer was a refusal or a fault rather than an answer. */
+    fun inTrouble(config: DesktopSourceConfig): Boolean = clients[config.id]?.inTrouble == true
+
     /** Drops completed catalogue and stream answers but preserves requests already in flight. */
     fun clearCompletedTrackCalls() = clients.values.forEach(DesktopAddonClient::clearCompletedTrackCalls)
 
@@ -575,6 +614,8 @@ internal object DesktopAddonSource {
         return addon.manifest().fold(
             onSuccess = { manifest ->
                 record(config, manifest)
+                // A manifest is often public while the search behind it refuses.
+                addon.probeSearch().exceptionOrNull()?.takeIf { it !is DesktopAddonNotFound }?.let { return Result.failure(it) }
                 Result.success(
                     listOfNotNull(
                         manifest.displayName.takeIf { it.isNotBlank() },

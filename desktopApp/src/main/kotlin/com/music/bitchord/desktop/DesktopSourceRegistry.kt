@@ -383,6 +383,7 @@ internal object DesktopSourceRegistry {
                 it.config.kind != DesktopSourceKind.YOUTUBE && it.config.id != excludedSourceId
             }
         }
+        lastAsked = higher.map { it.config }
         // Nothing outranks YouTube, so there is no race to run — this is the plain resolve.
         if (higher.isEmpty() || youtube == null) {
             return@runCatching DesktopLiveResolution(resolve(song, quality, excludedSourceId).getOrThrow())
@@ -498,6 +499,16 @@ internal object DesktopSourceRegistry {
         }
     }
 
+    /** The sources ranked above YouTube when a song was last looked up. */
+    @Volatile
+    private var lastAsked: List<DesktopSourceConfig> = emptyList()
+
+    /**
+     * Whether one of them is refusing or failing, so a better copy cannot be ruled out. Memory only:
+     * the audio thread asks.
+     */
+    fun leftUnanswered(): Boolean = lastAsked.any { it.kind == DesktopSourceKind.ADDON && DesktopAddonSource.inTrouble(it) }
+
     /** Whether a [stream] found earlier may still serve [song], after any change in Settings since. */
     fun usable(song: Song, stream: DesktopStream, quality: String?): Boolean =
         !DesktopOriginalVersion.isPinned(song.videoId) &&
@@ -554,7 +565,8 @@ internal object DesktopSourceRegistry {
         if (matches.isEmpty()) {
             // A leg cancelled by a sibling winning the race has not missed anything.
             if (currentCoroutineContext().isActive) {
-                DesktopTrackLog.log("${source.descriptor.name} has no copy of '${song.title}'")
+                val answered = source.config.kind != DesktopSourceKind.ADDON || !DesktopAddonSource.inTrouble(source.config)
+                DesktopTrackLog.log("${source.descriptor.name} ${if (answered) "has no copy of" else "could not say whether it has"} '${song.title}'")
             }
             return null
         }

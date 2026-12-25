@@ -183,6 +183,8 @@ class DesktopUpgradeHandoffTest {
         assertEquals(NerdStats.Fallback.STREAM, BetterCopy.SETTLED.badge(losslessWanted = false))
         assertEquals(NerdStats.Fallback.STREAM, BetterCopy.LOOKING.badge(losslessWanted = true))
         assertEquals(NerdStats.Fallback.STREAM, BetterCopy.NOT_SOUGHT.badge(losslessWanted = true))
+        // A source that refused or failed has not said there is nothing better.
+        assertEquals(NerdStats.Fallback.STREAM, BetterCopy.UNANSWERED.badge(losslessWanted = true))
     }
 
     @Test

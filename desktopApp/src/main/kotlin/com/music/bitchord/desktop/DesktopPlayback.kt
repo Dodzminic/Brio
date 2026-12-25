@@ -77,6 +77,8 @@ enum class BetterCopy {
     NEXT_PLAY,
     /** Every source has answered. */
     SETTLED,
+    /** The search is over, but a source refused or failed: a better copy cannot be ruled out. */
+    UNANSWERED,
 }
 
 /** What the badge says when the playing stream is an ordinary lossy one. */

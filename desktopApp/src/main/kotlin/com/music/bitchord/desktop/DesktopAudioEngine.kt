@@ -2273,7 +2273,7 @@ class DesktopPlaybackEngine internal constructor(
     private fun betterCopyOf(videoId: String): BetterCopy = when (videoId) {
         losslessNextFor -> BetterCopy.NEXT_PLAY
         quietSearchFor -> BetterCopy.LOOKING
-        else -> BetterCopy.SETTLED
+        else -> if (DesktopSourceRegistry.leftUnanswered()) BetterCopy.UNANSWERED else BetterCopy.SETTLED
     }
 
     /**

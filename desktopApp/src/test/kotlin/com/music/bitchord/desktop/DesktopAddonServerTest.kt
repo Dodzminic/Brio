@@ -175,6 +175,50 @@ class DesktopAddonServerTest {
     }
 
     @Test
+    fun `a refusing addon is reported, rested, and asked again when checked`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val status = java.util.concurrent.atomic.AtomicInteger(403)
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        server.json("/manifest.json", """{"id":"demo","name":"Demo","version":"1","resources":["search","stream"]}""")
+        server.createContext("/search") { exchange ->
+            asked.incrementAndGet()
+            val bytes = """{"tracks":[]}""".toByteArray()
+            exchange.sendResponseHeaders(status.get(), bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val config = DesktopSourceConfig("addon-refusing", DesktopSourceKind.ADDON, baseUrl = "http://127.0.0.1:${server.address.port}")
+        try {
+            assertTrue(!DesktopAddonSource.inTrouble(config), "nothing asked yet")
+            repeat(5) { DesktopAddonSource.search(config, "song $it", 10) }
+            assertEquals(1, asked.get(), "a refusal rests the addon instead of being repeated for every song")
+            assertTrue(DesktopAddonSource.inTrouble(config))
+
+            // The manifest answers, but the addon is of no use: the check has to say so.
+            val refused = DesktopAddonSource.health(config).exceptionOrNull()
+            assertTrue(refused is DesktopAddonRefused && "403" in refused.message.orEmpty(), "$refused")
+
+            // Allowed again: the check asks for real, and playback may use it straight away.
+            status.set(200)
+            assertEquals("Demo v1", DesktopAddonSource.health(config).getOrThrow())
+            assertTrue(!DesktopAddonSource.inTrouble(config))
+            val before = asked.get()
+            DesktopAddonSource.search(config, "another", 10)
+            assertEquals(before + 1, asked.get())
+
+            // A server error is trouble too, but one worth asking again about.
+            status.set(502)
+            DesktopAddonSource.search(config, "third", 10)
+            DesktopAddonSource.search(config, "fourth", 10)
+            assertEquals(before + 3, asked.get())
+            assertTrue(DesktopAddonSource.inTrouble(config))
+        } finally {
+            DesktopAddonSource.forget("addon-refusing")
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `an unreachable addon reports why rather than claiming a miss`() = runBlocking {
         val config = DesktopSourceConfig(
             "addon-dead",
