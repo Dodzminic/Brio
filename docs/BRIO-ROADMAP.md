@@ -28,8 +28,9 @@
 | Item | Status |
 |---|---|
 | Smart downloads: folders for playlists and albums, using files already here, three storage modes, playlist files, moving from ReChord | Completed and tested on temporary files (`brio-downloads-report.md`); not on a USB stick, a network folder or a pulled drive |
+| Brio Signature: photorealistic cassette skin | Prototype, waiting for the owner's approval (`brio-signature-report.md`) |
 
-The current installer does not have this. Whether it joins 1.22.17 or the next version is the owner's choice.
+The current installer has neither. Whether smart downloads joins 1.22.17 or the next version is the owner's choice.
 
 ## Before release
 
@@ -44,7 +45,8 @@ The current installer does not have this. Whether it joins 1.22.17 or the next v
 - ASIO and native DSD (`brio-asio-report.md`)
 - Virtual DAC (`brio-virtual-dac-plan.md`)
 - Brio Analog and Brio Sync: not started, on the owner's word
-- The website update and the Blender player: separate phases
+- Brio Signature: hardware deck, four more finishes, then Reel-to-Reel, Turntable and Boombox, each after approval
+- The website update: a separate phase
 
 ## Known limits
 
