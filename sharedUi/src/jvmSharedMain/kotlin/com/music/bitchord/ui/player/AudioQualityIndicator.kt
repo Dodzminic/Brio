@@ -414,7 +414,8 @@ private fun Modifier.wholeOrNothing(on: Boolean): Modifier = if (!on) this else 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QualityNote(reason: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    TooltipBox(
+    // TooltipBox keeps its modifier for a box inside its own, where a place such as "centred" is lost.
+    Box(modifier) { TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         // Not PlainTooltip, for the reason QueueAddAllButton gives.
         tooltip = {
@@ -428,10 +429,9 @@ internal fun QualityNote(reason: String, modifier: Modifier = Modifier, content:
             }
         },
         state = rememberTooltipState(),
-        modifier = modifier,
         focusable = false,
         content = content,
-    )
+    ) }
 }
 
 /**

@@ -1,5 +1,9 @@
 package com.music.bitchord.desktop
 
+import coil3.request.SuccessResult
+import coil3.request.ImageResult
+import coil3.request.ErrorResult
+import coil3.intercept.Interceptor
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.desktop.refined.LocalBrioTokens
 import com.music.bitchord.data.model.youTubeThumbnailFallback
@@ -92,7 +96,8 @@ internal object DesktopArtworkCache {
 
     private fun playerCovers(context: PlatformContext): ImageLoader {
         val bytes = DesktopPerformance.profile.value.playerCacheMb * 1024L * 1024
-        return ImageLoader.Builder(context).memoryCache { MemoryCache.Builder().maxSizeBytes(bytes).build() }.build()
+        return ImageLoader.Builder(context).memoryCache { MemoryCache.Builder().maxSizeBytes(bytes).build() }
+            .components { add(CoverStandIn(::saved)) }.build()
     }
 
     /** What came of a load; not [finished] when whoever ran it left before it did. */
@@ -228,6 +233,22 @@ internal object DesktopArtworkCache {
     /** Larger ones are few on screen, and a second JPEG of them would show. */
     private const val SAVED_STEP_MAX = 256
     private const val SAVED_WORTH_BYTES = 40_000
+}
+
+/**
+ * A cover that cannot be had, offline or because an old video has no large one, gives way to the one every
+ * video has, or to the best copy [saved] on this PC.
+ */
+internal class CoverStandIn(private val saved: (String) -> ByteArray?) : Interceptor {
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val missing = chain.proceed()
+        val url = chain.request.data as? String
+        if (missing !is ErrorResult || url == null) return missing
+        suspend fun instead(data: Any?) = data?.let {
+            chain.withRequest(chain.request.newBuilder().data(it).build()).proceed() as? SuccessResult
+        }
+        return instead(youTubeThumbnailFallback(url)) ?: instead(withContext(Dispatchers.IO) { saved(url) }) ?: missing
+    }
 }
 
 /** The cover at [url]; an old video without the larger one asked for gives the one every video has. */

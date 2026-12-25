@@ -148,11 +148,11 @@ private suspend fun signatureCover(artwork: Any?, size: Int): Image? {
     return withContext(Dispatchers.Default) { Image.makeFromBitmap(bitmap) }
 }
 
-/** The cover for a label that turns: small, and gone with the machine that shows it. */
+/** The cover for a label that turns: as sharp as the largest label, and gone with the machine that shows it. */
 @Composable
 internal fun rememberSignatureCover(artwork: Any?): State<Image?> {
     val cover = remember { mutableStateOf<Image?>(null) }
-    LaunchedEffect(artwork) { cover.value = signatureCover(artwork, 420) }
+    LaunchedEffect(artwork) { cover.value = signatureCover(artwork, 800) }
     DisposableEffect(Unit) { onDispose { cover.value = null } }
     return cover
 }

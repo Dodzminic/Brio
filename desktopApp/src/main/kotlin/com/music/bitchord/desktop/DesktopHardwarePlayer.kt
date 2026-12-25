@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.data.model.PLAYER_ART_PX
+import com.music.bitchord.data.model.artworkAt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
@@ -430,7 +432,8 @@ private fun Machine(
         nextKey = nextKey,
         title = song.title,
         artist = song.artist,
-        artwork = song.thumbnailUrl,
+        // A song names its list-sized picture; stretched over a card or a label that is a blur.
+        artwork = song.artworkAt(PLAYER_ART_PX),
         accent = HardwareColors.amber,
         playing = args.isPlaying && !args.isLoading,
         durationMs = duration,
@@ -555,7 +558,7 @@ private fun Machine(
                 HardwareDevice.REEL_TO_REEL ->
                     DesktopReelToReelArtwork(frame, Modifier.fillMaxSize(), args.position, hardware = true, hardwareMs = speed.ms, exchangeClock = exchange, stage = stage)
                 HardwareDevice.TURNTABLE -> HardwareTurntable(
-                    song.thumbnailUrl, trackKey, frame.playing, duration, frame.shown, frame.onScrub, frame.onFinish, frame.onCancel,
+                    frame.artwork, trackKey, frame.playing, duration, frame.shown, frame.onScrub, frame.onFinish, frame.onCancel,
                     exchange = { transition.progress.value },
                     forward = transition.direction == TransitionDirection.FORWARD,
                     accent = HardwareColors.amber,
@@ -809,7 +812,7 @@ private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, cha
             } else {
             SnugLines { Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(
-                    args.song.thumbnailUrl, null, contentScale = ContentScale.Crop,
+                    args.song.artworkAt(PLAYER_ART_PX), null, contentScale = ContentScale.Crop,
                     modifier = Modifier.size(u * 104f).clip(RoundedCornerShape(u * 6f)).background(Color(0xFF1A1A1D)),
                 )
                 Spacer(Modifier.width(u * 16f))

@@ -1,5 +1,8 @@
 package com.music.bitchord.desktop
 
+import org.jetbrains.skia.MipmapMode
+import org.jetbrains.skia.FilterMode
+import org.jetbrains.skia.FilterMipmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,7 +39,6 @@ import org.jetbrains.skia.BlendMode
 import org.jetbrains.skia.ColorFilter
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
-import org.jetbrains.skia.SamplingMode
 import org.jetbrains.skia.Rect as SkiaRect
 
 /** The rendered record, which fits every turntable. */
@@ -110,6 +112,9 @@ private fun SignatureRecord(parts: State<SignatureParts?>, artwork: Any?, geomet
     }
 }
 
+/** Smaller copies are used for a small label, so a sharp cover does not shimmer as it turns. */
+private val LABEL_SAMPLING = FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR)
+
 /** A round label with [cover] on it, or plain dark paper. */
 internal fun DrawScope.label(cover: Image?, middle: Offset, radius: Float) {
     if (cover == null) {
@@ -119,7 +124,7 @@ internal fun DrawScope.label(cover: Image?, middle: Offset, radius: Float) {
     val edge = minOf(cover.width, cover.height).toFloat()
     drawIntoCanvas {
         it.nativeCanvas.drawImageRect(cover, SkiaRect.makeXYWH((cover.width - edge) / 2, (cover.height - edge) / 2, edge, edge),
-            SkiaRect.makeXYWH(middle.x - radius, middle.y - radius, radius * 2, radius * 2), SamplingMode.LINEAR, null as Paint?, true)
+            SkiaRect.makeXYWH(middle.x - radius, middle.y - radius, radius * 2, radius * 2), LABEL_SAMPLING, null as Paint?, true)
     }
 }
 
