@@ -80,6 +80,8 @@ import com.music.bitchord.desktop.DesktopLibrarySort
 import com.music.bitchord.desktop.DesktopLocalMusic
 import com.music.bitchord.desktop.DesktopPersistence
 import com.music.bitchord.desktop.DesktopStrings
+import com.music.bitchord.desktop.DownloadArrival
+import com.music.bitchord.desktop.DownloadBatch
 import com.music.bitchord.desktop.folderDisplayName
 import com.music.bitchord.desktop.groupedByLocalAlbum
 import com.music.bitchord.desktop.localFolder
@@ -359,6 +361,10 @@ internal class RefinedDownloadsArgs(
     /** Null while downloads already go to the usual place. */
     val onRestoreFolder: (() -> Unit)?,
     val onFindFiles: () -> Unit,
+    /** Whole playlists and albums under way, and the songs that arrived last. */
+    val batches: List<DownloadBatch> = emptyList(),
+    val arrived: List<DownloadArrival> = emptyList(),
+    val work: DownloadWork? = null,
 )
 
 private const val MISSING = "missing"
@@ -395,13 +401,15 @@ internal fun RefinedDownloads(args: RefinedDownloadsArgs) {
                     LocationMenu(args)
                 }
             }
+            downloadLists(args.batches, args.arrived)
             if (args.queue.isNotEmpty()) queue(args.queue)
+            args.work?.let { work -> item("saved-lists") { SavedLists(work) } }
             if (args.files == null) {
                 items(6) { RowSkeleton() }
                 return@BrowseList
             }
             if (all.isEmpty()) {
-                if (args.queue.isEmpty()) item("empty") {
+                if (args.queue.isEmpty() && args.batches.isEmpty()) item("empty") {
                     BrioMessage(BitChordIcons.Download, DesktopStrings["d_no_downloads", "No downloads"], DesktopStrings["d_downloaded_songs_will_appear_here", "Downloaded songs will appear here."])
                 }
                 return@BrowseList
@@ -491,10 +499,8 @@ private fun LazyListScope.queue(items: List<DesktopDownloadItem>) {
     item("queue") {
         val waiting = items.count { it.state is DesktopDownloadState.Queued || it.state is DesktopDownloadState.Running }
         SectionHead(DesktopStrings["d_downloading", "Downloading"] + "  ${items.size}") {
-            if (waiting > 0) QuietAction(DesktopStrings["d_pause_all", "Pause all"]) { items.forEach { DesktopDownloadQueue.pause(it.song.videoId) } }
-            if (waiting < items.size) QuietAction(DesktopStrings["d_resume_all", "Resume all"]) {
-                items.filter { it.state is DesktopDownloadState.Paused || it.state is DesktopDownloadState.Failed }.forEach { DesktopDownloadQueue.retry(it.song.videoId) }
-            }
+            if (waiting > 0) QuietAction(DesktopStrings["d_pause_all", "Pause all"]) { DesktopDownloadQueue.pauseAll() }
+            if (waiting < items.size) QuietAction(DesktopStrings["d_resume_all", "Resume all"]) { DesktopDownloadQueue.retryAll() }
             QuietAction(DesktopStrings["d_cancel_all", "Cancel all"], DesktopDownloadQueue::cancelAll)
         }
     }
@@ -521,7 +527,7 @@ private fun QueueRow(item: DesktopDownloadItem, modifier: Modifier) {
                 Text(
                     when (state) {
                         is DesktopDownloadState.Queued -> DesktopStrings["d_waiting", "Waiting"]
-                        is DesktopDownloadState.Running -> if (state.fraction > 0f) "${(state.fraction * 100).toInt()}%" else DesktopStrings["d_starting", "Starting"]
+                        is DesktopDownloadState.Running -> DesktopStrings[state.step.key, state.step.label] + if (state.fraction > 0f) "  ${(state.fraction * 100).toInt()}%" else ""
                         is DesktopDownloadState.Paused -> if (state.fraction > 0f) DesktopStrings["d_paused_at", "Paused at %d%%"].format((state.fraction * 100).toInt()) else DesktopStrings["d_paused", "Paused"]
                         is DesktopDownloadState.Failed -> state.reason
                     },

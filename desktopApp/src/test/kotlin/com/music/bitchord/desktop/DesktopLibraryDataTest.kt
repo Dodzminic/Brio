@@ -1,6 +1,10 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.desktop.downloads.DownloadStep
+import com.music.bitchord.desktop.downloads.Got
+import com.music.bitchord.desktop.downloads.Place
+import com.music.bitchord.desktop.downloads.Served
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
@@ -180,10 +184,11 @@ class DesktopLibraryDataTest {
     fun `a paused song keeps its place and the next one still downloads`() = runBlocking {
         val usual = DesktopDownloadQueue.transfer
         try {
-            DesktopDownloadQueue.transfer = { song, progress ->
+            DesktopDownloadQueue.transfer = { song, _, step, progress ->
+                step(DownloadStep.DOWNLOADING)
                 progress(4, 10)
                 if (song.videoId.startsWith("stuck")) awaitCancellation()
-                Result.success(song)
+                Result.success(Served(java.nio.file.Path.of(song.videoId), Got.FETCHED, null))
             }
             // Every worker busy, and one more waiting behind them.
             val stuck = List(DesktopDownloadQueue.WORKERS) { "stuck$it" }
@@ -199,6 +204,54 @@ class DesktopLibraryDataTest {
         } finally {
             DesktopDownloadQueue.cancelAll()
             DesktopDownloadQueue.transfer = usual
+        }
+    }
+
+    @Test
+    fun `a song wanted by two playlists is seen to in both, and each is counted by itself`() = runBlocking {
+        val (usual, end) = DesktopDownloadQueue.transfer to DesktopDownloadQueue.settled
+        val seen = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val settled = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val go = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var broken = true
+        fun place(list: String) = Place(list, "folder", "name")
+        fun batch(id: String) = DesktopDownloadQueue.batches.value[id]!!
+        try {
+            DesktopDownloadQueue.settled = { settled += it.id }
+            DesktopDownloadQueue.transfer = { song, place, _, _ ->
+                go.await()
+                seen += "${song.videoId}/${place?.collection}"
+                if (song.videoId == "bad" && broken) Result.failure(java.io.IOException("no")) else
+                    Result.success(Served(java.nio.file.Path.of("${song.videoId}-${place?.collection}"), if (place?.collection == "two") Got.REUSED else Got.FETCHED, null))
+            }
+            DesktopDownloadQueue.enqueue(DownloadBatch("one", "One", "f", 0), listOf("a", "b", "bad").map { song(it) to place("one") })
+            until { DesktopDownloadQueue.active.value["a"]?.state is DesktopDownloadState.Running }
+            // Asked for while it is under way already, by another list and by itself.
+            DesktopDownloadQueue.enqueue(DownloadBatch("two", "Two", "f", 0), listOf("a", "c").map { song(it) to place("two") })
+            DesktopDownloadQueue.enqueue(song("a"))
+            DesktopDownloadQueue.enqueue(DownloadBatch("one", "One", "f", 0), listOf("a", "b", "bad").map { song(it) to place("one") })
+            go.complete(Unit)
+            until { batch("one").settled && batch("two").settled && DesktopDownloadQueue.active.value.keys == setOf("bad") }
+            assertEquals(listOf("a/null", "a/one", "a/two", "b/one", "bad/one", "c/two"), seen.sorted())
+            assertEquals(listOf(3, 2, 0, 1), batch("one").let { listOf(it.total, it.fetched, it.reused, it.failed.size) })
+            assertEquals(listOf(2, 2), batch("two").let { listOf(it.total, it.reused) })
+            broken = false
+            DesktopDownloadQueue.retryAll()
+            until { batch("one").done == 3 }
+            assertEquals(7, seen.size)
+            until { settled.sorted() == listOf("one", "one", "two") }
+            // One called off is not waited for.
+            DesktopDownloadQueue.transfer = { _, _, _, _ -> awaitCancellation() }
+            DesktopDownloadQueue.enqueue(DownloadBatch("three", "Three", "f", 0), List(3000) { song("n$it") to place("three") })
+            DesktopDownloadQueue.pauseAll()
+            assertEquals(false, batch("three").settled)
+            DesktopDownloadQueue.cancelAll()
+            assertEquals(3000 to true, batch("three").let { it.skipped to it.settled })
+        } finally {
+            DesktopDownloadQueue.cancelAll()
+            DesktopDownloadQueue.transfer = usual
+            DesktopDownloadQueue.settled = end
+            listOf("one", "two", "three").forEach(DesktopDownloadQueue::clearBatch)
         }
     }
 

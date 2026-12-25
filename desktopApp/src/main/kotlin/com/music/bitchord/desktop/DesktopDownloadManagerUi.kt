@@ -35,6 +35,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.desktop.downloads.Downloads
+import com.music.bitchord.desktop.refined.DownloadWork
+import com.music.bitchord.desktop.refined.SavedLists
+import com.music.bitchord.desktop.refined.downloadLists
 
 /**
  * What the download queue is doing, and the two things that can be done to it.
@@ -42,7 +46,10 @@ import androidx.compose.ui.unit.dp
  * Android's `DownloadManagerSheet`: newest ask last, which is the order the queue reaches them in.
  */
 @Composable
-internal fun DesktopDownloadManagerDialog(onDismiss: () -> Unit) {
+internal fun DesktopDownloadManagerDialog(work: DownloadWork?, onDismiss: () -> Unit) {
+    val batches by DesktopDownloadQueue.batches.collectAsState()
+    val arrived by DesktopDownloadQueue.arrived.collectAsState()
+    val saved by Downloads.library.collections.collectAsState()
     val active by DesktopDownloadQueue.active.collectAsState()
     val items = remember(active) { active.values.sortedBy(DesktopDownloadItem::sequence) }
     val failed = items.count { it.state is DesktopDownloadState.Failed }
@@ -72,7 +79,7 @@ internal fun DesktopDownloadManagerDialog(onDismiss: () -> Unit) {
             }
         }
 
-        if (items.isEmpty()) {
+        if (items.isEmpty() && batches.isEmpty() && arrived.isEmpty() && saved.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
                 Text(DesktopStrings["nothing_downloading", "Nothing downloading."], color = DesktopSecondary)
             }
@@ -81,7 +88,9 @@ internal fun DesktopDownloadManagerDialog(onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().heightIn(max = 360.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                downloadLists(batches.values.sortedByDescending { it.startedAt }, arrived)
                 items(items, key = { it.song.videoId }) { item -> DownloadRow(item) }
+                work?.let { item("saved-lists") { SavedLists(it) } }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -126,9 +135,9 @@ private fun DownloadRow(item: DesktopDownloadItem) {
                 is DesktopDownloadState.Running -> Column {
                     Text(
                         if (state.fraction > 0f) {
-                            "Downloading · ${(state.fraction * 100).toInt()}%"
+                            "${DesktopStrings[state.step.key, state.step.label]} · ${(state.fraction * 100).toInt()}%"
                         } else {
-                            "Downloading"
+                            DesktopStrings[state.step.key, state.step.label]
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = DesktopSecondary,

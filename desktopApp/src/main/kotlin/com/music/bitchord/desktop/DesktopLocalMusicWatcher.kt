@@ -47,6 +47,9 @@ internal object DesktopLocalMusicWatcher {
     /** How long the folders have to be quiet before a change is reported. */
     private const val SETTLE_MS = 1_500L
 
+    /** The least time between two reports while downloads are arriving. */
+    private const val WHILE_DOWNLOADING_MS = 60_000L
+
     /** How often a folder that is not there is looked for again, for a drive plugged back in. */
     private const val PRESENCE_MS = 5_000L
 
@@ -70,6 +73,7 @@ internal object DesktopLocalMusicWatcher {
             roots.filter(Files::isDirectory).forEach { register(it, service) }
 
             var pendingSince = 0L
+            var reportedAt = 0L
             var lookedAt = System.currentTimeMillis()
             while (currentScopeActive()) {
                 // Polled rather than blocked on, so cancellation is noticed and a settled burst can
@@ -82,7 +86,10 @@ internal object DesktopLocalMusicWatcher {
                     if (interesting) pendingSince = System.currentTimeMillis()
                 }
                 val now = System.currentTimeMillis()
-                if (pendingSince > 0L && now - pendingSince >= SETTLE_MS) {
+                // Songs arriving one after another are read in together, not each with a scan of its own.
+                val downloading = DesktopDownloadQueue.active.value.values.any { it.isUnderWay }
+                if (pendingSince > 0L && now - pendingSince >= SETTLE_MS && (!downloading || now - reportedAt >= WHILE_DOWNLOADING_MS)) {
+                    reportedAt = now
                     pendingSince = 0L
                     _changes.tryEmit(Unit)
                 }

@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.music.bitchord.desktop.DesktopDownloadQueue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -43,6 +45,8 @@ internal class RefinedFilesState(store: DesktopPersistence, /** The app's own, s
     var covers by mutableStateOf<Pair<Int, Int>?>(null)
     var managing by mutableStateOf(false)
     var downloadFolder by mutableStateOf(DesktopDownloadManager.folder())
+    /** Null only until the app has been put together. */
+    var work: DownloadWork? = null
 
     /** Looks in [paths] from now on; [onAdded] when any of them was new. */
     fun addFolders(paths: List<Path>, onAdded: () -> Unit) {
@@ -105,9 +109,7 @@ internal fun DownloadLocation(state: RefinedFilesState) {
     }
 }
 
-private fun openOrSay(folder: Path) {
-    if (!DesktopLocalMusic.openFolder(folder)) BrioNotices.say(DesktopStrings["d_folder_missing", "That folder is not there right now"])
-}
+private fun openOrSay(folder: Path) = openFolderOrSay(folder)
 
 @Composable
 internal fun RefinedDownloadsRoute(
@@ -128,8 +130,13 @@ internal fun RefinedDownloadsRoute(
     val files by produceState(state.lastDownloads, records, folder) {
         value = withContext(Dispatchers.IO) { readDownloads(records, folder) }.also { state.lastDownloads = it }
     }
+    val batches by DesktopDownloadQueue.batches.collectAsState()
+    val arrived by DesktopDownloadQueue.arrived.collectAsState()
     RefinedDownloads(
         RefinedDownloadsArgs(
+            batches = remember(batches) { batches.values.sortedByDescending { it.startedAt } },
+            arrived = arrived,
+            work = state.work,
             files = files,
             queue = remember(queue) { queue.values.sortedBy { it.sequence } },
             folder = folder,

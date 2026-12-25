@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
@@ -160,6 +161,9 @@ internal class RefinedCollectionArgs(
     val onReorder: (() -> Unit)?,
     val onDelete: (() -> Unit)?,
     val onRemove: ((Int, Song) -> Unit)?,
+    /** Set when "Download all" also keeps the list's own folder up to date, so it means something with every song here. */
+    val foldered: Boolean = false,
+    val onOpenFolder: (() -> Unit)? = null,
 )
 
 @Composable
@@ -320,6 +324,7 @@ private val SORTS = listOf(DesktopLibrarySort.TITLE_ASC, DesktopLibrarySort.TITL
 /** Only what can really be done: a list someone else made has no Rename or Delete. */
 internal fun collectionMenu(args: RefinedCollectionArgs): List<BrioMenuEntry> = buildList {
     args.onShare?.let { add(BrioMenuEntry.Item(DesktopStrings["share", "Share"], Icons.Rounded.Share, onClick = it)) }
+    args.onOpenFolder?.let { add(BrioMenuEntry.Item(DesktopStrings["d_show_in_folder", "Show in folder"], Icons.Rounded.FolderOpen, onClick = it)) }
     args.onRename?.let { add(BrioMenuEntry.Item(DesktopStrings["rename", "Rename"], Icons.Rounded.Edit, onClick = it)) }
     args.onReorder?.let { add(BrioMenuEntry.Item(DesktopStrings["reorder_playlist", "Edit order"], Icons.Rounded.DragHandle, onClick = it)) }
     args.onDelete?.let {
@@ -345,6 +350,7 @@ private fun DownloadAll(args: RefinedCollectionArgs, enabled: Boolean) {
     val saved = remember(songs, actions.downloadedIds) { songs.isNotEmpty() && args.collection.continuation == null && songs.all { it.videoId in actions.downloadedIds || it.localPath != null } }
     val busy = remember(songs, actions.downloading) { songs.any { it.videoId in actions.downloading } }
     when {
+        saved && args.foldered -> BrioIconButton(BitChordIcons.Check, DesktopStrings["dl_all_downloaded_folder", "All downloaded. Put them in this list's folder"], args.onDownloadAll, enabled = enabled)
         saved -> BrioIconButton(BitChordIcons.Check, DesktopStrings["d_all_downloaded", "All downloaded"], {}, enabled = false)
         busy -> Box(Modifier.size(LocalBrioTokens.current.control), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(18.dp), color = LocalBrioTokens.current.accent, strokeWidth = 2.dp) }
         else -> BrioIconButton(BitChordIcons.Download, DesktopStrings["download_all", "Download all"], args.onDownloadAll, enabled = enabled)

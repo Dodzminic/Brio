@@ -20,6 +20,12 @@ import com.music.bitchord.desktop.refined.RefinedSlider
 import com.music.bitchord.desktop.refined.DialogAction
 import com.music.bitchord.desktop.refined.DesktopAlert
 import com.music.bitchord.desktop.refined.DownloadLocation
+import com.music.bitchord.desktop.refined.DownloadDialogs
+import com.music.bitchord.desktop.refined.DownloadFolderSettings
+import com.music.bitchord.desktop.refined.DownloadWork
+import com.music.bitchord.desktop.refined.openFolderOrSay
+import com.music.bitchord.desktop.downloads.Downloads
+import java.nio.file.Path
 import com.music.bitchord.desktop.refined.brioChoices
 import com.music.bitchord.desktop.refined.BrioMenu
 import com.music.bitchord.desktop.refined.BrioSearchField
@@ -880,12 +886,41 @@ fun BitChordDesktopApp() {
         }
     }
     val downloadQueue by DesktopDownloadQueue.active.collectAsState()
+    val downloadLists by Downloads.library.collections.collectAsState()
     val downloadInProgress = downloadQueue.keys
     // A paused or failed one is not under way: its row offers to go on with it.
     val downloadsUnderWay = remember(downloadQueue) { downloadQueue.filterValues { it.isUnderWay }.keys }
     val files = remember { RefinedFilesState(persistence, scope) }
     var playlists by remember { mutableStateOf(persistence.playlists()) }
+    var localMusicRevision by remember { mutableStateOf(0) }
     val identifyDesk = remember { IdentifyDesk(scope) }
+    // A song on this PC is known by its path, so everything that names it follows it to a new one.
+    val relocateSongs: suspend (Map<Path, Path>) -> Unit = remember { { places ->
+        val now = Relocation(places)
+        now.songs(downloads).let { if (it !== downloads) { downloads = it; persistence.saveDownloads(it) } }
+        localSongs = now.songs(localSongs)
+        playlists.map { list -> list.copy(songs = now.songs(list.songs)) }.let { if (it != playlists) { playlists = it; persistence.savePlaylists(it) } }
+        now.songs(history).let { if (it !== history) { history = it; persistence.saveHistory(it) } }
+        now.songs(liveQueue.songs).let {
+            if (it !== liveQueue.songs) {
+                liveQueue = liveQueue.copy(songs = it)
+                if (!DesktopListenTogether.state.value.inParty) persistence.saveQueue(it)
+            }
+        }
+        preShuffleOrder = preShuffleOrder.map(now::id)
+        selectedSong = selectedSong?.let(now::song)
+        likedIds.mapTo(LinkedHashSet(), now::id).let { if (it != likedIds) { likedIds = it; persistence.saveLikedIds(it) } }
+        dislikedIds.mapTo(LinkedHashSet(), now::id).let { if (it != dislikedIds) { dislikedIds = it; persistence.saveDislikedIds(it) } }
+        plays = plays.map { it.copy(song = now.song(it.song)) }
+        withContext(Dispatchers.IO) { playHistory.rewrite(now::song); DesktopListeningStats.renamed(now::id) }
+        identifyDesk.moved(places)
+    } }
+    remember {
+        DownloadWork(
+            scope, { downloads }, { if (it != downloads) { downloads = it; persistence.saveDownloads(it) } }, relocateSongs,
+            onFolder = { files.downloadFolder = DesktopDownloadManager.folder(); localMusicRevision++ },
+        ).also { files.work = it }
+    }
     val metadataStudio = remember {
         MetadataStudio(scope, { downloads }, { localSongs }, { persistence.playlists().flatMap { it.songs } + persistence.history() }, { done, edited ->
             val records = withContext(Dispatchers.IO) { recordsAfter(downloads, done, edited) }
@@ -900,25 +935,8 @@ fun BitChordDesktopApp() {
                 listOf(fresh.firstOrNull { it.videoId == song.videoId } ?: song)
             }
         }, relocated = { places ->
-            // A song on this PC is known by its path, so everything that names it follows it there.
-            val now = Relocation(places)
-            now.songs(downloads).let { if (it !== downloads) { downloads = it; persistence.saveDownloads(it) } }
-            localSongs = now.songs(localSongs)
-            playlists.map { list -> list.copy(songs = now.songs(list.songs)) }.let { if (it != playlists) { playlists = it; persistence.savePlaylists(it) } }
-            now.songs(history).let { if (it !== history) { history = it; persistence.saveHistory(it) } }
-            now.songs(liveQueue.songs).let {
-                if (it !== liveQueue.songs) {
-                    liveQueue = liveQueue.copy(songs = it)
-                    if (!DesktopListenTogether.state.value.inParty) persistence.saveQueue(it)
-                }
-            }
-            preShuffleOrder = preShuffleOrder.map(now::id)
-            selectedSong = selectedSong?.let(now::song)
-            likedIds.mapTo(LinkedHashSet(), now::id).let { if (it != likedIds) { likedIds = it; persistence.saveLikedIds(it) } }
-            dislikedIds.mapTo(LinkedHashSet(), now::id).let { if (it != dislikedIds) { dislikedIds = it; persistence.saveDislikedIds(it) } }
-            plays = plays.map { it.copy(song = now.song(it.song)) }
-            withContext(Dispatchers.IO) { playHistory.rewrite(now::song); DesktopListeningStats.renamed(now::id) }
-            identifyDesk.moved(places)
+            withContext(Dispatchers.IO) { Downloads.library.moved(places) }
+            relocateSongs(places)
         }).also { MetadataStudioHost.studio = it }
     }
     var statsRevision by remember { mutableStateOf(0L) }
@@ -948,7 +966,6 @@ fun BitChordDesktopApp() {
     var filterNonMusicAudio by remember {
         mutableStateOf(persistence.boolean(DesktopLocalMusic.KEY_FILTER_NON_MUSIC_AUDIO, false))
     }
-    var localMusicRevision by remember { mutableStateOf(0) }
     // The track the queued station was built around, so a top-up is asked for once per song rather
     // than once per recomposition.
     var autoplaySeed by remember { mutableStateOf<String?>(null) }
@@ -1517,10 +1534,13 @@ fun BitChordDesktopApp() {
         DesktopDownloadQueue.enqueue(song)
     }
 
+    /** Files that songs other than [ids] are kept in: with a single library two rows can share one. */
+    fun filesOfOthers(ids: Set<String>): Set<String> = downloads.filterNot { it.videoId in ids }.mapNotNullTo(HashSet()) { it.localPath?.lowercase() }
+
     /** Deletes the file a download saved and forgets the record. */
     fun removeDownload(song: Song) {
         scope.launch {
-            withContext(Dispatchers.IO) { DesktopDownloadManager.delete(song) }
+            withContext(Dispatchers.IO) { DesktopDownloadManager.delete(song, filesOfOthers(setOf(song.videoId))) }
             downloads = downloads.filterNot { it.videoId == song.videoId }
             persistence.saveDownloads(downloads)
         }
@@ -1529,7 +1549,7 @@ fun BitChordDesktopApp() {
     /** As above for many at once: one pass over the files, then one save. */
     fun removeDownloads(songs: List<Song>) {
         scope.launch {
-            val gone = withContext(Dispatchers.IO) { DesktopDownloadManager.deleteAll(songs) }.mapTo(HashSet()) { it.videoId }
+            val gone = withContext(Dispatchers.IO) { DesktopDownloadManager.deleteAll(songs, filesOfOthers(songs.mapTo(HashSet()) { it.videoId })) }.mapTo(HashSet()) { it.videoId }
             downloads = downloads.filterNot { it.videoId in gone }
             persistence.saveDownloads(downloads)
             val kept = songs.count { it.videoId !in gone }
@@ -3030,7 +3050,7 @@ fun BitChordDesktopApp() {
         // A download record is a claim about a folder this app does not own, so it can outlive the
         // file it names. Checked once at startup rather than trusted: a stale entry showed the
         // track as downloaded, refused to fetch it again, and then would not play.
-        val onDisk = withContext(Dispatchers.IO) { DesktopDownloadManager.verified(downloads) }
+        val onDisk = withContext(Dispatchers.IO) { DesktopDownloadManager.settleFolder(); DesktopDownloadManager.verified(downloads) }
         if (onDisk.size != downloads.size) {
             DesktopTrackLog.log(
                 "downloads: ${downloads.size - onDisk.size} recorded file(s) are gone; forgetting them",
@@ -3216,12 +3236,17 @@ fun BitChordDesktopApp() {
 
     /** Every song of the open list, not only the rows read in so far. */
     fun downloadCollection(collection: DesktopCollection) {
-        if (collection.continuation == null) return downloadAll(collection.songs)
+        fun download(songs: List<Song>) {
+            val album = collection.type == BrowseType.ALBUM
+            val work = files.work?.takeIf { it.organises(album) && (album || collection.type == BrowseType.PLAYLIST) } ?: return downloadAll(songs)
+            work.download(collection.browseId, collection.title, com.music.bitchord.desktop.refined.collectionFacts(collection).credit.ifBlank { songs.firstOrNull()?.artist.orEmpty() }, album, songs)
+        }
+        if (collection.continuation == null) return download(collection.songs)
         scope.launch {
             DesktopSearchClient.allCollectionSongs(collection.browseId)
-                .onSuccess(::downloadAll)
+                .onSuccess(::download)
                 .onFailure {
-                    downloadAll(collection.songs)
+                    download(collection.songs)
                     BrioNotices.say(DesktopStrings["d_download_partly", "Only the songs loaded so far are being downloaded"])
                 }
         }
@@ -4757,7 +4782,7 @@ fun BitChordDesktopApp() {
                         )
                     }
                     if (overlays.downloadManager) {
-                        DesktopDownloadManagerDialog(onDismiss = { overlays.downloadManager = false })
+                        DesktopDownloadManagerDialog(files.work, onDismiss = { overlays.downloadManager = false })
                     }
                     if (overlays.lastfmLogin) {
                         DesktopLastfmLoginDialog(onDismiss = { overlays.lastfmLogin = false })
@@ -4789,6 +4814,7 @@ fun BitChordDesktopApp() {
                     DesktopNowPlayingStylePicker(artwork = selectedSong?.thumbnailUrl)
                     DesktopLouderQuestion()
                     MetadataStudioDialog(metadataStudio)
+                    files.work?.let { DownloadDialogs(it) }
                     if (overlays.pipeline) {
                         DesktopAudioPipelineDialog(
                             format = playback.streamFormat,
@@ -5240,6 +5266,8 @@ fun BitChordDesktopApp() {
                                     onReorder = { overlays.reorder = true }.takeIf { open.owned == true && open.type == BrowseType.PLAYLIST },
                                     onDelete = { overlays.delete = true }.takeIf { open.owned == true },
                                     onRemove = ::removeFromOpenPlaylist.takeIf { open.owned == true },
+                                    foldered = files.work?.organises(open.type == BrowseType.ALBUM) == true,
+                                    onOpenFolder = downloadLists.firstOrNull { it.id == open.browseId }?.let { list -> { openFolderOrSay(Path.of(list.folder)) } },
                                 ),
                             )
                         }
@@ -5719,9 +5747,9 @@ fun BitChordDesktopApp() {
                                 menu = { song -> songMenu(song) },
                             )
                             // Only while there is a queue to look at.
-                            if (downloadInProgress.isNotEmpty()) {
+                            if (downloadInProgress.isNotEmpty() || downloadLists.isNotEmpty()) {
                                 DesktopActionButton(
-                                    "Queue · ${downloadInProgress.size}",
+                                    if (downloadInProgress.isEmpty()) DesktopStrings["dl_saved_lists", "Playlists and albums"] else "Queue · ${downloadInProgress.size}",
                                     BitChordIcons.Download,
                                     onClick = { overlays.downloadManager = true },
                                     modifier = Modifier
@@ -8234,6 +8262,7 @@ internal fun DesktopSettingsScreen(
                 val title = DesktopStrings["d_download_location", "Download location"]
                 SettingsGroup(title) { if (settingsRowVisible(title)) DownloadLocation(files) }
             }
+            if (section == DesktopSettingsSection.DOWNLOADS) item { files.work?.let { DownloadFolderSettings(it, files.downloadFolder) } }
             if (section == DesktopSettingsSection.DOWNLOADS) item { MetadataSettingsGroup() }
             if (section == DesktopSettingsSection.SOURCES) item {
                 SettingsGroup(DesktopStrings["sources_order_header", "Sources · tried in this order"], Icons.Rounded.Hub) {

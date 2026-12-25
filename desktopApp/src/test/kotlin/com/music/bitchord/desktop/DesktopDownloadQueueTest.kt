@@ -18,9 +18,15 @@ class DesktopDownloadQueueTest {
 
     private fun song(id: String) = Song(videoId = id, title = "Track $id", artist = "Artist", thumbnailUrl = "")
 
+    private val usual = DesktopDownloadQueue.transfer
+
+    // Nothing here may go online or look at the listener's own downloads.
+    init { DesktopDownloadQueue.transfer = { _, _, _, _ -> kotlinx.coroutines.awaitCancellation() } }
+
     @AfterTest
     fun tearDown() {
         DesktopDownloadQueue.cancelAll()
+        DesktopDownloadQueue.transfer = usual
     }
 
     @Test

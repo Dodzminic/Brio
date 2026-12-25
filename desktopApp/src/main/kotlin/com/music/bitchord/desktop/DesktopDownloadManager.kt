@@ -11,7 +11,11 @@ import java.util.concurrent.ConcurrentHashMap
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
+import com.music.bitchord.desktop.downloads.DownloadLayout
+import com.music.bitchord.desktop.downloads.DownloadStep
+import com.music.bitchord.desktop.downloads.Downloads
+import com.music.bitchord.desktop.downloads.SafeCopy
+import com.music.bitchord.desktop.metadata.AudioIdentity
 import java.nio.file.StandardOpenOption
 
 /** Downloads resolved audio into the user's own BitChord folder. */
@@ -26,14 +30,40 @@ object DesktopDownloadManager {
 
     internal const val KEY_FOLDER = "download_folder"
 
-    val defaultFolder: Path get() = Path.of(System.getProperty("user.home"), "Music", "ReChord")
+    /** Empty until [settleFolder] has run; then [FLAT] for folders in use from before there was any order in them. */
+    private const val KEY_LAYOUT = "download_layout"
+    private const val FLAT = "flat"
+    private const val FOLDERS = "folders"
+
+    val defaultFolder: Path get() = DesktopLocalMusic.musicFolder.resolve("Brio")
+
+    /** Where downloads went, unless told otherwise, before Brio had a folder of its own. */
+    val legacyFolder: Path get() = Path.of(System.getProperty("user.home"), "Music", "ReChord")
 
     /** Where new downloads go. Songs saved before it was changed stay, and play, where they are. */
-    fun folder(): Path = DesktopPersistence().string(KEY_FOLDER).takeIf(String::isNotBlank)
-        ?.let { runCatching { Path.of(it) }.getOrNull() } ?: defaultFolder
+    fun folder(store: DesktopPersistence = DesktopPersistence()): Path = store.string(KEY_FOLDER).takeIf(String::isNotBlank)
+        ?.let { runCatching { Path.of(it) }.getOrNull() }
+        ?: if (store.string(KEY_LAYOUT).isEmpty() && Files.isDirectory(legacyFolder)) legacyFolder else defaultFolder
+
+    /** Whether single songs go straight into [folder], as they did before it had a Downloads folder inside. */
+    fun flat(store: DesktopPersistence = DesktopPersistence()): Boolean =
+        store.string(KEY_LAYOUT).ifEmpty { if (store.string(KEY_FOLDER).isNotBlank() || Files.isDirectory(legacyFolder)) FLAT else FOLDERS } == FLAT
+
+    /** Where a song downloaded by itself goes. */
+    fun singles(store: DesktopPersistence = DesktopPersistence()): Path = folder(store).let { if (flat(store)) it else it.resolve(DownloadLayout.SINGLES) }
+
+    /** Writes down, once, that someone who already had a folder keeps it, whatever becomes of the usual place. */
+    fun settleFolder(store: DesktopPersistence = DesktopPersistence()) {
+        if (store.string(KEY_LAYOUT).isNotEmpty()) return
+        val now = folder(store)
+        val layout = if (flat(store)) FLAT else FOLDERS
+        if (now != defaultFolder) store.saveString(KEY_FOLDER, now.toString())
+        store.saveString(KEY_LAYOUT, layout)
+    }
 
     /** Null goes back to the usual place. False, changing nothing, when Brio cannot write there. */
-    fun setFolder(path: Path?): Boolean {
+    fun setFolder(path: Path?, store: DesktopPersistence = DesktopPersistence()): Boolean {
+        if (path != null && path == folder(store)) return true
         if (path != null) {
             val writable = runCatching {
                 Files.createDirectories(path)
@@ -41,36 +71,44 @@ object DesktopDownloadManager {
             }.isSuccess
             if (!writable) return false
         }
-        DesktopPersistence().saveString(KEY_FOLDER, path?.toAbsolutePath()?.normalize()?.takeIf { it != defaultFolder }?.toString().orEmpty())
+        store.saveString(KEY_FOLDER, path?.toAbsolutePath()?.normalize()?.takeIf { it != defaultFolder }?.toString().orEmpty())
+        store.saveString(KEY_LAYOUT, FOLDERS)
         return true
     }
 
-    /** Keeps an interrupted transfer in place and resumes it when the user tries again. */
-    suspend fun download(
+    /** What a song's [quality] is fetched from. */
+    internal suspend fun source(song: Song, quality: String): DesktopStream = DesktopMusicSources.resolve(song, quality, forDownload = true).getOrThrow()
+
+    /**
+     * Fetches [song] into [directory] as [base]. Keeps an interrupted transfer in place and resumes it
+     * when the user tries again. A file already there by that name is left alone; this one gets a number.
+     */
+    internal suspend fun download(
         song: Song,
-        quality: String = DesktopPersistence().string("download_quality", "LOSSLESS"),
+        quality: String,
+        directory: Path,
+        base: String,
+        /** Where it comes from, when that has been asked already. */
+        found: DesktopStream? = null,
+        onStep: (DownloadStep) -> Unit = {},
         onProgress: (downloaded: Long, total: Long?) -> Unit = { _, _ -> },
     ): Result<Song> {
         val job = currentCoroutineContext()[Job]
         if (job != null) activeJobs[song.videoId] = job
         return try {
             require(song.localPath == null) { "This track is already local" }
-            val stream = DesktopMusicSources.resolve(song, quality, forDownload = true).getOrThrow()
-            val directory = folder()
-            Files.createDirectories(directory)
-            val safeName = fileName(song)
+            val stream = found ?: source(song, quality)
+            SafeCopy.makeFolder(directory)
             // A manifest is an index of the audio, not the audio: fetched as a file it saved a few
             // KB of XML as `.flac`. Its segments are fMP4, so it can only become FLAC or M4A.
             val manifest = DesktopManifestDownload.isManifest(stream)
             val extension = stream.format.fileExtension().let { if (manifest && it != "flac") "m4a" else it }
+            val safeName = DownloadLayout.fitted(directory, base, extension)
             val target = directory.resolve("$safeName.$extension")
+            onStep(DownloadStep.DOWNLOADING)
             val temporary = directory.resolve(".$safeName.$extension.part")
             if (manifest) segmented += song.videoId
             writing.computeIfAbsent(temporary.toString().lowercase()) { Mutex() }.withLock {
-            // A WebM is finished as an Ogg file, so that is how an earlier one would be found.
-            listOf(target, directory.resolve("$safeName.ogg")).take(if (extension == "webm") 2 else 1)
-                .firstOrNull { Files.isRegularFile(it) && Files.size(it) > 0L }
-                ?.let { return Result.success(song.savedAt(it)) }
 
             if (manifest) {
                 // Segments are fetched and joined whole, so there is no partial file to resume.
@@ -85,13 +123,15 @@ object DesktopDownloadManager {
                     ) { done, total -> onProgress(done, total) }
                 }
                 check(Files.size(temporary) > 0L) { "Download failed: nothing was sent" }
-                return Result.success(song.savedAt(complete(temporary, target, extension, song)))
+                return Result.success(song.savedAt(complete(temporary, target, extension, song, onStep)))
             }
 
             // The whole length is noted beside the part file. Bytes from another copy of the song would
             // make a broken one, so it carries on only when the source still has that same length.
             val lengthNote = directory.resolve(".$safeName.$extension.part.size")
-            val expected = runCatching { Files.readString(lengthNote).trim().toLong() }.getOrNull()
+            // Two songs can go by one name, so it says whose bytes they are as well.
+            val note = runCatching { Files.readAllLines(lengthNote) }.getOrNull().orEmpty()
+            val expected = note.firstOrNull()?.trim()?.toLongOrNull()?.takeIf { note.getOrNull(1).let { id -> id == null || id == song.videoId } }
             var existing = if (expected != null && Files.isRegularFile(temporary)) Files.size(temporary) else 0L
             if (expected != null && existing >= expected) existing = 0L
             fun ask(from: Long) = DesktopDownloadHttp.client.newCall(
@@ -112,7 +152,8 @@ object DesktopDownloadManager {
                 val total = response.totalLength(offset)
                 whole = total
                 if (!append && existing > 0L) Files.deleteIfExists(temporary)
-                if (total != null) Files.writeString(lengthNote, total.toString()) else Files.deleteIfExists(lengthNote)
+                if (total != null) SafeCopy.needRoom(directory, total - offset)
+                if (total != null) Files.writeString(lengthNote, "$total\n${song.videoId}") else Files.deleteIfExists(lengthNote)
                 Files.newOutputStream(
                     temporary,
                     StandardOpenOption.CREATE,
@@ -138,7 +179,7 @@ object DesktopDownloadManager {
             check(Files.size(temporary) > 0L) { "Download failed: nothing was sent" }
             check(whole == null || Files.size(temporary) == whole) { "Download failed: only part of it was sent" }
             Files.deleteIfExists(lengthNote)
-            Result.success(song.savedAt(complete(temporary, target, extension, song)))
+            Result.success(song.savedAt(complete(temporary, target, extension, song, onStep)))
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -151,18 +192,18 @@ object DesktopDownloadManager {
     }
 
     /** Puts the song's name and cover inside it and gives it its own name, with the ending that is true of it. */
-    private suspend fun complete(temporary: Path, target: Path, extension: String, song: Song): Path {
+    private suspend fun complete(temporary: Path, target: Path, extension: String, song: Song, onStep: (DownloadStep) -> Unit): Path {
+        onStep(DownloadStep.TAGGING)
         val finished = DesktopDownloadTags.finish(temporary, extension, song)
-        var file = target
-        if (finished.extension != extension) {
-            val name = target.fileName.toString().removeSuffix(".$extension")
-            file = generateSequence(1) { it + 1 }.map { target.resolveSibling(if (it == 1) "$name.${finished.extension}" else "$name ($it).${finished.extension}") }.first { !Files.exists(it) }
+        onStep(DownloadStep.VERIFYING)
+        // An error page or a broken file must never pass for a song.
+        try {
+            AudioIdentity.of(temporary, most = 1)
+        } catch (unplayable: IllegalStateException) {
+            Files.deleteIfExists(temporary)
+            throw IllegalStateException("Download failed: what was sent is not a playable file", unplayable)
         }
-        runCatching {
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        }.getOrElse {
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING)
-        }
+        val file = SafeCopy.settle(temporary, target.parent, target.fileName.toString().removeSuffix(".$extension") + "." + finished.extension)
         if (!finished.whole) DesktopDownloadTags.later(file)
         return file
     }
@@ -171,7 +212,7 @@ object DesktopDownloadManager {
     internal fun fileName(song: Song): String =
         "${song.artist} - ${song.title}".replace(ILLEGAL_FILENAME, "_").trim().take(180).ifBlank { song.videoId }
 
-    private fun Song.savedAt(file: Path) = copy(
+    internal fun Song.savedAt(file: Path) = copy(
         localUri = file.toUri().toString(),
         localPath = file.toString(),
         localDateAddedSeconds = System.currentTimeMillis() / 1_000,
@@ -222,11 +263,13 @@ object DesktopDownloadManager {
     /** Songs sitting in [folder] that none of [records] mentions. */
     fun unrecorded(records: List<Song>, folder: Path = folder()): List<Song> {
         val known = records.mapNotNullTo(HashSet()) { it.localPath?.lowercase() }
-        return DesktopLocalMusic.songsFrom(listOf(folder)).filter { it.localPath?.lowercase() !in known }
+        return DesktopLocalMusic.songsFrom(listOf(folder)).filter { it.localPath?.lowercase() !in known && it.localPath?.let { path -> Downloads.library.isSpare(Path.of(path)) } != true }
     }
 
     /** Deletes the file saved for [song]. Returns whether there was one to delete. */
-    fun delete(song: Song): Boolean {
+    fun delete(song: Song, shared: Set<String> = emptySet()): Boolean {
+        // Another song in the list is kept in this very file.
+        if (song.localPath?.lowercase() in shared) return false
         // One song of a cue sheet shares its file with the rest of the album.
         if (DesktopCueSheet.segmentOf(song.videoId) != null) return false
         val file = savedFile(song) ?: return false
@@ -239,9 +282,10 @@ object DesktopDownloadManager {
      * Deletes the files saved for [songs] and gives back the songs that no longer have one. A file on
      * a drive that is away, or that something holds open, is still there, so its song is left out.
      */
-    fun deleteAll(songs: List<Song>): List<Song> = songs.filter { song ->
+    fun deleteAll(songs: List<Song>, shared: Set<String> = emptySet()): List<Song> = songs.filter { song ->
         val file = song.localPath?.let { runCatching { Path.of(it) }.getOrNull() } ?: return@filter true
         when {
+            song.localPath?.lowercase() in shared -> true
             Files.exists(file) -> delete(song) || !Files.exists(file)
             else -> file.root == null || Files.exists(file.root)
         }

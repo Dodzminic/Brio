@@ -43,6 +43,8 @@ internal data class AudioIdentity(
     val setup: String,
     /** The sum of what each packet says it lasts, in the stream's own ticks. */
     val length: Long,
+    /** The same in seconds, or 0 when the packets do not say. */
+    val seconds: Double = 0.0,
 ) {
     /** The same sound in another container: the ticks and the setup bytes are the container's business. */
     fun sameSound(other: AudioIdentity) = packets == other.packets && fingerprint == other.fingerprint && codec == other.codec && channels == other.channels
@@ -79,6 +81,7 @@ internal data class AudioIdentity(
                 return AudioIdentity(
                     count, digest.digest().hex(), avcodec_get_name(about.codec_id())?.string.orEmpty(), about.sample_rate(),
                     maxOf(about.bits_per_raw_sample(), about.bits_per_coded_sample()), about.ch_layout().nb_channels(), MessageDigest.getInstance("SHA-256").digest(setup).hex(), length,
+                    context.streams(audio).time_base().let { if (it.den() == 0) 0.0 else length.toDouble() * it.num() / it.den() },
                 )
             } finally {
                 av_packet_free(packet)

@@ -54,6 +54,9 @@ internal object Organiser {
         .replace(Regex("""\s*[:/\\|]\s*""")) { if (it.value.trim() in setOf("/", "\\", "|") && it.value.length == 1) "-" else " - " }
         .replace('"', '\'').replace(Regex("""\s+"""), " ").replace(Regex("""[<>?*\p{Cntrl}]"""), "").trim()
 
+    /** [text] as the name of one folder; empty when nothing in it can be one. */
+    fun folderName(text: String): String = part(safe(text))
+
     private fun part(text: String): String {
         var short = text.trim()
         if (short.length > MOST_PART) short = short.take(if (short[MOST_PART - 1].isHighSurrogate()) MOST_PART - 1 else MOST_PART)

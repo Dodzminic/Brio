@@ -1,6 +1,7 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.desktop.downloads.Downloads
 import com.sun.jna.platform.win32.Guid
 import com.sun.jna.platform.win32.KnownFolders
 import com.sun.jna.platform.win32.Shell32Util
@@ -49,7 +50,7 @@ object DesktopLocalMusic {
     ): Scan {
         val persistence = DesktopPersistence()
         val filterNonMusic = persistence.boolean(KEY_FILTER_NON_MUSIC_AUDIO, false)
-        return scan(roots(), previous, filterNonMusic, full, DownloadCovers(persistence.downloads()), progress)
+        return scan(roots(), previous, filterNonMusic, full, DownloadCovers(persistence.downloads()), progress, Downloads.library::isSpare)
     }
 
     internal fun scan(
@@ -59,12 +60,15 @@ object DesktopLocalMusic {
         full: Boolean,
         covers: DownloadCovers,
         progress: (read: Int, total: Int) -> Unit = { _, _ -> },
+        /** Copies in playlist folders of songs that are listed already. */
+        spare: (Path) -> Boolean = { false },
     ): Scan {
         val skipped = mutableListOf<Skipped>()
         val (present, unavailable) = roots.partition { Files.exists(it) }
         val files = present
             .flatMap { audioFilesUnder(it, filterNonMusic, skipped) }
             .distinct()
+            .filterNot(spare)
         val kept = previous.filter { song -> unavailable.any { song.isUnder(it) } }
         val songs = (readSongs(files, skipped, full, progress, covers) + kept)
             // By id, not path: every song of a cue sheet shares one file.
@@ -90,13 +94,15 @@ object DesktopLocalMusic {
     internal fun roots(): List<Path> = folders().ifEmpty(::defaultRoots)
 
     private fun defaultRoots(): List<Path> {
-        val home = Paths.get(System.getProperty("user.home"))
-        // Windows can move Music and Downloads (to OneDrive, another drive), and the profile's
-        // own Music folder is then empty or gone; ask Windows where they really are.
-        val music = knownFolder(KnownFolders.FOLDERID_Music) ?: home.resolve("Music")
-        val downloads = knownFolder(KnownFolders.FOLDERID_Downloads) ?: home.resolve("Downloads")
-        return listOf(music, downloads).distinct()
+        val downloads = knownFolder(KnownFolders.FOLDERID_Downloads) ?: Paths.get(System.getProperty("user.home"), "Downloads")
+        return listOf(musicFolder, downloads).distinct()
     }
+
+    /**
+     * Windows can move Music and Downloads (to OneDrive, another drive), and the profile's own
+     * Music folder is then empty or gone; ask Windows where they really are.
+     */
+    internal val musicFolder: Path by lazy { knownFolder(KnownFolders.FOLDERID_Music) ?: Paths.get(System.getProperty("user.home"), "Music") }
 
     private fun knownFolder(id: Guid.GUID): Path? {
         if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return null
