@@ -162,7 +162,10 @@ if want("mask"):
     layer(card, hold=[lambda o: under(o, "Mechanism")]); shot("mask", 32)
 if want("pack"):
     layer(packs, ghost=[flange(False)]); shot("pack")
+if want("haze") and FINISH == "frosted":  # solid, as Blender cuts rough glass out: the milk in the frost, thinned when packed
+    layer(front); shot("haze")
 if want("front"):
+    sc.cycles.film_transparent_roughness = 1.0  # what is behind frosted glass shows through it too
     layer(front); shot("front")
 if want("hub"):
     crop((-4.5, -2.1, 4.5, 2.75))

@@ -9,20 +9,22 @@ follows the rule in cassette_layers.py: straight on, raised through a shifted le
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
+import kit
 from kit import *
 
 EYE = (0.0, 20.0, 120.0)
-VIEW_W, VIEW_H, VIEW_Y = 44.6, 19.8, 0.5     # the picture at z = 0, and how far its middle sits above the front's
-W, H, D = 43, 15.6, 27
-WX, WY, WW, WH = -13.1, 1.9, 13.2, 9.0       # cassette well
-MX, MY, MW, MH = (-0.9, 8.3), 4.55, 8.1, 4.3  # meters
-READ = (3.7, 0.15, 17.3, 3.0)                # display
-KNOB = (17.2, 3.3)
+VIEW_W, VIEW_H, VIEW_Y = 44.6, 23.0, 0.6     # the picture at z = 0, and how far its middle sits above the front's
+W, H, D = 43, 18.6, 27
+WX, WY, WW, WH = -11.9, 1.6, 17.2, 11.7      # cassette well
+TAPE = 1.3                                   # the cassette, against its real size
+MX, MY, MW, MH = (1.65, 9.35), 5.1, 6.9, 4.3 # meters
+READ = (5.5, -0.4, 15.4, 5.0)                # display
+KNOB = (17.3, 2.6)
 KEYS = {                                     # x, y, width, height
-    "eject": (-17.3, -5.0, 3.4, 1.55), "shuffle": (-13.1, -5.0, 3.4, 1.55), "repeat": (-8.9, -5.0, 3.4, 1.55),
-    "previous": (-2.2, -5.0, 5.3, 1.9), "play": (3.7, -5.0, 5.3, 1.9), "next": (9.6, -5.0, 5.3, 1.9),
-    "mute": (15.5, -5.0, 2.9, 1.55), "standard": (18.9, -5.0, 2.9, 1.55),
-    **{n: (3.7 + (i - 2) * 3.55, -2.75, 3.1, 1.15) for i, n in enumerate(("favorite", "lyrics", "queue", "output", "more"))},
+    "eject": (-17.9, -6.4, 5.0, 1.9), "shuffle": (-11.9, -6.4, 5.0, 1.9), "repeat": (-5.9, -6.4, 5.0, 1.9),
+    "previous": (0.2, -6.4, 4.8, 1.9), "play": (5.5, -6.4, 4.8, 1.9), "next": (10.8, -6.4, 4.8, 1.9),
+    "mute": (15.7, -6.4, 2.9, 1.9), "standard": (18.9, -6.4, 2.9, 1.9),
+    **{n: (5.5 + (i - 2) * 3.175, -4.2, 2.7, 1.5) for i, n in enumerate(("favorite", "lyrics", "queue", "output", "more"))},
 }
 KEY_D, KEY_IN = 0.75, 0.36                   # how far a key stands out, and how far it goes in
 DOOR = (8, 34)                               # steps and degrees
@@ -30,7 +32,7 @@ KNURL = 4                                    # pictures over one tooth of the kn
 
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT, MODE, ONLY = args[0], args[1], args[2:]
-SCALE = 108 if MODE == "final" else 36
+SCALE = 110 if MODE == "final" else 36
 SAMPLES = 160 if MODE == "final" else 48
 
 
@@ -56,6 +58,8 @@ def vu(parent, name, w, h, loc, tag):
 
 
 def build():
+    # Clear, so the listener's own choice of glass can tint it in the app.
+    kit.LIB["door glass"] = lambda: kit._mat("Door glass", (0.97, 0.97, 0.98), see_through=(0.95, 0.95, 0.96), Transmission_Weight=1.0, Roughness=0.0, IOR=1.49)
     root = group("Root")
     rbox(root, "Chassis", (W - 0.8, D - 3.2, H - 0.7), (0, D / 2 + 1.6, 0), "satin", 0.02)
     rbox(root, "Lid", (W - 0.4, D - 0.6, 0.25), (0, D / 2 + 0.2, H / 2 - 0.2), "graphite", 0.08)
@@ -68,23 +72,23 @@ def build():
     rx, ry, rw, rh = READ
     holes = [rrect(WW, WH, 0.45, WX, WY)] + [rrect(MW + 0.4, MH + 0.4, 0.2, x, MY) for x in MX] + [rrect(rw, rh, 0.2, rx, ry)]
     plate(f, "Faceplate", [rrect(W, H, 0.45)] + holes, 0, 1.0, "graphite", 0.09)
-    plate(f, "Base line", [rrect(W - 2.6, 0.07, 0.03, 0, -6.75)], 1.0, 1.015, "champagne", 0.004)
+    plate(f, "Base line", [rrect(W - 2.6, 0.07, 0.03, 0, -8.3)], 1.0, 1.015, "champagne", 0.004)
     for x in (-20.7, 20.7):
-        for y in (-7.0, 7.0):
+        for y in (-8.5, 8.5):
             screw(f, x, y, 1.0, 0.27, x)
     plate(f, "Sleeve", [rrect(W - 0.8, H - 0.7, 0.12), rrect(W - 1.8, H - 1.7, 0.1)], -3.3, 0, "satin", 0.02)
     rbox(f, "Well back", (WW + 0.6, WH + 0.6, 0.3), (WX, WY, -2.6), "satin", 0)
     for s in (-1, 1):
         rbox(f, "Well side", (0.3, WH + 0.6, 3.2), (WX + s * (WW / 2 + 0.16), WY, -1.0), "satin", 0)
         rbox(f, "Well side", (WW + 0.6, 0.3, 3.2), (WX, WY + s * (WH / 2 + 0.16), -1.0), "satin", 0)
-        lathe(f, "Spindle", [(0, -2.4), (0.3, -2.4), (0.3, -0.5), (0.16, -0.2), (0, -0.2)], "steel", (WX + s * 2.125, WY + 0.55, 0), seg=32)
+        lathe(f, "Spindle", [(0, -2.4), (0.36, -2.4), (0.36, -0.9), (0.2, -0.5), (0, -0.5)], "steel", (WX + s * 2.125 * TAPE, WY + 0.2 + 0.35 * TAPE, 0), seg=32)
     rbox(f, "Well light", (WW - 1.4, 0.16, 0.3), (WX, WY + WH / 2 - 0.1, -0.25), "lamp", 0.02)
-    rbox(f, "Head", (2.2, 1.0, 1.4), (WX, WY - 3.2, -1.3), "steel", 0.1)
-    cassette(f, "", (WX, WY + 0.2, -0.9))
+    rbox(f, "Head", (2.2, 1.0, 1.4), (WX, WY - 4.1, -1.6), "steel", 0.1)
+    cassette(f, "", (WX, WY + 0.2, -1.2)).scale = (TAPE,) * 3
     lamp(f, (WX, WY + WH / 2 - 0.2, 0.0), (rad(-38), 0, 0), WW - 2, 0.6, 3200)
     d = group("Door", f, (WX, WY - WH / 2 + 0.1, 0.35))
     plate(d, "Door frame", [rrect(WW - 0.12, WH - 0.12, 0.4, 0, WH / 2 - 0.1), rrect(WW - 0.9, WH - 1.75, 0.25, 0, WH / 2 + 0.35)], 0, 0.42, "platinum", 0.06)
-    plate(d, "Door glass", [rrect(WW - 0.8, WH - 1.65, 0.25, 0, WH / 2 + 0.35)], 0.1, 0.28, "smoked", 0.03)
+    plate(d, "Door glass", [rrect(WW - 0.8, WH - 1.65, 0.25, 0, WH / 2 + 0.35)], 0.1, 0.28, "door glass", 0.03)
     wordmark(d, 2.3, (0, 0.52, 0.43))
     vu(f, "L", MW, MH, (MX[0], MY, 1.0), "L")
     vu(f, "R", MW, MH, (MX[1], MY, 1.0), "R")
@@ -158,18 +162,18 @@ if want("pressed"):
     for o in sc.objects:
         if o.name.startswith("Key_"):
             o.location.z = 0.95 - KEY_IN
-    crop((-20, -6.4, 21, -1.8)); layer(lambda o: True, ghost=[tape, door, needle, index]); shot("pressed")
+    crop((-21, -8.0, 21, -3.0)); layer(lambda o: True, ghost=[tape, door, needle, index]); shot("pressed")
     for o in sc.objects:
         if o.name.startswith("Key_"):
             o.location.z = 0.95
 if want("knob"):
-    crop((KNOB[0] - 3.4, KNOB[1] - 3.6, KNOB[0] + 3.4, KNOB[1] + 3.4)); layer(dial, ghost=[index])
+    crop((KNOB[0] - 3.4, KNOB[1] - 3.6, KNOB[0] + 3.4, KNOB[1] + 3.2)); layer(dial, ghost=[index])
     teeth = max(56, int(2.55 * 72))
     for i in range(KNURL):
         part("Knob").rotation_euler.z = rad(360 / teeth * i / KNURL); shot(f"knob_{i}")
     part("Knob").rotation_euler.z = 0
 if want("door"):
-    crop((WX - 7.4, WY - 5.4, WX + 7.4, WY + 5.6)); layer(door, ghost=[tape])
+    crop((WX - 10.2, WY - 6.6, WX + 9.3, WY + 6.8)); layer(door, ghost=[tape])
     for i in range(DOOR[0]):
         part("Door").rotation_euler.x = rad(DOOR[1] * i / (DOOR[0] - 1)); shot(f"door_{i}")
     part("Door").rotation_euler.x = 0

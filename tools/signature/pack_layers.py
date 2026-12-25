@@ -84,12 +84,35 @@ def swirl(frames, centres, step, sub=9):
     return (total / (len(frames) * sub)) ** (1 / 2.2)
 
 
+def pack_deck():
+    """The deck of deck_layers.py: whole pictures and three cut-outs, each at the pixels SignatureDeckGeometry.Cut works out."""
+    s, w, h, vy = 55, 44.6, 23.0, 0.6
+    r = lambda v: int(np.floor(v + 0.501))  # leans up like Cut does, so half pixels agree
+    def box(a, x0, y0, x1, y1):
+        left, top = r((x0 + w / 2) * s), r((h / 2 + vy - y1) * s)
+        return a[top:r((h / 2 + vy - y0) * s), left:r((x1 + w / 2) * s)]
+    write("body", half(read("body")))
+    write("pressed", box(half(read("pressed")), -21, -8, 21, -3))
+    for i in range(4):
+        write(f"knob_{i}", box(half(read(f"knob_{i}")), 17.3 - 3.4, 2.6 - 3.6, 17.3 + 3.4, 2.6 + 3.2))
+    for i in range(8):
+        write(f"door_{i}", box(half(read(f"door_{i}")), -11.9 - 10.2, 1.6 - 6.6, -11.9 + 9.3, 1.6 + 6.8))
+
+
+if os.path.exists(os.path.join(SRC, "body.png")):
+    pack_deck()
+    print("PACKED", sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT)))
+    sys.exit()
+
 base = sum(half(read(f"base_{i}")) for i in range(4)) / 4
 m = half(read("mask"))[..., 3:]
 base[..., :3] *= 1 + 0.28 * m                # paper white where the card is brightest, so covers keep their colour
 write("base", base)
 write("mask", np.concatenate([m, m, m, np.ones_like(m)], -1), 95)
-write("front", over(half(read("front")), half(read("hub"))))
+glass = half(read("front"))
+if os.path.exists(os.path.join(SRC, "haze.png")):  # frosted: some of its light is scattered on the way
+    glass = glass * 0.68 + half(read("haze")) * 0.32
+write("front", over(glass, half(read("hub"))))
 pack = half(read("pack"))
 P, T = 612, 172
 for side, hub in zip("lr", HUBS):
