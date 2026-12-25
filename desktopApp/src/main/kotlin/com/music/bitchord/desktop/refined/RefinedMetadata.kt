@@ -373,7 +373,7 @@ private fun Editor(studio: MetadataStudio, modifier: Modifier) {
                 if (one != null) LyricsBox(studio, one, limit == null)
                 else if (limit == null) {
                     QuietAction(t("number", "Number them by file name"), studio::number)
-                    if (studio.draft.each.isNotEmpty()) Note(t("numbered", "%s will be numbered in the order of their file names, each disc on its own").format(MetadataStudio.count(studio.draft.each.size)), tokens.textSoft)
+                    if (studio.draft.each.isNotEmpty() && onlyNumbers(studio)) Note(t("numbered", "%s will be numbered in the order of their file names, each disc on its own").format(MetadataStudio.count(studio.draft.each.size)), tokens.textSoft)
                 }
                 one?.let { Text(listOfNotNull(it.container.label.takeIf { label -> !soundText(it).startsWith(label) }, soundText(it).ifEmpty { null }, it.path.parent?.toString()).joinToString(" · "), color = tokens.textDim, style = MaterialTheme.typography.bodySmall) }
             }
@@ -394,6 +394,10 @@ private fun Editor(studio: MetadataStudio, modifier: Modifier) {
 @Composable
 private fun Note(text: String, ink: Color, modifier: Modifier = Modifier) = Text(text, modifier, color = ink, style = MaterialTheme.typography.bodySmall)
 
+/** Songs whose changes are listed before more are asked for. */
+private const val SONGS_SHOWN = 20
+private fun onlyNumbers(studio: MetadataStudio) = studio.draft.each.values.all { said -> said.keys.all { it == TagField.TRACK || it == TagField.DISC } }
+
 /** Every change by name, and in how many files, before any of it is written. */
 @Composable
 private fun ColumnScope.Review(studio: MetadataStudio, songs: List<TrackFile>) {
@@ -403,7 +407,15 @@ private fun ColumnScope.Review(studio: MetadataStudio, songs: List<TrackFile>) {
         val before = if (field == TagField.LYRICS) listOf(songs.first().lyrics.let { if (it == LyricsKind.NONE) "" else lyricsText(it) }) else songs.map { it.fields[field].orEmpty() }.distinct()
         Change(name(field), if (before.size > 1) t("different", "Different in each file") else before.single(), if (field == TagField.LYRICS && value.isNotBlank()) lyricsText(LyricsKind.of(value)) + "\n" + value.trim().lines().take(3).joinToString("\n") else value.trim(), onLeave = { studio.leaveOut(field) })
     }
-    if (studio.draft.each.isNotEmpty()) Change(
+    var shown by remember { mutableStateOf(SONGS_SHOWN) }
+    if (!onlyNumbers(studio)) {
+        val changed = songs.filter { it.path in studio.draft.each }
+        changed.take(shown).forEach { song ->
+            Text(song.name, color = tokens.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            studio.draft.each[song.path].orEmpty().forEach { (field, value) -> Change(name(field), song.fields[field].orEmpty(), value, onLeave = { studio.leaveOut(song.path, field) }) }
+        }
+        if (changed.size > shown) QuietAction(t("show_more", "Show %d more").format(changed.size - shown)) { shown += SONGS_SHOWN }
+    } else if (studio.draft.each.isNotEmpty()) Change(
         t("numbers", "Track and disc numbers"), t("different", "Different in each file"),
         songs.take(4).joinToString("\n") { song -> studio.draft.each[song.path].orEmpty().let { said -> listOfNotNull((said[TagField.DISC] ?: song.fields[TagField.DISC]), said[TagField.TRACK] ?: song.fields[TagField.TRACK]).joinToString("-") } + "  " + song.name } + if (songs.size > 4) "\n…" else "",
         onLeave = studio::leaveNumbers,

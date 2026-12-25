@@ -27,6 +27,9 @@ internal object DesktopFolderPicker {
     suspend fun file(title: String, kind: String, vararg extensions: String): Path? =
         ask(title, null, many = false, files = FileKind(kind, extensions.toList())).firstOrNull()
 
+    /** Any number of music files, or none when the window was closed. Never blocks the caller's thread. */
+    suspend fun music(title: String): List<Path> = ask(title, null, many = true, files = FileKind("Music", com.music.bitchord.desktop.metadata.AudioContainer.entries.flatMap { it.extensions }.distinct()))
+
     /** Where to save, from the system's own save window, or null when it was closed. */
     suspend fun save(title: String, suggested: String): Path? {
         val answer = CompletableDeferred<Path?>()

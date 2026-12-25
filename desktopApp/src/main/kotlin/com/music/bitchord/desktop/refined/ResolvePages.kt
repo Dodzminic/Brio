@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
@@ -68,6 +69,8 @@ internal class ResolveArgs(
     val onPlay: (Song) -> Unit,
     val onDownload: (Song) -> Unit,
     val onMatches: () -> Unit,
+    /** Finds out which recording it is, in the catalogues rather than the sources. */
+    val onIdentify: (Recording) -> Unit,
     val isPlaying: (Song) -> Boolean,
     /** What the player measured of the song playing now. */
     val playing: DesktopStreamFormat?,
@@ -79,6 +82,8 @@ internal class ResolveScrolls {
     val home = LazyListState()
     val matches = LazyListState()
     val history = LazyListState()
+    val identify = LazyListState()
+    val compare = LazyListState()
 }
 
 @Composable
@@ -156,6 +161,7 @@ private fun Found(args: ResolveArgs) {
                 },
                 Modifier.weight(1f), color = if (same > 0) tokens.good else tokens.textSoft, style = MaterialTheme.typography.bodyMedium,
             )
+            desk.wanted?.let { wanted -> BrioButton(r("identify_this", "Identify"), { args.onIdentify(wanted) }, icon = Icons.Rounded.Fingerprint) }
             if (desk.copies.isNotEmpty()) BrioButton(r("see_all", "See all %d").format(desk.copies.size), args.onMatches, icon = Icons.Rounded.Rule)
         }
     }
@@ -279,9 +285,12 @@ internal fun ResolveHistoryPage(desk: ResolveDesk, bottom: Dp, list: LazyListSta
     var asking by remember { mutableStateOf(false) }
     val history = desk.history ?: return
     if (history.isEmpty()) return BrioMessage(Icons.Rounded.History, r("no_history", "Nothing looked for yet"), r("no_history_detail", "Recordings you look for are listed here, on this computer only."))
+    var words by remember { mutableStateOf("") }
+    val shown = remember(history, words) { words.trim().lowercase().let { typed -> if (typed.isEmpty()) history else history.filter { typed in "${it.recording.title} ${it.recording.artist} ${it.recording.album.orEmpty()} ${it.source}".lowercase() } } }
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = bottom + 24.dp)) {
         item("head") { PageHeading(r("history", "Resolve History"), subtitle = r("history_detail", "Kept on this computer only")) { BrioButton(DesktopStrings["clear", "Clear"], { asking = true }, icon = Icons.Rounded.DeleteOutline) } }
-        items(history, { with(ResolveHistory) { it.recording.key }.toString() }, { "entry" }) { entry ->
+        item("find") { BrioSearchField(words, { words = it }, r("find_history", "Search this history"), Modifier.padding(horizontal = tokens.gutter).padding(bottom = 10.dp).widthIn(max = 760.dp).fillMaxWidth()) }
+        items(shown, { with(ResolveHistory) { it.recording.key }.toString() }, { "entry" }) { entry ->
             val did = when (entry.did) {
                 "played" -> r("did_play", "Played from %s").format(entry.source)
                 "saved" -> r("did_save", "Downloaded from %s").format(entry.source)

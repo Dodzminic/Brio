@@ -69,13 +69,15 @@ internal fun judge(wanted: Recording, copy: Song): Verdict {
         if (!wanted.video && !copy.isVideo) return Verdict(Fit.SAME, null, listOf(said("own", "The very recording the link is to")), emptyList())
         return Verdict(Fit.CHECK, said("video", "Video"), listOf(said("own", "The very recording the link is to")), listOf(said("video_detail", "A video's sound can differ from the released song")))
     }
-    val mine = DesktopTrackMatcher.parseTitle(wanted.title, wanted.artist)
-    val theirs = DesktopTrackMatcher.parseTitle(copy.title, copy.artist)
+    val mine = DesktopTrackMatcher.parseTitle(plain(wanted.title), plain(wanted.artist))
+    val theirs = DesktopTrackMatcher.parseTitle(plain(copy.title), plain(copy.artist))
+    // The matcher reads Latin letters only; a name in another script is compared as it is written.
+    val scripts = listOf(wanted.title, copy.title).map(::otherLetters)
     var fit = Fit.SAME
     fun lower(to: Fit) { if (to > fit) fit = to }
 
-    if (mine.core.isEmpty() || theirs.core.isEmpty()) { lower(Fit.CHECK); differs += said("title_unsure", "The titles could not be compared") }
-    else if (mine.core == theirs.core) agrees += said("title", "Title")
+    if (mine.core == theirs.core && scripts[0] == scripts[1] && mine.core + scripts[0] != "") agrees += said("title", "Title")
+    else if (mine.core.isEmpty() || theirs.core.isEmpty() || mine.core == theirs.core) { lower(Fit.CHECK); differs += said("title_unsure", "The titles could not be compared") }
     // How its length or album compare says nothing of a song that is not this one.
     else return Verdict(Fit.OTHER, null, agrees, listOf(said("title_other", "Another song"))).also { it.anotherSong = true }
 
@@ -100,7 +102,8 @@ internal fun judge(wanted: Recording, copy: Song): Verdict {
     fun known(name: String) = name.isNotBlank() && !name.trim().lowercase().startsWith("unknown artist")
     when {
         !known(wanted.artist) || !known(copy.artist) -> { lower(Fit.CHECK); differs += said("artist_unsure", "The artist is not stated") }
-        DesktopTrackMatcher.best(listOf(Song("", "x", copy.artist, null)), Song("", "x", wanted.artist, null)) != null -> agrees += said("artist", "Artist")
+        otherLetters(wanted.artist) + otherLetters(copy.artist) != "" && albumKey(wanted.artist) != albumKey(copy.artist) && listOf(wanted.artist, copy.artist).any { name -> plain(name).none { it in 'a'..'z' || it in 'A'..'Z' || it.isDigit() } } -> { lower(Fit.CHECK); differs += said("artist_script", "The artist is written differently") }
+        DesktopTrackMatcher.best(listOf(Song("", "x", plain(copy.artist), null)), Song("", "x", plain(wanted.artist), null)) != null -> agrees += said("artist", "Artist")
         else -> { lower(Fit.OTHER); differs += said("artist_other", "By another artist") }
     }
 
@@ -122,6 +125,12 @@ internal fun judge(wanted: Recording, copy: Song): Verdict {
     if (copy.isVideo) { lower(Fit.CHECK); version = version ?: said("video", "Video"); differs += said("video_detail", "A video's sound can differ from the released song") }
     return Verdict(fit, version, agrees, differs)
 }
+
+/** Without accents, so that "Beyoncé" typed as "Beyonce" is still Beyoncé. */
+internal fun plain(text: String): String = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(MARKS, "")
+private val MARKS = Regex("""\p{Mn}""")
+
+private fun otherLetters(text: String) = java.text.Normalizer.normalize(plain(text), java.text.Normalizer.Form.NFKC).lowercase(Locale.ROOT).filter { it.isLetter() && it !in 'a'..'z' }
 
 private const val SAME_LENGTH = 2
 private const val NEAR_LENGTH = 30

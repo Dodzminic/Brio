@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
@@ -72,6 +73,7 @@ private val PLACES = listOf(
     WorkspacePlace(DesktopDestination.METADATA_HISTORY, Icons.Rounded.History),
     WorkspacePlace(DesktopDestination.RESOLVE, Icons.Rounded.Link),
     WorkspacePlace(DesktopDestination.RESOLVE_MATCHES, Icons.Rounded.Rule),
+    WorkspacePlace(DesktopDestination.RESOLVE_IDENTIFY, Icons.Rounded.Fingerprint),
     WorkspacePlace(DesktopDestination.RESOLVE_DOWNLOADS, Icons.Rounded.Download),
     WorkspacePlace(DesktopDestination.RESOLVE_HISTORY, Icons.Rounded.History),
     WorkspacePlace(DesktopDestination.REFERENCE, Icons.Rounded.Cable),

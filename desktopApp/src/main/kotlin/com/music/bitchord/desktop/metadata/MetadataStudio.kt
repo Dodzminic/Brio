@@ -45,7 +45,7 @@ internal enum class StudioFilter(val key: String, val label: String) {
 }
 
 /** What has been typed or chosen for the songs in the editor, and not written yet. */
-internal data class StudioDraft(val fields: Map<TagField, String> = emptyMap(), val cover: CoverChange = CoverChange.Keep, /** What is only for one file: its number. */ val each: Map<Path, Map<TagField, String>> = emptyMap()) {
+internal data class StudioDraft(val fields: Map<TagField, String> = emptyMap(), val cover: CoverChange = CoverChange.Keep, /** What is only for one file: its number, or what it was identified as. */ val each: Map<Path, Map<TagField, String>> = emptyMap()) {
     val isEmpty get() = fields.isEmpty() && each.isEmpty() && cover == CoverChange.Keep
     fun change(file: Path) = TagChange((fields + each[file].orEmpty()).mapValues { TagChange.clean(it.key, it.value) }, cover)
 }
@@ -377,13 +377,17 @@ internal class MetadataStudio(
                 skipped = missed
                 if (files.size == 1) focused = files.single().path
                 else if (edit) ticked = files.mapTo(LinkedHashSet()) { it.path }
-                if (prepared != null) draft = prepared
+                if (prepared != null) { draft = prepared; reviewing = !prepared.isEmpty }
                 if (repair && files.isNotEmpty()) startRepair(files)
             } finally {
                 scanning = null
             }
         }
     }
+
+    /** Every song of Brio's that has a file, read now. */
+    suspend fun readAll(): List<TrackFile> = read(withContext(Dispatchers.IO) { paths(downloads() + local()) })
+    suspend fun read(files: List<Path>): List<TrackFile> = refresh(withContext(Dispatchers.IO) { files.filter(Files::isRegularFile) }, mutableListOf())
 
     /** Reads [paths], or takes what was read before when the file has not changed since. */
     private suspend fun refresh(paths: List<Path>, missed: MutableList<DesktopLocalMusic.Skipped>, progress: (Int) -> Unit = {}): List<TrackFile> = withContext(Dispatchers.IO) {
@@ -410,7 +414,7 @@ internal class MetadataStudio(
     fun set(field: TagField, value: String, was: String? = null) {
         savedNote = null
         val now = was ?: editing.map { it.fields[field].orEmpty() }.distinct().singleOrNull()
-        draft = draft.copy(fields = if (now != null && value == now) draft.fields - field else draft.fields + (field to value))
+        draft = draft.copy(fields = if (now != null && value == now) draft.fields - field else draft.fields + (field to value), each = without(field))
     }
 
     /** Numbers the ticked songs by their files' names, each disc on its own. */
@@ -418,6 +422,9 @@ internal class MetadataStudio(
     /** Leaves [field] out of what is about to be written. */
     fun leaveOut(field: TagField) { draft = draft.copy(fields = draft.fields - field); if (draft.isEmpty) reviewing = false }
     fun leaveNumbers() { draft = draft.copy(each = emptyMap()); if (draft.isEmpty) reviewing = false }
+    /** Leaves one thing about one file as it is. */
+    fun leaveOut(file: Path, field: TagField) { draft = draft.copy(each = draft.each.mapValues { (path, said) -> if (path == file) said - field else said }.filterValues { it.isNotEmpty() }); if (draft.isEmpty) reviewing = false }
+    private fun without(field: TagField) = draft.each.mapValues { it.value - field }.filterValues { it.isNotEmpty() }
 
     /** The words inside one song, which a list of thousands does not carry about. */
     suspend fun lyricsOf(file: TrackFile): String = withContext(Dispatchers.IO) { tagsOf(file.path)?.fields?.get(TagField.LYRICS).orEmpty() }

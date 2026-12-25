@@ -1,8 +1,11 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.desktop.metadata.ArtworkProfile
+import com.music.bitchord.desktop.metadata.CoverChange
+import com.music.bitchord.desktop.metadata.MetadataScanner
 import com.music.bitchord.desktop.metadata.MetadataSettings
 import com.music.bitchord.desktop.metadata.MetadataStudio
+import com.music.bitchord.desktop.metadata.MusicCatalogue
 import com.music.bitchord.desktop.metadata.Relocation
 import com.music.bitchord.desktop.metadata.Outcome
 import com.music.bitchord.desktop.metadata.RepairNetwork
@@ -60,6 +63,8 @@ import com.music.bitchord.desktop.refined.MetadataHistory
 import com.music.bitchord.desktop.refined.MetadataOverview
 import com.music.bitchord.desktop.refined.MetadataPagesState
 import com.music.bitchord.desktop.refined.MetadataSongs
+import com.music.bitchord.desktop.refined.IdentifyArgs
+import com.music.bitchord.desktop.refined.IdentifyPage
 import com.music.bitchord.desktop.refined.ResolveArgs
 import com.music.bitchord.desktop.refined.ResolveHistoryPage
 import com.music.bitchord.desktop.refined.ResolveHome
@@ -71,6 +76,8 @@ import com.music.bitchord.desktop.refined.ReferenceArgs
 import com.music.bitchord.desktop.refined.ReferencePage
 import com.music.bitchord.desktop.refined.referencePageOf
 import com.music.bitchord.desktop.refined.rememberPictureFade
+import com.music.bitchord.desktop.resolve.Identified
+import com.music.bitchord.desktop.resolve.IdentifyDesk
 import com.music.bitchord.desktop.resolve.ResolveDesk
 import com.music.bitchord.desktop.workspace.BrioWorkspace
 import com.music.bitchord.desktop.workspace.Workspaces
@@ -661,6 +668,7 @@ internal enum class DesktopDestination(val id: String, val label: String, val wo
     METADATA_HISTORY("metadata-history", "Repair History", BrioWorkspace.METADATA),
     RESOLVE("resolve", "Resolve", BrioWorkspace.RESOLVE),
     RESOLVE_MATCHES("resolve-matches", "Source Matches", BrioWorkspace.RESOLVE),
+    RESOLVE_IDENTIFY("resolve-identify", "Identify Music", BrioWorkspace.RESOLVE),
     RESOLVE_DOWNLOADS("resolve-downloads", "Downloads", BrioWorkspace.RESOLVE),
     RESOLVE_HISTORY("resolve-history", "Resolve History", BrioWorkspace.RESOLVE),
     REFERENCE("reference", "Audio pipeline", BrioWorkspace.REFERENCE),
@@ -877,6 +885,7 @@ fun BitChordDesktopApp() {
     val downloadsUnderWay = remember(downloadQueue) { downloadQueue.filterValues { it.isUnderWay }.keys }
     val files = remember { RefinedFilesState(persistence, scope) }
     var playlists by remember { mutableStateOf(persistence.playlists()) }
+    val identifyDesk = remember { IdentifyDesk(scope) }
     val metadataStudio = remember {
         MetadataStudio(scope, { downloads }, { localSongs }, { persistence.playlists().flatMap { it.songs } + persistence.history() }, { done, edited ->
             val records = withContext(Dispatchers.IO) { recordsAfter(downloads, done, edited) }
@@ -909,6 +918,7 @@ fun BitChordDesktopApp() {
             dislikedIds.mapTo(LinkedHashSet(), now::id).let { if (it != dislikedIds) { dislikedIds = it; persistence.saveDislikedIds(it) } }
             plays = plays.map { it.copy(song = now.song(it.song)) }
             withContext(Dispatchers.IO) { playHistory.rewrite(now::song); DesktopListeningStats.renamed(now::id) }
+            identifyDesk.moved(places)
         }).also { MetadataStudioHost.studio = it }
     }
     var statsRevision by remember { mutableStateOf(0L) }
@@ -3533,6 +3543,31 @@ fun BitChordDesktopApp() {
         }
     }
 
+    /** What Resolve identified and the listener confirmed, opened in Metadata to be looked over. Only its own button writes. */
+    fun reviewInMetadata(which: List<Identified>) {
+        scope.launch {
+            val files = metadataStudio.read(which.mapNotNull { one -> one.file?.let { java.nio.file.Path.of(it) } })
+            var draft = withContext(Dispatchers.IO) { IdentifyDesk.draft(which, files) }
+            val bare = files.singleOrNull()?.takeIf { it.wantsArtwork }
+            val listing = which.singleOrNull()?.chosen
+            if (bare != null && listing != null) listing.coverFor(listing.release(which.single().wanted.album))?.let { url ->
+                val cover = kotlinx.coroutines.withTimeoutOrNull(8_000) { MusicCatalogue(RepairNetwork.DATA_SAVER).picture(url) }
+                cover?.let { withContext(Dispatchers.IO) { MetadataSettings().profile.prepare(it) } }?.let { draft = draft.copy(cover = CoverChange.Put(it)) }
+            }
+            if (workspaces.current != BrioWorkspace.METADATA) chooseWorkspace(BrioWorkspace.METADATA)
+            selectDestination(DesktopDestination.METADATA_SONGS)
+            metadataStudio.showFiles(files, DesktopStrings["rs_from_resolve", "Identified in Brio Resolve"], edit = true, draft = draft)
+        }
+    }
+    val identifyArgs = remember(playlists) {
+        IdentifyArgs(
+            identifyDesk, playlists,
+            library = { incomplete -> metadataStudio.readAll().filter { !incomplete || it.wantsDetails }.map(Identified::of) },
+            folder = { place -> metadataStudio.read(MetadataScanner.find(listOf(place), mutableListOf())).map(Identified::of) },
+            files = { files -> metadataStudio.read(files).map(Identified::of) },
+            onReview = ::reviewInMetadata,
+        )
+    }
     DisposableEffect(workspaces.current) {
         metadataStudio.home = if (workspaces.current == BrioWorkspace.METADATA) { { selectDestination(DesktopDestination.METADATA_SONGS) } } else null
         if (workspaces.current == BrioWorkspace.METADATA) metadataStudio.open = false
@@ -5425,6 +5460,7 @@ fun BitChordDesktopApp() {
                                 onPlay = { playSong(it, source = DesktopQueueSource("Brio Resolve", PlaybackSourceType.SEARCH)) },
                                 onDownload = ::downloadSong,
                                 onMatches = { selectDestination(DesktopDestination.RESOLVE_MATCHES) },
+                                onIdentify = { recording -> identifyDesk.add { listOf(Identified.of(recording)) }; selectDestination(DesktopDestination.RESOLVE_IDENTIFY) },
                                 isPlaying = { it.videoId == selectedSong?.videoId },
                                 playing = playback.streamFormat,
                                 downloaded = remember(downloads) { downloads.mapTo(HashSet()) { it.videoId } },
@@ -5432,6 +5468,7 @@ fun BitChordDesktopApp() {
                             )
                             if (destination == DesktopDestination.RESOLVE) ResolveHome(args, resolveScrolls.home) else ResolveMatches(args, resolveScrolls.matches)
                         }
+                        destination == DesktopDestination.RESOLVE_IDENTIFY -> IdentifyPage(identifyArgs, sharedPagePadding.calculateBottomPadding(), resolveScrolls.identify, resolveScrolls.compare)
                         destination == DesktopDestination.RESOLVE_HISTORY -> ResolveHistoryPage(resolveDesk, sharedPagePadding.calculateBottomPadding(), resolveScrolls.history) { recording ->
                             resolveDesk.again(recording)
                             selectDestination(DesktopDestination.RESOLVE)
