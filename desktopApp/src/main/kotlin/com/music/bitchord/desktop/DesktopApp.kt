@@ -64,6 +64,10 @@ import com.music.bitchord.desktop.refined.ResolveMatches
 import com.music.bitchord.desktop.refined.ResolveScrolls
 import com.music.bitchord.desktop.refined.WorkspaceSwitch
 import com.music.bitchord.desktop.refined.WorkspaceSwitcher
+import com.music.bitchord.desktop.refined.ReferenceArgs
+import com.music.bitchord.desktop.refined.ReferencePage
+import com.music.bitchord.desktop.refined.referencePageOf
+import com.music.bitchord.desktop.refined.rememberPictureFade
 import com.music.bitchord.desktop.resolve.ResolveDesk
 import com.music.bitchord.desktop.workspace.BrioWorkspace
 import com.music.bitchord.desktop.workspace.Workspaces
@@ -654,6 +658,12 @@ internal enum class DesktopDestination(val id: String, val label: String, val wo
     RESOLVE_MATCHES("resolve-matches", "Source Matches", BrioWorkspace.RESOLVE),
     RESOLVE_DOWNLOADS("resolve-downloads", "Downloads", BrioWorkspace.RESOLVE),
     RESOLVE_HISTORY("resolve-history", "Resolve History", BrioWorkspace.RESOLVE),
+    REFERENCE("reference", "Audio pipeline", BrioWorkspace.REFERENCE),
+    REFERENCE_SOUND("reference-sound", "Sound", BrioWorkspace.REFERENCE),
+    REFERENCE_EQUALIZER("reference-equalizer", "Equalizer", BrioWorkspace.REFERENCE),
+    REFERENCE_OUTPUT("reference-output", "Audio output", BrioWorkspace.REFERENCE),
+    REFERENCE_ANALYSIS("reference-analysis", "Audio analysis", BrioWorkspace.REFERENCE),
+    REFERENCE_DEVICE("reference-device", "Device information", BrioWorkspace.REFERENCE),
 }
 
 internal enum class DesktopRepeatMode {
@@ -3504,7 +3514,26 @@ fun BitChordDesktopApp() {
         if (workspaces.current == BrioWorkspace.METADATA) metadataStudio.open = false
         onDispose { metadataStudio.home = null }
     }
-    val workspaceSwitch = WorkspaceSwitch(workspaces.current, ::chooseWorkspace)
+    val analysisPage: @Composable (() -> Unit) -> Unit = { onDismiss ->
+        DesktopAnalysisPage(
+            selectedSong, playbackEngine::playingFile, { playerPosition.positionMs }, { playbackEngine.state.value.durationMs },
+            onSeek = {
+                if (!DesktopListenTogether.state.value.controlsLocked) {
+                    playbackEngine.seekTo(it)
+                    partySync.onLocalIntent()
+                }
+            },
+            onDismiss = onDismiss,
+        )
+    }
+    val pageFade = rememberPictureFade("workspace: page")
+    val stillPages = com.music.bitchord.ui.components.LocalReduceMotion.current
+    val workspaceSwitch = WorkspaceSwitch(
+        workspaces.current,
+        workspaces,
+        // The last choice made is the one that counts, however fast they come.
+        onChoose = { next -> pageFade.change(scope, animated = !stillPages && next != workspaces.current, BrioMotion.WORKSPACE) { chooseWorkspace(next) } },
+    )
     // Brio Studio has a row of its own for this page; elsewhere it is one of Settings'.
     val studioPageOpen = workspaces.current == BrioWorkspace.STUDIO && overlays.settingsPage == DesktopSettingsPage.STUDIO
 
@@ -3705,8 +3734,15 @@ fun BitChordDesktopApp() {
     }
     LaunchedEffect(Unit) { DesktopPlayerHost.pipeline.collect { NerdStats.output.value = it.outputLine?.let { line -> "Playing as $line" } } }
     DesktopAudioPages.open = { page ->
-        openSettings()
-        overlays.settingsPage = page
+        // Brio Reference has these pages in its own sidebar.
+        val own = if (workspaces.current == BrioWorkspace.REFERENCE) referencePageOf(page) else null
+        if (own != null) {
+            overlays.nowPlaying = false
+            selectDestination(own)
+        } else {
+            openSettings()
+            overlays.settingsPage = page
+        }
     }
     DesktopPlayerHost.pipelineDialog = { onDismiss ->
         DesktopAudioPipelineDialog(
@@ -4753,13 +4789,14 @@ fun BitChordDesktopApp() {
                     val moved = pageSpace[0] != workspaces.current
                     pageSpace[0] = workspaces.current
                     val fromKeyboard = System.currentTimeMillis() - DesktopKeys.lastKeyDownMs < KEY_NAV_WINDOW_MS
-                    if (reduceMotion || fromKeyboard) return@LaunchedEffect pageIn.snapTo(1f)
+                    if (reduceMotion || fromKeyboard || (moved && pageFade.showing)) return@LaunchedEffect pageIn.snapTo(1f)
                     pageIn.snapTo(0f)
                     pageIn.animateTo(1f, tween(if (moved) BrioMotion.PAGE else PAGE_IN_MS, easing = DesktopEaseOut))
                 }
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .then(pageFade.modifier)
                         .graphicsLayer {
                             alpha = 0.35f + 0.65f * pageIn.value
                             translationY = (1f - pageIn.value) * 6.dp.toPx()
@@ -5072,16 +5109,7 @@ fun BitChordDesktopApp() {
                                 DesktopSettingsPage.LICENSES -> DesktopLicensesPage(onDismiss = ::goBack)
                                 DesktopSettingsPage.STUDIO -> StudioGallery(selectedSong, onDismiss = ::goBack)
                                 DesktopSettingsPage.DEVICE_INFO -> DesktopDeviceInfoPage(onDismiss = ::goBack)
-                                DesktopSettingsPage.ANALYSIS -> DesktopAnalysisPage(
-                                    selectedSong, playbackEngine::playingFile, { playerPosition.positionMs }, { playbackEngine.state.value.durationMs },
-                                    onSeek = {
-                                        if (!DesktopListenTogether.state.value.controlsLocked) {
-                                            playbackEngine.seekTo(it)
-                                            partySync.onLocalIntent()
-                                        }
-                                    },
-                                    onDismiss = ::goBack,
-                                )
+                                DesktopSettingsPage.ANALYSIS -> analysisPage(::goBack)
                             }
                             }
                         }
@@ -5382,6 +5410,13 @@ fun BitChordDesktopApp() {
                             resolveDesk.again(recording)
                             selectDestination(DesktopDestination.RESOLVE)
                         }
+                        destination.workspace == BrioWorkspace.REFERENCE -> ReferencePage(
+                            destination,
+                            ReferenceArgs(
+                                contentPadding.calculateBottomPadding(), ::selectDestination, analysisPage, { localSongs },
+                                onAudioSettings = { SettingsPlace.tab = SettingsTab.AUDIO; openSettings() },
+                            ),
+                        )
                         refined && destination in DOWNLOAD_PAGES -> RefinedDownloadsRoute(
                             files, downloads, downloadQueue, sharedPagePadding.calculateBottomPadding(),
                             likedIds, ::toggleLike, ::openMenu,
@@ -6608,24 +6643,26 @@ private fun DesktopPageBackdrop(artworkUrl: String?, transparentBase: Boolean) {
 /** A fine, still film grain over the page — the sandy texture that keeps flat colour from looking plastic. */
 @Composable
 internal fun DesktopGrain() {
-    val brush = remember {
-        val size = 192
-        val random = java.util.Random(7)
-        val image = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-        for (y in 0 until size) for (x in 0 until size) {
-            val light = random.nextBoolean()
-            val alpha = random.nextInt(256)
-            image.setRGB(x, y, (alpha shl 24) or (if (light) 0xFFFFFF else 0x000000))
-        }
-        androidx.compose.ui.graphics.ShaderBrush(
-            androidx.compose.ui.graphics.ImageShader(
-                image.toComposeImageBitmap(),
-                androidx.compose.ui.graphics.TileMode.Repeated,
-                androidx.compose.ui.graphics.TileMode.Repeated,
-            ),
-        )
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(GrainBrush, alpha = GRAIN_ALPHA) }
+}
+
+/** Made once: every place with grain draws the same tile. */
+private val GrainBrush by lazy {
+    val size = 192
+    val random = java.util.Random(7)
+    val image = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+    for (y in 0 until size) for (x in 0 until size) {
+        val light = random.nextBoolean()
+        val alpha = random.nextInt(256)
+        image.setRGB(x, y, (alpha shl 24) or (if (light) 0xFFFFFF else 0x000000))
     }
-    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(brush, alpha = GRAIN_ALPHA) }
+    androidx.compose.ui.graphics.ShaderBrush(
+        androidx.compose.ui.graphics.ImageShader(
+            image.toComposeImageBitmap(),
+            androidx.compose.ui.graphics.TileMode.Repeated,
+            androidx.compose.ui.graphics.TileMode.Repeated,
+        ),
+    )
 }
 
 private const val GRAIN_ALPHA = 0.045f
@@ -9509,7 +9546,7 @@ private fun DesktopEmptyPage(icon: androidx.compose.ui.graphics.vector.ImageVect
 
 /** A titled block of settings rows. */
 @Composable
-private fun SettingsGroup(
+internal fun SettingsGroup(
     title: String,
     /** Marks the group at a glance while scrolling; licence groups have none. */
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
@@ -9743,7 +9780,7 @@ private fun DesktopMiniPlayerSettings() {
 
 /** ReplayGain and Normalize volume, the phone's two ways of evening out loudness between songs. */
 @Composable
-private fun DesktopVolumeLevelingSettings(localSongs: () -> List<Song>) {
+internal fun DesktopVolumeLevelingSettings(localSongs: () -> List<Song>) {
     val normalize by DesktopVolumeLeveling.normalize.collectAsState()
     val mode by DesktopVolumeLeveling.replayGain.collectAsState()
     val preventClipping by DesktopVolumeLeveling.preventClipping.collectAsState()

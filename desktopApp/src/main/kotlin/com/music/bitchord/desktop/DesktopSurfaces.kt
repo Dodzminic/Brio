@@ -108,6 +108,9 @@ internal fun DesktopCardRule(modifier: Modifier = Modifier) {
  */
 internal val LocalDesktopPanelIsPage = staticCompositionLocalOf { false }
 
+/** False where such a panel is a page of its own, in the sidebar, with nothing to go back to. */
+internal val LocalDesktopPanelHasBack = staticCompositionLocalOf { true }
+
 /** The margin either side of a page of Settings: every title, heading and row starts on it. */
 internal val DesktopSettingsPageGutter = 28.dp
 
@@ -223,7 +226,7 @@ internal fun DesktopDialogPanel(
     if (!popup && LocalDesktopPanelIsPage.current) {
         DesktopSettingsPageFrame(
             maxWidth = maxOf(maxWidth.dp, DesktopSettingsPageWidth),
-            onBack = onDismiss,
+            onBack = onDismiss.takeIf { LocalDesktopPanelHasBack.current },
             content = content,
         )
         return

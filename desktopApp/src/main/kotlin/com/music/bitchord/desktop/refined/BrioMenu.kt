@@ -161,7 +161,7 @@ internal fun menuPlace(anchor: IntRect, window: IntSize, menu: IntSize, margin: 
 
 internal data class MenuPlace(val at: IntOffset, val origin: TransformOrigin)
 
-private class MenuPosition(private val margin: Int, private val alignEnd: Boolean) : PopupPositionProvider {
+internal class MenuPosition(private val margin: Int, private val alignEnd: Boolean) : PopupPositionProvider {
     var origin by mutableStateOf(TransformOrigin(0f, 0f))
 
     override fun calculatePosition(

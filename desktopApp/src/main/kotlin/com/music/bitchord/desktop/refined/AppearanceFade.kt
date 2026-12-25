@@ -32,16 +32,90 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
+ * Melts what is drawn under [modifier] into what replaces it: drawn once into a picture, changed
+ * underneath in a single step, and the picture fades away over it.
+ */
+@Stable
+internal class PictureFade(private val layer: GraphicsLayer, private val name: String) {
+    private var recording by mutableStateOf(false)
+    private var ghost by mutableStateOf<ImageBitmap?>(null)
+    private val alpha = Animatable(0f)
+    private var running: Job? = null
+
+    /** The picture of what was there is still lying over what is there now. */
+    val showing: Boolean get() = ghost != null
+
+    /** A quick second change takes the place of the first, which is then never made. */
+    fun change(scope: CoroutineScope, animated: Boolean, ms: Int, apply: () -> Unit) {
+        val before = running
+        running = scope.launch {
+            before?.cancel()
+            before?.join()
+            through(animated, ms, apply)
+        }
+    }
+
+    suspend fun through(animated: Boolean, ms: Int, apply: () -> Unit) {
+        if (!animated || DesktopAppearanceSettings.performanceMode.value) {
+            ghost = null
+            apply()
+            return
+        }
+        try {
+            val started = System.nanoTime()
+            recording = true
+            // One frame to record in, and the next to know that it has been.
+            withFrameNanos {}
+            withFrameNanos {}
+            recording = false
+            val picture = layer.toImageBitmap()
+            // Its recording holds on to the old content and every cover in it.
+            layer.record(Density(1f), LayoutDirection.Ltr, IntSize(1, 1)) {}
+            alpha.snapTo(1f)
+            ghost = picture
+            DesktopTrackLog.log("$name change drawn in ${(System.nanoTime() - started) / 1_000_000} ms")
+        } catch (gone: CancellationException) {
+            recording = false
+            throw gone
+        } catch (failure: Throwable) {
+            recording = false
+            ghost = null
+            DesktopTrackLog.log("$name change without a fade: ${failure.javaClass.simpleName}")
+        }
+        apply()
+        // What is new is laid out behind the picture before the picture starts to go.
+        withFrameNanos {}
+        withFrameNanos {}
+        alpha.animateTo(0f, BrioMotion.spec(ms, false, arriving = false))
+        ghost = null
+    }
+
+    val modifier: Modifier = Modifier.drawWithContent {
+        val draw: androidx.compose.ui.graphics.drawscope.ContentDrawScope.() -> Unit = {
+            drawContent()
+            ghost?.let { drawImage(it, alpha = alpha.value) }
+        }
+        if (recording) {
+            layer.record { this@drawWithContent.draw() }
+            drawLayer(layer)
+        } else draw()
+    }
+}
+
+@Composable
+internal fun rememberPictureFade(name: String): PictureFade {
+    val layer = rememberGraphicsLayer()
+    return remember { PictureFade(layer, name) }
+}
+
+/**
  * Melts one look into the next. The window is drawn once into a picture, the look changes underneath
  * in a single step, and the picture fades away: no half-changed colours, and nothing in the window
  * is rebuilt or loses its place.
  */
 @Stable
-internal class AppearanceFade(private val scope: CoroutineScope, private val layer: GraphicsLayer) {
+internal class AppearanceFade(private val scope: CoroutineScope, private val picture: PictureFade) {
     internal var still = false
-    private var recording by mutableStateOf(false)
-    private var ghost by mutableStateOf<ImageBitmap?>(null)
-    private val alpha = Animatable(0f)
     private var running: Job? = null
 
     /** The look on its way in, from the moment it is chosen until it is there. */
@@ -74,49 +148,7 @@ internal class AppearanceFade(private val scope: CoroutineScope, private val lay
     private suspend fun run(before: Job?, apply: () -> Unit) {
         before?.cancel()
         before?.join()
-        if (still || !StudioAppearance.transitions.value || DesktopAppearanceSettings.performanceMode.value) {
-            ghost = null
-            apply()
-            return
-        }
-        try {
-            val started = System.nanoTime()
-            recording = true
-            // One frame to record in, and the next to know that it has been.
-            withFrameNanos {}
-            withFrameNanos {}
-            recording = false
-            val picture = layer.toImageBitmap()
-            // Its recording holds on to the old window and every cover in it.
-            layer.record(Density(1f), LayoutDirection.Ltr, IntSize(1, 1)) {}
-            alpha.snapTo(1f)
-            ghost = picture
-            DesktopTrackLog.log("studio: look change drawn in ${(System.nanoTime() - started) / 1_000_000} ms")
-        } catch (gone: CancellationException) {
-            recording = false
-            throw gone
-        } catch (failure: Throwable) {
-            recording = false
-            ghost = null
-            DesktopTrackLog.log("studio: look change without a fade: ${failure.javaClass.simpleName}")
-        }
-        apply()
-        // The new look is laid out behind the picture before the picture starts to go.
-        withFrameNanos {}
-        withFrameNanos {}
-        alpha.animateTo(0f, BrioMotion.spec(LOOK_MS, false, arriving = false))
-        ghost = null
-    }
-
-    internal val modifier: Modifier = Modifier.drawWithContent {
-        val draw: androidx.compose.ui.graphics.drawscope.ContentDrawScope.() -> Unit = {
-            drawContent()
-            ghost?.let { drawImage(it, alpha = alpha.value) }
-        }
-        if (recording) {
-            layer.record { this@drawWithContent.draw() }
-            drawLayer(layer)
-        } else draw()
+        picture.through(!still && StudioAppearance.transitions.value, LOOK_MS, apply)
     }
 
     private companion object {
@@ -135,8 +167,8 @@ internal fun AppearanceFade?.choose(look: DesktopLook) {
 @Composable
 internal fun AppearanceFadeHost(content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
-    val layer = rememberGraphicsLayer()
-    val fade = remember { AppearanceFade(scope, layer) }
+    val picture = rememberPictureFade("studio: look")
+    val fade = remember { AppearanceFade(scope, picture) }
     fade.still = LocalReduceMotion.current
-    CompositionLocalProvider(LocalAppearanceFade provides fade) { Box(Modifier.fillMaxSize().then(fade.modifier)) { content() } }
+    CompositionLocalProvider(LocalAppearanceFade provides fade) { Box(Modifier.fillMaxSize().then(picture.modifier)) { content() } }
 }

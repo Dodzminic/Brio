@@ -13,6 +13,7 @@
 | Repeated cover saving, saved sources protection | Completed and tested (automated tests) |
 | Large Spotify playlist deletion, click-through on the floating player bar | Fixed, confirmed by the owner |
 | Brio Studio looks | Implemented but not fully tested: other screens and scaling |
+| Animated workspace switcher, Manage Workspaces, Brio Reference workspace | Built after the first 1.22.17 installer; waits for the owner's look |
 | Workspaces, Brio Resolve | Implemented but not fully tested: Spotify and Apple links in the app, a real download |
 | Brio Metadata, artwork inside files | Implemented but not fully tested: the car unit, a real USB stick |
 | Brio Reference (Pure Mode, equalizer, DSP, analysis, profiles) | Implemented but not fully tested: listening, a USB DAC |
@@ -32,6 +33,7 @@
 - More RAM work
 - ASIO and native DSD (`brio-asio-report.md`)
 - Virtual DAC (`brio-virtual-dac-plan.md`)
+- Brio Analog and Brio Sync: not started, on the owner's word
 
 ## Known limits
 

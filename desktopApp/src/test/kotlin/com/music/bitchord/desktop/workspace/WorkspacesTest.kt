@@ -50,7 +50,35 @@ class WorkspacesTest {
     fun `every page belongs to one workspace and is in its sidebar`() {
         assertTrue(BrioWorkspace.BRIO.places.isEmpty() && BrioWorkspace.STUDIO.places.isEmpty())
         assertEquals(DesktopDestination.entries.filter { it.workspace != null }, BrioWorkspace.entries.flatMap { it.places }.map { it.destination })
-        assertEquals(listOf(DesktopDestination.LISTEN_NOW, DesktopDestination.LISTEN_NOW, DesktopDestination.METADATA, DesktopDestination.RESOLVE), BrioWorkspace.entries.map { it.first })
+        assertEquals(listOf(DesktopDestination.LISTEN_NOW, DesktopDestination.LISTEN_NOW, DesktopDestination.METADATA, DesktopDestination.RESOLVE, DesktopDestination.REFERENCE), BrioWorkspace.entries.map { it.first })
+    }
+
+    @Test
+    fun `the listener's order and what they hid are kept, and brio is always there`() {
+        val spaces = Workspaces(store, false)
+        assertEquals(BrioWorkspace.entries, spaces.shown)
+        spaces.arrange(listOf(BrioWorkspace.REFERENCE, BrioWorkspace.BRIO))
+        spaces.show(BrioWorkspace.STUDIO, false)
+        spaces.show(BrioWorkspace.BRIO, false)
+        val again = Workspaces(store, false)
+        assertEquals(listOf(BrioWorkspace.REFERENCE, BrioWorkspace.BRIO, BrioWorkspace.METADATA, BrioWorkspace.RESOLVE), again.shown)
+        again.show(BrioWorkspace.STUDIO, true)
+        assertEquals(BrioWorkspace.entries.toSet(), again.shown.toSet())
+        // Saved by an older or a newer Brio: what is unknown is passed over, what is missing goes last.
+        store.saveString(Workspaces.KEY_ORDER, "resolve,something newer,brio")
+        store.saveString(Workspaces.KEY_HIDDEN, "brio,metadata")
+        assertEquals(listOf(BrioWorkspace.RESOLVE, BrioWorkspace.BRIO, BrioWorkspace.STUDIO, BrioWorkspace.REFERENCE), Workspaces(store, false).shown)
+    }
+
+    @Test
+    fun `brio never opens in a hidden workspace`() {
+        val spaces = Workspaces(store, studioLook = true)
+        spaces.open(BrioWorkspace.STUDIO)
+        spaces.startIn(BrioWorkspace.STUDIO)
+        spaces.show(BrioWorkspace.STUDIO, false)
+        assertNull(spaces.startsIn)
+        assertEquals(BrioWorkspace.BRIO, spaces.listening)
+        assertEquals(BrioWorkspace.BRIO, Workspaces(store, studioLook = true).current)
     }
 
     @Test

@@ -1,6 +1,6 @@
 # Brio v1.22.17
 
-A whole new look, four workspaces in one app, covers and details saved inside your downloads, and much deeper control of your sound.
+A whole new look, five workspaces in one app, covers and details saved inside your downloads, and much deeper control of your sound.
 
 ## Please read before you update
 
@@ -14,13 +14,15 @@ A whole new look, four workspaces in one app, covers and details saved inside yo
   - *Where to find it:* **Settings → Appearance → BRIO Studio**
 - **Five more looks.** Liquid Glass, Frosted Wallpaper, Atmosphere, Graphite and Porcelain, Brio's first light look. See one live before you choose it, then change its colours, brightness and more.
   - *Where to find it:* **Settings → Appearance → BRIO Studio**
-- **Four workspaces.** Click the Brio logo to switch between Brio, Studio, Metadata and Resolve. Your music keeps playing.
+- **Five workspaces.** Click the Brio logo to switch between Brio, Studio, Metadata, Resolve and Reference. Your music keeps playing. Choose **Manage Workspaces** in the same list to change their order or hide the ones you do not use.
   - *Where to find it:* the logo at the top of the sidebar
 - **Covers and details inside your downloads.** New downloads carry their title, artist, album and cover in the file itself, so other players can show them.
 - **Repair your music files.** Brio Metadata finds missing details and covers in your songs, albums, folders and USB drives, and shows you the changes before it saves.
-  - *Where to find it:* click the logo, then **Metadata**
+  - *Where to find it:* click the logo, then **Brio Metadata**
 - **Find the right copy of a song.** Paste a YouTube, Spotify, Apple Music or Deezer link into Brio Resolve, and it shows which of your sources have that recording.
-  - *Where to find it:* click the logo, then **Resolve**
+  - *Where to find it:* click the logo, then **Brio Resolve**
+- **Brio Reference.** The audio pipeline, equalizer, output, analysis and device details together in one place.
+  - *Where to find it:* click the logo, then **Brio Reference**
 - **Pure Mode.** Plays your music straight to your device, with every effect left out. Your settings come back when you turn it off.
   - *Where to find it:* **Settings → Audio → Pure Mode**
 - **See what happens to your sound.** Follow it step by step from the file to your device, with a Fidelity score that explains itself.

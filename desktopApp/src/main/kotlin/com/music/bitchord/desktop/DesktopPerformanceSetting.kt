@@ -68,6 +68,6 @@ internal fun WorkspaceStartSetting(workspaces: Workspaces) {
         Text(title, fontWeight = FontWeight.Medium)
         Text(detail, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(10.dp))
-        SettingsChoice(listOf(null) + BrioWorkspace.entries, workspaces.startsIn, workspaces::startIn) { it?.label ?: DesktopStrings["ws_start_last", "Last used"] }
+        SettingsChoice(listOf(null) + workspaces.shown, workspaces.startsIn, workspaces::startIn) { it?.label ?: DesktopStrings["ws_start_last", "Last used"] }
     }
 }

@@ -47,9 +47,12 @@ import bitchord.desktopapp.generated.resources.Res
 import bitchord.desktopapp.generated.resources.studio_mark
 import bitchord.desktopapp.generated.resources.studio_wordmark
 import bitchord.desktopapp.generated.resources.wordmark_metadata
+import bitchord.desktopapp.generated.resources.wordmark_reference
 import bitchord.desktopapp.generated.resources.wordmark_resolve
 import com.music.bitchord.desktop.DesktopStrings
 import com.music.bitchord.desktop.workspace.BrioWorkspace
+import com.music.bitchord.desktop.workspace.Workspaces
+import com.music.bitchord.ui.components.LocalReduceMotion
 import org.jetbrains.compose.resources.imageResource
 import org.jetbrains.compose.resources.painterResource
 import kotlin.math.roundToInt
@@ -58,8 +61,12 @@ import kotlin.math.roundToInt
 internal class WorkspaceSwitch(
     val current: BrioWorkspace,
     /** Chosen from the list; the one already open goes to its first page, as the logo always did. */
+    /** How the listener has arranged them; null shows them all, with nothing to arrange. */
+    val spaces: Workspaces? = null,
     val onChoose: (BrioWorkspace) -> Unit,
-)
+) {
+    val shown: List<BrioWorkspace> get() = spaces?.shown ?: BrioWorkspace.entries
+}
 
 // Where things stand in the 900 × 184 wordmark the owner drew: the emblem and "brio", then "studio".
 private const val ART_HIGH = 184
@@ -68,7 +75,7 @@ private val STUDIO = 526 to 900
 private const val GAP = 22f / ART_HIGH
 private const val BRAND_WIDE = 504f / ART_HIGH
 
-/** The widest wordmark for each unit of its height, so all four are drawn at one size and none is squeezed. */
+/** The widest wordmark for each unit of its height, so all of them are drawn at one size and none is squeezed. */
 private const val WIDEST = BRAND_WIDE + GAP + 3000f / 1011f
 private val TALLEST = 30.dp
 private val SMALLEST = 23.dp
@@ -83,6 +90,7 @@ private fun Letters(workspace: BrioWorkspace, height: Dp, ink: Color) {
         BrioWorkspace.STUDIO -> ArtPiece(STUDIO, height, ink)
         BrioWorkspace.METADATA -> Image(painterResource(Res.drawable.wordmark_metadata), null, Modifier.size(height * (3000f / 1011f), height), colorFilter = ColorFilter.tint(ink))
         BrioWorkspace.RESOLVE -> Image(painterResource(Res.drawable.wordmark_resolve), null, Modifier.size(height * (2250f / 1011f), height), colorFilter = ColorFilter.tint(ink))
+        BrioWorkspace.REFERENCE -> Image(painterResource(Res.drawable.wordmark_reference), null, Modifier.size(height * (2830f / 1011f), height), colorFilter = ColorFilter.tint(ink))
     }
 }
 
@@ -146,7 +154,7 @@ internal fun WorkspaceSwitcher(switch: WorkspaceSwitch, room: Dp?, modifier: Mod
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val lit by animateFloatAsState(if (hovered || open) 1f else 0f, brioSpec(BrioMotion.HOVER), label = "logoLit")
-    val turn by animateFloatAsState(if (open) 180f else 0f, brioSpec(BrioMotion.MENU_IN), label = "logoChevron")
+    val turn by animateFloatAsState(if (open) 180f else 0f, BrioMotion.settle(LocalReduceMotion.current), label = "logoChevron")
     val shape = RoundedCornerShape(9.dp)
     val said = DesktopStrings["ws_switch", "Switch workspace"]
     Box(modifier) {
@@ -167,11 +175,7 @@ internal fun WorkspaceSwitcher(switch: WorkspaceSwitch, room: Dp?, modifier: Mod
                 }
             }
         }
-        BrioMenu(
-            open, { open = false },
-            BrioWorkspace.entries.map { one -> BrioMenuEntry.Item(one.label, one.icon, selected = one == switch.current, about = one.detail) { switch.onChoose(one) } },
-            minWidth = 268.dp,
-        )
+        WorkspaceMenu(open, switch) { open = false }
     }
 }
 

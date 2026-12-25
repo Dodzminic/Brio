@@ -20,6 +20,17 @@ Built on `brio-refined`, backed up to the fork, not released.
 - Quality is written as the source's claim until "Check the quality" asks it, or until the song plays and the player measures it.
 - Download shows only for add-ons that say their songs may be saved.
 
+## The animated switcher and Brio Reference (25 Dec 2026)
+- **The list** (`refined/WorkspaceMenu.kt`) unfolds from the logo on a spring and folds back in 180 ms; its rows follow each other within 290 ms.
+  Both clocks are read only while drawing. Reduced motion, Efficiency and "Reduce animation" make every change instant, and without blur the glass is a solid panel.
+- **Manage Workspaces** is behind the list: order by dragging or Alt + arrows, and a switch for each. Brio cannot be hidden. Hiding the
+  open workspace goes to Brio; hiding the one Brio starts in goes back to "Last used". Saved as `workspace_order` and `workspace_hidden`.
+- **The page crossfades** through a picture of the old one (`PictureFade`, shared with the change of look). Of several quick choices only the last is made.
+- **Brio Reference** (`refined/ReferencePages.kt`): Audio pipeline, Sound, Equalizer, Audio output, Audio analysis, Device information. They are
+  the screens Settings and the player already open, with the same settings; Reference stores nothing and has no audio code. Spatial audio and
+  output precision stay in Settings, which its Sound page links to, because the window itself holds those two.
+- The "reference" lettering is traced from the owner's own artwork.
+
 ## How it is one app
 - Switching changes only the page, its way back and its search (`WorkspaceSlot` in `DesktopApp.kt`). The player, queue, downloads and
   repairs are never told of it. The last workspace is kept after a restart; the exact page inside it is not.
