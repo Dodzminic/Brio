@@ -13,6 +13,7 @@ On `brio-refined`, not released.
   If they cannot be saved, nothing is written.
 - **Artwork**: Compatible, Portable player, High quality, Original, My own size. All are recommendations; none was tried on a real device.
 - **Fixed**: an album was read wrongly when `album_artist` stands before `album` in a file.
+- **Fixed**: the pages stayed empty when Brio started straight in Metadata, before Local Music had been read.
 
 ## Brio Resolve: Identify Music
 - Songs from files, folders and playlists are looked up in MusicBrainz, then in Apple's public catalogue only if the answer is still open. Title, artist, length and ISRC are sent,

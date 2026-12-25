@@ -190,13 +190,19 @@ internal class MetadataStudio(
     private var check: Job? = null
 
     /** Reads the library's files. One that has not changed since it was last read is only looked at. */
+    /** How many songs Brio has here. A page watches it, as at the start Local Music may not have been read yet. */
+    val owned: Int get() = downloads().size + local().size
+
     fun checkLibrary() {
         if (check?.isActive == true) return
         check = scope.launch {
             try {
-                val found = withContext(Dispatchers.IO) { paths(downloads() + local()).filter(Files::isRegularFile) }
-                checking = 0 to found.size
-                all = refresh(found, mutableListOf()) { checking = it to found.size }
+                do {
+                    val had = owned
+                    val found = withContext(Dispatchers.IO) { paths(downloads() + local()).filter(Files::isRegularFile) }
+                    checking = 0 to found.size
+                    all = refresh(found, mutableListOf()) { checking = it to found.size }
+                } while (owned != had)
             } finally {
                 checking = null
             }

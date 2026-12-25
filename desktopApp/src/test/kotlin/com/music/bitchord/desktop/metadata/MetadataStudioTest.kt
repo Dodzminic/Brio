@@ -1,6 +1,7 @@
 package com.music.bitchord.desktop.metadata
 
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.desktop.DesktopLocalMusic
 import com.music.bitchord.desktop.TestAudio
 import com.music.bitchord.desktop.refined.StudioBody
 import java.nio.file.Files
@@ -36,6 +37,15 @@ class MetadataStudioTest {
         TestAudio.write(folder.resolve(name), "flac", "flac").also { if (tags.isNotEmpty()) SafeTagWriter().write(it, TagChange(mapOf(*tags))) }
     private fun open(count: Int) { studio.showFolders(listOf(folder)); until { studio.scanning == null && studio.files.size == count } }
     private fun fields(file: Path) = TrackFile.read(file).fields
+
+    @Test
+    fun `music that Brio finds while the files are being read is read as well`() {
+        val late = listOf(DesktopLocalMusic.songsFrom(listOf(song("1.flac", TagField.TITLE to "One"))).single())
+        var asked = 0
+        val studio = MetadataStudio(scope, { emptyList() }, { if (asked++ < 2) emptyList() else late }, { emptyList() }, { _, _ -> }, diary = RepairHistory(home.resolve("h.jsonl")), backups = TagBackups(home.resolve("b")), cache = TrackCache(home.resolve("f.jsonl")))
+        studio.checkLibrary()
+        until { studio.checking == null && studio.all?.size == 1 }
+    }
 
     @Test
     fun `an album is edited together, and only in the fields that were changed`() {

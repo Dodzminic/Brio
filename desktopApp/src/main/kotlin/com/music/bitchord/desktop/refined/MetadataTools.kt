@@ -146,7 +146,7 @@ internal fun Turning(studio: MetadataStudio) {
 @Composable
 internal fun MetadataDuplicates(studio: MetadataStudio, bottom: Dp) {
     val tokens = LocalBrioTokens.current
-    LaunchedEffect(studio) { studio.checkLibrary() }
+    LaunchedEffect(studio, studio.owned) { studio.checkLibrary() }
     val groups = studio.duplicates
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
         item("head") {
@@ -229,7 +229,7 @@ private fun rate(file: TrackFile): String? = file.seconds?.takeIf { it > 0 }?.le
 internal fun MetadataOrganise(studio: MetadataStudio, bottom: Dp) {
     val tokens = LocalBrioTokens.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(studio) { studio.checkLibrary() }
+    LaunchedEffect(studio, studio.owned) { studio.checkLibrary() }
     var pattern by remember { mutableStateOf(studio.filePattern) }
     var left by remember { mutableStateOf<Set<Path>>(emptySet()) }
     var asking by remember { mutableStateOf(false) }

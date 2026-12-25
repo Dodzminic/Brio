@@ -93,7 +93,7 @@ internal class MetadataPagesState {
 @Composable
 internal fun MetadataOverview(studio: MetadataStudio, state: MetadataPagesState, bottom: Dp, onHistory: () -> Unit) {
     val tokens = LocalBrioTokens.current
-    LaunchedEffect(studio) { studio.checkLibrary(); studio.readHistory() }
+    LaunchedEffect(studio, studio.owned) { studio.checkLibrary(); studio.readHistory() }
     val files = studio.all
     val health by produceState<LibraryHealth?>(null, files) { value = files?.takeIf { it.isNotEmpty() }?.let { withContext(Dispatchers.Default) { LibraryHealth.of(it) } } }
     LazyColumn(Modifier.fillMaxSize(), state.overview, PaddingValues(bottom = bottom + 24.dp)) {
@@ -175,7 +175,7 @@ private fun UnderWay(studio: MetadataStudio) {
 /** The studio itself, standing in the page. */
 @Composable
 internal fun MetadataSongs(studio: MetadataStudio, bottom: Dp) {
-    LaunchedEffect(studio) { if (studio.source == null) studio.showEverything() }
+    LaunchedEffect(studio, studio.owned) { if (studio.source.let { it == null || it.files && it.places.isEmpty() }) studio.showEverything() }
     Column(Modifier.fillMaxSize().padding(top = 8.dp, bottom = bottom + 12.dp)) { StudioBody(studio, null) }
 }
 
@@ -194,7 +194,7 @@ private fun GroupBar(title: String, detail: String, query: String, onQuery: (Str
 /** Nothing until the files have been read, then what is made of them away from the drawing thread. */
 @Composable
 private fun <T> grouped(studio: MetadataStudio, make: (List<TrackFile>) -> List<T>): List<T>? {
-    LaunchedEffect(studio) { studio.checkLibrary() }
+    LaunchedEffect(studio, studio.owned) { studio.checkLibrary() }
     val files = studio.all
     val groups by produceState<List<T>?>(null, files) { value = files?.let { withContext(Dispatchers.Default) { make(it) } } }
     return groups
