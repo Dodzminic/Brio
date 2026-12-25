@@ -12,6 +12,18 @@ internal enum class CassetteSkin(val label: String, val blurb: String) {
     DECK("Deck", "Seated in a graphite deck with stereo VU meters"),
 }
 
+/** The materials the Signature cassette comes in; each has its own rendered pictures. */
+internal enum class SignatureFinish(val label: String) {
+    PLATINUM("Platinum"),
+    GRAPHITE("Graphite"),
+    CHAMPAGNE("Champagne"),
+    BLACK("Brushed Black"),
+    FROSTED("Frosted Clear"),
+    ;
+
+    val folder get() = name.lowercase()
+}
+
 /** The Reel-to-Reel player's looks, over the same transport and tape. */
 internal enum class ReelSkin(val label: String, val blurb: String) {
     CLEAR("Clear", "Two clear reels with the cover at the hub"),
@@ -24,12 +36,15 @@ internal enum class ReelSkin(val label: String, val blurb: String) {
 internal object DesktopAnalogSkins {
     private const val KEY_CASSETTE = "cassette_skin"
     private const val KEY_REEL = "reel_skin"
+    private const val KEY_FINISH = "signature_finish"
     private val persistence by lazy { DesktopPersistence() }
 
     private val _cassette = MutableStateFlow(parse(persistence.string(KEY_CASSETTE), CassetteSkin.TRANSPARENT))
     val cassette: StateFlow<CassetteSkin> = _cassette
     private val _reel = MutableStateFlow(parse(persistence.string(KEY_REEL), ReelSkin.CLEAR))
     val reel: StateFlow<ReelSkin> = _reel
+    private val _finish = MutableStateFlow(parse(persistence.string(KEY_FINISH), SignatureFinish.PLATINUM))
+    val finish: StateFlow<SignatureFinish> = _finish
 
     fun setCassette(skin: CassetteSkin) {
         persistence.saveString(KEY_CASSETTE, skin.name)
@@ -39,6 +54,11 @@ internal object DesktopAnalogSkins {
     fun setReel(skin: ReelSkin) {
         persistence.saveString(KEY_REEL, skin.name)
         _reel.value = skin
+    }
+
+    fun setFinish(finish: SignatureFinish) {
+        persistence.saveString(KEY_FINISH, finish.name)
+        _finish.value = finish
     }
 
     internal inline fun <reified E : Enum<E>> parse(saved: String?, default: E): E =

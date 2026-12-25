@@ -75,8 +75,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.LyricsStyle
 import com.music.bitchord.playback.PlaybackPosition
@@ -96,11 +98,13 @@ private data class StyleDraft(
     val sounds: Boolean,
     val soundLevel: Int,
     val boombox: Boolean,
+    val finish: SignatureFinish,
 ) {
     fun apply() {
         DesktopNowPlayingStyle.set(style)
         DesktopNowPlayingStyle.setLyricsEffect(effect)
         DesktopAnalogSkins.setCassette(cassetteSkin)
+        DesktopAnalogSkins.setFinish(finish)
         DesktopAnalogSkins.setReel(reelSkin)
         DesktopHardwareMode.set(displayMode)
         DesktopHardwareMode.setSpeed(speed)
@@ -122,12 +126,14 @@ private data class StyleDraft(
             sounds = DesktopHardwareMode.soundEffects.value,
             soundLevel = DesktopHardwareMode.soundLevel.value,
             boombox = DesktopHardwareMode.boombox.value,
+            finish = DesktopAnalogSkins.finish.value,
         )
 
         /** What a first start has. */
         val DEFAULTS = StyleDraft(
             DesktopPlayerStyle.CLASSIC, LyricsStyle.DEFAULT, CassetteSkin.TRANSPARENT, ReelSkin.CLEAR,
             DisplayMode.STANDARD, HardwareSpeed.AUTHENTIC, CoverGlass.SMOKED, sounds = false, soundLevel = 25, boombox = false,
+            finish = SignatureFinish.PLATINUM,
         )
     }
 }
@@ -257,39 +263,41 @@ private fun ColumnScope.PreviewAndStyles(draft: StyleDraft, artwork: String?, ac
             .border(BorderStroke(1.dp, Hairline), RoundedCornerShape(14.dp)),
     ) {
         // One preview at a time, cross-faded when the style, machine or mode changes.
-        Crossfade(machine to draft.style, animationSpec = tween(280), label = "stylePreview") { (shownMachine, shownStyle) ->
-            if (shownMachine != null) {
-                // Laid out at a window's size and scaled down whole, so its labels and display
-                // keep their real proportions instead of being squeezed into the preview.
-                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    val stageWidth = 1_440.dp
-                    val scale = maxWidth / stageWidth
-                    Box(
-                        Modifier
-                            .requiredSize(stageWidth, stageWidth * 9f / 16f)
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                            },
-                    ) {
-                        CompositionLocalProvider(
-                            LocalHardwareLook provides HardwareLook(draft.cassetteSkin, draft.reelSkin, draft.glass, draft.speed),
+        CompositionLocalProvider(LocalSignatureFinish provides draft.finish) {
+            Crossfade(machine to draft.style, animationSpec = tween(280), label = "stylePreview") { (shownMachine, shownStyle) ->
+                if (shownMachine != null) {
+                    // Laid out at a window's size and scaled down whole, so its labels and display
+                    // keep their real proportions instead of being squeezed into the preview.
+                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        val stageWidth = 1_440.dp
+                        val scale = maxWidth / stageWidth
+                        Box(
+                            Modifier
+                                .requiredSize(stageWidth, stageWidth * 9f / 16f)
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                },
                         ) {
-                            DesktopHardwarePlayer(previewArgs(artwork, previewTrack), shownMachine)
+                            CompositionLocalProvider(
+                                LocalHardwareLook provides HardwareLook(draft.cassetteSkin, draft.reelSkin, draft.glass, draft.speed),
+                            ) {
+                                DesktopHardwarePlayer(previewArgs(artwork, previewTrack), shownMachine)
+                            }
                         }
                     }
+                } else {
+                    NowPlayingStylePreview(
+                        layout = shownStyle.layout,
+                        artwork = artwork,
+                        look = shownStyle.lookFor(null, draft.cassetteSkin, draft.reelSkin),
+                        title = shownStyle.label,
+                        highlighted = true,
+                        stageWidth = 1_280.dp,
+                        stageHeight = 720.dp,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
-            } else {
-                NowPlayingStylePreview(
-                    layout = shownStyle.layout,
-                    artwork = artwork,
-                    look = shownStyle.lookFor(null, draft.cassetteSkin, draft.reelSkin),
-                    title = shownStyle.label,
-                    highlighted = true,
-                    stageWidth = 1_280.dp,
-                    stageHeight = 720.dp,
-                    modifier = Modifier.fillMaxSize(),
-                )
             }
         }
     }
@@ -386,6 +394,13 @@ private fun ColumnScope.SettingsColumn(draft: StyleDraft, accent: Color, onChang
             }
         }
         else -> {}
+    }
+    if (draft.style == DesktopPlayerStyle.CASSETTE && draft.cassetteSkin == CassetteSkin.SIGNATURE) {
+        SettingRow("Finish") {
+            Segmented(SignatureFinish.entries.map { it.label }, draft.finish.ordinal, fitted = true) {
+                onChange(draft.copy(finish = SignatureFinish.entries[it]))
+            }
+        }
     }
     val hardware = device != null && draft.displayMode == DisplayMode.HARDWARE
     if (hardware && device == HardwareDevice.CASSETTE) {
@@ -496,8 +511,8 @@ private fun SettingRow(label: String, blurb: String? = null, control: @Composabl
 /** One pill split into options; a lifted highlight slides to the chosen one. */
 @Composable
 private fun Segmented(options: List<String>, selected: Int, fitted: Boolean = false, onSelect: (Int) -> Unit) {
-    // Fitted, a longer word gets a wider segment, so five skins fit in the row whole.
-    val shares = options.map { if (fitted) it.length + 5f else 1f }
+    // Fitted, a longer word gets a wider segment and two words stand on two lines, so five choices fit in the row whole.
+    val shares = options.map { if (fitted) it.split(' ').maxOf(String::length) + 5f else 1f }
     val shape = RoundedCornerShape(10.dp)
     val reduced = com.music.bitchord.ui.components.LocalReduceMotion.current
     BoxWithConstraints(
@@ -544,13 +559,15 @@ private fun Segmented(options: List<String>, selected: Int, fitted: Boolean = fa
                         .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val stacked = fitted && options.any { ' ' in it }
                     Text(
                         label,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.let { if (stacked) it.copy(fontSize = 12.sp, lineHeight = 14.sp) else it },
+                        textAlign = TextAlign.Center,
                         fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
                         color = color,
-                        maxLines = 1,
-                        softWrap = false,
+                        maxLines = if (stacked) 2 else 1,
+                        softWrap = stacked,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

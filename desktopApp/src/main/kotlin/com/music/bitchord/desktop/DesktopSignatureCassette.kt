@@ -191,7 +191,7 @@ internal fun SignatureCassette(
                 canvas.restore()
             }
         }
-        SignatureLabel(frame, width)
+        SignatureLabel(frame, width, pictures.value?.finish)
         // Only the reels ask for the hand, so the pointer tells what can be turned.
         if (seekable) {
             val cm = width / SignatureGeometry.VIEW_WIDTH
@@ -212,16 +212,18 @@ internal fun SignatureCassette(
 
 /** The song engraved on the metal label, beside the wordmark that is part of the render. */
 @Composable
-private fun SignatureLabel(frame: PlayerArtworkFrame, width: Dp) {
+private fun SignatureLabel(frame: PlayerArtworkFrame, width: Dp, finish: SignatureFinish?) {
     val cm = width / SignatureGeometry.VIEW_WIDTH
-    val ink = Color(0xFFE4E5E8)
+    // Champagne is a bright metal: dark print, or the song cannot be read.
+    val bright = finish == SignatureFinish.CHAMPAGNE
+    val ink = if (bright) Color(0xFF2B2016) else Color(0xFFE4E5E8)
     fun size(centimetres: Float) = (cm.value * centimetres).sp
     fun at(x: Float, y: Float) = SignatureGeometry.place(x, y, SignatureGeometry.LABEL_Z) / SignatureGeometry.SCALE
     val style = TextStyle(fontWeight = FontWeight.Medium)
     @Composable
     fun line(text: String, x: Float, top: Float, w: Float, height: Float, alpha: Float, align: TextAlign = TextAlign.Start) = at(x, top).let {
         Text(
-            text, color = ink.copy(alpha = alpha), fontSize = size(height), lineHeight = size(height * 1.25f), style = style, textAlign = align,
+            text, color = ink.copy(alpha = if (bright) maxOf(alpha, 0.85f) else alpha), fontSize = size(height), lineHeight = size(height * 1.25f), style = style, textAlign = align,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.offset(cm * it.x, cm * it.y).width(cm * w),
         )

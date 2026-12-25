@@ -23,12 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -37,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
@@ -45,6 +49,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -117,7 +122,7 @@ internal fun HardwareChassis(plain: Boolean, modifier: Modifier = Modifier) {
  * A push key: it travels down while pressed, shows keyboard focus with a ring, names itself for
  * screen readers and explains itself in a tooltip. [lit] glows amber, for the playing key.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun HardwareButton(
     description: String,
@@ -125,6 +130,10 @@ internal fun HardwareButton(
     modifier: Modifier = Modifier,
     lit: Boolean = false,
     enabled: Boolean = true,
+    /** The rendered key this one lies over, instead of a drawn one. */
+    art: SignatureKeyArt? = null,
+    /** What a key that switches something stands at, for screen readers. */
+    state: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -133,6 +142,8 @@ internal fun HardwareButton(
     val travel by animateFloatAsState(if (pressed) 1f else 0f, spring(stiffness = 1_400f), label = "keyTravel")
     val glow by animateFloatAsState(if (lit) 1f else 0f, tween(220), label = "keyLamp")
     val shape = RoundedCornerShape(12)
+    // A click leaves the focus on a key; on the rendered ones its ring waits until the keyboard is used.
+    var pointed by remember { mutableStateOf(false) }
     TooltipArea(
         tooltip = {
             Text(
@@ -145,7 +156,9 @@ internal fun HardwareButton(
         modifier = modifier,
     ) {
         Box(
-            Modifier.fillMaxSize()
+            Modifier.fillMaxSize().then(
+                if (art != null) Modifier.onPointerEvent(PointerEventType.Press) { pointed = true }.onPreviewKeyEvent { pointed = false; false }
+                    .drawBehind { art.draw(this, travel, glow, focused && !pointed) } else Modifier
                 .graphicsLayer { translationY = travel * size.height * 0.04f; scaleX = 1f - travel * 0.015f; scaleY = scaleX }
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(Color(0xFF3B3A3F), HardwareColors.keyFace, Color(0xFF1C1B1E))))
@@ -163,16 +176,27 @@ internal fun HardwareButton(
                         drawRect(Color.White.copy(alpha = 0.07f * (1f - travel)), size = Size(size.width, size.height * 0.45f))
                         if (glow > 0.01f) drawRect(HardwareColors.amber.copy(alpha = 0.10f * glow))
                     }
-                }
+                },
+            )
                 .clickable(interaction, indication = null, enabled = enabled, role = Role.Button) {
                     DesktopHardwareSounds.play(HardwareSound.KEY)
                     onClick()
                 }
                 .pointerHoverIcon(PointerIcon.Hand)
-                .semantics { contentDescription = description },
+                .semantics { contentDescription = description; state?.let { stateDescription = it } },
             contentAlignment = Alignment.Center,
-            content = content,
-        )
+        ) {
+            if (art == null) content() else Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    val moved = art.shift(travel, size.width)
+                    translationX = moved.x
+                    translationY = moved.y
+                    // Further into the panel, a little further from the light.
+                    alpha = (if (enabled) 1f else 0.38f) * (1f - 0.15f * travel)
+                },
+                contentAlignment = Alignment.Center, content = content,
+            )
+        }
     }
 }
 
@@ -213,6 +237,8 @@ internal fun RotaryKnob(
     plain: Boolean,
     modifier: Modifier = Modifier,
     detents: Int = 50,
+    /** Draws the knob turned that many degrees, instead of the drawn one. */
+    face: (DrawScope.(degrees: Float, focused: Boolean) -> Unit)? = null,
 ) {
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onValueChange)
@@ -246,14 +272,21 @@ internal fun RotaryKnob(
                 if (delta != 0f) change(KnobTravel.step(current, if (delta < 0) 1 else -1, detents))
             }
             .pointerInput(Unit) {
-                detectDragGestures { pointer, drag ->
+                // Counted from the hand, not from the value last drawn: several moves can arrive within one frame.
+                var held = 0f
+                detectDragGestures(onDragStart = { held = current }) { pointer, drag ->
                     pointer.consume()
-                    change((current + (drag.x - drag.y) / (size.height * 2.2f)).coerceIn(0f, 1f))
+                    held = (held + (drag.x - drag.y) / (size.height * 2.2f)).coerceIn(0f, 1f)
+                    change(held)
                 }
             }
             .pointerHoverIcon(PointerIcon.Hand),
     ) {
         Canvas(Modifier.fillMaxSize()) {
+            if (face != null) {
+                face(KnobTravel.angle(value), focused)
+                return@Canvas
+            }
             val r = size.minDimension / 2
             val c = center
             // Scale ticks around the knob, brighter up to the current setting.

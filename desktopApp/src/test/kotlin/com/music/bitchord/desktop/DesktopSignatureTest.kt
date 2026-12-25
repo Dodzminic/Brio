@@ -11,7 +11,6 @@ import com.music.bitchord.ui.player.PlayerArtworkFrame
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
@@ -147,26 +146,27 @@ class DesktopSignatureTest {
 
     @Test
     fun `it draws from the shipped pictures and lets them go`() {
+        val store = SignatureAssets.store
+        val platinum = SignatureFinish.PLATINUM
         val small = Any()
         val large = Any()
-        fun loaded(level: Float) = runBlocking { withTimeout(20_000) { SignatureAssets.set.first { it?.level == level } } }
-        SignatureAssets.acquire(small, 0.5f)
+        fun loaded(level: Float) = runBlocking { withTimeout(20_000) { store.sets.first { it[platinum]?.level == level }.getValue(platinum) } }
+        store.acquire(small, platinum, 0.5f)
         val half = loaded(0.5f)
         // The larger of two on screen decides, and the smaller one shares its pictures.
-        SignatureAssets.acquire(large, 0.75f)
+        store.acquire(large, platinum, 0.75f)
         val set = loaded(0.75f)
-        assertNotNull(set)
         assertTrue(set.bytes < 28_000_000, "${set.bytes} bytes of pictures")
-        assertTrue(half!!.bytes < set.bytes / 2 + 100_000)
+        assertTrue(half.bytes < set.bytes / 2 + 100_000)
         fun shot(name: String, at: Float) = refinedPicture(name, 1080, 720) {
             Box(Modifier.fillMaxSize().background(Color(0xFF101114))) { DesktopCassetteArtwork(frame(at), Modifier.fillMaxSize(), skinOverride = CassetteSkin.SIGNATURE) }
         }
         val start = shot("signature-start", 0f)
         assertTrue(start.size > 200_000)
         assertTrue(!start.contentEquals(shot("signature-late", 0.8f)))
-        SignatureAssets.release(small)
-        SignatureAssets.release(large)
-        runBlocking { withTimeout(15_000) { while (SignatureAssets.set.value != null) delay(100) } }
-        assertNull(SignatureAssets.ready(null, 0.75f))
+        store.release(small)
+        store.release(large)
+        runBlocking { withTimeout(15_000) { while (store.sets.value.isNotEmpty()) delay(100) } }
+        assertNull(SignatureAssets.ready(platinum, null, 0.75f))
     }
 }

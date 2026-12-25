@@ -198,7 +198,7 @@ private fun DrawScope.label(measurer: TextMeasurer, text: String, color: Color, 
 }
 
 /** A small red lamp that flashes on a real peak and fades. */
-private fun DrawScope.peakLight(level: Float, centre: Offset, r: Float, plain: Boolean) {
+internal fun DrawScope.peakLight(level: Float, centre: Offset, r: Float, plain: Boolean) {
     drawCircle(Color(0xFF1A0606), r * 1.35f, centre)
     drawCircle(Color(0xFF4A1210), r, centre)
     if (level > 0.01f) {

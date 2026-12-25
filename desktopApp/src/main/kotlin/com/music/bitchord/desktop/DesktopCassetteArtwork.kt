@@ -101,6 +101,8 @@ internal fun DesktopCassetteArtwork(
     exchangeClock: Animatable<Float, AnimationVector1D>? = null,
     // 0..1: how far the deck's eject has popped the seated cassette up out of its pocket.
     ejected: () -> Float = { 0f },
+    // The Signature deck lets every cassette out and in at the top of its door, whichever way the songs go.
+    fromAbove: Boolean = false,
 ) {
     val savedSkin by DesktopAnalogSkins.cassette.collectAsState()
     val skin = skinOverride ?: LocalHardwareLook.current?.cassette ?: savedSkin
@@ -182,7 +184,7 @@ internal fun DesktopCassetteArtwork(
                     }
                     progress < DesktopCassetteExchange.INSERT_START -> progress
                     else -> {
-                        interruptedPose = if (signature && !hardware) DesktopCassetteExchange.signatureIncoming(progress, direction) else DesktopCassetteExchange.incoming(progress, direction)
+                        interruptedPose = if (signature && !hardware) DesktopCassetteExchange.signatureIncoming(progress, direction) else DesktopCassetteExchange.incoming(progress, if (fromAbove) -1 else direction)
                         outgoing = previous
                         direction = nextDirection
                         DesktopCassetteExchange.RELEASE_END
@@ -258,7 +260,7 @@ internal fun DesktopCassetteArtwork(
                 if (reduced) {
                     alpha = 1f - t
                 } else {
-                    val pose = if (signature && !hardware) DesktopCassetteExchange.signatureOutgoing(t, direction, interruptedPose) else DesktopCassetteExchange.outgoing(t, direction, interruptedPose)
+                    val pose = if (signature && !hardware) DesktopCassetteExchange.signatureOutgoing(t, direction, interruptedPose) else DesktopCassetteExchange.outgoing(t, if (fromAbove) 1 else direction, interruptedPose)
                     rotationX = pose.tilt
                     rotationZ = pose.lean
                     translationX = pose.x * size.width
@@ -295,7 +297,7 @@ internal fun DesktopCassetteArtwork(
                 if (reduced) {
                     alpha = t
                 } else {
-                    val pose = if (signature && !hardware) DesktopCassetteExchange.signatureIncoming(t, direction) else DesktopCassetteExchange.incoming(t, direction)
+                    val pose = if (signature && !hardware) DesktopCassetteExchange.signatureIncoming(t, direction) else DesktopCassetteExchange.incoming(t, if (fromAbove) -1 else direction)
                     translationX = pose.x * size.width
                     translationY = pose.y * size.height
                     rotationX = pose.tilt

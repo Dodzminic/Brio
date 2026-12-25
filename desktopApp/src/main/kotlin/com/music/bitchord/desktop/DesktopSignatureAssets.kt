@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import coil3.PlatformContext
@@ -12,114 +15,51 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
 import com.music.bitchord.desktop.SignatureGeometry.SCALE
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.BlendMode
-import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.ColorFilter
-import org.jetbrains.skia.FilterMipmap
-import org.jetbrains.skia.FilterMode
 import org.jetbrains.skia.FilterTileMode
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageFilter
-import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.RRect
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.SamplingMode
 import org.jetbrains.skia.Shader
-import org.jetbrains.skia.Surface
-import kotlin.math.roundToInt
 
 internal const val SIGNATURE_PLATES = 8
 internal const val SIGNATURE_TEETH = 16
-private val LEVELS = listOf(0.25f, 0.375f, 0.5f, 0.625f, 0.75f, 1f)
-
-/**
- * The smallest level that still has a pixel for each of the [pixels] the cassette is drawn across. Kept at full size,
- * the pictures alone overran Balanced's 64 MB texture cache and were sent to the graphics chip again every frame.
- */
-internal fun signatureLevel(pixels: Float): Float = LEVELS.firstOrNull { it * SignatureGeometry.WIDTH >= pixels } ?: 1f
-
 /** One reel's pictures: its wound tape, its flange at eight angles, the same blurred by speed, the flange behind, and the drive teeth. */
 internal class SignatureReel(val pack: Image, val plate: List<Image>, val blur: Image, val rear: List<Image>, val teeth: List<Image>)
 
 internal class SignatureSet(
-    /** How large the pictures are kept, against the size they were packed at. */
-    val level: Float,
+    val finish: SignatureFinish,
+    override val level: Float,
     val front: Image,
     val shadow: Image,
     val left: SignatureReel,
     val right: SignatureReel,
-) {
+) : SignaturePictures {
     val images = listOf(front, shadow) + listOf(left, right).flatMap { it.plate + it.rear + it.teeth + it.pack + it.blur }
     val bytes get() = images.sumOf { it.width.toLong() * it.height * 4 }
 }
 
-/**
- * The Signature cassette's pictures, in memory only while something shows them: the first user loads them, and
- * they go a few seconds after the last has left, so a style change or a closed dialog does not load them twice.
- */
+/** The Signature cassette's pictures, one set for each finish on screen, and the covers printed on its card. */
 internal object SignatureAssets {
-    private const val LINGER_MS = 8_000L
-    private const val RESIZE_REST_MS = 300L
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val _set = MutableStateFlow<SignatureSet?>(null)
-    val set: StateFlow<SignatureSet?> = _set
-    private val _failed = MutableStateFlow(false)
-    val failed: StateFlow<Boolean> = _failed
-    // Each user on screen and the level it needs; the largest is the one that is loaded.
-    private val users = mutableMapOf<Any, Float>()
-    private var job: Job? = null
+    val store = SignatureStore<SignatureFinish, SignatureSet>(onEmpty = { synchronized(plates) { plates.clear() } }, ::load)
+    val failed get() = store.failed
+
     // The cassette in the machine and the one just leaving it.
     private val plates = object : LinkedHashMap<Any, Image>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<Any, Image>) = size > 2
     }
 
-    @Synchronized
-    fun acquire(user: Any, level: Float) {
-        users[user] = level
-        val wanted = users.values.max()
-        job?.cancel()
-        job = scope.launch {
-            if (_set.value?.level == wanted) return@launch
-            // While a window is being resized the pictures at hand stretch; the right ones follow once it rests.
-            if (_set.value != null) delay(RESIZE_REST_MS)
-            runCatching { load(wanted) }.onSuccess { _set.value = it }.onFailure { if (it !is kotlinx.coroutines.CancellationException) _failed.value = true }
-        }
-    }
-
-    @Synchronized
-    fun release(user: Any) {
-        users -= user
-        if (users.isNotEmpty()) return
-        job?.cancel()
-        job = scope.launch {
-            delay(LINGER_MS)
-            // Skia frees each picture once nothing draws it any more, so none is closed under a last frame.
-            forget()
-        }
-    }
-
-    @Synchronized
-    private fun forget() {
-        if (users.isNotEmpty()) return
-        _set.value = null
-        plates.clear()
-    }
-
-    private suspend fun load(level: Float): SignatureSet = coroutineScope {
-        fun picture(name: String) = async { decode(name, level) }
+    private suspend fun load(finish: SignatureFinish, level: Float): SignatureSet = coroutineScope {
+        fun picture(name: String) = async(Dispatchers.Default) { decode(finish, name, level) }
         fun reel(side: String) = async {
             SignatureReel(
                 picture("pack_$side").await(), List(SIGNATURE_PLATES) { picture("plate_$side$it") }.awaitAll(), picture("blur_$side").await(),
@@ -129,27 +69,13 @@ internal object SignatureAssets {
         val front = picture("front")
         val left = reel("l")
         val right = reel("r")
-        SignatureSet(level, front.await(), dropShadow(), left.await(), right.await())
+        SignatureSet(finish, level, front.await(), dropShadow(), left.await(), right.await())
     }
 
-    private fun decode(name: String, level: Float): Image {
-        val bytes = checkNotNull(javaClass.getResourceAsStream("/signature/platinum/$name.webp")) { "Missing Signature picture $name" }.use { it.readBytes() }
-        // Decoded now, off the window's thread, rather than at its first draw.
-        return Image.makeFromEncoded(bytes).use { packed ->
-            raster((packed.width * level).roundToInt(), (packed.height * level).roundToInt()) {
-                it.drawImageRect(packed, Rect.makeWH(packed.width.toFloat(), packed.height.toFloat()), Rect.makeWH(packed.width * level, packed.height * level),
-                    if (level < 0.5f) FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR) else SamplingMode.LINEAR, null, true)
-            }
-        }
-    }
-
-    private inline fun raster(width: Int, height: Int, draw: (Canvas) -> Unit): Image = Surface.makeRasterN32Premul(width, height).use {
-        draw(it.canvas)
-        it.makeImageSnapshot()
-    }
+    private fun decode(finish: SignatureFinish, name: String, level: Float) = signaturePicture("${finish.folder}/$name", level)
 
     /** The soft shadow the shell throws on whatever is behind the player, at an eighth of the size. */
-    private fun dropShadow() = raster((SignatureGeometry.WIDTH / 8).toInt(), (SignatureGeometry.HEIGHT / 8).toInt()) { canvas ->
+    private fun dropShadow() = signatureRaster((SignatureGeometry.WIDTH / 8).toInt(), (SignatureGeometry.HEIGHT / 8).toInt()) { canvas ->
         val cm = SCALE / 8
         ImageFilter.makeBlur(cm * 0.16f, cm * 0.16f, FilterTileMode.DECAL).use { blur ->
             Paint().use { paint ->
@@ -161,28 +87,29 @@ internal object SignatureAssets {
     }
 
     /** The rear of the cassette with [artwork] printed on its card, lit by the light the render recorded there. */
-    suspend fun plate(artwork: Any?, level: Float): Image {
-        val key = keyOf(artwork, level)
+    suspend fun plate(finish: SignatureFinish, artwork: Any?, level: Float): Image {
+        val key = keyOf(finish, artwork, level)
         synchronized(plates) { plates[key] }?.let { return it }
         val cover = artwork?.let { data ->
             // The player hands over an address or a request it made itself; either way the card wants its own size.
             val request = ((data as? ImageRequest)?.newBuilder() ?: ImageRequest.Builder(PlatformContext.INSTANCE).data(data)).size(1400).build()
             (SingletonImageLoader.get(PlatformContext.INSTANCE).execute(request) as? SuccessResult)?.image?.toBitmap()
         }
-        val printed = withContext(Dispatchers.Default) { print(cover?.let { Image.makeFromBitmap(it) }, level) }
+        val printed = withContext(Dispatchers.Default) { print(finish, cover?.let { Image.makeFromBitmap(it) }, level) }
         // A cover that did not arrive is tried again next time, not remembered as missing.
         if (artwork == null || cover != null) synchronized(plates) { plates[key] = printed }
         return printed
     }
 
-    private fun keyOf(artwork: Any?, level: Float): Any = ((artwork as? ImageRequest)?.data ?: artwork ?: "blank") to level
+    private fun keyOf(finish: SignatureFinish, artwork: Any?, level: Float): Any = Triple(finish, (artwork as? ImageRequest)?.data ?: artwork ?: "blank", level)
 
-    fun ready(artwork: Any?, level: Float): Image? = synchronized(plates) { plates[keyOf(artwork, level)] }
+    fun ready(finish: SignatureFinish, artwork: Any?, level: Float): Image? = synchronized(plates) { plates[keyOf(finish, artwork, level)] }
 
     // The two pictures it is printed from are read for the moment only: a song brings one print.
-    private fun print(cover: Image?, level: Float): Image = decode("base", level).use { base -> decode("mask", level).use { mask -> print(base, mask, cover, level) } }
+    private fun print(finish: SignatureFinish, cover: Image?, level: Float): Image =
+        decode(finish, "base", level).use { base -> decode(finish, "mask", level).use { mask -> print(base, mask, cover, level) } }
 
-    private fun print(base: Image, mask: Image, cover: Image?, level: Float): Image = raster(base.width, base.height) { canvas ->
+    private fun print(base: Image, mask: Image, cover: Image?, level: Float): Image = signatureRaster(base.width, base.height) { canvas ->
         val all = Rect.makeWH(base.width.toFloat(), base.height.toFloat())
         canvas.drawImage(base, 0f, 0f)
         // The card's light times the picture's ink. The mask keeps the ink off everything that is not card.
@@ -217,33 +144,22 @@ internal object SignatureAssets {
     }
 }
 
-/**
- * Keeps the pictures loaded while the caller is on screen; null until they are ready. Draw from the state, not from
- * its value: Compose may hold a removed element for a long time, and the state is emptied when the caller leaves.
- */
+/** The finish being tried in the Player style dialog; everywhere else the saved one applies. */
+internal val LocalSignatureFinish = compositionLocalOf<SignatureFinish?> { null }
+
 @Composable
 internal fun rememberSignatureSet(pixels: Float): State<SignatureSet?> {
-    val user = remember { Any() }
-    val shown = remember { mutableStateOf(SignatureAssets.set.value) }
-    val level = signatureLevel(pixels)
-    LaunchedEffect(level) { SignatureAssets.acquire(user, level) }
-    LaunchedEffect(Unit) { SignatureAssets.set.collect { shown.value = it } }
-    DisposableEffect(Unit) {
-        onDispose {
-            SignatureAssets.release(user)
-            shown.value = null
-        }
-    }
-    return shown
+    val saved by DesktopAnalogSkins.finish.collectAsState()
+    return SignatureAssets.store.rememberSet(LocalSignatureFinish.current ?: saved, signatureLevel(pixels))
 }
 
 /** The printed rear for [artwork]: at once when it was printed before, otherwise the blank card until the cover arrives. */
 @Composable
 internal fun rememberSignaturePlate(set: SignatureSet, artwork: Any?): State<Image?> {
-    val plate = remember { mutableStateOf(SignatureAssets.ready(artwork, set.level)) }
+    val plate = remember { mutableStateOf(SignatureAssets.ready(set.finish, artwork, set.level)) }
     LaunchedEffect(set, artwork) {
-        if (plate.value == null) plate.value = SignatureAssets.plate(null, set.level)
-        plate.value = SignatureAssets.plate(artwork, set.level)
+        if (plate.value == null) plate.value = SignatureAssets.plate(set.finish, null, set.level)
+        plate.value = SignatureAssets.plate(set.finish, artwork, set.level)
     }
     DisposableEffect(Unit) { onDispose { plate.value = null } }
     return plate
