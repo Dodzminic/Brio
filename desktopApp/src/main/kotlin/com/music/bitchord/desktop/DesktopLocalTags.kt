@@ -12,7 +12,6 @@ import org.bytedeco.ffmpeg.global.avcodec.AV_CODEC_ID_FLAC
 import org.bytedeco.ffmpeg.global.avformat.AVFMT_DURATION_FROM_BITRATE
 import org.bytedeco.ffmpeg.global.avformat.avformat_find_stream_info
 import org.bytedeco.ffmpeg.global.avformat.avformat_open_input
-import org.bytedeco.ffmpeg.global.avutil.AV_DICT_IGNORE_SUFFIX
 import org.bytedeco.ffmpeg.global.avutil.AV_LOG_ERROR
 import org.bytedeco.ffmpeg.global.avutil.av_dict_get
 import org.bytedeco.ffmpeg.global.avutil.av_log_set_level
@@ -53,8 +52,8 @@ internal object DesktopLocalTags {
      * trusting what was saved for it, for a full scan; only the saved copy is replaced.
      */
     fun forFile(audio: Path, size: Long, modified: Long, fresh: Boolean = false): DesktopLocalTagSet = runCatching {
-        // "v5": saved copies from before a WAV or AIFF file's length was read are read again once.
-        val cached = directory.resolve(key("v5|$audio|$size|$modified") + ".tags")
+        // "v6": saved copies from before an album named after its album artist was found are read again once.
+        val cached = directory.resolve(key("v6|$audio|$size|$modified") + ".tags")
         val lines = if (!fresh && Files.isRegularFile(cached)) {
             // Its date is when it was last used, which is what prune() goes by.
             val now = System.currentTimeMillis()
@@ -85,8 +84,8 @@ internal object DesktopLocalTags {
             }
             val tags = fields.map { name ->
                 dictionaries.firstNotNullOfOrNull { dictionary ->
-                    av_dict_get(dictionary, name, null, AV_DICT_IGNORE_SUFFIX)
-                        ?.takeIf { it.key()?.string?.equals(name, ignoreCase = true) == true }
+                    // The whole name: by its beginning alone, "album" would stop at an "album_artist" that stands first.
+                    av_dict_get(dictionary, name, null, 0)
                         ?.value()?.string?.trim()?.takeIf(String::isNotEmpty)
                 }?.replace(Regex("[\\r\\n]+"), " ").orEmpty()
             }

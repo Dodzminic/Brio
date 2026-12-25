@@ -19,7 +19,9 @@ import java.nio.file.Path
  * The second is what every other player writes, so it is the fallback rather than the exception —
  * which also means a library tagged by something else is read correctly here.
  *
- * Never throws. A file that is not one of the three containers, or is one and has no lyrics in it,
+ * MP3, Ogg and the rest are read by the same code that writes their tags.
+ *
+ * Never throws. A file that has no lyrics in it,
  * is a null, and the caller falls back to the network.
  */
 internal object DesktopEmbeddedLyrics {
@@ -48,7 +50,7 @@ internal object DesktopEmbeddedLyrics {
                 buffer.copyOf(total)
             }
         }.getOrNull() ?: return null
-        return fromBytes(head)
+        return fromBytes(head) ?: com.music.bitchord.desktop.metadata.tagsOf(path)?.fields?.get(com.music.bitchord.desktop.metadata.TagField.LYRICS)
     }
 
     /**

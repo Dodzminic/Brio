@@ -15,7 +15,8 @@ internal class Id3(private val version: Int, private val frames: List<Frame>) {
     private fun text(id: String): String? = frames.firstOrNull { it.id == id && it.flags and CODED == 0 }?.let { words(it.body) }?.takeIf(String::isNotBlank)
 
     fun fields(): TagFields = buildMap {
-        for ((field, ids) in IDS) ids.firstNotNullOfOrNull(::text)?.let { put(field, it) }
+        for ((field, ids) in IDS) if (field != TagField.LYRICS) ids.firstNotNullOfOrNull(::text)?.let { put(field, it) }
+        frames.firstNotNullOfOrNull(::lyrics)?.let { put(TagField.LYRICS, it) }
         // Version 2.3 keeps the day apart from the year, as DDMM.
         if (version == 3) get(TagField.DATE)?.let { year ->
             val day = text("TDAT")?.takeIf { it.length == 4 && it.all(Char::isDigit) }
@@ -30,6 +31,15 @@ internal class Id3(private val version: Int, private val frames: List<Frame>) {
             pair.second?.let { put(all, it) }
         }
     }
+
+    /** Untimed lyrics: how they are written, their language, a name for them, then the lines. */
+    private fun lyrics(frame: Frame): String? = if (frame.id != "USLT" || frame.flags and CODED != 0) null else runCatching {
+        val body = frame.body
+        val wide = body[0].toInt() in 1..2
+        var at = 4
+        if (wide) { while (body[at] != 0.toByte() || body[at + 1] != 0.toByte()) at += 2; at += 2 } else { while (body[at] != 0.toByte()) at++; at++ }
+        TagChange.cleanLyrics(String(body, at, body.size - at, charset(body[0])).trim('\uFEFF', '\u0000'))
+    }.getOrNull()
 
     private class Picture(val kind: Int, val bytes: ByteArray)
 
@@ -65,6 +75,10 @@ internal class Id3(private val version: Int, private val frames: List<Frame>) {
                     put("TYER", date.take(4))
                     Regex("""\d{4}-(\d\d)-(\d\d)""").matchEntire(date)?.let { put("TDAT", it.groupValues[2] + it.groupValues[1]) }
                 }
+            }
+            TagField.LYRICS -> {
+                kept = kept.filterNot { it.id == "USLT" }
+                then[field]?.let { added += Frame("USLT", 0, byteArrayOf(1) + "und".latin() + "".toByteArray(Charsets.UTF_16) + byteArrayOf(0xFE.toByte(), 0xFF.toByte(), 0, 0) + it.toByteArray(Charsets.UTF_16)) }
             }
             else -> {
                 val ids = IDS.getValue(field)
@@ -120,6 +134,7 @@ internal class Id3(private val version: Int, private val frames: List<Frame>) {
             TagField.DISC to listOf("TPOS"),
             TagField.COMPOSER to listOf("TCOM"),
             TagField.ISRC to listOf("TSRC"),
+            TagField.LYRICS to listOf("USLT"),
         )
 
         /** Version 2.2's three-letter names, as 2.3 calls them. */
@@ -205,10 +220,11 @@ internal class Id3(private val version: Int, private val frames: List<Frame>) {
             }
         }.toByteArray()
 
+        private fun charset(mark: Byte) = when (mark.toInt()) { 1 -> Charsets.UTF_16; 2 -> Charsets.UTF_16BE; 3 -> Charsets.UTF_8; else -> Charsets.ISO_8859_1 }
+
         private fun words(body: ByteArray): String {
             if (body.isEmpty()) return ""
-            val set = when (body[0].toInt()) { 1 -> Charsets.UTF_16; 2 -> Charsets.UTF_16BE; 3 -> Charsets.UTF_8; else -> Charsets.ISO_8859_1 }
-            return String(body, 1, body.size - 1, set).split('\u0000').map { it.trim('\uFEFF', ' ') }.filter(String::isNotEmpty).joinToString(", ")
+            return String(body, 1, body.size - 1, charset(body[0])).split('\u0000').map { it.trim('\uFEFF', ' ') }.filter(String::isNotEmpty).joinToString(", ")
         }
 
         /** "(17)" and "17" are old ways of saying "Rock". */
@@ -234,6 +250,15 @@ internal object Mp3Tags : TagFormat {
     override fun write(source: RandomAccessFile, change: TagChange, out: OutputStream) {
         val from = Id3.length(source)
         out.write((Id3.read(source) ?: Id3.empty()).with(change).bytes())
+        source.seek(from)
+        source.copyTo(out, source.length() - from)
+    }
+
+    override fun aside(source: RandomAccessFile) = source.at(0, Id3.length(source).let(::small))
+
+    override fun restore(source: RandomAccessFile, kept: ByteArray, out: OutputStream) {
+        val from = Id3.length(source)
+        out.write(kept)
         source.seek(from)
         source.copyTo(out, source.length() - from)
     }
@@ -297,6 +322,28 @@ internal abstract class ChunkTags(private val outer: String, private val id: Str
             if (chunk.size % 2 == 1L) out.write(0)
         }
         piece(id, tag)
+    }
+
+    /** The file as a list: words that are given as they were, and places where the next untouched piece goes. */
+    override fun aside(source: RandomAccessFile): ByteArray = ByteArrayOutputStream().apply {
+        fun words(from: Long, to: Long) { val size = small(to - from); write(be32(size)); write(source.at(from, size)); small(size().toLong()) }
+        var from = 0L
+        chunks(source).filterNot { it.isTag() || isOlder(source, it) }.forEach { chunk ->
+            words(from, chunk.at)
+            from = chunk.at + 8 + chunk.size
+        }
+        words(from, source.length())
+    }.toByteArray()
+
+    override fun restore(source: RandomAccessFile, kept: ByteArray, out: OutputStream) {
+        var at = 0
+        fun words() { val size = kept.be32(at); out.write(kept, at + 4, size); at += 4 + size }
+        chunks(source).filterNot { it.isTag() || isOlder(source, it) }.forEach { chunk ->
+            words()
+            source.seek(chunk.at)
+            source.copyTo(out, 8 + chunk.size)
+        }
+        words()
     }
 
     override fun sound(source: RandomAccessFile, digest: MessageDigest) = chunks(source).filter { it.id in sounding }.forEach {
@@ -373,6 +420,16 @@ internal object DsfTags : TagFormat {
         out.write(tag)
     }
 
+    override fun aside(source: RandomAccessFile): ByteArray = end(source).let { source.at(0, 28) + source.at(it, small(source.length() - it)) }
+
+    override fun restore(source: RandomAccessFile, kept: ByteArray, out: OutputStream) {
+        val end = end(source)
+        out.write(kept, 0, 28)
+        source.seek(28)
+        source.copyTo(out, end - 28)
+        out.write(kept, 28, kept.size - 28)
+    }
+
     override fun sound(source: RandomAccessFile, digest: MessageDigest) {
         val end = end(source)
         source.digest(28, end - 28, digest)
@@ -388,6 +445,7 @@ internal object WavPackTags : TagFormat {
         TagField.TITLE to listOf("Title"), TagField.ARTIST to listOf("Artist"), TagField.ALBUM to listOf("Album"),
         TagField.ALBUM_ARTIST to listOf("Album Artist", "AlbumArtist"), TagField.DATE to listOf("Year", "Date"), TagField.GENRE to listOf("Genre"),
         TagField.TRACK to listOf("Track"), TagField.DISC to listOf("Disc", "Disk"), TagField.COMPOSER to listOf("Composer"), TagField.ISRC to listOf("ISRC"),
+        TagField.LYRICS to listOf("Lyrics", "Unsynced lyrics"),
     )
     private const val COVER = "Cover Art (Front)"
 
@@ -454,6 +512,15 @@ internal object WavPackTags : TagFormat {
         source.seek(0)
         source.copyTo(out, tail.soundEnd)
         out.write(mark((1 shl 31) or (1 shl 29))); body.writeTo(out); out.write(mark(1 shl 31)); out.write(tail.after)
+    }
+
+    override fun aside(source: RandomAccessFile): ByteArray = tail(source).soundEnd.let { source.at(it, small(source.length() - it)) }
+
+    override fun restore(source: RandomAccessFile, kept: ByteArray, out: OutputStream) {
+        val end = tail(source).soundEnd
+        source.seek(0)
+        source.copyTo(out, end)
+        out.write(kept)
     }
 
     override fun sound(source: RandomAccessFile, digest: MessageDigest) = source.digest(0, tail(source).soundEnd, digest)

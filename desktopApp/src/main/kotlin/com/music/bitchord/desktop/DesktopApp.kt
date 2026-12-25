@@ -3,6 +3,7 @@ package com.music.bitchord.desktop
 import com.music.bitchord.desktop.metadata.ArtworkProfile
 import com.music.bitchord.desktop.metadata.MetadataSettings
 import com.music.bitchord.desktop.metadata.MetadataStudio
+import com.music.bitchord.desktop.metadata.Relocation
 import com.music.bitchord.desktop.metadata.Outcome
 import com.music.bitchord.desktop.metadata.RepairNetwork
 import com.music.bitchord.desktop.metadata.RepairResult
@@ -52,6 +53,8 @@ import com.music.bitchord.desktop.refined.BrioMotion
 import com.music.bitchord.desktop.refined.BrioTheme
 import com.music.bitchord.desktop.refined.MetadataAlbums
 import com.music.bitchord.desktop.refined.MetadataDrives
+import com.music.bitchord.desktop.refined.MetadataDuplicates
+import com.music.bitchord.desktop.refined.MetadataOrganise
 import com.music.bitchord.desktop.refined.MetadataFolders
 import com.music.bitchord.desktop.refined.MetadataHistory
 import com.music.bitchord.desktop.refined.MetadataOverview
@@ -652,6 +655,8 @@ internal enum class DesktopDestination(val id: String, val label: String, val wo
     METADATA_SONGS("metadata-songs", "Songs", BrioWorkspace.METADATA),
     METADATA_ALBUMS("metadata-albums", "Albums", BrioWorkspace.METADATA),
     METADATA_FOLDERS("metadata-folders", "Folders", BrioWorkspace.METADATA),
+    METADATA_DUPLICATES("metadata-duplicates", "Duplicates", BrioWorkspace.METADATA),
+    METADATA_ORGANISE("metadata-organise", "Organize Files", BrioWorkspace.METADATA),
     METADATA_DRIVES("metadata-drives", "External Drives", BrioWorkspace.METADATA),
     METADATA_HISTORY("metadata-history", "Repair History", BrioWorkspace.METADATA),
     RESOLVE("resolve", "Resolve", BrioWorkspace.RESOLVE),
@@ -871,6 +876,7 @@ fun BitChordDesktopApp() {
     // A paused or failed one is not under way: its row offers to go on with it.
     val downloadsUnderWay = remember(downloadQueue) { downloadQueue.filterValues { it.isUnderWay }.keys }
     val files = remember { RefinedFilesState(persistence, scope) }
+    var playlists by remember { mutableStateOf(persistence.playlists()) }
     val metadataStudio = remember {
         MetadataStudio(scope, { downloads }, { localSongs }, { persistence.playlists().flatMap { it.songs } + persistence.history() }, { done, edited ->
             val records = withContext(Dispatchers.IO) { recordsAfter(downloads, done, edited) }
@@ -884,9 +890,27 @@ fun BitChordDesktopApp() {
                 val fresh = song.localPath?.lowercase()?.let(by::get) ?: return@flatMap listOf(song)
                 listOf(fresh.firstOrNull { it.videoId == song.videoId } ?: song)
             }
+        }, relocated = { places ->
+            // A song on this PC is known by its path, so everything that names it follows it there.
+            val now = Relocation(places)
+            now.songs(downloads).let { if (it !== downloads) { downloads = it; persistence.saveDownloads(it) } }
+            localSongs = now.songs(localSongs)
+            playlists.map { list -> list.copy(songs = now.songs(list.songs)) }.let { if (it != playlists) { playlists = it; persistence.savePlaylists(it) } }
+            now.songs(history).let { if (it !== history) { history = it; persistence.saveHistory(it) } }
+            now.songs(liveQueue.songs).let {
+                if (it !== liveQueue.songs) {
+                    liveQueue = liveQueue.copy(songs = it)
+                    if (!DesktopListenTogether.state.value.inParty) persistence.saveQueue(it)
+                }
+            }
+            preShuffleOrder = preShuffleOrder.map(now::id)
+            selectedSong = selectedSong?.let(now::song)
+            likedIds.mapTo(LinkedHashSet(), now::id).let { if (it != likedIds) { likedIds = it; persistence.saveLikedIds(it) } }
+            dislikedIds.mapTo(LinkedHashSet(), now::id).let { if (it != dislikedIds) { dislikedIds = it; persistence.saveDislikedIds(it) } }
+            plays = plays.map { it.copy(song = now.song(it.song)) }
+            withContext(Dispatchers.IO) { playHistory.rewrite(now::song); DesktopListeningStats.renamed(now::id) }
         }).also { MetadataStudioHost.studio = it }
     }
-    var playlists by remember { mutableStateOf(persistence.playlists()) }
     var statsRevision by remember { mutableStateOf(0L) }
     var replayPeriod by remember { mutableStateOf(DesktopReplayPeriod.ALL_TIME) }
     val replayHolder = remember { DesktopAccounts.active()?.name.orEmpty() }
@@ -5391,6 +5415,8 @@ fun BitChordDesktopApp() {
                         destination == DesktopDestination.METADATA_SONGS -> MetadataSongs(metadataStudio, sharedPagePadding.calculateBottomPadding())
                         destination == DesktopDestination.METADATA_ALBUMS -> MetadataAlbums(metadataStudio, metadataPages, sharedPagePadding.calculateBottomPadding())
                         destination == DesktopDestination.METADATA_FOLDERS -> MetadataFolders(metadataStudio, metadataPages, sharedPagePadding.calculateBottomPadding())
+                        destination == DesktopDestination.METADATA_DUPLICATES -> MetadataDuplicates(metadataStudio, sharedPagePadding.calculateBottomPadding())
+                        destination == DesktopDestination.METADATA_ORGANISE -> MetadataOrganise(metadataStudio, sharedPagePadding.calculateBottomPadding())
                         destination == DesktopDestination.METADATA_DRIVES -> MetadataDrives(metadataStudio, sharedPagePadding.calculateBottomPadding())
                         destination == DesktopDestination.METADATA_HISTORY -> MetadataHistory(metadataStudio, metadataPages, sharedPagePadding.calculateBottomPadding())
                         destination == DesktopDestination.RESOLVE || destination == DesktopDestination.RESOLVE_MATCHES -> {

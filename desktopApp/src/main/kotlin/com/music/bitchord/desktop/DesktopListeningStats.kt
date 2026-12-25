@@ -110,6 +110,19 @@ object DesktopListeningStats {
         }
     }
 
+    /** Songs that go by another id now keep their time and plays under it. */
+    internal fun renamed(id: (String) -> String) = synchronized(lock) {
+        val buckets = read()
+        if (buckets.flatMap { it.tracks.keys }.any { id(it) != it }) write(buckets.map { renamed(it, id) })
+    }
+
+    internal fun renamed(bucket: Bucket, id: (String) -> String): Bucket = bucket.copy(tracks = LinkedHashMap<String, DesktopReplayEntry>().apply {
+        bucket.tracks.forEach { (old, entry) ->
+            val new = id(old)
+            merge(new, entry.copy(song = entry.song.copy(videoId = new))) { one, two -> two.copy(listenedMs = one.listenedMs + two.listenedMs, plays = one.plays + two.plays) }
+        }
+    })
+
     fun summary(period: DesktopReplayPeriod = DesktopReplayPeriod.ALL_TIME): DesktopReplaySummary =
         synchronized(lock) { summarise(read(), period, LocalDate.now()) }
 

@@ -15,6 +15,7 @@ internal object Mp4Tags : TagFormat {
     private val NAMES = mapOf(
         TagField.TITLE to "\u00A9nam", TagField.ARTIST to "\u00A9ART", TagField.ALBUM to "\u00A9alb", TagField.ALBUM_ARTIST to "aART",
         TagField.DATE to "\u00A9day", TagField.GENRE to "\u00A9gen", TagField.COMPOSER to "\u00A9wrt",
+        TagField.LYRICS to "\u00A9lyr",
     )
 
     private fun parts(source: RandomAccessFile): List<Part> = buildList {
@@ -49,7 +50,8 @@ internal object Mp4Tags : TagFormat {
     }.orEmpty()
 
     private fun Item.data(): List<ByteArray> = Mp4.boxes(bytes, 8).filter { it.type == "data" && it.size >= it.headerLen + 8 }.map { bytes.copyOfRange(it.content + 8, it.end) }
-    private fun Item.isIsrc() = name == "----" && Mp4.boxes(bytes, 8).firstOrNull { it.type == "name" }?.let { String(bytes, it.content + 4, it.end - it.content - 4) }.equals("ISRC", true)
+    private fun Item.isNamed(what: String) = name == "----" && Mp4.boxes(bytes, 8).firstOrNull { it.type == "name" }?.let { String(bytes, it.content + 4, it.end - it.content - 4) }.equals(what, true)
+    private fun Item.isIsrc() = isNamed("ISRC")
 
     private fun fields(items: List<Item>): TagFields = buildMap {
         fun words(item: Item?) = item?.data()?.map { String(it, Charsets.UTF_8).trim() }?.filter(String::isNotEmpty)?.joinToString(", ")?.takeIf(String::isNotEmpty)
@@ -113,7 +115,7 @@ internal object Mp4Tags : TagFormat {
         val added = ByteArrayOutputStream()
         fun item(name: String, kind: Int, value: ByteArray) = added.write(box(name, box("data", be32(kind) + be32(0) + value)))
         for ((field, name) in NAMES) if (field in change.fields) {
-            kept = kept.filterNot { it.name == name || field == TagField.GENRE && it.name == "gnre" }
+            kept = kept.filterNot { it.name == name || field == TagField.GENRE && it.name == "gnre" || field == TagField.LYRICS && it.isNamed(com.music.bitchord.desktop.DesktopEmbeddedLyrics.WORD_LYRICS_FIELD) }
             then[field]?.let { item(name, WORDS, it.toByteArray(Charsets.UTF_8)) }
         }
         for ((name, one, all) in listOf(Triple("trkn", TagField.TRACK, TagField.TRACK_TOTAL), Triple("disk", TagField.DISC, TagField.DISC_TOTAL))) {
@@ -164,6 +166,16 @@ internal object Mp4Tags : TagFormat {
                 else if (place + by > 0xFFFFFFFFL) throw UnsupportedLayout("it is too large to hold any more")
                 else bytes.putInt(at, (place + by).toInt())
             }
+        }
+    }
+
+    /** The index states where the sound is, so the old one is right again once it stands in its old place. */
+    override fun aside(source: RandomAccessFile): ByteArray = index(source, parts(source))
+
+    override fun restore(source: RandomAccessFile, kept: ByteArray, out: OutputStream) = parts(source).forEach { part ->
+        if (part.type == "moov") out.write(kept) else {
+            source.seek(part.at)
+            source.copyTo(out, part.size)
         }
     }
 

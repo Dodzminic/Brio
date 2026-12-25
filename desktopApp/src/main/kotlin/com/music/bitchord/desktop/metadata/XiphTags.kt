@@ -80,6 +80,8 @@ internal class VorbisComments(private val vendor: ByteArray, private val lines: 
             TagField.DISC_TOTAL to listOf("DISCTOTAL", "TOTALDISCS"),
             TagField.COMPOSER to listOf("COMPOSER"),
             TagField.ISRC to listOf("ISRC"),
+            // The last is Brio's own word-timed form, which would speak over what is written here.
+            TagField.LYRICS to listOf("LYRICS", "UNSYNCEDLYRICS", "SYNCEDLYRICS", com.music.bitchord.desktop.DesktopEmbeddedLyrics.WORD_LYRICS_FIELD),
         )
 
         fun empty() = VorbisComments("Brio".toByteArray(), emptyList())
@@ -192,6 +194,16 @@ internal object FlacTags : TagFormat {
         source.copyTo(out, source.length() - sound)
     }
 
+    override fun aside(source: RandomAccessFile): ByteArray { blocks(source); return source.filePointer.let { source.at(4, small(it - 4)) } }
+
+    override fun restore(source: RandomAccessFile, kept: ByteArray, out: OutputStream) {
+        blocks(source)
+        val sound = source.filePointer
+        out.write("fLaC".latin()); out.write(kept)
+        source.seek(sound)
+        source.copyTo(out, source.length() - sound)
+    }
+
     override fun sound(source: RandomAccessFile, digest: MessageDigest) {
         val info = blocks(source).first().body
         val from = source.filePointer
@@ -272,15 +284,32 @@ internal object OggTags : TagFormat {
         val packets = listOf(mark.latin() + comments(heads).with(change, picturesHere = true).bytes()) + heads.packets.drop(1)
         val made = paged(packets, heads.first.serial)
         made.forEach { out.write(it) }
-        val moved = 1 + made.size - heads.pages
+        rest(source, heads.first, 1 + made.size - heads.pages, out)
+    }
+
+    /** The pages of sound from where [source] stands, each numbered [moved] further on. */
+    private fun rest(source: RandomAccessFile, first: Page, moved: Int, out: OutputStream) {
         var next: Page?
         while (true) {
             next = page(source) ?: break
-            if (next.serial != heads.first.serial || next.flags and BEGINS != 0) throw UnsupportedLayout("it holds more than one stream")
+            if (next.serial != first.serial || next.flags and BEGINS != 0) throw UnsupportedLayout("it holds more than one stream")
             if (moved == 0) { out.write(next.bytes); continue }
             le32(next.head.le32(18) + moved).copyInto(next.head, 18)
             out.write(signed(next.head, next.body))
         }
+    }
+
+    override fun aside(source: RandomAccessFile): ByteArray {
+        val heads = heads(source)
+        val from = heads.first.bytes.size.toLong()
+        return be32(heads.pages) + source.at(from, small(source.filePointer - from))
+    }
+
+    override fun restore(source: RandomAccessFile, kept: ByteArray, out: OutputStream) {
+        val heads = heads(source)
+        out.write(heads.first.bytes)
+        out.write(kept, 4, kept.size - 4)
+        rest(source, heads.first, kept.be32(0) - heads.pages, out)
     }
 
     /** [packets] laid into pages one after another, as a header is. */

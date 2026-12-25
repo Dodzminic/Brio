@@ -40,6 +40,7 @@ class TagFormatsTest {
         TagField.TITLE to "Tahanan \u2014 \u00D1ame \u65E5\u672C", TagField.ARTIST to "El Manu", TagField.ALBUM to "Bahay", TagField.ALBUM_ARTIST to "El Manu & Friends",
         TagField.DATE to "2008-05-19", TagField.GENRE to "Rock", TagField.TRACK to "3", TagField.TRACK_TOTAL to "12", TagField.DISC to "1", TagField.DISC_TOTAL to "2",
         TagField.COMPOSER to "J. Cruz", TagField.ISRC to "PHAB12300001",
+        TagField.LYRICS to "[00:01.00]Unang linya \u2014 \u00F1\n[00:02.50]\u65E5\u672C",
     )
 
     @AfterTest
@@ -76,6 +77,19 @@ class TagFormatsTest {
         assertEquals(sound, AudioIdentity.of(file))
         assertContentEquals(decoded, decoded(file))
         assertEquals(1, Files.list(folder).use { it.count() }, "nothing is left beside it")
+
+        // Undone, change by change, to the very bytes it had, with nothing lost that Brio does not know.
+        val states = mutableListOf(Files.readAllBytes(file))
+        val kept = mutableListOf<KeptTags>()
+        val keeping = SafeTagWriter(keep = { _, old -> kept += old })
+        listOf(TagChange(all, CoverChange.Put(testPicture(700, seed = 3))), TagChange(mapOf(TagField.TITLE to "x".repeat(300), TagField.LYRICS to null)), TagChange(all.keys.associateWith { null }, CoverChange.Remove)).forEach {
+            assertDone(keeping.write(file, it))
+            states += Files.readAllBytes(file)
+        }
+        assertTrue("later change" in assertIs<WriteResult.Failed>(writer.restore(file, kept[0])).reason)
+        for (at in kept.indices.reversed()) { assertDone(writer.restore(file, kept[at])); assertContentEquals(states[at], Files.readAllBytes(file), "undo $at") }
+        assertIs<WriteResult.Same>(writer.restore(file, kept[0]))
+        assertContentEquals(decoded, decoded(file))
     }
 
     private fun assertDone(result: WriteResult) = assertTrue(result is WriteResult.Done, (result as? WriteResult.Failed)?.reason ?: result.toString())
@@ -174,6 +188,37 @@ class TagFormatsTest {
         assertTrue(CoverInfo.of(passes).progressive)
         assertEquals("a progressive JPEG", CoverInfo.of(passes).troubleForOldPlayers())
         assertFalse(CoverInfo.of(ArtworkProfile.COMPATIBLE.prepare(passes)!!).progressive)
+    }
+
+    @Test
+    fun `a WAV with notes of its own and an odd piece comes back byte for byte`() {
+        val file = TestAudio.write(folder.resolve("a.wav"), "wav", "pcm_s16le")
+        val extra = "LIST".toByteArray() + le32(4 + 8 + 4) + "INFOINAM".toByteArray() + le32(4) + "Old\u0000".toByteArray() + "junk".toByteArray() + le32(3) + byteArrayOf(1, 2, 3, 0)
+        val whole = Files.readAllBytes(file) + extra
+        le32(whole.size - 8).copyInto(whole, 4)
+        Files.write(file, whole)
+        assertEquals("Old", tags(file).fields[TagField.TITLE])
+        var kept: KeptTags? = null
+        assertDone(SafeTagWriter(keep = { _, old -> kept = old }).write(file, TagChange(all, CoverChange.Put(cover))))
+        assertDone(SafeTagWriter().restore(file, kept!!))
+        assertContentEquals(whole, Files.readAllBytes(file))
+    }
+
+    @Test
+    fun `the album is the album, whichever way round the tags stand`() {
+        val file = TestAudio.write(folder.resolve("a.flac"), "flac", "flac")
+        val comments = VorbisComments("x".toByteArray(), listOf("album_artist=The Band", "album=The Record", "albumartistsort=Band").map { it.toByteArray() })
+        val bytes = Files.readAllBytes(file)
+        fun block(type: Int, body: ByteArray) = be32(type shl 24 or body.size) + body
+        // The first block, FFmpeg's own facts about the sound, is 38 bytes with its head; the last flag moves to it as it stands.
+        val sound = java.io.RandomAccessFile(file.toFile(), "r").use { 4L + FlacTags.aside(it).size }.toInt()
+        Files.write(file, bytes.copyOf(4) + (bytes.copyOfRange(4, 42).also { it[0] = 0 }) + block(0x84, comments.bytes()) + bytes.copyOfRange(sound, bytes.size))
+        for (at in 1..2) {
+            assertEquals(listOf("The Record", "The Band"), listOf(tags(file).fields[TagField.ALBUM], tags(file).fields[TagField.ALBUM_ARTIST]))
+            val seen = DesktopLocalTags.forFile(file, Files.size(file), at.toLong(), fresh = true)
+            assertEquals(listOf("The Record", "The Band"), listOf(seen.album, seen.albumArtist))
+            if (at == 1) assertDone(SafeTagWriter().write(file, TagChange(mapOf(TagField.TITLE to "x"))))
+        }
     }
 
     @Test

@@ -38,6 +38,20 @@ internal class DesktopPlayHistory(private val file: Path? = defaultFile()) {
         }.onFailure { DesktopTrackLog.log("history: could not note a play: ${it.message}") }
     }
 
+    /** The same plays with their songs changed, for files that went to another place. */
+    @Synchronized
+    fun rewrite(change: (Song) -> Song) {
+        val target = file ?: return
+        runCatching {
+            val old = lines()
+            val new = old.map { line -> decode(line)?.let { play -> change(play.song).takeIf { it != play.song }?.let { encode(play.copy(song = it)) } } ?: line }
+            if (new == old) return
+            val part = Files.createTempFile(target.parent, "plays", ".part")
+            Files.write(part, new)
+            Files.move(part, target, StandardCopyOption.REPLACE_EXISTING)
+        }.onFailure { DesktopTrackLog.log("history: plays were not updated: ${it.message}") }
+    }
+
     private fun lines(): List<String> =
         file?.takeIf(Files::isRegularFile)?.let { runCatching { Files.readAllLines(it) }.getOrNull() }.orEmpty().filter(String::isNotBlank)
 

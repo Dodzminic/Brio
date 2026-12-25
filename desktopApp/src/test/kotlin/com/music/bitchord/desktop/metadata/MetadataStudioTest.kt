@@ -2,6 +2,7 @@ package com.music.bitchord.desktop.metadata
 
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.desktop.TestAudio
+import com.music.bitchord.desktop.refined.StudioBody
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.AfterTest
@@ -21,13 +22,14 @@ import kotlinx.coroutines.withTimeout
 /** The studio as a listener uses it: look, tick, edit, review, repair. Nothing goes online here. */
 class MetadataStudioTest {
     private val folder = Files.createTempDirectory("brio-studio")
+    private val home = Files.createTempDirectory("brio-studio-home")
     private val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
     private val told = java.util.concurrent.CopyOnWriteArrayList<RepairResult>()
     private var records = listOf<Song>()
-    private val studio = MetadataStudio(scope, { records }, { emptyList() }, { emptyList() }, { done, edited -> told += done; records = recordsAfter(records, done, edited) }, { MusicCatalogue(it, Fetch { _ -> error("online") }, null, 0) }, diary = RepairHistory(null))
+    private val studio = MetadataStudio(scope, { records }, { emptyList() }, { emptyList() }, { done, edited -> told += done; records = recordsAfter(records, done, edited) }, { MusicCatalogue(it, Fetch { _ -> error("online") }, null, 0) }, diary = RepairHistory(home.resolve("history.jsonl")), backups = TagBackups(home.resolve("backups")), cache = TrackCache(home.resolve("files.jsonl")), relocated = { places -> records = Relocation(places).songs(records) })
 
     @AfterTest
-    fun clean() { scope.cancel(); folder.toFile().deleteRecursively() }
+    fun clean() { scope.cancel(); folder.toFile().deleteRecursively(); home.toFile().deleteRecursively() }
 
     private fun until(what: () -> Boolean) = runBlocking { withTimeout(20_000) { while (!what()) delay(20) } }
     private fun song(name: String, vararg tags: Pair<TagField, String>): Path =
@@ -87,6 +89,169 @@ class MetadataStudioTest {
         assertNull(records.last().localFileSizeBytes)
         studio.backToFiles()
         assertNotNull(studio.files.single().fields[TagField.ALBUM])
+    }
+
+    @Test
+    fun `an edit is undone to the byte, and one made since is not thrown away`() {
+        val one = song("1.flac", TagField.TITLE to "One")
+        val two = song("2.flac", TagField.TITLE to "Two")
+        records = listOf(Song("v1", "One", "A", null, localPath = one.toString()))
+        val before = listOf(one, two).map(Files::readAllBytes)
+        open(2)
+        studio.tick(one); studio.tick(two)
+        studio.set(TagField.ALBUM, "Wrong")
+        studio.setCover(CoverChange.Put(testPicture(300)))
+        studio.save()
+        until { !studio.busy && studio.savedNote != null }
+        SafeTagWriter().write(two, TagChange(mapOf(TagField.GENRE to "Mine")))
+        studio.readHistory()
+        until { studio.history?.size == 1 }
+        val run = studio.history!!.single()
+        assertEquals(setOf(run.at), studio.undoable)
+        studio.undo(run)
+        until { !studio.busy && studio.undoNote != null }
+        assertContentEquals(before[0], Files.readAllBytes(one))
+        assertEquals(listOf("Two", "Wrong", "Mine"), listOf(TagField.TITLE, TagField.ALBUM, TagField.GENRE).map { fields(two)[it] })
+        assertTrue("later change" in studio.undoNote!!, studio.undoNote)
+        assertEquals(setOf(run.at), studio.undoable, "what could not be undone still can be")
+        assertEquals(RepairRun.UNDO, studio.history!!.first().kind)
+        assertEquals(Files.size(one), records.single().localFileSizeBytes)
+    }
+
+    @Test
+    fun `lyrics are edited in place, and the player reads what was written`() {
+        val files = listOf(song("1.flac", TagField.TITLE to "One", TagField.LYRICS to "[00:01.00]Old"), TestAudio.write(folder.resolve("2.mp3"), "mp3", "libmp3lame"))
+        open(2)
+        assertEquals(LyricsKind.TIMED, studio.files.first { it.path == files[0] }.lyrics)
+        assertTrue(studio.files.none { TagField.LYRICS in it.fields }, "the words are not carried in the list")
+        for (file in files) {
+            studio.focus(file)
+            val was = runBlocking { studio.lyricsOf(studio.editing.single()) }
+            studio.set(TagField.LYRICS, was + "x", was); studio.set(TagField.LYRICS, was, was)
+            assertTrue(studio.draft.isEmpty)
+            studio.set(TagField.LYRICS, "[00:01.00]Unang linya\n[00:02.00]\u65E5\u672C", was)
+            studio.set(TagField.ALBUM, "Bahay")
+            studio.reviewing = true
+            com.music.bitchord.desktop.refined.refinedPicture("studio-review", 1240, 760) { androidx.compose.foundation.layout.Column { StudioBody(studio, null) } }
+            studio.save()
+            until { !studio.busy && studio.savedNote != null }
+            assertEquals("[00:01.00]Unang linya\n[00:02.00]\u65E5\u672C", com.music.bitchord.desktop.DesktopEmbeddedLyrics.read(file))
+            assertEquals(LyricsKind.TIMED, studio.files.first { it.path == file }.lyrics)
+        }
+    }
+
+    @Test
+    fun `one thing in a repair can be left as it is`() {
+        val file = song("1.flac", TagField.TITLE to "One")
+        val proposal = Proposal(TrackFile.read(file), mapOf(TagField.ARTIST to ("A" to Origin.DOWNLOAD), TagField.ALBUM to ("B" to Origin.DOWNLOAD)), CoverPlan(Origin.SAVED, null) { testPicture(300) })
+        val picked = proposal.leave(TagField.ALBUM).leave(null)
+        assertEquals(setOf(TagField.ARTIST), picked.changes(true).keys)
+        assertEquals(false, picked.leave(TagField.ARTIST).hasWork)
+        assertEquals(true, picked.leave(null).leave(TagField.ARTIST).hasWork)
+        runBlocking { RepairRunner(RepairOptions(), MusicCatalogue(RepairNetwork.CACHE_ONLY, Fetch { error("online") }, null, 0)).run(listOf(picked)) }
+        val now = TrackFile.read(file)
+        assertEquals(mapOf(TagField.TITLE to "One", TagField.ARTIST to "A"), now.fields)
+        assertNull(now.cover)
+    }
+
+    @Test
+    fun `nothing is written when the old tags cannot be kept`() {
+        val file = song("1.flac", TagField.TITLE to "One")
+        val before = Files.readAllBytes(file)
+        val result = SafeTagWriter(keep = { _, _ -> throw java.io.IOException("disk full") }).write(file, TagChange(mapOf(TagField.TITLE to "x")))
+        assertTrue("backed up" in (result as WriteResult.Failed).reason)
+        assertContentEquals(before, Files.readAllBytes(file))
+    }
+
+    @Test
+    fun `what was changed when Brio was cut off can still be undone`() {
+        val file = song("1.flac", TagField.TITLE to "One")
+        val before = Files.readAllBytes(file)
+        SafeTagWriter(keep = TagBackups(home.resolve("backups")).keeper(77)).write(file, TagChange(mapOf(TagField.TITLE to "x")))
+        studio.readHistory()
+        until { studio.history?.isNotEmpty() == true }
+        val run = studio.history!!.single()
+        assertEquals(77L to true, run.at to run.stopped)
+        studio.undo(run)
+        until { !studio.busy && studio.undoNote != null }
+        assertContentEquals(before, Files.readAllBytes(file))
+        until { studio.undoable.isEmpty() }
+    }
+
+    @Test
+    fun `an album over two discs is numbered by its files' names`() {
+        Files.createDirectories(folder.resolve("CD1")); Files.createDirectories(folder.resolve("CD2"))
+        song("CD1/2 b.flac"); song("CD1/10 c.flac"); song("CD1/1 a.flac"); val last = song("CD2/1 d.flac")
+        open(4)
+        studio.tickAll(studio.files.map { it.path })
+        studio.number()
+        studio.save()
+        until { !studio.busy && studio.savedNote != null }
+        val said = studio.files.associate { it.name to listOf(TagField.DISC, TagField.TRACK, TagField.TRACK_TOTAL, TagField.DISC_TOTAL).map(it.fields::get).joinToString("/") }
+        assertEquals(mapOf("1 a.flac" to "1/1/3/2", "2 b.flac" to "1/2/3/2", "10 c.flac" to "1/3/3/2", "1 d.flac" to "2/1/1/2"), said)
+        assertEquals("2", fields(last)[TagField.DISC])
+    }
+
+    @Test
+    fun `files are moved by their tags, named everywhere again, and put back`() {
+        val one = song("x1.flac", TagField.TITLE to "Who?: A \"Test\"", TagField.ARTIST to "AC/DC", TagField.ALBUM to "\u65E5\u672C.", TagField.TRACK to "3")
+        val two = song("x2.flac", TagField.TITLE to "Who?: A \"Test\"", TagField.ARTIST to "AC/DC", TagField.ALBUM to "\u65E5\u672C.", TagField.TRACK to "3")
+        Files.writeString(folder.resolve("x1.lrc"), "[00:01.00]a")
+        records = listOf(Song("local:$one", "t", "a", null, localPath = one.toString()))
+        open(2)
+        val plan = Organiser.plan(studio.files, FilePattern.ALBUMS.text) { folder }
+        val album = folder.resolve("AC-DC").resolve("\u65E5\u672C")
+        assertEquals(setOf(album.resolve("03 Who - A 'Test'.flac"), album.resolve("03 Who - A 'Test' (2).flac")), plan.map { it.to }.toSet())
+        assertTrue(Files.exists(one), "a plan touches nothing")
+        studio.organise(plan, "test")
+        until { !studio.busy && studio.undoNote != null }
+        val new = studio.files.first { Files.exists(it.path.resolveSibling(it.path.fileName.toString().replace(".flac", ".lrc"))) }.path
+        assertEquals(new.toString() to "local:$new", records.single().localPath to records.single().videoId)
+        assertTrue(Files.notExists(one) && Files.notExists(two))
+        assertNotNull(Organiser.plan(listOf(TrackFile.read(song("bare.flac"))), FilePattern.ALBUMS.text) { folder }.single().trouble)
+        Files.delete(folder.resolve("bare.flac"))
+        // In place now: planned again, nothing moves.
+        assertTrue(Organiser.plan(studio.files, FilePattern.ALBUMS.text) { folder }.all { it.from == it.to })
+        studio.readHistory()
+        until { studio.history?.isNotEmpty() == true }
+        studio.undo(studio.history!!.first { it.kind == RepairRun.MOVE })
+        until { !studio.busy && studio.history!!.first().kind == RepairRun.UNDO }
+        assertEquals(listOf("x1.flac", "x1.lrc", "x2.flac"), Files.list(folder).use { all -> all.map { it.fileName.toString() }.sorted().toList() })
+        assertEquals("local:$one", records.single().videoId)
+    }
+
+    @Test
+    fun `a move never lands on a file that turned up since`() {
+        val one = song("x1.flac", TagField.TITLE to "T")
+        open(1)
+        val plan = Organiser.plan(studio.files, "{title}") { folder }
+        val there = Files.writeString(folder.resolve("T.flac"), "mine")
+        studio.organise(plan, "test")
+        until { !studio.busy && studio.undoNote != null }
+        assertEquals("mine", Files.readString(there))
+        assertTrue(Files.exists(one))
+        assertTrue("already a file" in studio.undoNote!!, studio.undoNote)
+    }
+
+    @Test
+    fun `names Windows cannot hold are made ones it can`() {
+        assertEquals(listOf("a-b", "a - b", "it's 'x'", "\u00D1ame \u65E5\u672C"), listOf("a/b", "a: b", "it's \"x\"", "\u00D1ame\t\u65E5\u672C?").map(Organiser::safe))
+        val file = song("CON.flac", TagField.ARTIST to "...")
+        val to = Organiser.target(TrackFile.read(file), FilePattern.ARTISTS.text, folder)
+        assertEquals("CON_.flac", to.fileName.toString())
+        assertNull(FilePattern.entries.firstNotNullOfOrNull { Organiser.troubleWith(it.text) })
+        assertEquals(listOf(true, true, true), listOf("{artist}", "{titel}", "[{title}").map { Organiser.troubleWith(it) != null })
+    }
+
+    @Test
+    fun `what files hold is known again after a restart without opening them`() {
+        val file = song("1.flac", TagField.TITLE to "One")
+        open(1)
+        val again = java.util.concurrent.ConcurrentHashMap<Path, TrackFile>()
+        TrackCache(home.resolve("files.jsonl")).load(again)
+        val known = again.getValue(file)
+        assertEquals(listOf<Any?>("One", Files.size(file), "flac", 44_100), listOf(known.title, known.size, known.sound.codec, known.sound.sampleRate))
+        assertEquals(studio.files.single().issues, known.issues)
     }
 
     @Test

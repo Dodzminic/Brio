@@ -18,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 
 internal enum class Issue(val label: String) {
     NO_ARTWORK("No artwork"),
@@ -33,7 +34,19 @@ internal enum class Issue(val label: String) {
     ;
 
     val artwork get() = this == NO_ARTWORK || this == BROKEN_ARTWORK
-    val details get() = this in NO_TITLE..NO_DATE
+    /** What every player needs to show and sort a song. A date, and a number outside an album, are only nice to have. */
+    val details get() = this in NO_TITLE..NO_ALBUM
+}
+
+/** What a file's header says of its sound. */
+@Serializable
+internal data class SoundFacts(val codec: String = "", val sampleRate: Int = 0, val bitDepth: Int = 0)
+
+internal enum class LyricsKind { NONE, PLAIN, TIMED;
+    companion object {
+        private val TIME = Regex("""\[\d{1,3}:\d{2}([.:]\d{1,3})?]""")
+        fun of(text: String?) = when { text.isNullOrBlank() -> NONE; TIME.containsMatchIn(text) -> TIMED; else -> PLAIN }
+    }
 }
 
 /** What one music file holds, without its picture's bytes: a library can have many thousands. */
@@ -48,13 +61,19 @@ internal class TrackFile(
     val issues: Set<Issue>,
     /** Why it cannot be repaired; null when it can. */
     val limit: String?,
+    val sound: SoundFacts = SoundFacts(),
+    val lyrics: LyricsKind = LyricsKind.NONE,
 ) {
     val name: String get() = path.fileName.toString()
     val title: String get() = fields[TagField.TITLE] ?: path.nameWithoutExtension
+    /** It was in use or out of reach just then; another try may do better. */
+    val unread get() = limit?.startsWith(UNREAD) == true
     val wantsArtwork get() = issues.any { it.artwork }
     val wantsDetails get() = issues.any { it.details }
 
     companion object {
+        private const val UNREAD = "It could not be read"
+
         fun read(path: Path): TrackFile {
             val about = Files.readAttributes(path, BasicFileAttributes::class.java)
             val modified = about.lastModifiedTime().toMillis()
@@ -77,7 +96,7 @@ internal class TrackFile(
             } catch (odd: UnsupportedLayout) {
                 limit = "Left as it is: ${odd.message}"
             } catch (failure: Exception) {
-                limit = "It could not be read: ${failure.message ?: failure.javaClass.simpleName}"
+                limit = "$UNREAD: ${failure.message ?: failure.javaClass.simpleName}"
             }
             val cover = tags.cover?.let(CoverInfo::of)
             val issues = buildSet {
@@ -91,7 +110,10 @@ internal class TrackFile(
                 if (TagField.DATE !in tags.fields && container.writable) add(Issue.NO_DATE)
                 if (!container.fits(path)) add(Issue.WRONG_NAME)
             }
-            return TrackFile(path, about.size(), modified, container, tags.fields, cover, scanned.seconds, issues, limit)
+            return TrackFile(
+                path, about.size(), modified, container, tags.fields - TagField.LYRICS, cover, scanned.seconds, issues, limit,
+                SoundFacts(scanned.codec.orEmpty(), (scanned.sampleRate ?: 0) * if (scanned.codec.orEmpty().startsWith("dsd")) 8 else 1, scanned.bitDepth ?: 0), LyricsKind.of(tags.fields[TagField.LYRICS]),
+            )
         }
     }
 }
@@ -122,16 +144,20 @@ internal class Proposal(
     val chosen: Candidate? = null,
     /** Something is still missing that only a lookup could tell, and none was allowed or none worked. */
     val needsLookup: Boolean = false,
+    /** What the listener would rather keep as it is; null in it stands for the artwork. */
+    val left: Set<TagField?> = emptySet(),
 ) {
     val asks get() = candidates.isNotEmpty() && chosen == null
-    val hasWork get() = fields.isNotEmpty() || cover != null || chosen != null
+    val hasWork get() = fields.any { it.key !in left } || bringsCover && null !in left || chosen?.fields.orEmpty().any { it.key !in left }
+    val bringsCover get() = cover != null || chosen?.coverUrl != null
 
-    fun choose(candidate: Candidate?) = Proposal(file, fields, cover, candidates, candidate, needsLookup)
+    fun choose(candidate: Candidate?) = Proposal(file, fields, cover, candidates, candidate, needsLookup, left)
+    fun leave(what: TagField?) = Proposal(file, fields, cover, candidates, chosen, needsLookup, if (what in left) left - what else left + what)
 
     /** The certain and the chosen together; what the file already says is never among them. */
-    fun changes(preserve: Boolean): Map<TagField, Pair<String, Origin>> {
+    fun changes(preserve: Boolean, all: Boolean = false): Map<TagField, Pair<String, Origin>> {
         val picked = chosen?.fields.orEmpty().filter { (field, value) -> field !in fields && (field !in file.fields || !preserve && file.fields[field] != value) }
-        return fields + picked.mapValues { it.value to Origin.PICKED }
+        return (fields + picked.mapValues { it.value to Origin.PICKED }).filterKeys { all || it !in left }
     }
 }
 
@@ -288,9 +314,7 @@ internal class RepairPlanner(private val known: KnownSongs, private val catalogu
             return CoverPlan(origin, sized) { catalogue.picture(sized) }
         }
 
-        fun coverOf(file: Path): ByteArray? = runCatching {
-            TagFormat.of(AudioContainer.of(file))?.let { format -> java.io.RandomAccessFile(file.toFile(), "r").use(format::read).cover } ?: DesktopLocalArtwork.embedded(file)
-        }.getOrNull()
+        fun coverOf(file: Path): ByteArray? = tagsOf(file)?.cover ?: DesktopLocalArtwork.embedded(file)
     }
 }
 
@@ -298,6 +322,9 @@ internal class RepairPlanner(private val known: KnownSongs, private val catalogu
 internal object DesktopLookupTitle {
     fun of(title: String): String = title.replace(Regex("""\s*[(\[](feat|ft|with|official|lyric|audio|video)[^)\]]*[)\]]""", RegexOption.IGNORE_CASE), "").trim().ifEmpty { title }
 }
+
+/** Everything Brio reads in [file]'s tags, or null for one it cannot read them in itself. */
+internal fun tagsOf(file: Path): FileTags? = runCatching { TagFormat.of(AudioContainer.of(file))?.let { format -> java.io.RandomAccessFile(file.toFile(), "r").use(format::read) } }.getOrNull()
 
 /** The audio files under the chosen places, and what they hold. */
 internal object MetadataScanner {

@@ -79,6 +79,7 @@ import com.music.bitchord.desktop.metadata.AudioContainer
 import com.music.bitchord.desktop.metadata.CoverChange
 import com.music.bitchord.desktop.metadata.CoverInfo
 import com.music.bitchord.desktop.metadata.Issue
+import com.music.bitchord.desktop.metadata.LyricsKind
 import com.music.bitchord.desktop.metadata.MetadataStudio
 import com.music.bitchord.desktop.metadata.Outcome
 import com.music.bitchord.desktop.metadata.Proposal
@@ -257,7 +258,7 @@ private fun Scanning(studio: MetadataStudio) {
 }
 
 @Composable
-private fun Tick(state: ToggleableState, label: String, onClick: () -> Unit) {
+internal fun Tick(state: ToggleableState, label: String, onClick: () -> Unit) {
     val tokens = LocalBrioTokens.current
     val shape = RoundedCornerShape(5.dp)
     val on = state != ToggleableState.Off
@@ -303,13 +304,15 @@ private fun FileRow(studio: MetadataStudio, file: TrackFile, roomy: Boolean) {
 }
 
 private fun status(file: TrackFile, tokens: BrioTokens): Pair<String, Color> {
-    val told = file.issues.filter { it != Issue.ARTWORK_FOR_NEW_PLAYERS && it != Issue.WRONG_NAME }
+    val told = file.issues.filter { it.artwork || it.details }
+    // A date, or a number outside an album, is nothing a song needs to be complete.
+    val rare = file.issues.filter { it == Issue.ARTWORK_FOR_NEW_PLAYERS || it == Issue.WRONG_NAME }
     return when {
         file.limit != null -> t("limited", "Cannot be changed") to tokens.textDim
         // Naming every one of them says no more than this does.
         told.count { it.details } > 2 -> listOfNotNull(told.firstOrNull { it.artwork }?.let { t("issue_${it.name.lowercase()}", it.label) }, t("no_details", "Most details missing")).joinToString(" · ") to tokens.care
         told.isNotEmpty() -> told.joinToString(" · ") { t("issue_${it.name.lowercase()}", it.label) } to tokens.care
-        file.issues.isNotEmpty() -> file.issues.joinToString(" · ") { t("issue_${it.name.lowercase()}", it.label) } to tokens.textDim
+        rare.isNotEmpty() -> rare.joinToString(" · ") { t("issue_${it.name.lowercase()}", it.label) } to tokens.textDim
         else -> t("complete", "Complete") to tokens.good
     }
 }
@@ -367,7 +370,12 @@ private fun Editor(studio: MetadataStudio, modifier: Modifier) {
                 ).map { pair -> pair.filter { it in fields } }.filter { it.isNotEmpty() }.forEach { pair ->
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { pair.forEach { FieldBox(studio, songs, it, limit == null, Modifier.weight(1f)) } }
                 }
-                one?.let { Text(listOf(it.container.label, it.path.parent?.toString().orEmpty()).joinToString(" · "), color = tokens.textDim, style = MaterialTheme.typography.bodySmall) }
+                if (one != null) LyricsBox(studio, one, limit == null)
+                else if (limit == null) {
+                    QuietAction(t("number", "Number them by file name"), studio::number)
+                    if (studio.draft.each.isNotEmpty()) Note(t("numbered", "%s will be numbered in the order of their file names, each disc on its own").format(MetadataStudio.count(studio.draft.each.size)), tokens.textSoft)
+                }
+                one?.let { Text(listOfNotNull(it.container.label.takeIf { label -> !soundText(it).startsWith(label) }, soundText(it).ifEmpty { null }, it.path.parent?.toString()).joinToString(" · "), color = tokens.textDim, style = MaterialTheme.typography.bodySmall) }
             }
         }
         studio.savedNote?.let { Note(it, if (studio.draft.isEmpty) tokens.good else tokens.danger, Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) }
@@ -392,18 +400,60 @@ private fun ColumnScope.Review(studio: MetadataStudio, songs: List<TrackFile>) {
     val tokens = LocalBrioTokens.current
     Text(t("review_line", "This is what will be written in %s:").format(MetadataStudio.count(songs.size)), color = tokens.textSoft, style = MaterialTheme.typography.bodyMedium)
     studio.draft.fields.forEach { (field, value) ->
-        val before = songs.map { it.fields[field].orEmpty() }.distinct()
-        Column(Modifier.fillMaxWidth().clip(tokens.shape).background(tokens.tile).padding(12.dp)) {
-            Text(name(field), color = tokens.textDim, style = MaterialTheme.typography.labelMedium)
-            Text(if (before.size > 1) t("different", "Different in each file") else before.single().ifEmpty { t("empty", "Empty") }, color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
-            Text(value.trim().ifEmpty { t("taken_out", "Taken out") }, color = if (value.isBlank()) tokens.danger else tokens.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-        }
+        val before = if (field == TagField.LYRICS) listOf(songs.first().lyrics.let { if (it == LyricsKind.NONE) "" else lyricsText(it) }) else songs.map { it.fields[field].orEmpty() }.distinct()
+        Change(name(field), if (before.size > 1) t("different", "Different in each file") else before.single(), if (field == TagField.LYRICS && value.isNotBlank()) lyricsText(LyricsKind.of(value)) + "\n" + value.trim().lines().take(3).joinToString("\n") else value.trim(), onLeave = { studio.leaveOut(field) })
     }
+    if (studio.draft.each.isNotEmpty()) Change(
+        t("numbers", "Track and disc numbers"), t("different", "Different in each file"),
+        songs.take(4).joinToString("\n") { song -> studio.draft.each[song.path].orEmpty().let { said -> listOfNotNull((said[TagField.DISC] ?: song.fields[TagField.DISC]), said[TagField.TRACK] ?: song.fields[TagField.TRACK]).joinToString("-") } + "  " + song.name } + if (songs.size > 4) "\n…" else "",
+        onLeave = studio::leaveNumbers,
+    )
     when (studio.draft.cover) {
         is CoverChange.Put -> Text(t("review_cover", "New artwork, in place of what is there"), color = tokens.text, style = MaterialTheme.typography.bodyMedium)
         CoverChange.Remove -> Text(t("review_no_cover", "The artwork is taken out"), color = tokens.danger, style = MaterialTheme.typography.bodyMedium)
         CoverChange.Keep -> Unit
     }
+}
+
+/** One thing as it is and as it would be, side by side. */
+@Composable
+private fun Change(label: String, before: String, after: String, kept: Boolean = false, onLeave: (() -> Unit)? = null) {
+    val tokens = LocalBrioTokens.current
+    Row(Modifier.fillMaxWidth().clip(tokens.shape).background(tokens.tile).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = tokens.textDim, style = MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(before.ifEmpty { t("empty", "Empty") }, Modifier.weight(1f), color = if (kept) tokens.text else tokens.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(after.ifEmpty { t("taken_out", "Taken out") }, Modifier.weight(1f), color = if (kept) tokens.textDim else if (after.isEmpty()) tokens.danger else tokens.text, style = MaterialTheme.typography.bodySmall, fontWeight = if (kept) null else FontWeight.Medium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (onLeave != null) BrioIconButton(if (kept) Icons.Rounded.Check else Icons.Rounded.Close, (if (kept) t("do_change", "Change it after all: %s") else t("leave_out", "Leave as it is: %s")).format(label), onLeave)
+    }
+}
+
+internal fun lyricsText(kind: LyricsKind) = when (kind) {
+    LyricsKind.NONE -> t("lyrics_none", "No lyrics")
+    LyricsKind.PLAIN -> t("lyrics_plain", "Lyrics without times")
+    LyricsKind.TIMED -> t("lyrics_timed", "Timed lyrics")
+}
+
+/** "FLAC · 24-bit · 96 kHz", from the file's own header; empty when it does not say. */
+internal fun soundText(file: TrackFile): String = with(file.sound) {
+    listOfNotNull(codec.uppercase().ifEmpty { null }, bitDepth.takeIf { it > 0 }?.let { "$it-bit" }, sampleRate.takeIf { it > 0 }?.let { (it / 1000.0).toString().removeSuffix(".0") + " kHz" }).joinToString(" · ")
+}
+
+/** The words inside one file, timed or not, as they stand in it. */
+@Composable
+private fun LyricsBox(studio: MetadataStudio, file: TrackFile, enabled: Boolean) {
+    val tokens = LocalBrioTokens.current
+    val now by produceState<String?>(null, file) { value = studio.lyricsOf(file) }
+    val was = now ?: return
+    val typed = studio.draft.fields[TagField.LYRICS]
+    TextBox(
+        typed ?: was, { studio.set(TagField.LYRICS, it.take(200_000), was) }, name(TagField.LYRICS), Modifier.fillMaxWidth(), changed = typed != null, enabled = enabled && !studio.saving, lines = 7,
+        hint = if (typed != null) t("will_be_empty", "Will be taken out") else t("lyrics_hint", "Plain lines, or timed ones such as [00:12.50]"),
+    )
+    if ((typed ?: was).isNotBlank()) Text(lyricsText(LyricsKind.of(typed ?: was)), color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -453,32 +503,38 @@ private fun CoverEditor(studio: MetadataStudio, songs: List<TrackFile>, enabled:
 
 @Composable
 private fun FieldBox(studio: MetadataStudio, songs: List<TrackFile>, field: TagField, enabled: Boolean, modifier: Modifier) {
-    val tokens = LocalBrioTokens.current
     val before = songs.map { it.fields[field].orEmpty() }.distinct()
     val typed = studio.draft.fields[field]
     val value = typed ?: before.singleOrNull().orEmpty()
     val number = field in NUMBERS
+    TextBox(
+        value, { text -> studio.set(field, if (number) text.filter(Char::isDigit).take(4) else text.take(500)) }, name(field), modifier, changed = typed != null, enabled = enabled && !studio.saving,
+        hint = if (typed != null) t("will_be_empty", "Will be taken out") else if (before.size > 1) t("different", "Different in each file") else if (field == TagField.DATE) t("date_hint", "2008 or 2008-05-19") else "",
+    )
+}
+
+/** A field with its name above it; more than one of [lines] makes it a page to write on. */
+@Composable
+internal fun TextBox(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier, changed: Boolean = false, enabled: Boolean = true, lines: Int = 1, hint: String = "") {
+    val tokens = LocalBrioTokens.current
     var focused by remember { mutableStateOf(false) }
     Column(modifier) {
-        Text(name(field), Modifier.padding(bottom = 4.dp), color = if (typed != null) tokens.accent else tokens.textDim, style = MaterialTheme.typography.labelMedium)
+        Text(label, Modifier.padding(bottom = 4.dp), color = if (changed) tokens.accent else tokens.textDim, style = MaterialTheme.typography.labelMedium)
         BasicTextField(
-            value,
-            { text -> studio.set(field, if (number) text.filter(Char::isDigit).take(4) else text.take(500)) },
-            Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = name(field) },
-            enabled = enabled && !studio.saving,
-            singleLine = true,
+            value, onValue,
+            Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+            enabled = enabled,
+            singleLine = lines == 1,
+            maxLines = lines,
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = tokens.text),
             cursorBrush = SolidColor(tokens.accent),
             decorationBox = { inner ->
                 Box(
-                    Modifier.fillMaxWidth().height(36.dp).clip(tokens.shape).background(tokens.raised.copy(alpha = if (focused) 0.95f else 0.55f))
-                        .border(1.dp, if (focused) tokens.textDim else tokens.edge, tokens.shape).padding(horizontal = 11.dp),
-                    Alignment.CenterStart,
+                    Modifier.fillMaxWidth().then(if (lines == 1) Modifier.height(36.dp) else Modifier).clip(tokens.shape).background(tokens.raised.copy(alpha = if (focused) 0.95f else 0.55f))
+                        .border(1.dp, if (focused) tokens.textDim else tokens.edge, tokens.shape).padding(horizontal = 11.dp, vertical = if (lines == 1) 0.dp else 9.dp),
+                    if (lines == 1) Alignment.CenterStart else Alignment.TopStart,
                 ) {
-                    if (value.isEmpty()) Text(
-                        if (typed != null) t("will_be_empty", "Will be taken out") else if (before.size > 1) t("different", "Different in each file") else if (field == TagField.DATE) t("date_hint", "2008 or 2008-05-19") else "",
-                        color = tokens.textDim.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                    if (value.isEmpty()) Text(hint, color = tokens.textDim.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     inner()
                 }
             },
@@ -507,6 +563,12 @@ private fun RepairPage(studio: MetadataStudio) {
     Column(Modifier.fillMaxSize()) {
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(8.dp)) {
             BrioDropdown(t("artwork_is", "Artwork: %s").format(t("profile_${options.profile.name.lowercase()}", options.profile.label)), brioChoices(ArtworkProfile.entries, options.profile, { t("profile_${it.name.lowercase()}", it.label) }) { with(profile = it) }, alignEnd = false)
+            if (options.profile == ArtworkProfile.CUSTOM) {
+                fun size(px: Int, kb: Int) { studio.customCover(px, kb); with(profile = ArtworkProfile.CUSTOM) }
+                val (px, kb) = ArtworkProfile.customPx to ArtworkProfile.customKb
+                BrioDropdown(t("up_to_px", "Up to %d px").format(px), brioChoices(ArtworkProfile.SIZES, px, { "$it × $it" }) { size(it, kb) }, alignEnd = false)
+                BrioDropdown(t("up_to_kb", "Up to %d KB").format(kb), brioChoices(ArtworkProfile.WEIGHTS, kb, { "$it KB" }) { size(px, it) }, alignEnd = false)
+            }
             BrioDropdown(t("network_is", "Internet: %s").format(t("network_${options.network.name.lowercase()}", options.network.label)), brioChoices(RepairNetwork.entries, options.network, { t("network_${it.name.lowercase()}", it.label) }) { with(network = it) }, alignEnd = false)
             BrioDropdown(
                 t("more_choices", "More choices"),
@@ -580,14 +642,18 @@ private fun ProposalRow(studio: MetadataStudio, job: Proposal, options: RepairOp
     val changes = remember(job, options) { job.changes(options.preserve) }
     val webm = job.file.container == AudioContainer.WEBM && options.convertWebm
     val works = job.hasWork || webm
-    Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    var open by remember(job.file.path) { mutableStateOf(false) }
+    val every = remember(job, options) { job.changes(options.preserve, all = true) }
+    val picture = job.bringsCover && options.embedCover && (job.cover != null || job.file.wantsArtwork)
+    Column(Modifier.fillMaxWidth().animateContentSize(brioSpec(BrioMotion.TAB))) {
+    Row(Modifier.fillMaxWidth().height(58.dp).then(if (every.isEmpty() && !picture) Modifier else Modifier.brioClick(tokens.shape, pressScale = 0.995f) { open = !open }).padding(horizontal = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         FileCover(job.file, 38.dp)
         Column(Modifier.weight(1f)) {
             Text(changes[TagField.TITLE]?.first ?: job.file.title, color = if (works || job.asks) tokens.text else tokens.textDim, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(job.file.name, color = tokens.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(Modifier.weight(1.1f)) {
-            val adds = listOfNotNull((job.cover ?: job.chosen?.coverUrl?.takeIf { options.embedCover && job.file.wantsArtwork && options.network != RepairNetwork.CACHE_ONLY })?.let { t("artwork", "artwork") }) + changes.keys.filter { it != TagField.TRACK_TOTAL && it != TagField.DISC_TOTAL }.map { name(it).lowercase() }
+            val adds = listOfNotNull((if (null in job.left) null else job.cover ?: job.chosen?.coverUrl?.takeIf { options.embedCover && job.file.wantsArtwork && options.network != RepairNetwork.CACHE_ONLY })?.let { t("artwork", "artwork") }) + changes.keys.filter { it != TagField.TRACK_TOTAL && it != TagField.DISC_TOTAL }.map { name(it).lowercase() }
             Text(
                 when {
                     job.file.limit != null && !webm -> job.file.limit
@@ -612,6 +678,11 @@ private fun ProposalRow(studio: MetadataStudio, job: Proposal, options: RepairOp
                 ) { studio.pick(job, one) }
             } + listOf(BrioMenuEntry.Divider, BrioMenuEntry.Item(t("none_of_these", "None of these"), Icons.Rounded.Close) { studio.pick(job, null) }),
         )
+    }
+    if (open) Column(Modifier.fillMaxWidth().padding(start = 60.dp, end = 10.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp)) {
+        every.forEach { (field, said) -> Change(name(field), job.file.fields[field].orEmpty(), said.first, kept = field in job.left) { studio.leave(job, field) } }
+        if (picture) Change(t("cover", "Artwork"), job.file.cover?.label.orEmpty(), t("new_cover", "New artwork"), kept = null in job.left) { studio.leave(job, null) }
+    }
     }
 }
 

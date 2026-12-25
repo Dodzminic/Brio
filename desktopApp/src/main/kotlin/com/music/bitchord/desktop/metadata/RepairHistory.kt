@@ -17,19 +17,24 @@ internal data class RepairRun(
     val stopped: Boolean = false,
     val bytes: Long = 0,
     val files: List<RunFile> = emptyList(),
+    /** "undo" or "move" for those; empty for writing tags, as every entry before 1.22.17 is. */
+    val kind: String = "",
 ) {
     val total get() = repaired + skipped + failed
 
     companion object {
+        const val UNDO = "undo"
+        const val MOVE = "move"
         /** Enough to look through; the counts are of everything. */
         const val MOST_FILES = 400
 
-        fun of(at: Long, byHand: Boolean, place: String, results: List<RepairResult>, stopped: Boolean = false, bytes: Long = 0) = RepairRun(
+        fun of(at: Long, byHand: Boolean, place: String, results: List<RepairResult>, stopped: Boolean = false, bytes: Long = 0, kind: String = "") = RepairRun(
             at, byHand, place,
             results.count { it.outcome == Outcome.REPAIRED }, results.count { it.outcome == Outcome.SKIPPED }, results.count { it.outcome == Outcome.FAILED },
             stopped, bytes,
             // What changed or went wrong is what anyone would look for; what was passed over comes last.
             results.sortedBy { listOf(Outcome.FAILED, Outcome.REPAIRED, Outcome.SKIPPED).indexOf(it.outcome) }.take(MOST_FILES).map { RunFile(it.path.toString(), it.outcome.name, it.note) },
+            kind,
         )
     }
 }

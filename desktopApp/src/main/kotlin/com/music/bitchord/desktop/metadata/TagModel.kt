@@ -18,6 +18,8 @@ internal enum class TagField(val label: String) {
     DISC_TOTAL("Discs in all"),
     COMPOSER("Composer"),
     ISRC("ISRC"),
+    /** Whole lines, with [mm:ss.xx] in front of each when they are timed. */
+    LYRICS("Lyrics"),
 }
 
 internal typealias TagFields = Map<TagField, String>
@@ -46,6 +48,11 @@ internal class TagChange(val fields: Map<TagField, String?>, val cover: CoverCha
     companion object {
         /** Line breaks and stray control characters cannot be part of a name. */
         fun clean(value: String?): String? = value?.replace(Regex("[\\p{Cntrl}]+"), " ")?.trim()?.takeIf(String::isNotEmpty)
+
+        /** Lyrics keep their lines, each ended the one way. */
+        fun cleanLyrics(value: String?): String? = value?.replace("\r\n", "\n")?.replace('\r', '\n')?.replace(Regex("[\\p{Cntrl}&&[^\n\t]]"), "")?.trim()?.takeIf(String::isNotEmpty)
+
+        fun clean(field: TagField, value: String?): String? = if (field == TagField.LYRICS) cleanLyrics(value) else clean(value)
     }
 }
 
@@ -58,6 +65,12 @@ internal interface TagFormat {
 
     /** Writes the whole file again to [out] with [change] made. The sound is copied, never touched. */
     fun write(source: RandomAccessFile, change: TagChange, out: OutputStream)
+
+    /** Everything in the file that is not its sound, exactly as it stands, for [restore]. */
+    fun aside(source: RandomAccessFile): ByteArray
+
+    /** Writes the whole file again to [out] with what [aside] gave of an earlier state of it put back, byte for byte. */
+    fun restore(source: RandomAccessFile, kept: ByteArray, out: OutputStream)
 
     /** Feeds [digest] every byte that is the sound or says how to read it, whatever the tags are. */
     fun sound(source: RandomAccessFile, digest: MessageDigest)
@@ -104,3 +117,6 @@ private inline fun RandomAccessFile.pieces(count: Long, take: (ByteArray, Int) -
 
 /** The most a tag or its picture may take in memory. */
 internal const val MAX_TAG = 64L * 1024 * 1024
+
+/** [size] as one that may be held in memory. */
+internal fun small(size: Long): Int = if (size in 0..MAX_TAG) size.toInt() else throw UnsupportedLayout("its tag is too large")

@@ -48,7 +48,8 @@ internal data class AudioIdentity(
     fun sameSound(other: AudioIdentity) = packets == other.packets && fingerprint == other.fingerprint && codec == other.codec && channels == other.channels
 
     companion object {
-        fun of(file: Path, cancelled: () -> Boolean = { false }): AudioIdentity {
+        /** Only the first [most] packets where that is enough to tell two files apart. */
+        fun of(file: Path, cancelled: () -> Boolean = { false }, most: Long = Long.MAX_VALUE): AudioIdentity {
             av_log_set_level(AV_LOG_ERROR)
             val context = AVFormatContext(null)
             check(avformat_open_input(context, file.toString(), null, null as AVDictionary?) >= 0) { "FFmpeg could not open it" }
@@ -62,7 +63,7 @@ internal data class AudioIdentity(
                 var count = 0L
                 var length = 0L
                 var bytes = ByteArray(1 shl 16)
-                while (av_read_frame(context, packet) >= 0) {
+                while (count < most && av_read_frame(context, packet) >= 0) {
                     if (packet.stream_index() == audio && packet.size() > 0) {
                         val size = packet.size()
                         if (bytes.size < size) bytes = ByteArray(size)

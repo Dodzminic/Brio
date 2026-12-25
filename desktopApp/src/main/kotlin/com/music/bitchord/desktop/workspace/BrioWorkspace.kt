@@ -3,7 +3,9 @@ package com.music.bitchord.desktop.workspace
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Cable
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -64,6 +66,8 @@ private val PLACES = listOf(
     WorkspacePlace(DesktopDestination.METADATA_SONGS, Icons.Rounded.MusicNote),
     WorkspacePlace(DesktopDestination.METADATA_ALBUMS, Icons.Rounded.Album),
     WorkspacePlace(DesktopDestination.METADATA_FOLDERS, Icons.Rounded.Folder),
+    WorkspacePlace(DesktopDestination.METADATA_DUPLICATES, Icons.Rounded.ContentCopy),
+    WorkspacePlace(DesktopDestination.METADATA_ORGANISE, Icons.Rounded.DriveFileMove),
     WorkspacePlace(DesktopDestination.METADATA_DRIVES, Icons.Rounded.Usb),
     WorkspacePlace(DesktopDestination.METADATA_HISTORY, Icons.Rounded.History),
     WorkspacePlace(DesktopDestination.RESOLVE, Icons.Rounded.Link),

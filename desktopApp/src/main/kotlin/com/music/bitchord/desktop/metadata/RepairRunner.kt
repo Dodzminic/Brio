@@ -72,7 +72,7 @@ internal class RepairRunner(
         if (job.file.limit != null && !webm) return result(Outcome.SKIPPED, job.file.limit)
         if (!job.hasWork && !webm) return result(Outcome.SKIPPED, if (job.asks) "Needs your choice" else "Nothing was found to add")
         val changes = job.changes(options.preserve)
-        val plan = job.cover ?: job.chosen?.coverUrl?.takeIf { options.embedCover && job.file.wantsArtwork && options.network != RepairNetwork.CACHE_ONLY }
+        val plan = if (null in job.left) null else job.cover ?: job.chosen?.coverUrl?.takeIf { options.embedCover && job.file.wantsArtwork && options.network != RepairNetwork.CACHE_ONLY }
             ?.let { RepairPlanner.coverAt(it, Origin.PICKED, options, catalogue) }
         val context = currentCoroutineContext()
         return try {
@@ -87,7 +87,7 @@ internal class RepairRunner(
                     if (!opusToOgg(path, part)) return result(Outcome.SKIPPED, "It does not hold Opus sound, so it cannot become an Ogg file")
                     // The copy has none of the WebM's own tags yet.
                     val all = TagChange(job.file.fields + change.fields, change.cover)
-                    (if (all.isEmpty) WriteResult.Same else writer.write(part, all) { !context.isActive }).let { if (it is WriteResult.Failed) return result(Outcome.FAILED, it.reason) }
+                    (if (all.isEmpty) WriteResult.Same else SafeTagWriter().write(part, all) { !context.isActive }).let { if (it is WriteResult.Failed) return result(Outcome.FAILED, it.reason) }
                     Files.move(part, target)
                 } finally {
                     runCatching { Files.deleteIfExists(part) }

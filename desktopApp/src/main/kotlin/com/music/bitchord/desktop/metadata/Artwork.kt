@@ -14,6 +14,7 @@ import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.Rect
 
 /** What a picture's own bytes say about it, without decoding it. */
+@kotlinx.serialization.Serializable
 internal class CoverInfo private constructor(
     /** The two kinds a music file can carry; null for anything else, a WebP for one. */
     val mime: String?,
@@ -74,11 +75,15 @@ internal class CoverInfo private constructor(
 }
 
 /** How a cover is prepared before it goes into a file. The sound has no part in it. */
-internal enum class ArtworkProfile(val label: String, val detail: String, val px: Int) {
-    COMPATIBLE("Compatible", "For car units, USB playback and older players: a plain JPEG up to 600 × 600, under 300 KB", 600),
+internal enum class ArtworkProfile(val label: String, val detail: String, private val size: Int) {
+    COMPATIBLE("Compatible", "For car units, USB playback and older players: a plain JPEG up to 600 × 600, under 300 KB. A recommendation, not a test with your device", 600),
+    PLAYER("Portable player", "For portable music players with a larger screen: a plain JPEG up to 1000 × 1000, under 800 KB. A recommendation, not a test with your device", 1000),
     HIGH_QUALITY("High quality", "For newer players: up to 1200 × 1200", 1200),
     ORIGINAL("Original", "The artwork exactly as it was found. Very large covers may not show on some players", 3000),
+    CUSTOM("My own size", "A plain JPEG no larger than you say. A cover that already fits is left as it is, and none is made larger", 0),
     ;
+
+    val px: Int get() = if (this == CUSTOM) customPx else size
 
     /**
      * [picture] as this profile wants it, or null when it is no picture that can be read. One that
@@ -92,13 +97,21 @@ internal enum class ArtworkProfile(val label: String, val detail: String, val px
             when (this) {
                 ORIGINAL -> if (about.mime != null && !about.cut) picture else jpeg(it, px, listOf(95))
                 HIGH_QUALITY -> if (about.mime != null && !about.cut && about.channels != 4 && maxOf(it.width, it.height) <= px && picture.size <= HIGH_BYTES) picture else jpeg(it, px, listOf(92, 88))
-                COMPATIBLE -> if (about.mime == "image/jpeg" && !about.cut && !about.progressive && about.channels == 3 && maxOf(it.width, it.height) <= px && picture.size <= COMPATIBLE_BYTES) picture
-                else jpeg(it, px, listOf(90, 85, 78, 70, 60, 45), COMPATIBLE_BYTES)
+                COMPATIBLE, PLAYER, CUSTOM -> {
+                    val most = when (this) { COMPATIBLE -> COMPATIBLE_BYTES; PLAYER -> 800 * 1024; else -> customKb * 1024 }
+                    if (about.mime == "image/jpeg" && !about.cut && !about.progressive && about.channels == 3 && maxOf(it.width, it.height) <= px && picture.size <= most) picture else jpeg(it, px, listOf(90, 85, 78, 70, 60, 45), most)
+                }
             }
         }
     }
 
     companion object {
+        /** What [CUSTOM] means, as [MetadataSettings] keeps it. */
+        @Volatile var customPx = 800
+        @Volatile var customKb = 500
+        val SIZES = listOf(300, 500, 600, 800, 1000, 1200, 1500, 2000)
+        val WEIGHTS = listOf(100, 200, 300, 500, 800, 1000, 2000)
+
         const val COMPATIBLE_BYTES = 300 * 1024
         private const val HIGH_BYTES = 1536 * 1024
 

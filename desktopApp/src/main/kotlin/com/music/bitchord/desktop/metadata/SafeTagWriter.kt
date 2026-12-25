@@ -21,21 +21,46 @@ internal sealed interface WriteResult {
     class Failed(val reason: String, /** The drive itself is gone, so there is no use going on. */ val driveGone: Boolean = false) : WriteResult
 }
 
+/** A file's tags as they were before a change, and the mark of what that change left there. */
+internal class KeptTags(val container: String, val bytes: ByteArray, val after: String)
+
+internal fun sha256(bytes: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
 /**
  * Changes a music file's tags without ever putting its sound at risk. The new file is written whole
  * beside the old one, pushed out to the drive, read back and compared; only then does it take the
  * old one's place. Whatever goes wrong before that, the original has not been touched.
  */
 internal class SafeTagWriter(
+    /** Told of the old tags once the new file is proved good and before it takes the old one's place. If this fails, nothing is replaced. */
+    private val keep: ((Path, KeptTags) -> Unit)? = null,
     /** Lets a test stop the work at a chosen moment, as a pulled-out drive would. */
     private val step: (Step, Path) -> Unit = { _, _ -> },
 ) {
     enum class Step { WRITING, WRITTEN, CHECKED, SET_ASIDE, SWAPPED }
 
-    fun write(file: Path, change: TagChange, cancelled: () -> Boolean = { false }): WriteResult {
+    fun write(file: Path, change: TagChange, cancelled: () -> Boolean = { false }): WriteResult = safely(file) { part -> replace(file, part, change, cancelled) }
+
+    /**
+     * Puts back the tags [kept] holds, which makes the file what it was byte for byte. Refused when the
+     * tags are no longer the ones that were written then: whoever changed them since would lose that.
+     */
+    fun restore(file: Path, kept: KeptTags, cancelled: () -> Boolean = { false }): WriteResult = safely(file) { part ->
+        val format = AudioContainer.of(file).takeIf { it.name == kept.container }?.let(TagFormat::of) ?: return@safely WriteResult.Failed("The file is no longer the one that was changed")
+        val now = RandomAccessFile(file.toFile(), "r").use(format::aside)
+        if (now.contentEquals(kept.bytes)) return@safely WriteResult.Same
+        if (sha256(now) != kept.after) return@safely WriteResult.Failed("Its tags were changed again after this. Undo the later change first")
+        remake(file, part, kept.bytes.size.toLong(), format, cancelled, { source, out -> format.restore(source, kept.bytes, out) }) {
+            if (RandomAccessFile(part.toFile(), "r").use(format::aside).contentEquals(kept.bytes)) null else "The old tags did not read back correctly, so the file was left as it was"
+        }
+    }
+
+    private inline fun safely(file: Path, work: (Path) -> WriteResult): WriteResult {
         val part = file.resolveSibling(".${file.fileName}$PART")
         return try {
-            replace(file, part, change, cancelled)
+            if (!Files.isRegularFile(file)) throw NoSuchFileException(file.toString())
+            if (Files.readAttributes(file, java.nio.file.attribute.DosFileAttributes::class.java).isReadOnly) return WriteResult.Failed("The file is marked read-only")
+            work(part)
         } catch (stop: CancellationException) {
             throw stop
         } catch (failure: Throwable) {
@@ -46,8 +71,6 @@ internal class SafeTagWriter(
     }
 
     private fun replace(file: Path, part: Path, change: TagChange, cancelled: () -> Boolean): WriteResult {
-        if (!Files.isRegularFile(file)) throw NoSuchFileException(file.toString())
-        if (Files.readAttributes(file, java.nio.file.attribute.DosFileAttributes::class.java).isReadOnly) return WriteResult.Failed("The file is marked read-only")
         val container = AudioContainer.of(file)
         val format = TagFormat.of(container) ?: return WriteResult.Failed(container.limit ?: "Brio cannot write tags in this file")
         val before = read(file, format)
@@ -55,9 +78,33 @@ internal class SafeTagWriter(
         if (wanted == before.fields && (change.cover == CoverChange.Keep || change.cover == CoverChange.Remove && before.pictures == 0 ||
                 (change.cover as? CoverChange.Put)?.bytes?.contentEquals(before.cover) == true)
         ) return WriteResult.Same
+        val old = if (keep == null) null else RandomAccessFile(file.toFile(), "r").use(format::aside)
+        return remake(file, part, ((change.cover as? CoverChange.Put)?.bytes?.size ?: 0) * 2L, format, cancelled, { source, out -> format.write(source, change, out) }) {
+            val after = read(part, format)
+            val cover = when (val asked = change.cover) { CoverChange.Keep -> before.cover; CoverChange.Remove -> null; is CoverChange.Put -> asked.bytes }
+            when {
+                !says(wanted, after.fields) -> "The new tags did not read back correctly, so the file was left as it was"
+                !after.cover.contentEquals(cover) -> "The artwork did not read back correctly, so the file was left as it was"
+                else -> {
+                    if (old != null) try {
+                        keep!!(file, KeptTags(container.name, old, sha256(RandomAccessFile(part.toFile(), "r").use(format::aside))))
+                    } catch (failure: Exception) {
+                        return WriteResult.Failed("The old tags could not be backed up, so the file was left as it was: ${failure.message ?: failure.javaClass.simpleName}")
+                    }
+                    null
+                }
+            }
+        }
+    }
+
+    /** Writes [file] anew, proves its sound is the same and that [trouble] finds none, and only then swaps it in. */
+    private inline fun remake(
+        file: Path, part: Path, more: Long, format: TagFormat, noinline cancelled: () -> Boolean,
+        write: (RandomAccessFile, java.io.OutputStream) -> Unit, trouble: () -> String?,
+    ): WriteResult {
         val size = Files.size(file)
         val room = Files.getFileStore(file).usableSpace
-        val needed = size + ((change.cover as? CoverChange.Put)?.bytes?.size ?: 0) * 2L + SPARE
+        val needed = size + more + SPARE
         if (room < needed) return WriteResult.Failed("There is not enough free space on the drive: ${needed / MB} MB is needed for a moment, ${room / MB} MB is free")
 
         val sound = AudioIdentity.payload(file, format)
@@ -66,7 +113,7 @@ internal class SafeTagWriter(
         step(Step.WRITING, part)
         Files.newOutputStream(part).buffered(1 shl 17).use { out ->
             RandomAccessFile(file.toFile(), "r").use { source ->
-                format.write(source, change, object : java.io.FilterOutputStream(out) {
+                write(source, object : java.io.FilterOutputStream(out) {
                     override fun write(bytes: ByteArray, from: Int, count: Int) {
                         if (cancelled()) throw CancellationException()
                         out.write(bytes, from, count)
@@ -79,10 +126,7 @@ internal class SafeTagWriter(
         step(Step.WRITTEN, part)
 
         if (AudioIdentity.payload(part, format) != sound || AudioIdentity.of(part, cancelled) != identity) return WriteResult.Failed("The sound could not be proved unchanged, so the file was left as it was")
-        val after = read(part, format)
-        if (!says(wanted, after.fields)) return WriteResult.Failed("The new tags did not read back correctly, so the file was left as it was")
-        val cover = when (val asked = change.cover) { CoverChange.Keep -> before.cover; CoverChange.Remove -> null; is CoverChange.Put -> asked.bytes }
-        if (!after.cover.contentEquals(cover)) return WriteResult.Failed("The artwork did not read back correctly, so the file was left as it was")
+        trouble()?.let { return WriteResult.Failed(it) }
         step(Step.CHECKED, part)
         if (cancelled()) throw CancellationException()
         // Something else changed it while this was going on: its change must not be lost.

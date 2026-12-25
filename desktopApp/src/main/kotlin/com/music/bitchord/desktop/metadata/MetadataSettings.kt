@@ -25,6 +25,16 @@ internal class MetadataSettings(private val store: DesktopPersistence = DesktopP
     var network: RepairNetwork
         get() = choice("metadata_network", RepairNetwork.DATA_SAVER)
         set(value) = store.saveString("metadata_network", value.name)
+    init { ArtworkProfile.customPx = store.int("metadata_cover_px", 800); ArtworkProfile.customKb = store.int("metadata_cover_kb", 500) }
+
+    fun customCover(px: Int, kb: Int) {
+        ArtworkProfile.customPx = px; ArtworkProfile.customKb = kb
+        store.saveInt("metadata_cover_px", px); store.saveInt("metadata_cover_kb", kb)
+    }
+
+    var filePattern: String
+        get() = store.string("metadata_file_pattern").ifBlank { FilePattern.ALBUMS.text }
+        set(value) = store.saveString("metadata_file_pattern", value)
     /** On, a repair only fills in what is missing or broken. */
     var preserve: Boolean
         get() = store.boolean("metadata_preserve", true)

@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +60,7 @@ import com.music.bitchord.desktop.DesktopFolderPicker
 import com.music.bitchord.desktop.DesktopStrings
 import com.music.bitchord.desktop.metadata.AlbumGroup
 import com.music.bitchord.desktop.metadata.FolderGroup
+import com.music.bitchord.desktop.metadata.LibraryHealth
 import com.music.bitchord.desktop.metadata.MetadataStudio
 import com.music.bitchord.desktop.metadata.MusicDrive
 import com.music.bitchord.desktop.metadata.MusicDrives
@@ -92,13 +95,14 @@ internal fun MetadataOverview(studio: MetadataStudio, state: MetadataPagesState,
     val tokens = LocalBrioTokens.current
     LaunchedEffect(studio) { studio.checkLibrary(); studio.readHistory() }
     val files = studio.all
+    val health by produceState<LibraryHealth?>(null, files) { value = files?.takeIf { it.isNotEmpty() }?.let { withContext(Dispatchers.Default) { LibraryHealth.of(it) } } }
     LazyColumn(Modifier.fillMaxSize(), state.overview, PaddingValues(bottom = bottom + 24.dp)) {
         item("head") {
             PageHeading(m("overview", "Overview"), subtitle = m("overview_detail", "The tags and artwork inside your downloads and local music")) {
                 BrioIconButton(Icons.Rounded.Refresh, m("rescan", "Read the files again"), studio::checkLibrary, enabled = studio.checking == null)
             }
         }
-        item("work") { UnderWay(studio) }
+        item("work") { UnderWay(studio); Turning(studio) }
         studio.checking?.let { (done, total) ->
             if (files == null) item("reading") {
                 Column(Modifier.padding(horizontal = tokens.gutter, vertical = 12.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
@@ -126,6 +130,11 @@ internal fun MetadataOverview(studio: MetadataStudio, state: MetadataPagesState,
                     else BrioButton(m("see_repair", "See what can be repaired in %s").format(MetadataStudio.count(needs.size)), { studio.showFiles(needs, m("needing", "Files that need attention"), repair = true) }, icon = Icons.Rounded.AutoFixHigh, primary = true, enabled = !studio.busy)
                 }
             }
+        }
+        health?.let { report ->
+            item("health") { Column(Modifier.padding(horizontal = tokens.gutter, vertical = 10.dp)) { HealthCard(report) } }
+            if (report.found.isNotEmpty()) item("found") { SectionHead(m("found", "What to look at"), subtitle = m("found_detail", "Found in your own files, with what to do about each")) }
+            items(report.found, { "found:${it.kind}" }, { "found" }) { FindingRow(studio, it) }
         }
         val recent = studio.history.orEmpty()
         if (recent.isNotEmpty()) {
@@ -325,33 +334,42 @@ internal fun MetadataDrives(studio: MetadataStudio, bottom: Dp) {
 
 @Composable
 internal fun MetadataHistory(studio: MetadataStudio, state: MetadataPagesState, bottom: Dp) {
-    LaunchedEffect(studio) { studio.readHistory() }
+    LaunchedEffect(studio) { studio.undoNote = null; studio.readHistory() }
     var asking by remember { mutableStateOf(false) }
+    var undoing by remember { mutableStateOf<RepairRun?>(null) }
     val runs = studio.history ?: return
     if (runs.isEmpty()) return BrioMessage(Icons.Rounded.History, m("no_runs", "Nothing repaired yet"), m("no_runs_detail", "Repairs and edits made from now on are listed here, on this computer only."))
     LazyColumn(Modifier.fillMaxSize(), state.history, PaddingValues(bottom = bottom + 24.dp)) {
         item("head") {
-            PageHeading(m("history", "Repair History"), subtitle = m("history_detail", "What was changed, and when. It is a list, not a backup")) {
+            PageHeading(m("history", "Repair History"), subtitle = m("history_undo_detail", "What was changed, and when. Old tags and places are kept on this computer, so it can be undone")) {
                 BrioButton(DesktopStrings["clear", "Clear"], { asking = true }, icon = Icons.Rounded.DeleteOutline)
             }
         }
-        items(runs, { it.at }, { "run" }) { RunRow(it) }
+        item("turning") { Turning(studio) }
+        items(runs, { it.at }, { "run" }) { run -> RunRow(run, { undoing = run }.takeIf { run.at in studio.undoable && !studio.busy }) }
     }
-    if (asking) BrioConfirm(m("clear_title", "Clear Repair History?"), m("clear_detail", "The list is emptied. Your music files stay as they are."), DesktopStrings["clear", "Clear"], studio::clearHistory) { asking = false }
+    if (asking) BrioConfirm(m("clear_title", "Clear Repair History?"), m("clear_undo_detail", "The list is emptied and these changes can no longer be undone. Your music files stay as they are."), DesktopStrings["clear", "Clear"], studio::clearHistory) { asking = false }
+    undoing?.let { run ->
+        BrioConfirm(
+            m("undo_title", "Undo this for %s?").format(MetadataStudio.count(run.repaired)),
+            if (run.kind == RepairRun.MOVE) m("undo_move_detail", "The files go back to the names and folders they had.") else m("undo_detail", "Tags and artwork become exactly what they were before. A file changed again since is left as it is now."),
+            m("undo", "Undo"), { studio.undo(run) },
+        ) { undoing = null }
+    }
 }
 
 /** One go at some files; a click opens the list of them. */
 @Composable
-private fun RunRow(run: RepairRun) {
+private fun RunRow(run: RepairRun, onUndo: (() -> Unit)? = null) {
     val tokens = LocalBrioTokens.current
     var open by remember(run) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = tokens.gutter - 10.dp).animateContentSize(brioSpec(BrioMotion.TAB))) {
         Row(Modifier.fillMaxWidth().brioClick(tokens.shape, pressScale = 0.995f) { open = !open }.padding(horizontal = 10.dp, vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Icon(if (run.byHand) Icons.Rounded.Edit else Icons.Rounded.AutoFixHigh, null, Modifier.size(20.dp), tint = tokens.textDim)
+            Icon(if (run.kind == RepairRun.UNDO) Icons.Rounded.Undo else if (run.kind == RepairRun.MOVE) Icons.Rounded.DriveFileMove else if (run.byHand) Icons.Rounded.Edit else Icons.Rounded.AutoFixHigh, null, Modifier.size(20.dp), tint = tokens.textDim)
             Column(Modifier.weight(1f)) {
                 Text(
                     listOfNotNull(
-                        (if (run.byHand) m("run_edited", "%s edited") else m("run_repaired", "%s repaired")).format(MetadataStudio.count(run.repaired)),
+                        (if (run.kind == RepairRun.UNDO) m("run_undone", "%s put back") else if (run.kind == RepairRun.MOVE) m("run_moved", "%s moved") else if (run.byHand) m("run_edited", "%s edited") else m("run_repaired", "%s repaired")).format(MetadataStudio.count(run.repaired)),
                         m("run_skipped", "%d left as they were").format(run.skipped).takeIf { run.skipped > 0 },
                         m("run_failed", "%d failed").format(run.failed).takeIf { run.failed > 0 },
                         m("run_stopped", "stopped early").takeIf { run.stopped },
@@ -360,6 +378,7 @@ private fun RunRow(run: RepairRun) {
                 )
                 Text(run.place, color = tokens.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (onUndo != null) BrioButton(m("undo", "Undo"), onUndo, icon = Icons.Rounded.Undo)
             Text(whenText(run.at), color = tokens.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1)
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(18.dp), tint = tokens.textDim)
         }
