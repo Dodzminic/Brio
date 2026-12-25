@@ -292,6 +292,20 @@ class IdentifyTest {
     }
 
     @Test
+    fun `a very large library is worked through in reasonable time`() {
+        val files = List(20_000) { TrackFile(Path.of("C:/Music/A${it / 100}/B${it / 10}/$it.flac"), 30_000_000L + it, 1, com.music.bitchord.desktop.metadata.AudioContainer.FLAC, mapOf(TagField.TITLE to "Song $it", TagField.ARTIST to "Artist ${it / 100}", TagField.ALBUM to "Album ${it / 10}", TagField.TRACK to "${it % 10 + 1}"), null, 200 + it % 90, emptySet(), null) }
+        val rows = listed(*Array(10) { row("$it", "Song", "Eraserheads", 236 + it, "Album $it") })
+        val took = kotlin.system.measureTimeMillis {
+            com.music.bitchord.desktop.metadata.LibraryHealth.of(files)
+            com.music.bitchord.desktop.metadata.Organiser.plan(files, com.music.bitchord.desktop.metadata.FilePattern.ALBUMS.text) { Path.of("C:/Music") }
+            files.map(Identified::of)
+        }
+        val weighed = kotlin.system.measureTimeMillis { repeat(2_000) { classify(song("Song"), rows) } }
+        println("large library: $took ms, 2,000 matches weighed: $weighed ms")
+        assertTrue(took < 30_000 && weighed < 20_000, "$took $weighed")
+    }
+
+    @Test
     fun `the pages draw`() {
         val desk = desk(finder { words -> Answer(200, if ("Magasin" in words) answer() else answer(row("a", "Overdrive", "Eraserheads", 241, "Cutterpillow"), row("b", "Overdrive", "Eraserheads", 262, "Aloha Milkyway", note = "live, 1997"), row("c", "Overdrive", "Eraserheads", 239, "Anthology"))) })
         desk.add { listOf(Identified.of(song("Overdrive", album = null)), Identified.of(song("Magasin")), Identified.of(song("Overdrive", seconds = 262))) }

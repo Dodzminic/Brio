@@ -17,10 +17,12 @@ A whole new look, five workspaces in one app, covers and details saved inside yo
 - **Five workspaces.** Click the Brio logo to switch between Brio, Studio, Metadata, Resolve and Reference. Your music keeps playing. Choose **Manage Workspaces** in the same list to change their order or hide the ones you do not use.
   - *Where to find it:* the logo at the top of the sidebar
 - **Covers and details inside your downloads.** New downloads carry their title, artist, album and cover in the file itself, so other players can show them.
-- **Repair your music files.** Brio Metadata finds missing details and covers in your songs, albums, folders and USB drives, and shows you the changes before it saves.
+- **Look after your music files.** Brio Metadata shows how healthy your library is, repairs missing details and covers, edits whole albums and lyrics, finds duplicates and tidies files into folders. You see every change first and can undo it afterwards.
   - *Where to find it:* click the logo, then **Brio Metadata**
 - **Find the right copy of a song.** Paste a YouTube, Spotify, Apple Music or Deezer link into Brio Resolve, and it shows which of your sources have that recording.
   - *Where to find it:* click the logo, then **Brio Resolve**
+- **Know exactly which recording you have.** Brio looks up your songs, tells studio, live, acoustic and other versions apart, and explains why it thinks so. You decide what is right.
+  - *Where to find it:* click the logo, then **Brio Resolve → Identify Music**
 - **Brio Reference.** The audio pipeline, equalizer, output, analysis and device details together in one place.
   - *Where to find it:* click the logo, then **Brio Reference**
 - **Pure Mode.** Plays your music straight to your device, with every effect left out. Your settings come back when you turn it off.
@@ -45,6 +47,7 @@ A whole new look, five workspaces in one app, covers and details saved inside yo
   - *Where to find it:* **Settings → Appearance → Performance**
 - **Uninstalling and updating work properly.** From this version on, Brio closes itself first, even from the tray, and leaves no program files behind.
 - **WASAPI Exclusive explains itself.** It bypasses Windows' own effects, including Equalizer APO and Peace. Use Shared mode if you want to keep them.
+- **Albums are named correctly** when a file lists its album artist first.
 - **Better mixes from Automix**, which now measures songs correctly.
 - **Your saved sources are safer**, and covers are not downloaded twice when your music is scanned again.
 

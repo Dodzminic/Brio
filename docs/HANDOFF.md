@@ -139,6 +139,8 @@ gh auth login
 - **DSD and DoP** on the same branch, not released: `docs/brio-dsd-report.md`. `DesktopDsd.plan` decides how every DSD file is sent; a DoP stream
   (`DesktopPcmFormat.dop`) must never pass through anything that changes samples, the shared mixer or another device. DoP is unverified
   until a real DAC confirms it: do not remove that wording before then.
+- **Brio Metadata and Resolve, expanded** (25 Dec 2026, not released): `docs/brio-metadata-resolve-report.md`. Tags are never written without a backup of the old ones, and
+  Resolve never writes to a music file: it hands a proposal to Metadata.
 - Measuring kit: `tools/perf`. After large updates refresh the startup list with `tools/perf/startup-classes.sh`.
 - New endless animations must use `LocalMotionPace`; new covers must pass `px`.
 

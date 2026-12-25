@@ -169,10 +169,12 @@ internal class IdentifyDesk(
 
     fun load() { if (entries == null) scope.launch { turn.withLock { known() } } }
 
-    private suspend fun known(): List<Identified> = entries ?: withContext(Dispatchers.IO) { book.load() }.also { entries = it }
+    private suspend fun known(): List<Identified> = entries ?: withContext(Dispatchers.Default) { book.load().onEach { it.judgement } }.also { entries = it }
 
     private suspend fun put(changed: List<Identified>) {
         if (changed.isEmpty()) return
+        // Weighed here, away from the drawing thread, which would otherwise do it for thousands at once.
+        withContext(Dispatchers.Default) { changed.forEach { it.judgement } }
         val by = changed.associateBy { it.key }
         val now = known()
         entries = now.map { by[it.key] ?: it } + changed.filter { one -> now.none { it.key == one.key } }

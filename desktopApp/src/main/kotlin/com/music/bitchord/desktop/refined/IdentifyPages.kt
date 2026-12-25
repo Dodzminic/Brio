@@ -175,7 +175,7 @@ private fun IdentifyList(args: IdentifyArgs, bottom: Dp, list: LazyListState) {
             }
         }
         if (all.isEmpty()) item("none") {
-            BrioMessage(Icons.Rounded.Fingerprint, r("identify_none", "Nothing to identify yet"), r("identify_none_detail", "Add songs, and Brio asks MusicBrainz and Apple's public catalogue about them. Only a song's title, artist and code are sent, never the file."))
+            BrioMessage(Icons.Rounded.Fingerprint, r("identify_none", "Nothing to identify yet"), r("identify_none_detail", "Add songs, and Brio asks MusicBrainz and Apple's public catalogue about them. Only a song's title, artist, length and code are sent, never the file."))
         } else {
             item("find") {
                 Row(Modifier.padding(horizontal = tokens.gutter, vertical = 12.dp).widthIn(max = 760.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

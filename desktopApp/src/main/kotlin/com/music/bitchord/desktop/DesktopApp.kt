@@ -6351,7 +6351,7 @@ private fun DesktopFloatingNavigation(
     val shape = RoundedCornerShape(percent = 50)
     Surface(
         modifier = Modifier
-            .widthIn(max = if (workspace.places.size > 4) 640.dp else 440.dp)
+            .widthIn(max = when { workspace.places.size > 6 -> 800.dp; workspace.places.size > 4 -> 640.dp; else -> 440.dp })
             .fillMaxWidth()
             .clip(shape)
             .desktopBarGlass(shape),
