@@ -1,6 +1,6 @@
-# Brio Signature: the photorealistic cassette and deck
+# Brio Signature: photorealistic cassettes, reels, records and four machines
 
-25 Dec 2026, branch `brio-refined`. Local commits only; not in any installer. The owner approved the cassette on 25 Dec 2026; the deck and four more finishes followed, and wait for the owner's look.
+25 Dec 2026, branch `brio-refined`. Local commits only, not published. The owner approved the cassette on 25 Dec 2026. The finishes, the deck, the Reel-to-Reel, the Turntable and the Boombox followed and wait for the owner's look. The last three, and what changed for all of them, are at the end.
 
 Signature is a fifth cassette skin (Player style > Cassette > Skin). The other four and the default are unchanged.
 
@@ -74,7 +74,7 @@ Choosing Signature and Hardware Mode shows the website's cassette deck, laid out
 - **Door:** 8 pictures from shut to open. Neighbouring steps dissolve into each other. The glass is a tint, so Cover glass (Clear, Smoked, Frosted) still works.
 - **Volume knob:** 4 pictures of the grip over one knurl. The light stays still, and the index line is drawn at the real volume.
 - **VU meters:** the faces are rendered; the needles come from `rememberVuNeedles`, as on the drawn deck, so they show the sound after the volume control and rest when there is none. The printed scale follows `VuBallistics.travel`.
-- **Numbers:** `DesktopSignatureDeckGeometry.kt` holds the same ones as `deck_layers.py`. Change both together.
+- **Numbers:** `SignatureDeck` in `DesktopSignatureMachines.kt` holds the same ones as `deck_layers.py`. Change both together.
 - **Song change:** the cassette leaves and enters at the top, behind the glass.
 
 Brio's sounds, door behaviour, lyrics, queue, output and shortcuts are the ones the drawn deck uses. The audio engine was not touched.
@@ -116,7 +116,48 @@ Efficiency profile: 10% of one core, 2% of the graphics chip. Minimised, the mai
 
 **Not checked:** by ear (the test copies were silent), mechanical sounds with this deck, WASAPI Exclusive with this deck, long sessions, 150% scaling with this deck, other PCs, graphics chips and 4K screens.
 
-Reel-to-Reel, Turntable and Boombox still wait for the owner's approval.
+## Reel-to-Reel, Turntable and Boombox
+
+Every machine is chosen on its own in Player style (Signature or Original), with its own finish: Graphite, Platinum, Champagne or Brushed Black. The reels and the record can also be used without the machine, and with the old one. If a picture is missing, the old machine is shown.
+
+- **Reel-to-Reel:** the reels turn at the speed the tape radius gives; drag one to wind.
+- **Turntable:** the tonearm stays on its pivot and is the seek control; dust cover, cue lever, record change.
+- **Boombox:** the cones move with the bass in the real sound, left and right apart. Silence and a 1 kHz tone leave them still. Three grilles.
+- **Shared code:** `DesktopSignatureMachines.kt` (numbers and layout) and `machine_kit.py` with `pack_machine.py` (rendering and packing).
+
+## Movement you can see
+
+The owner reported that only the record's label seemed to turn and that the tape looked still. Everything did move, but a plain record and wound tape are perfect rings, so nothing on them showed it. Now, on every machine and skin, old and new:
+
+- **Records:** an uneven sheen turns with the wax (`TurningMarks.kt`), also in the Vinyl style and the mini player.
+- **Platter:** strobe dots round the rim turn with the record. Hardware records turn at 50 degrees a second instead of 28. This is only the picture; the sound's speed is never touched.
+- **Tape:** the packs carry the same kind of sheen, light and dark stretches run along the tape, and the guide rollers of the reel decks turn.
+
+All of it is drawn from the movement that was already there, so it stops on pause and follows a seek. In Efficiency, or with animations off, reels and cassettes rest as before; records keep turning.
+
+## The three machines and the movement: checked
+
+**Automated:** 1,224 of 1,224 pass (828 desktop, 246 shared, 150 shared interface), after the movement change.
+
+**On screen, isolated copies with made-up songs:** each machine playing, song change, seeking by hand, finishes (all but the Black turntable), Signature parts on old machines and the other way round, 100 to 200% scaling, Efficiency, changing styles while a song plays, settings kept after a restart, WASAPI Exclusive at volume zero. The movement was compared in pictures about half a second apart on both turntables, both reel decks, the boombox, the deck, all five cassette skins and the mini player's record. A paused turntable was compared point by point: nothing moves.
+
+**Needles and cones against a known signal:** left, right, both and silence follow exactly.
+
+**Measured** after the movement change, 1500 x 950 at 125%, on mains, one copy at a time:
+
+| | Frames a second | Processor, % of one core | Graphics chip | Private memory | Graphics memory |
+|---|---|---|---|---|---|
+| Reel-to-Reel, Signature / Original | 59.6 / 58.8 | 42 / 49 | 42 / 45% | 809 / 763 MB | 167 / 169 MB |
+| Turntable, Signature / Original | 59.1 / 59.1 | 37 / 49 | 41 / 47% | 829 / 784 MB | 169 / 171 MB |
+| Boombox, Signature / Original | 59.8 / 58.9 | 38 / 60 | 39 / 40% | 820 / 803 MB | 176 / 163 MB |
+
+About the same as before the movement change. The first version cost the two original machines 10 to 17% more of a core,
+because the moving parts shared a layer with the still machine, which was then drawn again every frame. Keep moving
+drawings in a `graphicsLayer` of their own.
+
+**Size:** all Signature pictures together are 26.7 MB.
+
+**Not checked:** by ear, mechanical sounds, long sessions, other PCs, graphics chips and 4K screens and the Black turntable on screen.
 
 Helper scripts and the made-up test songs are copied to `tools/signature/masters/session-tools` (git-ignored). The
 scripts name the old temporary folder in `S=`; if that folder is gone, point `S` at the copy.

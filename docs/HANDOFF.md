@@ -194,8 +194,9 @@ gh auth login
 - Player styles: `DesktopNowPlayingStyle.kt`; Poster/Pulse layout and curved seek line:
   `sharedUi/.../ui/player/AlternateNowPlaying.kt` (`seekArtwork`).
 - Pipeline panel: `DesktopAudioPipeline.kt`, `DesktopAudioPipelineUi.kt`.
-- Signature cassette and deck: `DesktopSignature*.kt`, assets in `resources/signature`, Blender scripts in
-  `tools/signature`; how to make the next machine is in `docs/brio-signature-report.md`.
+- Signature cassette, reels, record and the four machines: `DesktopSignature*.kt`, assets in `resources/signature`, Blender
+  scripts in `tools/signature`; how it is made and checked is in `docs/brio-signature-report.md`. What makes turning parts
+  visible: `sharedUi/.../ui/player/TurningMarks.kt`.
 - Downloads: `downloads/` (folders, records, reuse, moving over) and `DesktopDownloadQueue.kt`; see
   `docs/brio-downloads-report.md`. A copy run for testing needs its own `download_folder` setting, or it
   writes into the real Music folder.

@@ -28,9 +28,11 @@
 | Item | Status |
 |---|---|
 | Smart downloads: folders for playlists and albums, using files already here, three storage modes, playlist files, moving from ReChord | Completed and tested on temporary files (`brio-downloads-report.md`); not on a USB stick, a network folder or a pulled drive |
-| Brio Signature: photorealistic cassette in five finishes, and its hardware deck | Built, tested and measured 2026-12-25; cassette approved, deck and finishes wait for the owner's look (`brio-signature-report.md`) |
+| Brio Signature: cassette, reels and record, with a photorealistic deck, Reel-to-Reel, Turntable and Boombox | Built, tested and measured 2026-12-25; cassette approved, the rest waits for the owner's look (`brio-signature-report.md`) |
+| Player style: each player keeps its own machine, skin and finish; Pulse is now an edge of Poster | Completed and tested |
+| Quality upgrades: a refusing add-on is reported and rested | Completed; a real upgrade could not be tested, as all three add-ons refuse (`brio-quality-upgrades-report.md`) |
 
-The current installer has neither. Whether smart downloads joins 1.22.17 or the next version is the owner's choice.
+The 1.22.17 installer has none of these. A private 1.22.18 installer with all of them is for the owner's own check only; the version in `build.gradle.kts` is still 17. Which version they are released in is the owner's choice.
 
 ## Before release
 
@@ -45,7 +47,6 @@ The current installer has neither. Whether smart downloads joins 1.22.17 or the 
 - ASIO and native DSD (`brio-asio-report.md`)
 - Virtual DAC (`brio-virtual-dac-plan.md`)
 - Brio Analog and Brio Sync: not started, on the owner's word
-- Brio Signature: Reel-to-Reel, Turntable and Boombox, only after the owner's approval
 - The website update: a separate phase
 
 ## Known limits
