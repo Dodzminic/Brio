@@ -66,8 +66,30 @@ Efficiency profile: 9% of one core. Later runs with the PC busier were slower fo
 
 **Not checked:** long sessions, a real playback error, other PCs and graphics chips, 4K screens, by ear.
 
-## Not built yet
+## In progress: deck and finishes (paused 2026-12-25)
 
-- The Signature deck for Hardware Mode. Signature works in today's deck, which shows the cover on its own display.
-- The other four finishes in the app. All were proven as draft renders; each would add about 2 MB.
-- Reel-to-Reel, Turntable and Boombox: only after the owner approves this one.
+The owner approved the cassette on 2026-12-25, which allows the Signature deck and the other four finishes.
+No app code has been written for either yet.
+
+Done:
+- `tools/signature/deck_layers.py`: the website's deck laid out again with only parts that do something in Brio.
+  Draft renders of every layer (full, body, pressed keys, 4 knob steps, 8 door steps) came out clean.
+  They are in `tools/signature/masters/deck-draft` (git-ignored, on this PC only).
+- The meter scale is redrawn to match `VuBallistics.travel`, so the needles can follow Brio's measured levels.
+
+Left, in order:
+1. Final renders of graphite, champagne, black and frosted, on mains power, then pack each. None is finished:
+   graphite stopped after 3 pictures (`full`, `base_0`, `base_1`), so render it again from the start.
+   `SIGNATURE_FINISH=<finish> blender -b --factory-startup --python tools/signature/cassette_layers.py -- <masters dir> final`
+2. A finish setting: `SignatureAssets.decode` has `platinum` fixed in its path, and its cached pictures need the
+   finish in their key. Show a Finish row in the Player style dialog only for Signature. Add tests.
+3. Final deck render (`deck_layers.py -- <dir> final`), and a packing step for its layers.
+4. `DesktopSignatureDeckGeometry.kt` (not written; the script's header already names it) with the script's numbers,
+   and the deck as another look of `Machine` in `DesktopHardwarePlayer.kt`, keeping its behaviour, sounds, door,
+   lyrics and tutorial. Needles from `rememberVuNeedles`. Today's deck stays for other skins and as the fallback.
+5. On-screen checks, comparison with the website's deck, speed and memory, the full test suite, notes and commit.
+
+Reel-to-Reel, Turntable and Boombox still wait for the owner's approval.
+
+Helper scripts and the made-up test songs are copied to `tools/signature/masters/session-tools` (git-ignored). The
+scripts name the old temporary folder in `S=`; if that folder is gone, point `S` at the copy.
