@@ -194,5 +194,8 @@ gh auth login
 - Player styles: `DesktopNowPlayingStyle.kt`; Poster/Pulse layout and curved seek line:
   `sharedUi/.../ui/player/AlternateNowPlaying.kt` (`seekArtwork`).
 - Pipeline panel: `DesktopAudioPipeline.kt`, `DesktopAudioPipelineUi.kt`.
+- Downloads: `downloads/` (folders, records, reuse, moving over) and `DesktopDownloadQueue.kt`; see
+  `docs/brio-downloads-report.md`. A copy run for testing needs its own `download_folder` setting, or it
+  writes into the real Music folder.
 - Update checker: `DesktopUpdateChecker.kt` (reads GitHub releases of Dodzminic/Brio).
 - Log file: `~/.local/state/rechord/desktop.log`.

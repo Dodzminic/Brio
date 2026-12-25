@@ -23,6 +23,14 @@
 | WASAPI with Equalizer APO and Peace | Implemented but not fully tested: explained in the app, never tried with the two programs |
 | Audio popping | Implemented but not fully tested: none heard by the owner; the user who reported it has not answered |
 
+## Built after the 1.22.17 installer
+
+| Item | Status |
+|---|---|
+| Smart downloads: folders for playlists and albums, using files already here, three storage modes, playlist files, moving from ReChord | Completed and tested on temporary files (`brio-downloads-report.md`); not on a USB stick, a network folder or a pulled drive |
+
+The current installer does not have this. Whether it joins 1.22.17 or the next version is the owner's choice.
+
 ## Before release
 
 1. The owner tests 1.22.17 and approves it.
