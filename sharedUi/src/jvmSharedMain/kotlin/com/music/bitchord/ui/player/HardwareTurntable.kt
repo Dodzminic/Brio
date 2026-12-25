@@ -1,5 +1,11 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.components.pacedFrame
+import com.music.bitchord.ui.components.LocalMotionPace
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -65,6 +71,7 @@ fun HardwareTurntable(
             drawPlatter(g)
             drawArmBase(g)
         }
+        PlatterRim(isPlaying && landed && !reduced, art)
         if (swapping && outgoing != null && !oldGone) {
             key("outgoing", outgoing.key) {
                 VinylDisc(
@@ -77,7 +84,7 @@ fun HardwareTurntable(
                     },
                     coastOnPause = true,
                     dropElevation = { ease(exchange(), LIFT_START, LIFT_END) },
-                    wholeDisc = true, art = art,
+                    wholeDisc = true, art = art, speed = PLATTER_SPEED,
                 )
             }
         }
@@ -97,7 +104,7 @@ fun HardwareTurntable(
                     val t = exchange()
                     if (t >= 1f || outgoing == null) 0f else 1f - ease(t, IN_END, SETTLED)
                 },
-                wholeDisc = true, art = art,
+                wholeDisc = true, art = art, speed = PLATTER_SPEED,
             )
         }
         VinylTonearm(
@@ -109,6 +116,36 @@ fun HardwareTurntable(
             recordLanded = landed || reduced,
             wholeDisc = true, art = art,
         )
+    }
+}
+
+/** Degrees a second: brisk enough to be seen from across the room, and slow enough to read the label. */
+private const val PLATTER_SPEED = 50f
+
+/** The dots on the platter's rim, running up and down with the record that lies on it. */
+@Composable
+private fun PlatterRim(spin: Boolean, art: TurntableArt?) {
+    var turned by remember { mutableFloatStateOf(0f) }
+    val rate = remember { Animatable(if (spin) PLATTER_SPEED else 0f) }
+    val foreground = com.music.bitchord.ui.rememberIsForeground()
+    val pace = LocalMotionPace.current.machineNanos
+    val heavy = if (art != null) 4 else 1
+    LaunchedEffect(spin, foreground) {
+        if (spin) rate.animateTo(PLATTER_SPEED, tween(260 * heavy, easing = FastOutSlowInEasing)) else rate.animateTo(0f, tween(230 * heavy))
+    }
+    LaunchedEffect(spin, foreground, pace) {
+        if (!foreground) return@LaunchedEffect
+        var last = 0L
+        do pacedFrame(pace) { now ->
+            if (last != 0L) turned = (turned + rate.value * ((now - last) / 1e9f).coerceIn(0f, 0.1f)) % 360f
+            last = now
+        } while (spin || rate.value > 0f)
+    }
+    // A layer of its own, or the still machine is drawn again with every frame.
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        val own = art?.geometry?.invoke(size)
+        if (own != null) strobeDots(own.center, own.radius * 1.0195f, own.radius * 0.0145f, turned)
+        else RecordGeometry(size, wholeDisc = true).let { strobeDots(it.center, it.radius * 1.0385f, it.radius * 0.021f, turned) }
     }
 }
 

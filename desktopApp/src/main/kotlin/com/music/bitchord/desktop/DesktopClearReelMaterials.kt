@@ -1,5 +1,8 @@
 package com.music.bitchord.desktop
 
+import kotlin.math.roundToInt
+import com.music.bitchord.ui.player.TurningMarks
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -136,7 +139,7 @@ private fun DrawScope.drawPlaybackHead() {
 }
 
 /** Retract toward the two reels, or thread from them back through the fixed rollers. */
-internal fun DrawScope.drawOpenReelTape(radii: TapeRadii, pose: ReelMountPose, thread: Float, tape: DesktopTapeSimulation, fromSupply: Boolean = false) {
+internal fun DrawScope.drawOpenReelTape(radii: TapeRadii, pose: ReelMountPose, thread: Float, tape: DesktopTapeSimulation, fromSupply: Boolean = false, takeUp: Double = 0.0) {
     if (thread <= 0.001f) return
     val left = tape.normalizedRadius(radii.supply) * deck.FULL_PACK_RADIUS * pose.scale
     val right = tape.normalizedRadius(radii.takeUp) * deck.FULL_PACK_RADIUS * pose.scale
@@ -171,6 +174,11 @@ internal fun DrawScope.drawOpenReelTape(radii: TapeRadii, pose: ReelMountPose, t
         drawPath(visiblePath, Color(0xFF805037), style = Stroke(3.7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawPath(visiblePath, Color(0xFFBC8661).copy(alpha = 0.42f),
             style = Stroke(1.05f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        // Light and dark stretches of the oxide run along with the tape.
+        val run = -(takeUp / 360 * TAPE_TURN).toFloat()
+        for ((color, pattern) in listOf(Color(0xFFF2C79E).copy(alpha = 0.13f) to LIGHT_RUN, Color(0xFF2A150C).copy(alpha = 0.17f) to DARK_RUN)) {
+            for (inset in softSteps(6f)) drawPath(visiblePath, color, style = Stroke(3.4f, pathEffect = PathEffect.dashPathEffect(shorter(pattern, inset), run - inset)))
+        }
     }
 }
 
@@ -192,6 +200,38 @@ internal fun DrawScope.drawClearReelBack(tint: Color) = reelCoordinates {
 }
 
 /** Fine concentric magnetic tape layers change radius while the clear reel stays the same size. */
+/**
+ * How much tape one turn of the take-up reel moves, in the deck's units, and stretches of it that add up to a third of that.
+ *
+ * shortcut: a half-full reel is taken at every moment, since rotations wrap at a full turn; good for the eye, not for measuring.
+ */
+private const val TAPE_TURN = 603f
+private val LIGHT_RUN = floatArrayOf(34f, 38f, 22f, 30f, 42f, 35f)
+// Begins with an empty dash, so that the dark falls between the light.
+private val DARK_RUN = floatArrayOf(0f, 35f, 34f, 27f, 24f, 81f)
+
+/** How far each of the layers that fade a stretch in and out is drawn in from its ends, up to [most]. */
+internal fun softSteps(most: Float) = List(4) { most * it / 3 }
+
+/** The same pattern with [inset] taken off both ends of every stretch. Start it [inset] earlier. */
+internal fun shorter(pattern: FloatArray, inset: Float) = FloatArray(pattern.size) { i ->
+    if (i % 2 == 0) (pattern[i] - 2 * inset).coerceAtLeast(0f) else pattern[i] + pattern[i - 1] - (pattern[i - 1] - 2 * inset).coerceAtLeast(0f)
+}
+
+/** Three holes in the cap of a guide roller of [unit] radius in the deck's units, driven by the tape; [radius] is its size as drawn. */
+internal fun DrawScope.rollerMarks(center: Offset, radius: Float, unit: Float, takeUp: Double) {
+    // Whole thirds of a turn for each turn of the reel, so nothing jumps where its angle wraps.
+    val thirds = (TAPE_TURN / (2 * PI * unit) * 3).roundToInt()
+    rotate((-takeUp * thirds / 3 % 360).toFloat(), center) {
+        for (i in 0 until 3) {
+            val a = i * 2 * PI / 3
+            val at = center + Offset(cos(a).toFloat(), sin(a).toFloat()) * radius * 0.92f
+            drawCircle(Color.White.copy(alpha = 0.55f), radius * 0.25f, at + Offset(radius, radius) * 0.05f)
+            drawCircle(Color(0xFF111114), radius * 0.22f, at)
+        }
+    }
+}
+
 internal fun DrawScope.drawOpenTapePack(radius: Float) = reelCoordinates {
     val c = wheelCenter
     val r = radius.coerceIn(1f, deck.FULL_PACK_RADIUS)
@@ -206,6 +246,8 @@ internal fun DrawScope.drawOpenTapePack(radius: Float) = reelCoordinates {
         groove += 1.35f
         index++
     }
+    // Drawn on the turning reel, so it turns with it.
+    with(TurningMarks.tape) { draw(c, 52f, r, 0f) }
     drawCircle(Color(0xFF291B16), r - 0.6f, c, style = Stroke(1.1f))
     drawCircle(Color(0xFFB18A6B).copy(alpha = 0.33f), r - 1.6f, c, style = Stroke(0.7f))
 }

@@ -259,7 +259,8 @@ internal fun DesktopReelToReelArtwork(
             val shownFrame = if (isCurrent) frame else history.latest.frozenFrame()
 
             // The magnetic tape is painted over the fixed plate, but beneath the removable reels.
-            Canvas(Modifier.fillMaxSize()) {
+            // Both moving drawings have a layer of their own, or the still machine is drawn again with every frame.
+            Canvas(Modifier.fillMaxSize().graphicsLayer()) {
                 val t = exchange.value
                 val old = outgoing
                 if (old != null && (if (reduced) t < 0.5f else t < DesktopReelExchange.EMPTY_START)) {
@@ -267,14 +268,19 @@ internal fun DesktopReelToReelArtwork(
                     val thread = if (reduced) 1f else DesktopReelExchange.outgoingThread(t) * outgoingThread
                     val fraction = if (reduced || outgoingPose != null) old.fraction else DesktopReelExchange.transfer(t, old.fraction, reverse)
                     val radii = openReelTape.radii(fraction, old.frame.durationMs)
-                    drawOpenReelTape(radii, pose, thread, openReelTape)
+                    drawOpenReelTape(radii, pose, thread, openReelTape, takeUp = old.rotation.takeUp + if (reduced || outgoingPose != null) 0.0 else DesktopReelExchange.winding(t, old.fraction, reverse, old.frame.durationMs, openReelTape).takeUp)
                 } else if (if (reduced) t >= 0.5f else t >= DesktopReelExchange.THREAD_START) {
                     val pose = if (reduced) ReelMountPose() else DesktopReelExchange.incoming(t, reverse)
                     val radii = openReelTape.radii(if (isCurrent) visualFraction() else shownFrame.shown(), shownFrame.durationMs)
-                    drawOpenReelTape(radii, pose, if (reduced) 1f else DesktopReelExchange.incomingThread(t), openReelTape, fromSupply = true)
+                    drawOpenReelTape(radii, pose, if (reduced) 1f else DesktopReelExchange.incomingThread(t), openReelTape, fromSupply = true, takeUp = (if (isCurrent) rewindRotation() else history.latest.rotation).takeUp)
                 }
             }
-            if (body != null) Canvas(Modifier.fillMaxSize()) { signatureRollers(body) }
+            Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+                val takeUp = (if (isCurrent) rewindRotation() else history.latest.rotation).takeUp
+                if (body != null) signatureRollers(body, takeUp) else (size.width / g.WIDTH).let { unit ->
+                    for (guide in g.guides) rollerMarks(Offset(guide.center.x, guide.center.y) * unit, guide.radius * unit * 0.6f, guide.radius, takeUp)
+                }
+            }
             outgoing?.let { old ->
                 key("outgoing", old.frame.trackKey) {
                     OpenReelAssembly(old.frozenFrame {

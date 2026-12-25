@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.player.TurningMarks
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
@@ -605,6 +607,9 @@ internal fun DrawScope.cassetteMechanism(leftRadius: Float, rightRadius: Float, 
     val b = right + normal * rightRadius
     drawLine(Color(0xFF301C13), a, b, 7f, StrokeCap.Round)
     drawLine(Color(0xFF79503A), a - Offset(0f, 2f), b - Offset(0f, 2f), 1.3f, StrokeCap.Round)
+    // Lighter stretches run along with the tape: two rounds of the pattern to a turn of a half-full pack.
+    val run = -(angle.takeUp / 360 * 252).toFloat()
+    for (inset in softSteps(8f)) drawLine(Color(0xFFC08A62).copy(alpha = 0.13f), a, b, 5f, pathEffect = PathEffect.dashPathEffect(shorter(CASSETTE_RUN, inset), run - inset))
     cassetteReel(left, leftRadius, angle.supply.toFloat(), edge)
     cassetteReel(right, rightRadius, angle.takeUp.toFloat(), edge)
     drawPath(window, Brush.verticalGradient(
@@ -612,6 +617,8 @@ internal fun DrawScope.cassetteMechanism(leftRadius: Float, rightRadius: Float, 
     ))
     drawLine(Color.White.copy(alpha = 0.40f), Offset(235f, 137f), Offset(365f, 137f), 1f)
 }
+
+private val CASSETTE_RUN = floatArrayOf(36f, 22f, 20f, 16f, 20f, 12f)
 
 private fun DrawScope.cassetteReel(center: Offset, radius: Float, angle: Float, edge: Color) {
     drawCircle(Color(0xFF342A2D), 57f, center)
@@ -622,6 +629,7 @@ private fun DrawScope.cassetteReel(center: Offset, radius: Float, angle: Float, 
         drawCircle(Color(0xFFBB8C62).copy(alpha = 0.21f), groove, center, style = Stroke(0.65f))
         groove += 1.7f
     }
+    with(TurningMarks.tape) { draw(center, 29f, radius, -angle) }
     drawCircle(edge.copy(alpha = 0.26f), 56f, center, style = Stroke(2f))
     rotate(-angle, center) {
         // The translucent drive flange and its fine ribs catch the light over the brown pack.

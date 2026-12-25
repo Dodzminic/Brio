@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.player.TurningMarks
+import androidx.compose.foundation.Canvas
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -370,6 +372,9 @@ private fun BoxScope.VinylLayout(now: DesktopMiniPlayer.NowPlaying, accent: Colo
                 .graphicsLayer { rotationZ = angle.floatValue },
             contentAlignment = Alignment.Center,
         ) {
+            Canvas(Modifier.fillMaxSize()) {
+                with(TurningMarks.vinyl) { draw(center, size.minDimension * 0.2f, size.minDimension * 0.49f, 0f) }
+            }
             // Grooves.
             listOf(0.92f, 0.80f, 0.68f).forEach { f ->
                 Box(Modifier.fillMaxSize(f).border(1.dp, Color.White.copy(alpha = 0.06f), CircleShape))

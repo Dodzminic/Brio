@@ -251,7 +251,7 @@ internal fun VinylArtwork(
     }
 }
 
-private const val VINYL_SPIN_DEG_PER_SEC = 28f
+internal const val VINYL_SPIN_DEG_PER_SEC = 28f
 private const val WAX_BITMAP_SIZE = 640
 
 private data class WaxBitmapKey(
@@ -354,20 +354,22 @@ internal fun VinylDisc(
     dropElevation: () -> Float = { 0f },
     wholeDisc: Boolean = false,
     art: TurntableArt? = null,
+    /** Degrees a second at playing speed. */
+    speed: Float = VINYL_SPIN_DEG_PER_SEC,
 ) {
     var rotation by remember(trackKey) { mutableFloatStateOf(lastRecordPhases[trackKey] ?: 0f) }
     // A platter of metal takes its time.
     val heavy = if (art != null) 4 else 1
     val foreground = com.music.bitchord.ui.rememberIsForeground()
     val coverAngle: () -> Float = remember(trackKey) { { rotation } }
-    val spinRate = remember(trackKey) { Animatable(if (spin) VINYL_SPIN_DEG_PER_SEC else 0f) }
+    val spinRate = remember(trackKey) { Animatable(if (spin) speed else 0f) }
     DisposableEffect(trackKey) {
         onDispose { lastRecordPhases[trackKey] = rotation }
     }
     LaunchedEffect(spin, coastOnPause, foreground, trackKey) {
         when {
-            spin && foreground -> spinRate.animateTo(VINYL_SPIN_DEG_PER_SEC, tween(260 * heavy, easing = FastOutSlowInEasing))
-            spin -> spinRate.snapTo(VINYL_SPIN_DEG_PER_SEC)
+            spin && foreground -> spinRate.animateTo(speed, tween(260 * heavy, easing = FastOutSlowInEasing))
+            spin -> spinRate.snapTo(speed)
             foreground && coastOnPause -> spinRate.animateTo(0f, tween(230 * heavy))
             else -> spinRate.snapTo(0f)
         }
@@ -522,6 +524,11 @@ internal fun VinylDisc(
                             drawGrooveOverlay(center, r, false, grooveCache, gapStrokePx, sheenStrokePx)
                         }
                     })
+                }
+                // The pressing's uneven sheen, which is what shows that a plain record turns.
+                Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = rotation }) {
+                    val r = size.minDimension / 2f
+                    with(TurningMarks.vinyl) { draw(center, r * 0.53f, r * 0.965f, 0f) }
                 }
             } else {
                 // Patterned/textured finishes: rotate ONE flat 640x640 ImageBitmap quad!

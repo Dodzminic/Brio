@@ -214,6 +214,9 @@ internal object SignatureReelDeck : SignaturePanelMachine("reeldeck", 66.7f, 29.
         return place(MIDDLE + (at.x - 360f) * UNIT, (220f - at.y) * UNIT, z)
     }
 
+    /** A roller of [DesktopReelGeometry.guides] at the depth [z]. */
+    fun guide(at: ReelPoint, z: Float): Offset = place(MIDDLE + (at.x - 360f) * UNIT, (220f - at.y) * UNIT, z)
+
     /** The square a drawn reel fills. */
     fun wheel(left: Boolean) = Rect(hub(left, TAPE_Z), DesktopReelGeometry.OUTER_RADIUS * UNIT * zoom(TAPE_Z))
 }

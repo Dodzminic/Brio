@@ -1,5 +1,9 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.player.TurningMarks
+import androidx.compose.ui.graphics.toArgb
+import org.jetbrains.skia.Shader
+import org.jetbrains.skia.PathEffect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -263,14 +267,19 @@ internal fun SkiaCanvas.drawSignature(
             val blur = if (isLeft) leftBlur else rightBlur
             val (index, part) = SignatureGeometry.step(angle, SIGNATURE_PLATES, 120.0)
             turned(reel.rear[index], isLeft, SignatureGeometry.REAR_Z, PLATE_SIZE, part * PLATE_STEP)
-            tapeRun(isLeft, radius)
+            tapeRun(isLeft, radius, right)
             // The roller's front lip stands before the tape that runs round it.
             val lip = SignatureGeometry.rollerLip(isLeft)
             save()
             clipRRect(disc(lip, SignatureGeometry.LIP_RADIUS * SignatureGeometry.SCALE), ClipMode.INTERSECT, true)
             picture(rear)
             restore()
-            pack(reel.pack, isLeft, radius, plain) {
+            pack(reel.pack, isLeft, radius, plain) { at, r ->
+                save()
+                translate(at.x, at.y)
+                rotate(-angle.toFloat())
+                Paint().use { it.shader = wound; it.setAlphaf(1 - blur); drawCircle(0f, 0f, r, it) }
+                restore()
                 // The flange stands a hair above the tape and shades it just past its own edge.
                 if (!plain) shade.let { dark ->
                     paint.colorFilter = dark
@@ -308,13 +317,20 @@ internal fun SkiaCanvas.drawSignature(
     }
 }
 
+/** The uneven sheen of the wound tape, round the middle of a pack. */
+private val wound by lazy {
+    val stops = TurningMarks.tape.stops
+    Shader.makeSweepGradient(0f, 0f, stops.map { it.second.toArgb() }.toIntArray(), stops.map { it.first }.toFloatArray())
+}
+private val CASSETTE_RUN = floatArrayOf(40f, 42f, 24f, 29f, 48f, 37f)
+
 private const val PLATE_SIZE = 612
 private const val TEETH_SIZE = 172
 private const val PLATE_STEP = 120.0 / SIGNATURE_PLATES
 private const val TEETH_STEP = 60.0 / SIGNATURE_TEETH
 
 /** The wound tape: its edge through the depth of the shell, then its lit face as far out as the tape now reaches. */
-private fun SkiaCanvas.pack(face: Image, left: Boolean, radius: Float, plain: Boolean, onFace: () -> Unit) {
+private fun SkiaCanvas.pack(face: Image, left: Boolean, radius: Float, plain: Boolean, onFace: (Offset, Float) -> Unit) {
     save()
     clipRRect(disc(SignatureGeometry.hub(left, SignatureGeometry.BORE_Z), SignatureGeometry.BORE_RADIUS * SignatureGeometry.SCALE), ClipMode.DIFFERENCE, true)
     Paint().use { paint ->
@@ -335,7 +351,7 @@ private fun SkiaCanvas.pack(face: Image, left: Boolean, radius: Float, plain: Bo
     clipRRect(disc(at, r), ClipMode.INTERSECT, true)
     val corner = SignatureGeometry.corner(left, SignatureGeometry.PACK_Z, PLATE_SIZE)
     drawImageRect(face, Rect.makeWH(face.width.toFloat(), face.height.toFloat()), Rect.makeXYWH(corner.x, corner.y, PLATE_SIZE.toFloat(), PLATE_SIZE.toFloat()), SamplingMode.LINEAR, null, true)
-    onFace()
+    onFace(at, r)
     restore()
     restore()
 }
@@ -343,7 +359,7 @@ private fun SkiaCanvas.pack(face: Image, left: Boolean, radius: Float, plain: Bo
 private fun disc(at: Offset, r: Float) = RRect.makeXYWH(at.x - r, at.y - r, r * 2, r * 2, r)
 
 /** The length of tape between a pack and its roller, seen as the thin band it is. */
-private fun SkiaCanvas.tapeRun(left: Boolean, radius: Float) {
+private fun SkiaCanvas.tapeRun(left: Boolean, radius: Float, takeUp: Double) {
     val (roller, pack) = SignatureGeometry.tapeRun(left, radius)
     val corners = listOf(roller to -0.3f, roller to 0.3f, pack to 0.3f, pack to -0.3f).map { (p, z) -> SignatureGeometry.place(p.x, p.y, z) }
     val band: Path = Path().moveTo(corners[0].x, corners[0].y).lineTo(corners[1].x, corners[1].y).lineTo(corners[2].x, corners[2].y).lineTo(corners[3].x, corners[3].y).closePath()
@@ -354,5 +370,13 @@ private fun SkiaCanvas.tapeRun(left: Boolean, radius: Float) {
         paint.color = 0xFF6E5140.toInt()
         paint.strokeWidth = 1.6f
         drawLine(corners[1].x, corners[1].y, corners[2].x, corners[2].y, paint)
+        // Lighter stretches run along with the tape, down on the left and up on the right: four rounds of the pattern to a turn.
+        val run = (takeUp / 360 * 4 * CASSETTE_RUN.sum()).toFloat()
+        for (inset in softSteps(9f)) PathEffect.makeDash(shorter(CASSETTE_RUN, inset), (if (left) run else -run) - inset).use { dash ->
+            paint.pathEffect = dash
+            paint.color = 0x46E0AE86
+            paint.strokeWidth = 3f
+            drawLine(corners[1].x, corners[1].y, corners[2].x, corners[2].y, paint)
+        }
     }
 }

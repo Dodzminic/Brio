@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalDensity
 import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.ui.player.HardwareTurntable
 import com.music.bitchord.ui.player.PlayerArtworkFrame
+import com.music.bitchord.ui.player.TurningMarks
 import com.music.bitchord.ui.player.TurntableArt
 import com.music.bitchord.ui.player.TurntableGeometry
 import org.jetbrains.skia.BlendMode
@@ -97,6 +98,7 @@ private fun SignatureRecord(parts: State<SignatureParts?>, artwork: Any?, geomet
         scale(1f + up * 0.05f, 1f + up * 0.05f, g.center) {
             cutout(disc, cm, origin)
             val r = SignatureTurntable.LABEL_RADIUS / SignatureTurntable.RECORD_RADIUS * g.radius
+            with(TurningMarks.vinyl) { draw(g.center, r * 1.12f, g.radius * 0.975f, turned()) }
             clipPath(Path().apply { addOval(Rect(g.center, r)) }) {
                 rotate(turned(), g.center) { label(cover, g.center, r) }
                 cutout(set["label"], cm, origin, mode = BlendMode.MULTIPLY)

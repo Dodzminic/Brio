@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
+import com.music.bitchord.ui.player.TurningMarks
 import org.jetbrains.skia.BlendMode
 import org.jetbrains.skia.ColorFilter
 import org.jetbrains.skia.Image
@@ -48,8 +49,14 @@ internal fun SignatureTransport(stage: SignatureStage, modifier: Modifier) = Can
 }
 
 /** Rollers, tension arms and head cover, which the tape runs behind. The canvas is the transport's. */
-internal fun DrawScope.signatureRollers(stage: SignatureStage) =
-    cutout(stage.pictures.value?.get("over"), size.width / SignatureReelDeck.transport.width, SignatureReelDeck.transport.topLeft)
+internal fun DrawScope.signatureRollers(stage: SignatureStage, takeUp: Double) {
+    val transport = SignatureReelDeck.transport
+    val cm = size.width / transport.width
+    cutout(stage.pictures.value?.get("over"), cm, transport.topLeft)
+    DesktopReelGeometry.guides.forEach { guide ->
+        rollerMarks((SignatureReelDeck.guide(guide.center, ROLLER_Z) - transport.topLeft) * cm, guide.radius * SignatureReelDeck.UNIT * SignatureReelDeck.zoom(ROLLER_Z) * cm, guide.radius, takeUp)
+    }
+}
 
 /**
  * One rendered reel, turned [degrees] anticlockwise in front of a light that stays where it is: the rear flange, the tape
@@ -74,6 +81,7 @@ internal fun DrawScope.signatureReel(parts: SignatureParts?, left: Boolean, degr
     val flange = disc(FLANGE - 0.1f, PLATE_Z)
     clipPath(disc(pack, PACK_Z)) {
         cutout(parts["pack_$side"], cm, wheel.topLeft)
+        with(TurningMarks.tape) { draw(hub(PACK_Z), reach(LABEL, PACK_Z), reach(pack, PACK_Z), -degrees.toFloat(), 1 - blur) }
         // The flange stands above the tape and shades it past its own edges.
         if (!plain) translate(0.07f * cm, 0.12f * cm) { turned("plate_$side$index", PLATE_Z, part * REEL_STEP, 0.55f * (1 - blur), shade) }
     }
@@ -120,6 +128,7 @@ private const val PACK_Z = 1.92f
 private const val PLATE_Z = 2.17f
 private const val LABEL_Z = 2.21f
 private const val LOCK_Z = 2.6f
+private const val ROLLER_Z = 2.17f
 private const val FLANGE = 9.30f
 private const val FULL_PACK = 8.317f
 private const val LABEL = 3.06f
