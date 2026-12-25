@@ -129,18 +129,10 @@ class DesktopPersistence(
     internal fun sourceConfigs(): List<DesktopSourceConfig> {
         val protected = DesktopPreferenceChunks.read(preferences, KEY_SOURCE_CONFIGS_PROTECTED)
         val legacy = DesktopPreferenceChunks.read(preferences, KEY_SOURCE_CONFIGS)
-        val raw = if (protected != null) {
-            runCatching { Base64.getDecoder().decode(protected) }.getOrNull()
-                ?.let(DesktopWindowsCrypto::unprotect)
-                ?.toString(StandardCharsets.UTF_8)
-        } else {
-            legacy
-        }
-        val stored = raw?.let {
-            runCatching { sourceJson.decodeFromString<List<DesktopSourceConfig>>(it) }.getOrNull()
-        }
+        val value = protected ?: legacy
+        val stored = value?.let(::decodeSources)
         // Something is stored and could not be read.
-        if ((raw != null || protected != null) && stored == null) {
+        if (value != null && stored == null) {
             DesktopTrackLog.log("stored sources could not be read; leaving them untouched")
             return listOf(
                 DesktopSourceConfig("jiosaavn", DesktopSourceKind.JIOSAAVN, enabled = sourceEnabled("jiosaavn")),
@@ -149,7 +141,10 @@ class DesktopPersistence(
         }
         // A build-seeded module index is no longer carried, and the one this app used to ship has
         // been withdrawn — it answers HTTP 404 now.
-        val initial = (stored ?: migrateLegacySources())
+        val readable = stored ?: migrateLegacySources()
+        // A list set aside while it could not be read comes back once it can be, without undoing newer choices.
+        val setAside = DesktopPreferenceChunks.read(preferences, KEY_SOURCE_CONFIGS_UNREADABLE)?.let(::decodeSources)
+        val initial = (readable + setAside.orEmpty().filter { old -> old.isUserAdded && readable.none { it.id == old.id } })
             .filterNot { it.kind == DesktopSourceKind.MODULE }
         val withBuiltIns = initial.toMutableList().apply {
             if (none { it.kind == DesktopSourceKind.JIOSAAVN }) {
@@ -182,10 +177,26 @@ class DesktopPersistence(
                 DesktopPreferenceChunks.remove(preferences, KEY_MODULE_INDEX_URL)
             }
         }
+        if (setAside != null) DesktopPreferenceChunks.remove(preferences, KEY_SOURCE_CONFIGS_UNREADABLE)
         return normalized
     }
 
+    /** A stored list, sealed by Windows or plain, or null when it cannot be read. */
+    private fun decodeSources(value: String): List<DesktopSourceConfig>? = runCatching {
+        val plain = runCatching { Base64.getDecoder().decode(value) }.getOrNull()
+            ?.let(DesktopWindowsCrypto::unprotect)
+            ?.toString(StandardCharsets.UTF_8)
+        sourceJson.decodeFromString<List<DesktopSourceConfig>>(plain ?: value)
+    }.getOrNull()
+
+    /** Saves [configs]. A stored list that cannot be read is set aside first instead of being written over. */
     internal fun saveSourceConfigs(configs: List<DesktopSourceConfig>) {
+        (DesktopPreferenceChunks.read(preferences, KEY_SOURCE_CONFIGS_PROTECTED) ?: DesktopPreferenceChunks.read(preferences, KEY_SOURCE_CONFIGS))
+            ?.takeIf { decodeSources(it) == null }
+            ?.let {
+                DesktopPreferenceChunks.write(preferences, KEY_SOURCE_CONFIGS_UNREADABLE, it)
+                DesktopTrackLog.log("data: kept the unreadable sources instead of writing over them")
+            }
         val normalized = configs.map { config ->
             if (config.kind == DesktopSourceKind.ADDON) {
                 config.copy(baseUrl = DesktopAddonClient.normalizeBase(config.baseUrl))
@@ -291,6 +302,7 @@ class DesktopPersistence(
         private const val KEY_AUDIO_QUALITY_RUNGS = "audio_quality_rungs"
         const val KEY_SOURCE_CONFIGS = "source_configs"
         const val KEY_SOURCE_CONFIGS_PROTECTED = "source_configs_dpapi_v1"
+        const val KEY_SOURCE_CONFIGS_UNREADABLE = "source_configs_unreadable"
         const val MAX_HISTORY = 100
         const val MAX_QUEUE = 200
         const val PLAYLIST_DELIMITER = "#"

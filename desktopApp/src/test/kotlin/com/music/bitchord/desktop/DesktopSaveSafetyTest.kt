@@ -75,4 +75,43 @@ class DesktopSaveSafetyTest {
         assertTrue(DesktopPreferenceChunks.read(node, "playlists")!!.endsWith("damagedsong"))
         assertEquals(listOf("damagedsong"), store.playlists().single().unreadableSongs)
     }
+
+    private val sourcesKey = if (DesktopPlatform.isWindows) "source_configs_dpapi_v1" else "source_configs"
+
+    private fun addon(id: String) = DesktopSourceConfig(id, DesktopSourceKind.ADDON, label = id, baseUrl = "https://$id.example")
+
+    private fun DesktopPersistence.added() = sourceConfigs().filter { it.isUserAdded }.map { it.id }
+
+    @Test
+    fun `sources that cannot be read are set aside by a save and come back when they can`() {
+        val store = DesktopPersistence(node)
+        store.saveSourceConfigs(listOf(addon("first"), addon("second")))
+        val good = DesktopPreferenceChunks.read(node, sourcesKey)!!
+        DesktopPreferenceChunks.write(node, sourcesKey, "unreadable")
+
+        // Only the built-in ones show, and a change is made in Settings.
+        assertEquals(emptyList(), store.added())
+        store.saveSourceConfigs(store.sourceConfigs() + addon("third"))
+        assertEquals("unreadable", DesktopPreferenceChunks.read(node, "source_configs_unreadable"))
+        assertEquals(listOf("third"), store.added())
+
+        // Windows can read it again.
+        DesktopPreferenceChunks.write(node, "source_configs_unreadable", good)
+        assertEquals(setOf("first", "second", "third"), store.added().toSet())
+        assertNull(DesktopPreferenceChunks.read(node, "source_configs_unreadable"))
+
+        // One removed afterwards stays removed.
+        store.saveSourceConfigs(store.sourceConfigs().filterNot { it.id == "first" })
+        assertEquals(setOf("second", "third"), store.added().toSet())
+    }
+
+    @Test
+    fun `an ordinary save sets nothing aside`() {
+        val store = DesktopPersistence(node)
+        store.saveSourceConfigs(listOf(addon("first")))
+        store.saveSourceConfigs(listOf(addon("second")))
+
+        assertEquals(listOf("second"), store.added())
+        assertNull(DesktopPreferenceChunks.read(node, "source_configs_unreadable"))
+    }
 }

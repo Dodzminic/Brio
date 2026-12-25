@@ -17,9 +17,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /** Folders, covers, play times and the paused download, all on files made for the test. */
@@ -207,5 +211,45 @@ class DesktopLibraryDataTest {
         val groups = historyGroups(emptyList(), listOf(one("old")), account, java.time.LocalDate.of(2026, 12, 22), ZoneOffset.UTC)
         assertEquals(groups.map { it.title }.distinct(), groups.map { it.title })
         assertEquals(setOf("a", "b", "c", "old"), groups.flatMap { it.plays }.map { it.song.videoId }.toSet())
+    }
+
+    @Test
+    fun `a new pass ends the last one and no cover is fetched twice`() = runBlocking {
+        val songs = listOf("a", "b").map { id -> song(id, root.resolve("$id.mp3").also { it.writeText(id) }.toString(), "http://covers/$id") }
+        val asked = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val (started, answer) = java.util.concurrent.CountDownLatch(1) to java.util.concurrent.CountDownLatch(1)
+        val picture = com.music.bitchord.desktop.metadata.testPicture(40)
+        val fetch = { url: String? -> asked += url!!; started.countDown(); answer.await(5, TimeUnit.SECONDS); picture }
+        try {
+            val first = launch { DesktopCoverFinder.keepKnown(songs, fetch) }
+            withContext(Dispatchers.IO) { started.await(5, TimeUnit.SECONDS) }
+            val second = launch { DesktopCoverFinder.keepKnown(songs, fetch) }
+            delay(100)
+            answer.countDown()
+            joinAll(first, second)
+            assertEquals(listOf("http://covers/a", "http://covers/b"), asked.toList())
+        } finally { forget(songs) }
+    }
+
+    @Test
+    fun `a WebP cover is saved as a JPEG, so it is not fetched on every scan`() = runBlocking {
+        val songs = listOf(song("w", root.resolve("w.mp3").also { it.writeText("w") }.toString(), "http://covers/w"))
+        val webp = org.jetbrains.skia.Image.makeFromEncoded(com.music.bitchord.desktop.metadata.testPicture(40))
+            .encodeToData(org.jetbrains.skia.EncodedImageFormat.WEBP, 90)!!.bytes
+        assertNull(DesktopLocalArtwork.pictureType(webp))
+        var asked = 0
+        try {
+            repeat(2) { DesktopCoverFinder.keepKnown(songs) { asked++; webp } }
+            assertEquals(1, asked)
+            assertEquals("image/jpeg", DesktopLocalArtwork.pictureType(assertNotNull(DesktopLocalArtwork.saved(Path.of(songs[0].localPath!!)))))
+            assertFalse(DesktopLocalArtwork.keep(Path.of(songs[0].localPath!!), "not a picture".toByteArray()))
+        } finally { forget(songs) }
+    }
+
+    /** The covers go to Brio's own cache; the test takes its own out again. */
+    private fun forget(songs: List<Song>) = songs.forEach { song ->
+        val file = Path.of(song.localPath!!)
+        DesktopLocalArtwork.urlFor(file, Files.size(file), Files.getLastModifiedTime(file).toMillis())
+            ?.let { Files.deleteIfExists(Path.of(java.net.URI(it))) }
     }
 }

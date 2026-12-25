@@ -157,11 +157,10 @@ gh auth login
 - **Lossless on slow connections** (1.22.3): the keep-up check for the playing song is in place but
   untested with a working addon. Log lines: `cue 1:` and `arrives slower than it plays`.
 - **The emptied source list (16 Dec): outdated report.** The likely path, saving bare defaults after an empty read, was closed in `5fb6d43c` (1.22.2), and saves became
-  cut-off-safe in `22b30e02` (1.22.7). One gap is left, by reading the code (never seen happening): if the stored list cannot be read, `DesktopPersistence.sourceConfigs`
-  shows only the built-in sources, and the next change under Sources saves over the unreadable list. Playlists already keep unreadable entries.
-- **Covers saved more than once: a small real defect, only in unreleased code** (`5b4ee27b`). `refreshLocalMusic` (`DesktopApp.kt`) starts `DesktopCoverFinder.keepKnown` after every
-  scan without stopping the last one, so quick rescans fetch the same covers twice, and a picture that is neither JPG nor PNG is fetched again on every scan. Files are written
-  whole, so nothing is damaged; the cost is extra data. Fix: cancel the previous pass.
+  cut-off-safe in `22b30e02` (1.22.7). The last gap was closed on 25 Dec: a list that
+  cannot be read is set aside (`source_configs_unreadable`) before a save writes over it, and its add-ons return once it can be read again.
+- **Covers saved more than once: fixed 25 Dec, never released.** A new scan ends the previous `DesktopCoverFinder.keepKnown` pass, and a cover that is neither JPG nor PNG is
+  saved as a JPEG instead of being fetched again on every scan.
 - **Owner's corrections, 25 Dec 2026:** deleting large Spotify imports and clicks passing through the floating player bar are fixed; no audio dropouts heard in the owner's own
   playback; more memory work waits for a later release.
 - **Virtual DAC feature** (planned, not started): see `docs/brio-virtual-dac-plan.md`. Five

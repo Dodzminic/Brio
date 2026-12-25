@@ -4,18 +4,29 @@ import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 /** Covers for local files that have none, saved in Brio's own cache. The music files are only read. */
 internal object DesktopCoverFinder {
 
-    /** Saves the covers already on record for [songs] (downloads made before files carried one). */
-    suspend fun keepKnown(songs: List<Song>) = withContext(Dispatchers.IO) {
+    private val keeping = AtomicReference<Job?>()
+
+    /**
+     * Saves the covers already on record for [songs] (downloads made before files carried one). Every
+     * scan starts this, so a new pass ends the one before it, and no cover is fetched twice.
+     */
+    suspend fun keepKnown(songs: List<Song>, fetch: (String?) -> ByteArray? = ::fetch) = withContext(Dispatchers.IO) {
+        keeping.getAndSet(coroutineContext.job)?.cancelAndJoin()
         songs.filter { it.thumbnailUrl?.startsWith("http") == true }.forEach { song ->
             ensureActive()
-            fetch(song.thumbnailUrl)?.let { DesktopLocalArtwork.keep(Path.of(song.localPath!!), it) }
+            val file = Path.of(song.localPath!!)
+            if (DesktopLocalArtwork.saved(file) == null) fetch(song.thumbnailUrl)?.let { DesktopLocalArtwork.keep(file, it) }
         }
     }
 

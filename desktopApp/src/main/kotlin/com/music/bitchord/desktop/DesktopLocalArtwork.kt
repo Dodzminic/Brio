@@ -7,6 +7,8 @@ import org.bytedeco.ffmpeg.global.avformat.avformat_close_input
 import org.bytedeco.ffmpeg.global.avformat.avformat_open_input
 import org.bytedeco.ffmpeg.global.avutil.AV_LOG_ERROR
 import org.bytedeco.ffmpeg.global.avutil.av_log_set_level
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -63,14 +65,19 @@ internal object DesktopLocalArtwork {
 
     /**
      * Saves [bytes] as [audio]'s cover in Brio's own cache, so it is there without a connection. The
-     * music file is not touched. False when they are not a picture.
+     * music file is not touched. A WebP or other kind is saved as a JPEG. False when they are not a picture.
      */
     fun keep(audio: Path, bytes: ByteArray): Boolean = runCatching {
         val attributes = Files.readAttributes(audio, java.nio.file.attribute.BasicFileAttributes::class.java)
-        pictureType(bytes) != null && Files.isRegularFile(
-            save(key("$audio|${attributes.size()}|${attributes.lastModifiedTime().toMillis()}") + ".web", bytes),
+        val picture = if (pictureType(bytes) != null) bytes else jpeg(bytes)
+        picture != null && Files.isRegularFile(
+            save(key("$audio|${attributes.size()}|${attributes.lastModifiedTime().toMillis()}") + ".web", picture),
         )
     }.getOrDefault(false)
+
+    private fun jpeg(bytes: ByteArray): ByteArray? = runCatching {
+        Image.makeFromEncoded(bytes).use { image -> image.encodeToData(EncodedImageFormat.JPEG, 92)?.use { it.bytes } }
+    }.getOrNull()
 
     /** The cover saved for [audio] outside the file itself, or null. */
     fun saved(audio: Path): ByteArray? = runCatching {
