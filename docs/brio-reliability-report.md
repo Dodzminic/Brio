@@ -81,8 +81,9 @@ Tested with the full 1.22.15 app in throwaway installs, started by a normal user
 
 - Every install, update and uninstall with a window now shows a Windows prompt, with an unknown publisher because Brio is not signed. A user without administrator rights
   needs an administrator's password.
-- Not tested: answering No (the log shows Windows asks before the old version is removed), a standard account with someone else's password, a physical second drive,
-  a silent uninstall on D: (it gets no permission, so 1926 is expected there), and the finished 1.22.16 file itself, which was only inspected.
+- Answering No, tried by the owner with the finished 1.22.16 over 1.22.11: setup says it was interrupted, and 1.22.11 stays installed with all its files.
+- Not tested: a standard account with someone else's password, a physical second drive,
+  a silent uninstall on D: (it gets no permission, so 1926 is expected there), and a completed install of the finished 1.22.16 file.
 - Someone who already has an older version on D: should update rather than uninstall: the update is clean, the old uninstaller is not.
 
 A damaged Brio that cannot start its Java shows the launcher's own error box when the installer runs `--quit`; the uninstall waits until that box is closed.
