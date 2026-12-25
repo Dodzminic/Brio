@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
 import kotlinx.coroutines.Dispatchers
@@ -24,43 +25,73 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import org.jetbrains.skia.BlendMode
+import org.jetbrains.skia.ColorFilter
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.SamplingMode
 import org.jetbrains.skia.Rect as SkiaRect
 
-/** The deck's pictures: its body without tape, door and needles, every key pushed in, the door on its way down, and the knob's grip. */
-internal class SignatureDeckSet(override val level: Float, val body: Image, val pressed: Image, val door: List<Image>, val knob: List<Image>) : SignaturePictures {
-    val images = listOf(body, pressed) + door + knob
+/** One rendered part, and the place in centimetres from the picture's top left where it belongs. */
+internal class SignaturePart(val image: Image, val area: Rect)
+
+/** The parts of one folder by name; a step of a moving part ends in its number. */
+internal class SignatureParts(override val level: Float, private val parts: Map<String, SignaturePart>) : SignaturePictures {
+    operator fun get(name: String): SignaturePart? = parts[name]
+    val images get() = parts.values.map { it.image }
 }
 
-internal val SignatureDeckAssets = SignatureStore<Unit, SignatureDeckSet> { _, level ->
-    coroutineScope {
-        fun picture(name: String) = async(Dispatchers.Default) { signaturePicture("deck/$name", level) }
-        val body = picture("body")
-        val pressed = picture("pressed")
-        val door = List(SignatureDeckGeometry.DOOR_STEPS) { picture("door_$it") }
-        val knob = List(SignatureDeckGeometry.KNOB_STEPS) { picture("knob_$it") }
-        SignatureDeckSet(level, body.await(), pressed.await(), door.awaitAll(), knob.awaitAll())
+/**
+ * Loads /signature/[folder], whose index.txt names each part with its place in packed pixels, [scale] to a centimetre.
+ * A part that differs between finishes has one picture for each, named for it; graphite's has the plain name.
+ */
+internal suspend fun loadSignatureParts(folder: String, scale: Float, finish: MachineFinish, level: Float): SignatureParts = coroutineScope {
+    val index = signatureIndex(folder)
+    val others = MachineFinish.entries.map { "_" + it.name.lowercase() }
+    val own = "_" + finish.name.lowercase()
+    index.filterKeys { name -> others.none { name.endsWith(it) } }.map { (name, box) ->
+        val dressed = (name + own).takeIf { it in index }
+        async(Dispatchers.Default) {
+            val at = dressed?.let(index::getValue) ?: box
+            name to SignaturePart(signaturePicture("$folder/${dressed ?: name}", level), Rect(at.left / scale, at.top / scale, at.right / scale, at.bottom / scale))
+        }
+    }.awaitAll().toMap().let { SignatureParts(level, it) }
+}
+
+internal fun signatureIndex(folder: String): Map<String, Rect> =
+    checkNotNull(SignatureGeometry.javaClass.getResourceAsStream("/signature/$folder/index.txt")) { "No Signature pictures in $folder" }.bufferedReader().useLines { lines ->
+        lines.filter { it.isNotBlank() }.associate { line ->
+            val (name, x, y, w, h) = line.trim().split(' ')
+            name to Rect(x.toFloat(), y.toFloat(), x.toFloat() + w.toFloat(), y.toFloat() + h.toFloat())
+        }
     }
+
+internal val SignatureMachines = SignatureStore<Pair<SignatureMachine, MachineFinish>, SignatureParts> { (machine, finish), level ->
+    loadSignatureParts(machine.folder, machine.scale, finish, level)
 }
 
-/** Draws [image], cut out at [cut], onto a canvas whose own top left stands at [origin] centimetres and is [cm] pixels to one. */
-private fun DrawScope.cutout(image: Image, cut: SignatureDeckGeometry.Cut, cm: Float, origin: Offset = Offset.Zero, alpha: Float = 1f, mode: BlendMode = BlendMode.SRC_OVER) {
-    val to = cut.area.translate(-origin)
+/** A rendered machine on screen, and its pictures while they are loaded. */
+internal class SignatureStage(val machine: SignatureMachine, val pictures: State<SignatureParts?>) {
+    val ready get() = pictures.value != null
+}
+
+/** Draws [part] onto a canvas whose own top left stands at [origin] centimetres and is [cm] pixels to one. */
+internal fun DrawScope.cutout(part: SignaturePart?, cm: Float, origin: Offset = Offset.Zero, alpha: Float = 1f, mode: BlendMode = BlendMode.SRC_OVER, filter: ColorFilter? = null) {
+    part ?: return
+    val to = part.area.translate(-origin)
     drawIntoCanvas { canvas ->
         Paint().use {
             it.setAlphaf(alpha)
             it.blendMode = mode
-            canvas.nativeCanvas.drawImageRect(image, SkiaRect.makeWH(image.width.toFloat(), image.height.toFloat()),
+            it.colorFilter = filter
+            canvas.nativeCanvas.drawImageRect(part.image, SkiaRect.makeWH(part.image.width.toFloat(), part.image.height.toFloat()),
                 SkiaRect.makeLTRB(to.left * cm, to.top * cm, to.right * cm, to.bottom * cm), SamplingMode.LINEAR, it, true)
         }
     }
 }
 
 @Composable
-internal fun SignatureDeckBody(pictures: State<SignatureDeckSet?>, modifier: Modifier) = Canvas(modifier) {
-    val cm = size.width / SignatureDeckGeometry.VIEW_WIDTH
+internal fun SignatureBody(stage: SignatureStage, modifier: Modifier) = Canvas(modifier) {
+    val cm = size.width / stage.machine.viewWidth
     // The light it takes from the shelf it stands on.
     val foot = Offset(size.width / 2, size.height * 0.955f)
     drawContext.canvas.save()
@@ -68,14 +99,15 @@ internal fun SignatureDeckBody(pictures: State<SignatureDeckSet?>, modifier: Mod
     drawContext.canvas.scale(1f, 0.07f)
     drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.75f), 0.75f to Color.Black.copy(alpha = 0.5f), 1f to Color.Transparent, center = Offset.Zero, radius = size.width * 0.5f), size.width * 0.5f, Offset.Zero)
     drawContext.canvas.restore()
-    cutout(pictures.value?.body ?: return@Canvas, SignatureDeckGeometry.whole, cm)
+    cutout(stage.pictures.value?.get("body"), cm)
 }
 
 /** The door over the bay, folding down towards the viewer: frame and reflections rendered, the glass tinted as the listener chose. */
 @Composable
-internal fun SignatureDeckDoor(pictures: State<SignatureDeckSet?>, openness: () -> Float, glass: CoverGlass, plain: Boolean, modifier: Modifier) = Canvas(modifier) {
-    val steps = pictures.value?.door ?: return@Canvas
-    val cm = size.width / SignatureDeckGeometry.VIEW_WIDTH
+internal fun SignatureDoor(stage: SignatureStage, openness: () -> Float, glass: CoverGlass, plain: Boolean, modifier: Modifier) = Canvas(modifier) {
+    val set = stage.pictures.value ?: return@Canvas
+    val steps = List(SignatureMachine.COVER_STEPS) { set["${stage.machine.cover}_$it"] }
+    val cm = size.width / stage.machine.viewWidth
     val open = openness().coerceIn(0f, 1f)
     val tint = when (glass) {
         CoverGlass.CLEAR -> null
@@ -84,32 +116,42 @@ internal fun SignatureDeckDoor(pictures: State<SignatureDeckSet?>, openness: () 
     }
     if (tint != null) {
         val pane = Path()
-        SignatureDeckGeometry.glass(open).forEachIndexed { i, p -> if (i == 0) pane.moveTo(p.x * cm, p.y * cm) else pane.lineTo(p.x * cm, p.y * cm) }
+        stage.machine.glass(open).forEachIndexed { i, p -> if (i == 0) pane.moveTo(p.x * cm, p.y * cm) else pane.lineTo(p.x * cm, p.y * cm) }
         pane.close()
         drawPath(pane, tint)
     }
     val at = open * (steps.size - 1)
     val index = at.toInt().coerceAtMost(steps.size - 1)
     val part = at - index
+    // A picture made a few degrees away, stretched until its pane lies where the pane is now: no edge is ever seen twice.
+    val now = stage.machine.glass(open)
+    fun step(number: Int, alpha: Float, mode: BlendMode = BlendMode.SRC_OVER) {
+        val made = stage.machine.glass(number / (steps.size - 1f))
+        val wide = (now[1].x + now[2].x - now[0].x - now[3].x) / (made[1].x + made[2].x - made[0].x - made[3].x)
+        val high = (now[2].y - now[0].y) / (made[2].y - made[0].y)
+        translate(((now[0].x + now[1].x) - (made[0].x + made[1].x) * wide) / 2 * cm, (now[0].y - made[0].y * high) * cm) {
+            scale(wide, high, Offset.Zero) { cutout(steps[number], cm, alpha = alpha, mode = mode) }
+        }
+    }
     if (part < 0.01f || plain) {
-        cutout(steps[if (part > 0.5f) index + 1 else index], SignatureDeckGeometry.door, cm)
+        step(if (part > 0.5f) index + 1 else index, 1f)
     } else {
         // One step dissolves into the next, both parts adding up to one door.
         drawIntoCanvas { it.nativeCanvas.saveLayer(null, null) }
-        cutout(steps[index], SignatureDeckGeometry.door, cm, alpha = 1 - part)
-        cutout(steps[index + 1], SignatureDeckGeometry.door, cm, alpha = part, mode = BlendMode.PLUS)
+        step(index, 1 - part)
+        step(index + 1, part, BlendMode.PLUS)
         drawIntoCanvas { it.restore() }
     }
 }
 
-/** What a key of the deck looks like: nothing at rest, for the body shows it; its own part of the pushed-in picture as it travels. */
-internal class SignatureKeyArt(private val pictures: State<SignatureDeckSet?>, private val area: Rect) {
+/** What a key of a rendered machine looks like: nothing at rest, for the body shows it; its own part of the pushed-in picture as it travels. */
+internal class SignatureKeyArt(private val stage: SignatureStage, private val area: Rect) {
     fun draw(scope: DrawScope, travel: Float, glow: Float, focused: Boolean) = with(scope) {
         val cm = size.width / area.width
-        if (travel > 0.01f) pictures.value?.let {
+        if (travel > 0.01f) stage.pictures.value?.let {
             // The gap around the key is part of the picture, and so is its upper side, seen from above.
             val gap = 0.10f * cm
-            clipRect(-gap, -0.28f * cm, size.width + gap, size.height + gap) { cutout(it.pressed, SignatureDeckGeometry.keys, cm, area.topLeft, travel.coerceIn(0f, 1f)) }
+            clipRect(-gap, -0.28f * cm, size.width + gap, size.height + gap) { cutout(it["pressed"], cm, area.topLeft, travel.coerceIn(0f, 1f)) }
         }
         if (glow > 0.01f) {
             drawRect(Brush.radialGradient(listOf(HardwareColors.amber.copy(alpha = 0.16f * glow), Color.Transparent), radius = size.width * 0.45f))
@@ -118,45 +160,41 @@ internal class SignatureKeyArt(private val pictures: State<SignatureDeckSet?>, p
     }
 
     /** How far the lettering moves with the key's front, in pixels of a key [width] pixels wide. */
-    fun shift(travel: Float, width: Float): Offset {
-        val middle = area.center
-        val x = (middle.x - SignatureDeckGeometry.VIEW_WIDTH / 2)
-        val eye = SignatureDeckGeometry.place(0f, 20f, 0f).y
-        val back = (120f - SignatureDeckGeometry.KEY_Z) / (120f - SignatureDeckGeometry.KEY_IN_Z) - 1f
-        return Offset(x * back, (middle.y - eye) * back) * (travel * width / area.width)
-    }
+    fun shift(travel: Float, width: Float): Offset = stage.machine.recede(area.center) * (travel * width / area.width)
 }
 
 /** The knob at [degrees]: the light stays on it while the knurling and the champagne index go round. The canvas is the dial's own square. */
-internal fun DrawScope.signatureKnob(pictures: SignatureDeckSet?, degrees: Float, focused: Boolean) {
-    pictures ?: return
-    val dial = SignatureDeckGeometry.dial
+internal fun DrawScope.signatureKnob(stage: SignatureStage, degrees: Float, focused: Boolean) {
+    val pictures = stage.pictures.value ?: return
+    val dial = stage.machine.dial
     val cm = size.width / dial.width
-    cutout(pictures.knob[SignatureDeckGeometry.grip(degrees)], SignatureDeckGeometry.knob, cm, dial.topLeft)
+    cutout(pictures["knob_${stage.machine.grip(degrees)}"], cm, dial.topLeft)
+    // What is drawn on it was measured on the deck's knob.
+    val u = cm * stage.machine.knobRadius / SignatureDeck.knobRadius
     rotate(degrees, center) {
-        val w = 0.14f * cm
-        val top = Offset(center.x - w / 2, center.y - 2.08f * cm)
-        val mark = Size(w, 0.87f * cm)
-        drawRoundRect(Color.Black.copy(alpha = 0.45f), top - Offset(0.03f * cm, 0.03f * cm), Size(mark.width + 0.06f * cm, mark.height + 0.06f * cm), CornerRadius(w / 2))
+        val w = 0.14f * u
+        val top = Offset(center.x - w / 2, center.y - 2.08f * u)
+        val mark = Size(w, 0.87f * u)
+        drawRoundRect(Color.Black.copy(alpha = 0.45f), top - Offset(0.03f * u, 0.03f * u), Size(mark.width + 0.06f * u, mark.height + 0.06f * u), CornerRadius(w / 2))
         drawRoundRect(Brush.horizontalGradient(listOf(Color(0xFFF3D2A4), Color(0xFFB98A5A)), top.x, top.x + w), top, mark, CornerRadius(w / 3))
     }
-    if (focused) drawCircle(Color.White.copy(alpha = 0.8f), 2.72f * cm, center, style = Stroke(0.05f * cm))
+    if (focused) drawCircle(Color.White.copy(alpha = 0.8f), 2.72f * u, center, style = Stroke(0.05f * u))
 }
 
-/** One needle and its peak light over the rendered face, both from the level Brio measured. The canvas is the whole deck's. */
+/** One needle and its peak light over the rendered face, both from the level Brio measured. The canvas is the whole machine's. */
 @Composable
-internal fun SignatureDeckMeter(channel: VuChannel, left: Boolean, plain: Boolean, modifier: Modifier) = Canvas(modifier) {
-    val cm = size.width / SignatureDeckGeometry.VIEW_WIDTH
-    val window = SignatureDeckGeometry.meter(left)
+internal fun SignatureMeter(machine: SignatureMachine, channel: VuChannel, left: Boolean, plain: Boolean, modifier: Modifier) = Canvas(modifier) {
+    val cm = size.width / machine.viewWidth
+    val window = machine.meter(left)
     // The hood covers the needle's foot.
-    val hood = window.bottom - SignatureDeckGeometry.METER_H * 0.105f
+    val hood = window.bottom - machine.meterH * 0.105f
     clipRect(window.left * cm, window.top * cm, window.right * cm, hood * cm) {
         if (!plain) {
-            val (foot, tip) = SignatureDeckGeometry.needle(left, channel.needle, SignatureDeckGeometry.FACE_Z)
+            val (foot, tip) = machine.needle(left, channel.needle, machine.faceZ)
             val fall = Offset(0.06f, 0.05f)
             drawLine(Color.Black.copy(alpha = 0.20f), (foot + fall) * cm, (tip + fall) * cm, 0.06f * cm, StrokeCap.Round)
         }
-        val (foot, tip) = SignatureDeckGeometry.needle(left, channel.needle)
+        val (foot, tip) = machine.needle(left, channel.needle)
         val middle = foot + (tip - foot) * 0.5f
         drawLine(Color(0xFF15110E), foot * cm, tip * cm, 0.026f * cm)
         drawLine(Color(0xFF15110E), foot * cm, middle * cm, 0.040f * cm)

@@ -30,12 +30,10 @@ import androidx.compose.material.icons.rounded.Adjust
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.Gradient
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.Voicemail
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -85,55 +83,50 @@ import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.ui.components.brioVerticalScroll
 import com.music.bitchord.ui.player.NowPlayingStylePreview
 import com.music.bitchord.ui.theme.rememberArtworkPalette
+import kotlin.math.roundToInt
 
 /** Every choice the dialog holds before Apply; Cancel throws it away. */
 private data class StyleDraft(
-    val style: DesktopPlayerStyle,
-    val effect: LyricsStyle,
-    val cassetteSkin: CassetteSkin,
-    val reelSkin: ReelSkin,
-    val displayMode: DisplayMode,
-    val speed: HardwareSpeed,
-    val glass: CoverGlass,
-    val sounds: Boolean,
-    val soundLevel: Int,
-    val boombox: Boolean,
-    val finish: SignatureFinish,
+    val style: DesktopPlayerStyle = DesktopPlayerStyle.CLASSIC,
+    val effect: LyricsStyle = LyricsStyle.DEFAULT,
+    val edge: PosterEdge = PosterEdge(),
+    val cassetteSkin: CassetteSkin = CassetteSkin.TRANSPARENT,
+    val finish: SignatureFinish = SignatureFinish.PLATINUM,
+    val reelSkin: ReelSkin = ReelSkin.CLEAR,
+    val record: RecordSkin = RecordSkin.ORIGINAL,
+    val boombox: Boolean = false,
+    val modes: Map<DesktopPlayerStyle, DisplayMode> = emptyMap(),
+    val machines: Map<HardwareDevice, MachineSettings> = HardwareDevice.entries.associateWith { MachineSettings() },
 ) {
+    /** The machine this style has, whether or not it is showing it. */
+    val device get() = DesktopHardwareMode.machineFor(style, boombox)
+    val mode get() = modes[style] ?: DisplayMode.STANDARD
+    val hardware get() = device?.takeIf { mode == DisplayMode.HARDWARE }
+
     fun apply() {
-        DesktopNowPlayingStyle.set(style)
+        DesktopAnalogSkins.setRecord(record)
+        DesktopNowPlayingStyle.set(style, edge)
         DesktopNowPlayingStyle.setLyricsEffect(effect)
         DesktopAnalogSkins.setCassette(cassetteSkin)
         DesktopAnalogSkins.setFinish(finish)
         DesktopAnalogSkins.setReel(reelSkin)
-        DesktopHardwareMode.set(displayMode)
-        DesktopHardwareMode.setSpeed(speed)
-        DesktopHardwareMode.setGlass(glass)
-        DesktopHardwareMode.setSoundEffects(sounds)
-        DesktopHardwareMode.setSoundLevel(soundLevel)
         DesktopHardwareMode.setBoombox(boombox)
+        DesktopPlayerStyle.entries.forEach { DesktopHardwareMode.setMode(it, modes[it] ?: DisplayMode.STANDARD) }
+        machines.forEach { (device, settings) -> DesktopHardwareMode.setMachine(device, settings) }
     }
 
     companion object {
         fun saved() = StyleDraft(
             style = DesktopNowPlayingStyle.style.value,
             effect = DesktopNowPlayingStyle.lyricsEffect.value,
+            edge = DesktopNowPlayingStyle.posterEdge.value,
             cassetteSkin = DesktopAnalogSkins.cassette.value,
-            reelSkin = DesktopAnalogSkins.reel.value,
-            displayMode = DesktopHardwareMode.mode.value,
-            speed = DesktopHardwareMode.speed.value,
-            glass = DesktopHardwareMode.glass.value,
-            sounds = DesktopHardwareMode.soundEffects.value,
-            soundLevel = DesktopHardwareMode.soundLevel.value,
-            boombox = DesktopHardwareMode.boombox.value,
             finish = DesktopAnalogSkins.finish.value,
-        )
-
-        /** What a first start has. */
-        val DEFAULTS = StyleDraft(
-            DesktopPlayerStyle.CLASSIC, LyricsStyle.DEFAULT, CassetteSkin.TRANSPARENT, ReelSkin.CLEAR,
-            DisplayMode.STANDARD, HardwareSpeed.AUTHENTIC, CoverGlass.SMOKED, sounds = false, soundLevel = 25, boombox = false,
-            finish = SignatureFinish.PLATINUM,
+            reelSkin = DesktopAnalogSkins.reel.value,
+            record = DesktopAnalogSkins.record.value,
+            boombox = DesktopHardwareMode.boombox.value,
+            modes = DesktopHardwareMode.modes.value,
+            machines = DesktopHardwareMode.machines.value,
         )
     }
 }
@@ -145,7 +138,6 @@ private val DesktopPlayerStyle.icon: ImageVector
         DesktopPlayerStyle.POSTER -> Icons.Rounded.Image
         DesktopPlayerStyle.MODERN -> Icons.Rounded.Gradient
         DesktopPlayerStyle.TURNTABLE -> Icons.Rounded.Adjust
-        DesktopPlayerStyle.PULSE -> Icons.Rounded.GraphicEq
         DesktopPlayerStyle.CASSETTE -> Icons.Rounded.Voicemail
         DesktopPlayerStyle.REEL_TO_REEL -> Icons.Rounded.DonutLarge
     }
@@ -155,7 +147,7 @@ private val Raised = Color.White.copy(alpha = 0.05f)
 private val Hairline = Color.White.copy(alpha = 0.09f)
 
 /**
- * The Player style dialog: the live preview and the eight styles on the left, everything that
+ * The Player style dialog: the live preview and the styles on the left, everything that
  * shapes the chosen style on the right, and Cancel / Apply in a footer that never scrolls away.
  * Only the selected preview is drawn, and it goes when the dialog closes.
  */
@@ -236,7 +228,7 @@ private fun StylePicker(artwork: String?) {
             text = { Text("Every choice here goes back to how Brio first starts. Nothing changes until you press Apply.") },
             confirmButton = {
                 DialogAction("Reset", {
-                    draft = StyleDraft.DEFAULTS
+                    draft = StyleDraft()
                     confirmReset = false
                 }, primary = true)
             },
@@ -252,8 +244,8 @@ private fun ColumnScope.PreviewAndStyles(draft: StyleDraft, artwork: String?, ac
     SectionTitle("Live preview")
     // Bumped by Preview track change: the preview's own pretend queue moves on, the real one never does.
     var previewTrack by remember { mutableIntStateOf(0) }
-    val machine = DesktopHardwareMode.machineFor(draft.style, draft.boombox)
-        ?.takeIf { draft.displayMode == DisplayMode.HARDWARE }
+    val machine = draft.hardware
+    val reduced = com.music.bitchord.ui.components.LocalReduceMotion.current
     Box(
         Modifier
             .fillMaxWidth()
@@ -280,23 +272,24 @@ private fun ColumnScope.PreviewAndStyles(draft: StyleDraft, artwork: String?, ac
                                 },
                         ) {
                             CompositionLocalProvider(
-                                LocalHardwareLook provides HardwareLook(draft.cassetteSkin, draft.reelSkin, draft.glass, draft.speed),
+                                LocalHardwareLook provides HardwareLook(draft.cassetteSkin, draft.reelSkin, draft.record, draft.machines.getValue(shownMachine)),
                             ) {
                                 DesktopHardwarePlayer(previewArgs(artwork, previewTrack), shownMachine)
                             }
                         }
                     }
                 } else {
-                    NowPlayingStylePreview(
-                        layout = shownStyle.layout,
+                    val look = shownStyle.hardwareDevice?.let { HardwareLook(draft.cassetteSkin, draft.reelSkin, draft.record, draft.machines.getValue(it)) }
+                    CompositionLocalProvider(LocalHardwareLook provides look) { NowPlayingStylePreview(
+                        layout = shownStyle.layoutWith(draft.record),
                         artwork = artwork,
-                        look = shownStyle.lookFor(null, draft.cassetteSkin, draft.reelSkin),
+                        look = shownStyle.lookFor(null, draft.cassetteSkin, draft.reelSkin, draft.record, draft.edge, preview = !reduced),
                         title = shownStyle.label,
                         highlighted = true,
                         stageWidth = 1_280.dp,
                         stageHeight = 720.dp,
                         modifier = Modifier.fillMaxSize(),
-                    )
+                    ) }
                 }
             }
         }
@@ -371,105 +364,130 @@ private fun previewArgs(artwork: String?, track: Int): HardwarePlayerArgs {
     )
 }
 
+/** The same order for every player: how it is shown, its machine, how the machine moves, and the lyrics. */
 @Composable
 private fun ColumnScope.SettingsColumn(draft: StyleDraft, accent: Color, onChange: (StyleDraft) -> Unit) {
     SectionTitle("Appearance")
-    val device = draft.style.hardwareDevice
-    if (device != null) {
+    val hardware = draft.hardware
+    if (draft.device != null) {
         SettingRow("Display mode") {
-            Segmented(DisplayMode.entries.map { it.label }, draft.displayMode.ordinal) {
-                onChange(draft.copy(displayMode = DisplayMode.entries[it]))
-            }
+            Choice(DisplayMode.entries, draft.mode, { it.label }) { onChange(draft.copy(modes = draft.modes + (draft.style to it))) }
         }
     }
     when (draft.style) {
-        DesktopPlayerStyle.CASSETTE -> SettingRow("Skin") {
-            Segmented(CassetteSkin.entries.map { it.label }, draft.cassetteSkin.ordinal, fitted = true) {
-                onChange(draft.copy(cassetteSkin = CassetteSkin.entries[it]))
+        DesktopPlayerStyle.CASSETTE -> {
+            val shown = if (hardware != null) draft.cassetteSkin.inMachine else draft.cassetteSkin
+            SettingRow("Cassette", blurb = shown.blurb) {
+                Choice(if (hardware != null) hardwareCassettes else CassetteSkin.entries, shown, { it.label }, fitted = true) { onChange(draft.copy(cassetteSkin = it)) }
+            }
+            if (shown == CassetteSkin.SIGNATURE) SettingRow("Cassette finish") {
+                Choice(SignatureFinish.entries, draft.finish, { it.label }, fitted = true) { onChange(draft.copy(finish = it)) }
             }
         }
-        DesktopPlayerStyle.REEL_TO_REEL -> SettingRow("Skin") {
-            Segmented(ReelSkin.entries.map { it.label }, draft.reelSkin.ordinal) {
-                onChange(draft.copy(reelSkin = ReelSkin.entries[it]))
+        DesktopPlayerStyle.REEL_TO_REEL -> {
+            val shown = if (hardware != null) draft.reelSkin.inMachine else draft.reelSkin
+            SettingRow("Reels", blurb = shown.blurb) {
+                Choice(if (hardware != null) hardwareReels else ReelSkin.entries, shown, { it.label }, fitted = true) { onChange(draft.copy(reelSkin = it)) }
+            }
+            // The standard player shows the Signature reels on their own transport, in the machine's metal.
+            if (hardware == null && shown == ReelSkin.SIGNATURE) StandardFinish(draft, HardwareDevice.REEL_TO_REEL, onChange)
+        }
+        DesktopPlayerStyle.TURNTABLE, DesktopPlayerStyle.VINYL -> if (hardware != null || draft.style == DesktopPlayerStyle.TURNTABLE) {
+            SettingRow("Record", blurb = draft.record.blurb) {
+                Choice(RecordSkin.entries, draft.record, { it.label }) { onChange(draft.copy(record = it)) }
+            }
+            if (hardware == null && draft.record == RecordSkin.SIGNATURE) StandardFinish(draft, HardwareDevice.TURNTABLE, onChange)
+        }
+        DesktopPlayerStyle.POSTER -> {
+            SettingRow("Edge animation", blurb = if (draft.edge.pulse) "The poster's edge moves to the music that is playing" else "The poster's edge stays still") {
+                Segmented(listOf("Static", "Pulse"), if (draft.edge.pulse) 1 else 0) { onChange(draft.copy(edge = draft.edge.copy(pulse = it == 1))) }
+            }
+            if (draft.edge.pulse) {
+                PercentRow("Pulse intensity", draft.edge.intensity, accent) { onChange(draft.copy(edge = draft.edge.copy(intensity = it))) }
+                PercentRow("Smoothing", draft.edge.smoothing, accent) { onChange(draft.copy(edge = draft.edge.copy(smoothing = it))) }
             }
         }
         else -> {}
     }
-    if (draft.style == DesktopPlayerStyle.CASSETTE && draft.cassetteSkin == CassetteSkin.SIGNATURE) {
-        SettingRow("Finish") {
-            Segmented(SignatureFinish.entries.map { it.label }, draft.finish.ordinal, fitted = true) {
-                onChange(draft.copy(finish = SignatureFinish.entries[it]))
-            }
-        }
-    }
-    val hardware = device != null && draft.displayMode == DisplayMode.HARDWARE
-    if (hardware && device == HardwareDevice.CASSETTE) {
-        SettingRow("Cassette machine") {
-            Segmented(listOf("Deck", "Boombox"), if (draft.boombox) 1 else 0) { onChange(draft.copy(boombox = it == 1)) }
-        }
-    }
-    if (device == null) {
+    if (draft.device == null) {
         Text(
-            "This style has no hardware machine. Cassette, Reel-to-Reel and Turntable do.",
+            "This style has no hardware machine. Vinyl, Turntable, Cassette and Reel-to-Reel do.",
             style = MaterialTheme.typography.bodySmall,
             color = DesktopSecondary,
             modifier = Modifier.padding(vertical = 6.dp),
         )
     }
-    if (hardware) {
+    if (hardware != null) {
+        val machine = draft.machines.getValue(hardware)
+        fun change(to: MachineSettings) = onChange(draft.copy(machines = draft.machines + (hardware to to)))
         Divider()
-        SectionTitle("Hardware settings")
-        SettingRow("Track change", blurb = draft.speed.blurb) {
-            Segmented(HardwareSpeed.entries.map { it.label }, draft.speed.ordinal) {
-                onChange(draft.copy(speed = HardwareSpeed.entries[it]))
+        SectionTitle("Machine")
+        if (hardware.playsCassette) {
+            SettingRow("Machine type") {
+                Segmented(listOf("Deck", "Boombox"), if (draft.boombox) 1 else 0) { onChange(draft.copy(boombox = it == 1)) }
             }
         }
-        if (device != HardwareDevice.REEL_TO_REEL) {
+        SettingRow("Design", blurb = machine.look.blurb) {
+            Choice(MachineLook.entries, machine.look, { it.label }) { change(machine.copy(look = it)) }
+        }
+        if (machine.look == MachineLook.SIGNATURE) SettingRow("Finish") {
+            Choice(MachineFinish.entries, machine.finish, { it.label }, fitted = true) { change(machine.copy(finish = it)) }
+        }
+        if (hardware == HardwareDevice.BOOMBOX && machine.look == MachineLook.SIGNATURE) {
+            SettingRow("Speakers") {
+                Choice(SpeakerGrille.entries, machine.grille, { it.label }) { change(machine.copy(grille = it)) }
+            }
+            SwitchRow("Moving cones", machine.cones, accent, blurb = "The bass that is playing moves them; the sound stays the same") { change(machine.copy(cones = it)) }
+            PercentRow("Cone movement", machine.excursion, accent, enabled = machine.cones) { change(machine.copy(excursion = it)) }
+        }
+        if (hardware != HardwareDevice.REEL_TO_REEL) {
             SettingRow("Cover glass") {
-                Segmented(CoverGlass.entries.map { it.label }, draft.glass.ordinal) {
-                    onChange(draft.copy(glass = CoverGlass.entries[it]))
-                }
+                Choice(CoverGlass.entries, machine.glass, { it.label }) { change(machine.copy(glass = it)) }
             }
         }
-        SettingRow("Mechanical sounds") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                Switch(
-                    checked = draft.sounds,
-                    onCheckedChange = { onChange(draft.copy(sounds = it)) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.Black,
-                        checkedTrackColor = accent,
-                        uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
-                        uncheckedTrackColor = Raised,
-                        uncheckedBorderColor = Hairline,
-                    ),
-                )
-            }
+        Divider()
+        SectionTitle("Mechanism")
+        SettingRow("Track change", blurb = machine.speed.blurb) {
+            Choice(HardwareSpeed.entries, machine.speed, { it.label }) { change(machine.copy(speed = it)) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = LocalLabelWidth.current)) {
-            Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
-            LevelSlider(
-                value = draft.soundLevel / 100f,
-                enabled = draft.sounds,
-                accent = accent,
-                onChange = { onChange(draft.copy(soundLevel = (it * 100).toInt())) },
-                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-            )
-            Text("${draft.soundLevel}%", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(40.dp))
-        }
-        Text(
-            "Silent in WASAPI Exclusive",
-            style = MaterialTheme.typography.bodySmall,
-            color = DesktopSecondary,
-            modifier = Modifier.padding(start = LocalLabelWidth.current),
-        )
+        SwitchRow("Mechanical sounds", machine.sounds, accent) { change(machine.copy(sounds = it)) }
+        PercentRow("Sound level", machine.soundLevel, accent, enabled = machine.sounds, blurb = "Silent in WASAPI Exclusive") { change(machine.copy(soundLevel = it)) }
     }
     Divider()
-    SectionTitle("Lyrics effect")
-    Segmented(LyricsStyle.entries.map { it.effectLabel() }, draft.effect.ordinal) {
-        onChange(draft.copy(effect = LyricsStyle.entries[it]))
+    SectionTitle("Lyrics")
+    SettingRow("Effect", blurb = draft.effect.effectBlurb()) {
+        Choice(LyricsStyle.entries, draft.effect, { it.effectLabel() }) { onChange(draft.copy(effect = it)) }
     }
-    Text(draft.effect.effectBlurb(), style = MaterialTheme.typography.bodySmall, color = DesktopSecondary, modifier = Modifier.padding(top = 8.dp))
+}
+
+/** One of [options], by name. */
+@Composable
+private fun <T> Choice(options: List<T>, chosen: T, label: (T) -> String, fitted: Boolean = false, onChoose: (T) -> Unit) =
+    Segmented(options.map(label), options.indexOf(chosen).coerceAtLeast(0), fitted) { onChoose(options[it]) }
+
+@Composable
+private fun SwitchRow(label: String, on: Boolean, accent: Color, blurb: String? = null, onChange: (Boolean) -> Unit) = SettingRow(label, blurb) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Switch(
+            checked = on,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.Black,
+                checkedTrackColor = accent,
+                uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
+                uncheckedTrackColor = Raised,
+                uncheckedBorderColor = Hairline,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun PercentRow(label: String, percent: Int, accent: Color, enabled: Boolean = true, blurb: String? = null, onChange: (Int) -> Unit) = SettingRow(label, blurb) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LevelSlider(percent / 100f, enabled, accent, { onChange((it * 100).roundToInt()) }, Modifier.weight(1f).padding(end = 12.dp))
+        Text("$percent%", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, modifier = Modifier.width(40.dp))
+    }
 }
 
 @Composable
@@ -621,7 +639,7 @@ private fun LevelSlider(value: Float, enabled: Boolean, accent: Color, onChange:
     }
 }
 
-/** One of the eight styles: its icon over its name. */
+/** One of the styles: its icon over its name. */
 @Composable
 private fun StyleTile(style: DesktopPlayerStyle, selected: Boolean, accent: Color, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
@@ -670,5 +688,14 @@ private fun LabelledColumn(modifier: Modifier, startPadding: androidx.compose.ui
         CompositionLocalProvider(LocalLabelWidth provides labelWidth) {
             Column((if (scrolls) Modifier.brioVerticalScroll() else Modifier).padding(start = startPadding, end = if (scrolls) 16.dp else 0.dp)) { content() }
         }
+    }
+}
+
+/** The metal of a rendered machine that the standard player shows without its controls. */
+@Composable
+private fun StandardFinish(draft: StyleDraft, device: HardwareDevice, onChange: (StyleDraft) -> Unit) {
+    val machine = draft.machines.getValue(device)
+    SettingRow("Finish") {
+        Choice(MachineFinish.entries, machine.finish, { it.label }, fitted = true) { onChange(draft.copy(machines = draft.machines + (device to machine.copy(finish = it)))) }
     }
 }

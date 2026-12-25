@@ -44,6 +44,7 @@ fun HardwareTurntable(
     forward: Boolean,
     accent: Color,
     modifier: Modifier = Modifier,
+    art: TurntableArt? = null,
 ) {
     val style by PlayerSettings.vinylAppearance.collectAsStateWithLifecycle()
     val reduced by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
@@ -59,7 +60,7 @@ fun HardwareTurntable(
     val away = if (forward) -1f else 1f
 
     Box(modifier) {
-        Canvas(Modifier.fillMaxSize()) {
+        if (art?.geometry == null) Canvas(Modifier.fillMaxSize()) {
             val g = RecordGeometry(size, wholeDisc = true)
             drawPlatter(g)
             drawArmBase(g)
@@ -76,7 +77,7 @@ fun HardwareTurntable(
                     },
                     coastOnPause = true,
                     dropElevation = { ease(exchange(), LIFT_START, LIFT_END) },
-                    wholeDisc = true,
+                    wholeDisc = true, art = art,
                 )
             }
         }
@@ -96,7 +97,7 @@ fun HardwareTurntable(
                     val t = exchange()
                     if (t >= 1f || outgoing == null) 0f else 1f - ease(t, IN_END, SETTLED)
                 },
-                wholeDisc = true,
+                wholeDisc = true, art = art,
             )
         }
         VinylTonearm(
@@ -106,7 +107,7 @@ fun HardwareTurntable(
             trackKey = trackKey,
             isPlaying = isPlaying,
             recordLanded = landed || reduced,
-            wholeDisc = true,
+            wholeDisc = true, art = art,
         )
     }
 }

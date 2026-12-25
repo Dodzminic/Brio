@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material3.Icon
@@ -97,6 +98,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.lyrics.LyricLine
@@ -154,10 +156,8 @@ private const val MACHINE_H = 660f
 internal fun DesktopHardwarePlayer(args: HardwarePlayerArgs, device: HardwareDevice, modifier: Modifier = Modifier) {
     val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
     val reduced = LocalReduceMotion.current
-    val savedSkin by DesktopAnalogSkins.cassette.collectAsState()
-    // Pictures that cannot be read leave today's drawn deck in their place.
-    val signature = device == HardwareDevice.CASSETTE && (LocalHardwareLook.current?.cassette ?: savedSkin) == CassetteSkin.SIGNATURE &&
-        !SignatureDeckAssets.failed.collectAsState().value && !SignatureAssets.failed.collectAsState().value
+    // Pictures that cannot be read leave the drawn machine in their place.
+    val signature = rememberMachineSettings(device).look == MachineLook.SIGNATURE && !SignatureMachines.failed.collectAsState().value
     var panel by remember { mutableStateOf<DesktopSidePanel?>(null) }
     Box(modifier.fillMaxSize().background(Color(0xFF0C0C0E))) {
         // The room the machine sits in: the cover's own colours, dimmed well down and darkened toward
@@ -186,7 +186,9 @@ internal fun DesktopHardwarePlayer(args: HardwarePlayerArgs, device: HardwareDev
         androidx.compose.animation.Crossfade(device to signature, animationSpec = tween(if (reduced) 0 else 380), label = "machine") { (shown, rendered) ->
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val width = minOf(maxWidth * 0.95f, maxHeight * 0.88f * (MACHINE_W / layoutFor(shown, rendered).height))
-                Machine(args, shown, rendered, plain, reduced, width, panel) { panel = if (panel == it) null else it }
+                androidx.compose.runtime.CompositionLocalProvider(LocalMachine provides rememberMachineSettings(shown)) {
+                    Machine(args, shown, rendered, plain, reduced, width, panel) { panel = if (panel == it) null else it }
+                }
             }
         }
         if (!args.preview) HardwareDrawer(
@@ -242,8 +244,6 @@ private class MachineLayout(
     val panel: Spot? = null,
     /** Where the body starts below a carrying handle, as on the boombox. */
     val bodyTop: Float = 0f,
-    /** The rendered Signature deck: its body, keys, dial and meters are pictures, and so carry their own panel. */
-    val signature: Boolean = false,
 )
 
 /**
@@ -361,21 +361,24 @@ private val boomboxLayout = MachineLayout(
     bodyTop = 78f,
 )
 
-/** The Signature deck, from the places its render was made with. */
-private val signatureLayout = SignatureDeckGeometry.run {
-    val unit = MACHINE_W / VIEW_WIDTH
+/** A rendered machine's layout, from the places its render was made with. */
+private fun SignatureMachine.layout(): MachineLayout {
+    val unit = MACHINE_W / viewWidth
     fun Rect.spot() = Spot(left * unit, top * unit, width * unit, height * unit)
     val none = Spot(0f, 0f, 0f, 0f)
-    MachineLayout(
-        title = none, bay = well.spot(), mechanism = cassette.spot(), display = display.spot(), knob = dial.spot(), volumeLabel = level.spot(),
+    val whole = Spot(0f, 0f, MACHINE_W, viewHeight * unit)
+    return MachineLayout(
+        title = none, bay = bay.spot(), mechanism = mechanism.spot(), display = display.spot(), knob = dial.spot(), volumeLabel = level.spot(),
         mute = mute.spot(), shuffle = shuffle.spot(), shuffleLabel = none, repeat = repeat.spot(), repeatLabel = none,
-        vuLeft = whole.area.spot(), vuRight = whole.area.spot(), previous = previous.spot(), play = play.spot(), next = next.spot(), cover = eject.spot(),
-        utilities = (functions + standard).map { it.spot() }, height = VIEW_HEIGHT * unit, bayWell = false, signature = true,
+        vuLeft = whole, vuRight = whole, previous = previous.spot(), play = play.spot(), next = next.spot(), cover = eject?.spot() ?: none,
+        utilities = (functions + standard).map { it.spot() }, height = whole.h, bayWell = false, cue = cue?.spot(),
     )
 }
 
-private fun layoutFor(device: HardwareDevice, signature: Boolean) = when (device) {
-    HardwareDevice.CASSETTE -> if (signature) signatureLayout else cassetteLayout
+private val signatureLayouts by lazy { HardwareDevice.entries.map { it.signature }.associateWith { it.layout() } }
+
+private fun layoutFor(device: HardwareDevice, signature: Boolean) = if (signature) signatureLayouts.getValue(device.signature) else when (device) {
+    HardwareDevice.CASSETTE -> cassetteLayout
     HardwareDevice.REEL_TO_REEL -> reelLayout
     HardwareDevice.TURNTABLE -> turntableLayout
     HardwareDevice.BOOMBOX -> boomboxLayout
@@ -395,15 +398,20 @@ private fun Machine(
     fun x(units: Float): Dp = width * (units / MACHINE_W)
     fun Spot.place(): Modifier = Modifier.offset(x(this.x), x(y)).size(x(w), x(h))
     val layout = layoutFor(device, signature)
-    val pictures = if (signature) SignatureDeckAssets.rememberSet(Unit, signatureLevel(with(LocalDensity.current) { width.toPx() }, SignatureDeckGeometry.WIDTH)) else null
-    fun Spot.art() = pictures?.let { SignatureKeyArt(it, Rect(this.x, this.y, this.x + w, this.y + h).let { r -> val cm = SignatureDeckGeometry.VIEW_WIDTH / MACHINE_W; Rect(r.left * cm, r.top * cm, r.right * cm, r.bottom * cm) }) }
+    // A rendered machine's body, keys, dial and meters are stage, and so carry their own panel.
+    val stage = device.signature.takeIf { signature }?.let {
+        SignatureStage(it, SignatureMachines.rememberSet(it to LocalMachine.current.finish, signatureLevel(with(LocalDensity.current) { width.toPx() }, it.viewWidth * it.scale)))
+    }
+    fun Spot.art() = stage?.let { SignatureKeyArt(it, (it.machine.viewWidth / MACHINE_W).let { cm -> Rect(this.x * cm, y * cm, (this.x + w) * cm, (y + h) * cm) }) }
+    val savedCassette by DesktopAnalogSkins.cassette.collectAsState()
+    val cassette = LocalHardwareLook.current?.cassette ?: savedCassette
     val song = args.song
     val trackKey = song.queueEntryId ?: song.videoId
     val previousKey = args.queue.getOrNull(args.queueIndex - 1)?.let { it.queueEntryId ?: it.videoId }
     val nextKey = args.queue.getOrNull(args.queueIndex + 1)?.let { it.queueEntryId ?: it.videoId }
     // Instant changes songs without the mechanism; Quick and Authentic set how long it takes.
-    val savedSpeed by DesktopHardwareMode.speed.collectAsState()
-    val speed = LocalHardwareLook.current?.speed ?: savedSpeed
+    val settings = LocalMachine.current
+    val speed = settings.speed
     val still = reduced || speed == HardwareSpeed.INSTANT
     val transition = rememberMechanicalTransition(trackKey, previousKey, nextKey, still, speed.ms)
     // The cassette or reel exchange is the deck's clock: the door moves with the cassette it lets through.
@@ -413,7 +421,7 @@ private fun Machine(
         derivedStateOf { if (device == HardwareDevice.TURNTABLE) transition.progress.value < 1f else exchange.value < 1f }
     }
     val firstTrack = remember { trackKey }
-    LaunchedEffect(trackKey) { if (trackKey != firstTrack) DesktopHardwareSounds.play(HardwareSound.MECHANISM) }
+    LaunchedEffect(trackKey) { if (trackKey != firstTrack) DesktopHardwareSounds.play(HardwareSound.MECHANISM, settings) }
     var scrub by remember(trackKey) { mutableStateOf<Float?>(null) }
     val duration = args.durationMs
     val frame = PlayerArtworkFrame(
@@ -465,17 +473,19 @@ private fun Machine(
     }
     val doorShut by remember(doorOpen) { derivedStateOf { doorOpen() < 0.5f } }
     val toggleCover = {
-        DesktopHardwareSounds.play(HardwareSound.LATCH)
+        DesktopHardwareSounds.play(HardwareSound.LATCH, settings)
         if (!coverOpen && device.playsCassette && args.isPlaying) args.onPlayPause()
         setCover(!coverOpen)
     }
 
     Box(Modifier.size(width, width * (layout.height / MACHINE_W))) {
-        if (pictures != null) SignatureDeckBody(pictures, Modifier.fillMaxSize())
+        if (stage != null) SignatureBody(stage, Modifier.fillMaxSize())
         // Its controls come with it, not before it.
-        if (pictures != null && pictures.value == null) return@Box
-        if (pictures == null) HardwareChassis(plain, Modifier.offset(0.dp, x(layout.bodyTop)).size(width, x(layout.height - layout.bodyTop)))
-        if (device == HardwareDevice.BOOMBOX) BoomboxBody(plain, Modifier.fillMaxSize())
+        if (stage != null && !stage.ready) return@Box
+        if (stage == null) HardwareChassis(plain, Modifier.offset(0.dp, x(layout.bodyTop)).size(width, x(layout.height - layout.bodyTop)))
+        if (device == HardwareDevice.BOOMBOX) {
+            if (stage == null) BoomboxBody(plain, Modifier.fillMaxSize()) else SignatureSpeakers(stage, settings, frame.playing, plain, reduced, Modifier.fillMaxSize())
+        }
         layout.panel?.let { plate ->
             Canvas(plate.place()) {
                 val corner = CornerRadius(size.height * 0.035f)
@@ -492,7 +502,7 @@ private fun Machine(
                 }
             }
         }
-        if (pictures == null) Row(Modifier.offset(x(layout.title.x), x(layout.title.y)), verticalAlignment = Alignment.CenterVertically) {
+        if (stage == null) Row(Modifier.offset(x(layout.title.x), x(layout.title.y)), verticalAlignment = Alignment.CenterVertically) {
             Text("BRIO", color = Color(0xFFD9D6CF), fontWeight = FontWeight.Bold, fontStyle = if (device == HardwareDevice.BOOMBOX) FontStyle.Italic else FontStyle.Normal, fontSize = (x(34f).value).sp, letterSpacing = (x(5f).value).sp)
             // The reel deck's reels reach the top edge, so it carries the name alone, as in its mockup.
             if (layout.bayWell && device != HardwareDevice.BOOMBOX) {
@@ -523,9 +533,8 @@ private fun Machine(
         }
         val door: @Composable () -> Unit = {
             device.coverHinge?.let { hinge ->
-                val savedGlass by DesktopHardwareMode.glass.collectAsState()
-                val glass = LocalHardwareLook.current?.glass ?: savedGlass
-                if (pictures != null) SignatureDeckDoor(pictures, doorOpen, glass, plain, Modifier.fillMaxSize()) else HingedCover(
+                val glass = settings.glass
+                if (stage != null) SignatureDoor(stage, doorOpen, glass, plain, Modifier.fillMaxSize()) else HingedCover(
                     doorOpen, hinge, plain,
                     Spot(layout.bay.x + 6f, layout.bay.y + 6f, layout.bay.w - 12f, layout.bay.h - 12f).place(),
                     glass = glass,
@@ -533,30 +542,31 @@ private fun Machine(
             }
         }
         // Open, the door folds down in front of the bay and the cassette passes over it; shut, it is in front.
-        if (!doorShut && pictures == null) door()
+        if (!doorShut && stage == null) door()
         // Nothing clips the mechanism: cassettes, reels and records leave over the open machine.
         Box(layout.mechanism.place()) {
             when (device) {
                 HardwareDevice.CASSETTE, HardwareDevice.BOOMBOX ->
                     // The display shows the cover sharp; the cassette shows the title on a clear label.
                     DesktopCassetteArtwork(
-                        if (pictures != null) frame else frame.copy(artwork = null), Modifier.fillMaxSize(), args.position,
-                        hardware = true, hardwareMs = speed.ms, exchangeClock = exchange, ejected = { manualOpen }, fromAbove = pictures != null,
+                        if (stage != null || cassette == CassetteSkin.SIGNATURE) frame else frame.copy(artwork = null), Modifier.fillMaxSize(), args.position,
+                        hardware = true, hardwareMs = speed.ms, exchangeClock = exchange, ejected = { manualOpen }, fromAbove = stage != null,
                     )
                 HardwareDevice.REEL_TO_REEL ->
-                    DesktopReelToReelArtwork(frame, Modifier.fillMaxSize(), args.position, hardware = true, hardwareMs = speed.ms, exchangeClock = exchange)
+                    DesktopReelToReelArtwork(frame, Modifier.fillMaxSize(), args.position, hardware = true, hardwareMs = speed.ms, exchangeClock = exchange, stage = stage)
                 HardwareDevice.TURNTABLE -> HardwareTurntable(
                     song.thumbnailUrl, trackKey, frame.playing, duration, frame.shown, frame.onScrub, frame.onFinish, frame.onCancel,
                     exchange = { transition.progress.value },
                     forward = transition.direction == TransitionDirection.FORWARD,
                     accent = HardwareColors.amber,
                     modifier = Modifier.fillMaxSize(),
+                    art = rememberTurntableArt(stage, with(LocalDensity.current) { width.toPx() } * layout.mechanism.w / MACHINE_W),
                 )
             }
         }
         // The Signature door folds towards the viewer, and the cassette rises behind it.
-        if (doorShut || pictures != null) door()
-        if (device.coverHinge != null && pictures == null) {
+        if (doorShut || stage != null) door()
+        if (device.coverHinge != null && stage == null) {
             // The cover's two hinges, fixed to the chassis: under the cassette bay, along the turntable's rear edge.
             val hingeY = if (device.playsCassette) layout.bay.y + layout.bay.h - 14f else layout.bay.y - 8f
             listOf(0.17f, 0.75f).forEach { at ->
@@ -571,7 +581,7 @@ private fun Machine(
         }
 
         // Shuffle and repeat are real switches; the Signature deck has keys that stay lit.
-        if (pictures != null) {
+        if (stage != null) {
             HardwareButton("Shuffle", args.onToggleShuffle, layout.shuffle.place(), lit = args.shuffle, art = layout.shuffle.art(), state = if (args.shuffle) "On" else "Off") {
                 KeyFace(Icons.Rounded.Shuffle, "Shuffle", x(layout.shuffle.h), args.shuffle)
             }
@@ -602,22 +612,28 @@ private fun Machine(
             // A pause from the Play key leaves the lever down, so the music stays stopped until a play action.
             var cueUp by remember { mutableStateOf(false) }
             LaunchedEffect(args.isPlaying) { if (args.isPlaying) cueUp = false }
+            fun lift(up: Boolean) {
+                if (up == cueUp) return
+                cueUp = up
+                if (up == args.isPlaying) args.onPlayPause()
+            }
+            if (stage != null) {
+                HardwareButton(
+                    if (cueUp) "Lower the stylus and play on" else "Raise the stylus and pause", { lift(!cueUp) }, spot.place(), lit = cueUp, art = spot.art(),
+                    state = if (cueUp) "Up" else "Down",
+                ) { KeyFace(Icons.Rounded.VerticalAlignTop, "Cue", x(spot.h), cueUp) }
+                return@let
+            }
             HardwareLabel("Cue", x(22f), Modifier.offset(x(spot.x + 2f), x(spot.y - 26f)))
             Text("▲", color = HardwareColors.label, fontSize = (x(16f).value).sp, modifier = Modifier.offset(x(spot.x - 26f), x(spot.y + 8f)))
             Text("▼", color = HardwareColors.label, fontSize = (x(16f).value).sp, modifier = Modifier.offset(x(spot.x - 26f), x(spot.y + spot.h - 30f)))
             HardwareSwitch(
                 listOf("Down", "Up"), if (cueUp) 1 else 0,
-                { position ->
-                    val up = position == 1
-                    if (up != cueUp) {
-                        cueUp = up
-                        if (up == args.isPlaying) args.onPlayPause()
-                    }
-                },
+                { lift(it == 1) },
                 "Cue lever", spot.place(), vertical = true,
             )
         }
-        InfoDisplay(args, frame, changing, showLyrics, layout.display.place(), bare = pictures != null)
+        InfoDisplay(args, frame, changing, showLyrics, layout.display.place(), bare = stage != null)
 
         val volume by DesktopPlayerHost.volume.level.collectAsState()
         var beforeMute by remember { mutableFloatStateOf(0.6f) }
@@ -628,11 +644,12 @@ private fun Machine(
             stateText = if (volume <= 0f) "Muted" else "${(volume * 100).toInt()}%",
             plain = plain,
             modifier = layout.knob.place(),
-            face = pictures?.let { shown -> { degrees, focused -> signatureKnob(shown.value, degrees, focused) } },
+            face = stage?.let { shown -> { degrees, focused -> signatureKnob(shown, degrees, focused) } },
         )
         Column(Modifier.offset(x(layout.volumeLabel.x), x(layout.volumeLabel.y)).then(if (layout.volumeLabel.w > 0f) Modifier.width(x(layout.volumeLabel.w)) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
-            HardwareLabel("Volume", x(24f))
-            Text(if (volume <= 0f) "MUTED" else "${(volume * 100).toInt()}%", color = HardwareColors.label, fontSize = (x(22f).value).sp)
+            val ink = if (stage == null) HardwareColors.label else if (LocalMachine.current.finish.light) Color(0xFF17181A) else Color(0xFFF1EEE8)
+            HardwareLabel("Volume", x(24f), color = ink)
+            Text(if (volume <= 0f) "MUTED" else "${(volume * 100).toInt()}%", color = ink, fontSize = (x(22f).value).sp)
         }
         HardwareButton(
             if (volume <= 0f) "Unmute" else "Mute",
@@ -646,12 +663,12 @@ private fun Machine(
             },
             lit = volume <= 0f,
             modifier = layout.mute.place(), art = layout.mute.art(),
-        ) { KeyFace(Icons.AutoMirrored.Rounded.VolumeOff, "Mute", x(layout.mute.h), pictures != null && volume <= 0f) }
+        ) { KeyFace(Icons.AutoMirrored.Rounded.VolumeOff, "Mute", x(layout.mute.h), stage != null && volume <= 0f) }
 
         val needles = rememberVuNeedles(args.isPlaying && !args.isLoading, plain)
-        if (pictures != null) {
-            SignatureDeckMeter(needles.left, true, plain, layout.vuLeft.place())
-            SignatureDeckMeter(needles.right, false, plain, layout.vuRight.place())
+        if (stage != null) {
+            SignatureMeter(stage.machine, needles.left, true, plain, layout.vuLeft.place())
+            SignatureMeter(stage.machine, needles.right, false, plain, layout.vuRight.place())
         } else {
             VuMeterDial(needles.left, plain, layout.vuLeft.place())
             VuMeterDial(needles.right, plain, layout.vuRight.place())
@@ -665,7 +682,7 @@ private fun Machine(
         HardwareButton(
             if (args.isPlaying) "Pause" else "Play", args.onPlayPause, layout.play.place(),
             lit = args.isPlaying && !changing, art = layout.play.art(),
-        ) { KeyFace(if (args.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, x(layout.play.h), pictures != null && args.isPlaying && !changing) }
+        ) { KeyFace(if (args.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, x(layout.play.h), stage != null && args.isPlaying && !changing) }
         HardwareButton("Next", args.onNext, layout.next.place(), enabled = args.hasNext, art = layout.next.art()) {
             KeyFace(Icons.Rounded.SkipNext, null, x(layout.next.h))
         }
@@ -680,7 +697,7 @@ private fun Machine(
                     else -> "Open the $label"
                 },
                 toggleCover, layout.cover.place(), lit = coverOpen, art = layout.cover.art(),
-            ) { KeyFace(Icons.Rounded.Eject, if (eject) "Eject" else label, x(layout.cover.h), pictures != null && coverOpen) }
+            ) { KeyFace(Icons.Rounded.Eject, if (eject) "Eject" else label, x(layout.cover.h), stage != null && coverOpen) }
         }
 
         var menuBounds by remember { mutableStateOf<Rect?>(null) }
@@ -690,7 +707,7 @@ private fun Machine(
             Triple("Queue", Icons.AutoMirrored.Rounded.QueueMusic, "Queue") to { onPanel(DesktopSidePanel.QUEUE) },
             Triple("Audio output", Icons.Rounded.Headphones, "Output") to args.onOpenOutput,
             Triple("More options", Icons.Rounded.MoreHoriz, "More") to { args.onOpenMenu(menuBounds) },
-            Triple("Return to the standard player", Icons.Rounded.ViewAgenda, "Standard") to { DesktopHardwareMode.set(DisplayMode.STANDARD) },
+            Triple("Return to the standard player", Icons.Rounded.ViewAgenda, "Standard") to { DesktopHardwareMode.setMode(DesktopNowPlayingStyle.style.value, DisplayMode.STANDARD) },
         )
         utilities.forEachIndexed { index, (face, action) ->
             val (description, icon, caption) = face
@@ -701,7 +718,7 @@ private fun Machine(
                 description, action,
                 spot.place().then(if (index == 4) Modifier.onGloballyPositioned { menuBounds = it.boundsInWindow() } else Modifier),
                 lit = lit, art = spot.art(),
-            ) { KeyFace(icon, caption.takeUnless { pictures != null && x(spot.h) < 36.dp }, x(spot.h), pictures != null && lit) }
+            ) { KeyFace(icon, caption.takeUnless { stage != null && x(spot.h) < 36.dp }, x(spot.h), stage != null && lit) }
         }
     }
 }
@@ -709,7 +726,7 @@ private fun Machine(
 
 /** An icon with an optional engraved caption, sized to its key. */
 @Composable
-private fun KeyFace(icon: ImageVector, caption: String?, keyHeight: Dp, lit: Boolean = false) {
+private fun KeyFace(icon: ImageVector, caption: String?, keyHeight: Dp, lit: Boolean = false) = SnugLines {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, tint = if (lit) HardwareColors.amber else Color(0xFFE4E1DA), modifier = Modifier.size(keyHeight * (if (caption == null) 0.5f else 0.36f)))
         if (caption != null) {
@@ -718,6 +735,11 @@ private fun KeyFace(icon: ImageVector, caption: String?, keyHeight: Dp, lit: Boo
         }
     }
 }
+
+/** Text as tall as its letters: the app's own line height is made for paragraphs, and pushes icons and lines off a small key or display. */
+@Composable
+private fun SnugLines(content: @Composable () -> Unit) =
+    androidx.compose.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(lineHeight = 1.2.em), content)
 
 /** The track display: cover, title, artist, real stream format, time and an accessible seek bar. */
 @Composable
@@ -785,7 +807,7 @@ private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, cha
             if (lyricsPage) {
                 LyricsReadout(args, u, Modifier.weight(1f).fillMaxWidth())
             } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            SnugLines { Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(
                     args.song.thumbnailUrl, null, contentScale = ContentScale.Crop,
                     modifier = Modifier.size(u * 104f).clip(RoundedCornerShape(u * 6f)).background(Color(0xFF1A1A1D)),
@@ -802,7 +824,7 @@ private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, cha
                         fontSize = (u.value * 15f).sp, maxLines = 1,
                     )
                 }
-            }
+            } }
                 Spacer(Modifier.weight(1f))
             }
                 }

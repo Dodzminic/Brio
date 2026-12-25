@@ -136,6 +136,7 @@ internal fun HardwareButton(
     state: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val machine = LocalMachine.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
@@ -179,7 +180,7 @@ internal fun HardwareButton(
                 },
             )
                 .clickable(interaction, indication = null, enabled = enabled, role = Role.Button) {
-                    DesktopHardwareSounds.play(HardwareSound.KEY)
+                    DesktopHardwareSounds.play(HardwareSound.KEY, machine)
                     onClick()
                 }
                 .pointerHoverIcon(PointerIcon.Hand)
@@ -337,6 +338,7 @@ internal fun HardwareSwitch(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val machine = LocalMachine.current
     val lever by animateFloatAsState(selected.toFloat(), spring(dampingRatio = 0.7f, stiffness = 900f), label = "lever")
     val last = positions.lastIndex.coerceAtLeast(1)
     Box(
@@ -352,7 +354,7 @@ internal fun HardwareSwitch(
                 true
             }
             .clickable(interaction, indication = null, role = Role.Switch) {
-                DesktopHardwareSounds.play(HardwareSound.KEY)
+                DesktopHardwareSounds.play(HardwareSound.KEY, machine)
                 onSelect((selected + 1) % positions.size)
             }
             .pointerHoverIcon(PointerIcon.Hand),

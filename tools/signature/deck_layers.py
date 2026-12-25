@@ -3,7 +3,7 @@
 blender -b --factory-startup --python tools/signature/deck_layers.py -- <out dir> <draft|final> [layer ...]
 
 The website's deck, laid out again so that every key, meter and knob on it does something in Brio: no bass,
-treble, record or headphone parts. DesktopSignatureDeckGeometry.kt holds the same numbers. The camera
+treble, record or headphone parts. DesktopSignatureMachines.kt holds the same numbers. The camera
 follows the rule in cassette_layers.py: straight on, raised through a shifted lens.
 """
 import sys, os
@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 import kit
 from kit import *
+import machine_kit  # dresses the kit metal in SIGNATURE_FINISH
 
 EYE = (0.0, 20.0, 120.0)
 VIEW_W, VIEW_H, VIEW_Y = 44.6, 23.0, 0.6     # the picture at z = 0, and how far its middle sits above the front's
@@ -102,7 +103,7 @@ def build():
     knob(f, "Knob", 2.55, 1.9, (kx, ky, 1.0), 0)
     for i in range(11):
         a = rad(225 - 27 * i)
-        rbox(f, "Dial tick", (0.32, 0.05, 0.01), (kx + 3.45 * math.cos(a), ky + 3.45 * math.sin(a), 1.005), "ink", 0, (0, 0, a))
+        rbox(f, "Dial tick", (0.32, 0.05, 0.01), (kx + 3.45 * math.cos(a), ky + 3.45 * math.sin(a), 1.005), "ink" if machine_kit.FINISH in ("GRAPHITE", "BLACK") else "dark", 0, (0, 0, a))
 
 
 def shoot():

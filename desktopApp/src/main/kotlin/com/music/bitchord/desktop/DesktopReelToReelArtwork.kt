@@ -32,6 +32,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,9 +96,15 @@ internal fun DesktopReelToReelArtwork(
     // Hardware Mode's change length, from its Quick or Authentic preset.
     hardwareMs: Int = 2_000,
     exchangeClock: Animatable<Float, AnimationVector1D>? = null,
+    /** The rendered machine these reels turn on, in Hardware Mode. */
+    stage: SignatureStage? = null,
 ) {
     val savedSkin by DesktopAnalogSkins.reel.collectAsState()
-    val skin = skinOverride ?: LocalHardwareLook.current?.reel ?: savedSkin
+    val chosen = skinOverride ?: LocalHardwareLook.current?.reel ?: savedSkin
+    // Pictures that could not be read leave the drawn reels in their place.
+    val unread = SignatureReels.failed.collectAsState().value || SignatureMachines.failed.collectAsState().value
+    val skin = if (chosen == ReelSkin.SIGNATURE && unread) ReelSkin.REFERENCE else chosen
+    val rendered = skin == ReelSkin.SIGNATURE
     val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
     val reduced = frame.reducedMotion || LocalReduceMotion.current
     val visible = rememberIsForeground()
@@ -226,16 +234,27 @@ internal fun DesktopReelToReelArtwork(
     }
 
     // The Hardware Mode deck is a metal machine: the Clear skin's plastic reels become Reference's aluminium ones.
-    val look = if (hardware && skin == ReelSkin.CLEAR) ReelSkin.REFERENCE else skin
+    val look = if (hardware) skin.inMachine else skin
     CompositionLocalProvider(LocalReelLook provides ReelLook(look, plain)) {
+    val finish = rememberMachineSettings(HardwareDevice.REEL_TO_REEL).finish
     ReelMasterDeckFrame(!hardware && skin == ReelSkin.MASTER_DECK, plain, frame.playing && !frame.preview, modifier) { frameModifier ->
     // In Hardware Mode the reels lift off the open panel, so nothing clips them there.
     BoxWithConstraints(if (hardware) frameModifier else frameModifier.clipToBounds(), contentAlignment = Alignment.Center) {
         val g = DesktopReelGeometry
-        val width = minOf(maxWidth * 0.98f, maxHeight * 0.90f * (g.WIDTH / g.HEIGHT))
+        val alone = rendered && !hardware
+        val machine = SignatureReelDeck
+        // The rendered transport reaches past the drawing's 720 by 440, so that is made a little smaller.
+        val width = if (alone) minOf(maxWidth * 0.98f / machine.alone.width, maxHeight * 0.98f / machine.alone.height) * machine.transport.width
+            else minOf(maxWidth * 0.98f, maxHeight * 0.90f * (g.WIDTH / g.HEIGHT))
         val height = width * (g.HEIGHT / g.WIDTH)
+        val level = signatureLevel(with(LocalDensity.current) { width.toPx() }, machine.transport.width * machine.scale)
+        val body = if (alone) SignatureStage(machine, SignatureMachines.rememberSet(machine to finish, level)) else stage
+        val reels = if (rendered) SignatureReels.rememberSet(Unit, level) else null
         Box(Modifier.size(width, height)) {
-            Canvas(Modifier.fillMaxSize()) { drawOpenReelTransport(plate = !hardware) }
+            when {
+                body == null -> Canvas(Modifier.fillMaxSize()) { drawOpenReelTransport(plate = !hardware) }
+                alone -> SignatureTransport(body, Modifier.fillMaxSize())
+            }
             val isCurrent = presentedKey == frame.trackKey
             val shownFrame = if (isCurrent) frame else history.latest.frozenFrame()
 
@@ -255,6 +274,7 @@ internal fun DesktopReelToReelArtwork(
                     drawOpenReelTape(radii, pose, if (reduced) 1f else DesktopReelExchange.incomingThread(t), openReelTape, fromSupply = true)
                 }
             }
+            if (body != null) Canvas(Modifier.fillMaxSize()) { signatureRollers(body) }
             outgoing?.let { old ->
                 key("outgoing", old.frame.trackKey) {
                     OpenReelAssembly(old.frozenFrame {
@@ -267,7 +287,7 @@ internal fun DesktopReelToReelArtwork(
                             val delta = DesktopReelExchange.winding(exchange.value, old.fraction, reverse, old.frame.durationMs, openReelTape)
                             TapeRotation(old.rotation.supply + delta.supply, old.rotation.takeUp + delta.takeUp)
                         }
-                    }, false, {})
+                    }, false, reels, {})
                 }
             }
             key(shownFrame.trackKey) {
@@ -275,9 +295,14 @@ internal fun DesktopReelToReelArtwork(
                     val t = exchange.value
                     if (reduced) ReelMountPose(opacity = t) else DesktopReelExchange.incoming(t, reverse)
                 }, { if (isCurrent) rewindRotation() else history.latest.rotation },
-                    seated && isCurrent && rewindStart == null && frame.onScrub != null, { scrubbing = it })
+                    seated && isCurrent && rewindStart == null && frame.onScrub != null, reels, { scrubbing = it })
             }
-            if (hardware) {
+            if (reels != null) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val turned = if (isCurrent) rewindRotation() else history.latest.rotation
+                    signatureLocks(reels.value, turned.supply, turned.takeUp, if (reduced) 0f else DesktopReelExchange.lockTurn(exchange.value))
+                }
+            } else if (hardware) {
                 // The hub locks stay on the spindles: turned free, the reels lift past them.
                 Canvas(Modifier.fillMaxSize()) {
                     val turn = if (reduced) 0f else DesktopReelExchange.lockTurn(exchange.value)
@@ -310,9 +335,14 @@ private fun OpenReelAssembly(
     pose: () -> ReelMountPose,
     rotation: () -> TapeRotation,
     canSeek: Boolean,
+    /** The rendered reels, where those are chosen. */
+    rendered: State<SignatureParts?>?,
     onScrubbing: (Boolean) -> Unit,
 ) {
     val g = DesktopReelGeometry
+    val cover = if (rendered != null) rememberSignatureCover(frame.artwork) else null
+    val plain = LocalReelLook.current.plain
+    val blurs = remember { listOf(ReelBlur(), ReelBlur()) }
     val diameter = width * (2 * g.OUTER_RADIUS / g.WIDTH)
     val tint = frame.accent.takeUnless { it == Color.Unspecified } ?: Color(0xFF9B949F)
     for ((index, center) in listOf(g.leftHub, g.rightHub).withIndex()) {
@@ -333,7 +363,13 @@ private fun OpenReelAssembly(
                 }
                 .then(Modifier.reelScrub(frame, canSeek, onScrubbing)),
         ) {
-            Box(Modifier.fillMaxSize().graphicsLayer {
+            if (rendered != null) Canvas(Modifier.fillMaxSize()) {
+                val phase = rotation()
+                val degrees = if (index == 0) phase.supply else phase.takeUp
+                val radii = openReelTape.radii(frame.shown(), frame.durationMs)
+                signatureReel(rendered.value, index == 0, degrees, openReelTape.normalizedRadius(if (index == 0) radii.supply else radii.takeUp),
+                    if (plain) 0f else blurs[index].sample(degrees, System.nanoTime()), cover?.value, plain)
+            } else Box(Modifier.fillMaxSize().graphicsLayer {
                 val phase = rotation()
                 rotationZ = if (index == 0) -phase.supply.toFloat() else -phase.takeUp.toFloat()
             }) {

@@ -90,12 +90,8 @@ internal object SignatureAssets {
     suspend fun plate(finish: SignatureFinish, artwork: Any?, level: Float): Image {
         val key = keyOf(finish, artwork, level)
         synchronized(plates) { plates[key] }?.let { return it }
-        val cover = artwork?.let { data ->
-            // The player hands over an address or a request it made itself; either way the card wants its own size.
-            val request = ((data as? ImageRequest)?.newBuilder() ?: ImageRequest.Builder(PlatformContext.INSTANCE).data(data)).size(1400).build()
-            (SingletonImageLoader.get(PlatformContext.INSTANCE).execute(request) as? SuccessResult)?.image?.toBitmap()
-        }
-        val printed = withContext(Dispatchers.Default) { print(finish, cover?.let { Image.makeFromBitmap(it) }, level) }
+        val cover = signatureCover(artwork, 1400)
+        val printed = withContext(Dispatchers.Default) { print(finish, cover, level) }
         // A cover that did not arrive is tried again next time, not remembered as missing.
         if (artwork == null || cover != null) synchronized(plates) { plates[key] = printed }
         return printed
@@ -142,6 +138,23 @@ internal object SignatureAssets {
         }
         canvas.restore()
     }
+}
+
+/** The picture behind [artwork], at most [size] pixels wide; null when there is none or it did not arrive. */
+private suspend fun signatureCover(artwork: Any?, size: Int): Image? {
+    // The player hands over an address or a request it made itself; either way the machine wants its own size.
+    val request = ((artwork as? ImageRequest)?.newBuilder() ?: ImageRequest.Builder(PlatformContext.INSTANCE).data(artwork ?: return null)).size(size).build()
+    val bitmap = (SingletonImageLoader.get(PlatformContext.INSTANCE).execute(request) as? SuccessResult)?.image?.toBitmap() ?: return null
+    return withContext(Dispatchers.Default) { Image.makeFromBitmap(bitmap) }
+}
+
+/** The cover for a label that turns: small, and gone with the machine that shows it. */
+@Composable
+internal fun rememberSignatureCover(artwork: Any?): State<Image?> {
+    val cover = remember { mutableStateOf<Image?>(null) }
+    LaunchedEffect(artwork) { cover.value = signatureCover(artwork, 420) }
+    DisposableEffect(Unit) { onDispose { cover.value = null } }
+    return cover
 }
 
 /** The finish being tried in the Player style dialog; everywhere else the saved one applies. */

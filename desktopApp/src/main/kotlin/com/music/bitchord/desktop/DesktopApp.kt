@@ -4370,11 +4370,9 @@ fun BitChordDesktopApp() {
                             }
                             ?: current
                         // Hardware Mode: the machine is the player, on the same engine and queue.
-                        val hardware = DesktopHardwareMode.machineFor(
-                            DesktopNowPlayingStyle.style.collectAsState().value,
-                            DesktopHardwareMode.boombox.collectAsState().value,
-                        )
-                            ?.takeIf { DesktopHardwareMode.mode.collectAsState().value == DisplayMode.HARDWARE }
+                        val playerStyle = DesktopNowPlayingStyle.style.collectAsState().value
+                        val hardware = DesktopHardwareMode.machineFor(playerStyle, DesktopHardwareMode.boombox.collectAsState().value)
+                            ?.takeIf { DesktopHardwareMode.modes.collectAsState().value[playerStyle] == DisplayMode.HARDWARE }
                         if (hardware != null) {
                             DesktopHardwarePlayer(
                                 HardwarePlayerArgs(
@@ -4415,7 +4413,7 @@ fun BitChordDesktopApp() {
                         // The style's own record, rim and bar size; see [DesktopPlayerStyle].
                         CompositionLocalProvider(
                             com.music.bitchord.ui.player.LocalPlayerLookOverride provides
-                                DesktopNowPlayingStyle.style.collectAsState().value.lookFor(playerPosition),
+                                playerStyle.lookFor(playerPosition, edge = DesktopNowPlayingStyle.posterEdge.collectAsState().value),
                         ) {
                         NowPlayingScreen(
                             song = playerSong,

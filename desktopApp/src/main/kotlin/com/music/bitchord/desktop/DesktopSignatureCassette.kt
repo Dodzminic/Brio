@@ -312,7 +312,6 @@ private const val PLATE_SIZE = 612
 private const val TEETH_SIZE = 172
 private const val PLATE_STEP = 120.0 / SIGNATURE_PLATES
 private const val TEETH_STEP = 60.0 / SIGNATURE_TEETH
-private val shade = ColorFilter.makeBlend(0xFF000000.toInt(), BlendMode.SRC_IN)
 
 /** The wound tape: its edge through the depth of the shell, then its lit face as far out as the tape now reaches. */
 private fun SkiaCanvas.pack(face: Image, left: Boolean, radius: Float, plain: Boolean, onFace: () -> Unit) {

@@ -15,33 +15,59 @@ import kotlinx.coroutines.withTimeout
 import org.jetbrains.skia.Image
 
 class DesktopSignatureDeckTest {
-    private val g = SignatureDeckGeometry
+    private val g = SignatureDeck
+    private val machines = HardwareDevice.entries.map { it.signature }
+    private fun Rect.holds(b: Rect) = left <= b.left && top <= b.top && right >= b.right && bottom >= b.bottom
+    private val SignatureMachine.keys get() = functions + listOfNotNull(eject, shuffle, repeat, previous, play, next, mute, standard, cue)
+
+    /** Where a part of [machine] is drawn, in centimetres. */
+    private fun shown(machine: SignatureMachine, part: String) = signatureIndex(machine.folder).getValue(part).let { Rect(it.left / machine.scale, it.top / machine.scale, it.right / machine.scale, it.bottom / machine.scale) }
 
     @Test
     fun `controls keep clear of each other and inside the picture`() {
-        val parts = listOf(g.eject, g.shuffle, g.repeat, g.previous, g.play, g.next, g.mute, g.standard, g.display, g.well, g.dial, g.meter(true), g.meter(false)) + g.functions
-        for ((i, a) in parts.withIndex()) {
-            assertTrue(a.left > 0 && a.top > 0 && a.right < g.VIEW_WIDTH && a.bottom < g.VIEW_HEIGHT, "$a")
-            for (b in parts.drop(i + 1)) assertTrue(!a.overlaps(b), "$a over $b")
+        for (m in machines) {
+            val parts = m.keys + listOf(m.display, m.bay, m.dial, m.meter(true), m.meter(false))
+            for ((i, a) in parts.withIndex()) {
+                assertTrue(a.left > 0 && a.top > 0 && a.right < m.viewWidth && a.bottom < m.viewHeight, "${m.folder} $a")
+                for (b in parts.drop(i + 1)) assertTrue(!a.overlaps(b), "${m.folder} $a over $b")
+            }
+            // The pushed-in picture and the cover's hold every place they are drawn at.
+            val pressed = shown(m, "pressed")
+            for (key in m.keys) assertTrue(pressed.holds(key), "${m.folder} $key in $pressed")
+            assertTrue(shown(m, "knob_0").holds(Rect(m.dial.center, m.knobRadius)), "${m.folder} knob")
+            for (i in listOf(0, 3, 7)) for (p in m.glass(i / 7f)) assertTrue(shown(m, "${m.cover}_$i").inflate(0.1f).contains(p), "${m.folder} $i $p in ${shown(m, "${m.cover}_$i")}")
         }
-        // The pushed-in picture and the door's hold every place they are drawn at.
-        fun Rect.holds(b: Rect) = left <= b.left && top <= b.top && right >= b.right && bottom >= b.bottom
-        for (key in g.functions + listOf(g.eject, g.shuffle, g.repeat, g.previous, g.play, g.next, g.mute, g.standard)) assertTrue(g.keys.area.holds(key.inflate(0.1f)), "$key")
-        for (open in listOf(0f, 0.5f, 1f)) for (p in g.glass(open)) assertTrue(g.door.area.contains(p), "$open $p")
     }
 
     @Test
     fun `needles stand on the printed mark of the level that was measured`() {
-        fun bearing(travel: Float) = g.needle(true, travel).let { (foot, tip) -> Math.toDegrees(atan2(foot.y - tip.y, tip.x - foot.x).toDouble()) }
-        assertEquals(132.0, bearing(VuBallistics.travel(-20.0)), 0.1)
-        assertEquals(48.0, bearing(VuBallistics.travel(3.0)), 0.1)
-        // deck_layers.py prints 0 VU at this angle: the scale is linear in volts.
-        val zero = 132 - 84 * (1 - 0.1) / (Math.pow(10.0, 3 / 20.0) - 0.1)
-        assertEquals(zero, bearing(VuBallistics.travel(0.0)), 0.1)
-        // Both meters are the same meter.
-        val apart = g.needle(false, 0.4f).first - g.needle(true, 0.4f).first
-        assertEquals(apart.x, (g.needle(false, 0.9f).second - g.needle(true, 0.9f).second).x, 1e-3f)
-        assertEquals(0f, apart.y, 1e-3f)
+        for (m in machines) {
+            fun bearing(travel: Float) = m.needle(true, travel).let { (foot, tip) -> Math.toDegrees(atan2(foot.y - tip.y, tip.x - foot.x).toDouble()) }
+            assertEquals(132.0, bearing(VuBallistics.travel(-20.0)), 0.1)
+            assertEquals(48.0, bearing(VuBallistics.travel(3.0)), 0.1)
+            // The scripts print 0 VU at this angle: the scale is linear in volts.
+            val zero = 132 - 84 * (1 - 0.1) / (Math.pow(10.0, 3 / 20.0) - 0.1)
+            assertEquals(zero, bearing(VuBallistics.travel(0.0)), 0.1)
+            // Both meters are the same meter.
+            val apart = m.needle(false, 0.4f).first - m.needle(true, 0.4f).first
+            assertEquals(apart.x, (m.needle(false, 0.9f).second - m.needle(true, 0.9f).second).x, 1e-3f)
+            assertEquals(0f, apart.y, 1e-3f)
+        }
+    }
+
+    @Test
+    fun `the stylus reaches every groove and the arm its rest`() {
+        val t = SignatureTurntable
+        val at = t.geometry(1000f)
+        val record = com.music.bitchord.ui.player.turntablePlaces(at)
+        for (i in 0..10) assertEquals(at.outer + (at.inner - at.outer) * i / 10f, (record.tip(i / 10f) - at.center).getDistance(), 0.5f)
+        // On its rest the tube points straight to the front, which is the first picture as it was rendered.
+        val (index, part, turn) = t.armStep(record.swing(at.rest))
+        assertEquals(0, index)
+        assertEquals(0f, part, 0.02f)
+        assertEquals(0f, turn, 0.1f)
+        // The last groove is still within the pictures.
+        assertTrue(t.armStep(record.swing(1f)).let { it.first < t.ARM_STEPS - 1 && it.third < 5.01f })
     }
 
     @Test
@@ -69,10 +95,19 @@ class DesktopSignatureDeckTest {
             val first = size("platinum/$name")
             for (finish in SignatureFinish.entries) assertEquals(first, size("${finish.folder}/$name"), "$finish $name")
         }
-        assertEquals(g.whole.w to g.whole.h, size("deck/body"))
-        assertEquals(g.keys.w to g.keys.h, size("deck/pressed"))
-        repeat(g.DOOR_STEPS) { assertEquals(g.door.w to g.door.h, size("deck/door_$it")) }
-        repeat(g.KNOB_STEPS) { assertEquals(g.knob.w to g.knob.h, size("deck/knob_$it")) }
+        for (folder in machines.map { it.folder } + listOf("reels", "record")) for ((name, box) in signatureIndex(folder)) {
+            // Parts seen through others are packed at half their size.
+            val (w, h) = size("$folder/$name")
+            val part = if (name.startsWith("rear_") || name.startsWith("cover_")) 2 else 1
+            assertTrue(kotlin.math.abs(box.width / part - w) <= 1 && kotlin.math.abs(box.height / part - h) <= 1, "$folder/$name $box $w $h")
+        }
+        for (m in machines) {
+            val names = signatureIndex(m.folder).keys
+            for (part in listOf("body", "pressed")) for (finish in MachineFinish.entries) assertTrue((if (finish == MachineFinish.GRAPHITE) part else part + "_" + finish.name.lowercase()) in names, "${m.folder} $part $finish")
+            repeat(SignatureMachine.KNOB_STEPS) { assertTrue("knob_$it" in names) }
+            m.cover?.let { cover -> repeat(SignatureMachine.COVER_STEPS) { assertTrue("${cover}_$it" in names) } }
+        }
+        repeat(SignatureTurntable.ARM_STEPS) { assertTrue("arm_$it" in signatureIndex("turntable")) }
     }
 
     private class Pictures(override val level: Float) : SignaturePictures
@@ -106,6 +141,6 @@ class DesktopSignatureDeckTest {
             assertTrue(DesktopCassetteExchange.outgoing(i / 100f, 1).y <= 0f)
             assertTrue(DesktopCassetteExchange.incoming(i / 100f, -1).y <= 0f)
         }
-        assertEquals(Offset(g.VIEW_WIDTH / 2, g.VIEW_HEIGHT / 2 + 0.6f), g.place(0f, 0f, 0f))
+        assertEquals(Offset(g.viewWidth / 2, g.viewHeight / 2 + 0.6f), g.place(0f, 0f, 0f))
     }
 }

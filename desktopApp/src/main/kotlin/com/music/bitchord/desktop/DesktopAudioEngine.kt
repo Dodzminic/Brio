@@ -1397,6 +1397,7 @@ class DesktopPlaybackEngine internal constructor(
         if (sink.format.dop) return
         DesktopSpectrum.feed(samples, count, sink.format.channels, sink.format.sampleRate)
         DesktopVuMeter.feed(samples, count, sink.format.channels)
+        DesktopBassMeter.feed(samples, count, sink.format.channels, sink.format.sampleRate)
         DesktopSoundMonitor.feed(samples, count, sink.format.channels, sink.format.sampleRate)
     }
 

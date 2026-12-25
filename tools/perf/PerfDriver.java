@@ -68,7 +68,13 @@ public class PerfDriver {
                 while (System.nanoTime() < end) { long t = System.nanoTime(); SwingUtilities.invokeAndWait(() -> { }); double ms = (System.nanoTime() - t) / 1e6; sum += ms; n++; if (ms > 33) slow++; if (ms > 100) bad++; worst[0] = Math.max(worst[0], (long) ms); Thread.sleep(4); }
                 return String.format("samples %d mean %.2f ms over33 %d over100 %d worst %d ms", n, sum / n, slow, bad, worst[0]); }
             case "quit": Runtime.getRuntime().halt(0);
-            case "style": { Class<?> e = Class.forName("com.music.bitchord.desktop.DesktopPlayerStyle"); Object v = e.getMethod("valueOf", String.class).invoke(null, arg); Class<?> k = Class.forName("com.music.bitchord.desktop.DesktopNowPlayingStyle"); Object o = k.getField("INSTANCE").get(null); onEdt(() -> { for (var m : k.getMethods()) if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == e) { m.invoke(o, v); break; } return null; }); return "ok"; }
+            case "style": { // One of the player styles, the poster's edge left as it is.
+                Class<?> e = Class.forName("com.music.bitchord.desktop.DesktopPlayerStyle"), k = Class.forName("com.music.bitchord.desktop.DesktopNowPlayingStyle"), d = Class.forName("com.music.bitchord.desktop.PosterEdge");
+                Object v = e.getMethod("valueOf", String.class).invoke(null, arg), o = k.getField("INSTANCE").get(null), edge = Class.forName("kotlinx.coroutines.flow.StateFlow").getMethod("getValue").invoke(k.getMethod("getPosterEdge").invoke(o));
+                onEdt(() -> { k.getMethod("set", e, d).invoke(o, v, edge); return null; }); return "ok"; }
+            case "picker": { // The Player style dialog.
+                Class<?> k = Class.forName("com.music.bitchord.desktop.DesktopNowPlayingStyle"); Object f = k.getMethod("getPickerOpen").invoke(k.getField("INSTANCE").get(null));
+                onEdt(() -> { Class.forName("kotlinx.coroutines.flow.MutableStateFlow").getMethod("setValue", Object.class).invoke(f, true); return null; }); return "ok"; }
             case "look": { // Changes the appearance at once, as Settings does.
                 Class<?> e = Class.forName("com.music.bitchord.desktop.DesktopLook"), k = Class.forName("com.music.bitchord.desktop.DesktopAppearanceSettings"); Object v = e.getMethod("valueOf", String.class).invoke(null, arg);
                 onEdt(() -> { k.getMethod("setLook", e).invoke(k.getField("INSTANCE").get(null), v); return null; }); return "ok"; }

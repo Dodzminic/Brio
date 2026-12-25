@@ -78,8 +78,12 @@ internal object DesktopPlayerHost : PlayerHost {
 
     override fun setMusicVideoQuality(height: Int?) = DesktopMusicVideo.setQuality(height)
 
+    // The player and the style dialog's preview may both be listening.
+    private var visualizers = 0
+
     override fun setVisualizerActive(active: Boolean) {
-        DesktopSpectrum.active = active
+        visualizers = (visualizers + if (active) 1 else -1).coerceAtLeast(0)
+        DesktopSpectrum.active = visualizers > 0
     }
 
     override fun readVisualizerSpectrum(out: FloatArray): Boolean = DesktopSpectrum.read(out)

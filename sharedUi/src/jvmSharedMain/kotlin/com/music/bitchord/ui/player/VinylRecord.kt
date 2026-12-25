@@ -98,6 +98,36 @@ private val lastRecordPhases = object : LinkedHashMap<String, Float>(8, 0.75f, t
 private const val RECORD_WIDTH_FRACTION = 0.703f
 private const val RECORD_HEIGHT_FRACTION = 0.446f
 
+/** Where a machine drawn elsewhere has its record and arm, in pixels of the space it is given. */
+class TurntableGeometry(
+    val center: Offset,
+    val radius: Float,
+    val pivot: Offset,
+    /** From the pivot to the stylus, and the first and last groove it plays. */
+    val reach: Float,
+    val outer: Float,
+    val inner: Float,
+    /** How far before the first groove, as a part of the song, the arm may swing. */
+    val rest: Float = -0.10f,
+)
+
+/** The arm's movement over a machine's record: where its stylus stands, and which way it points in degrees clockwise from the right. */
+class TurntablePlaces internal constructor(private val record: RecordGeometry) {
+    fun tip(progress: Float): Offset = record.tip(progress)
+    fun swing(progress: Float): Float = degrees(record.angle(progress))
+}
+
+fun turntablePlaces(machine: TurntableGeometry) = TurntablePlaces(RecordGeometry(Size(1f, 1f), machine = machine))
+
+/** Looks for the turntable that this module does not know: each part left out keeps the drawing here. */
+class TurntableArt(
+    val geometry: ((Size) -> TurntableGeometry)?,
+    /** Draws the arm pointing at [swing] degrees, clockwise from the right, and [raised] 0..1 off the record. */
+    val arm: (DrawScope.(swing: Float, raised: Float) -> Unit)?,
+    /** The record with [artwork] on its label, turned by degrees clockwise and held some way 0..1 above the platter. */
+    val record: (@Composable (artwork: Any?, geometry: (Size) -> TurntableGeometry, turned: () -> Float, held: () -> Float, modifier: Modifier) -> Unit)?,
+)
+
 internal class RecordGeometry(
     size: Size,
     mountTopInset: Int = 0,
@@ -105,9 +135,11 @@ internal class RecordGeometry(
     landscape: Boolean = false,
     /** Keeps all of a portrait disc and its arm on screen, for previews. */
     wholeDisc: Boolean = false,
+    /** A machine with places of its own. */
+    machine: TurntableGeometry? = null,
 ) {
     private val beside = (landscape && wholeDisc) || (!landscape && wholeDisc)
-    val radius = if (landscape) {
+    val radius = if (machine != null) machine.radius else if (landscape) {
         if (wholeDisc) minOf(size.height * 0.48f, size.width * 0.405f)
         else minOf(size.height * 0.56f, size.width * 0.62f)
     } else {
@@ -116,14 +148,18 @@ internal class RecordGeometry(
         if (maxDiscBottom != null && maxDiscBottom > 0f) minOf(base, maxDiscBottom / 2f) else base
     }
     val unit = radius / RECORD_WIDTH_FRACTION
-    val reach = (radius * if (landscape || wholeDisc) 1.24f else 1.39f).coerceAtLeast(1f)
-    val outer = radius * 0.952f
-    val inner = radius * 0.565f
+    val reach = machine?.reach ?: (radius * if (landscape || wholeDisc) 1.24f else 1.39f).coerceAtLeast(1f)
+    val outer = machine?.outer ?: (radius * 0.952f)
+    val inner = machine?.inner ?: (radius * 0.565f)
+    private val rest = machine?.rest ?: -0.10f
     val center: Offset
     val pivot: Offset
 
     init {
-        if (beside) {
+        if (machine != null) {
+            center = machine.center
+            pivot = machine.pivot
+        } else if (beside) {
             center = Offset(radius + size.width * 0.025f, if (landscape) size.height * 0.50f else radius)
             pivot = Offset(
                 (center.x + radius * 1.11f).coerceAtMost(size.width - unit * 0.09f),
@@ -157,7 +193,7 @@ internal class RecordGeometry(
     private val towardCenter = atan2(center.y - pivot.y, center.x - pivot.x)
 
     fun angle(progress: Float): Float {
-        val groove = outer + (inner - outer) * progress.coerceIn(-0.10f, 1f)
+        val groove = outer + (inner - outer) * progress.coerceIn(rest, 1f)
         val cosine = (reach * reach + distance * distance - groove * groove) /
             (2f * reach * distance).coerceAtLeast(1f)
         return towardCenter - acos(cosine.coerceIn(-1f, 1f))
@@ -317,8 +353,11 @@ internal fun VinylDisc(
     landscape: Boolean = false,
     dropElevation: () -> Float = { 0f },
     wholeDisc: Boolean = false,
+    art: TurntableArt? = null,
 ) {
     var rotation by remember(trackKey) { mutableFloatStateOf(lastRecordPhases[trackKey] ?: 0f) }
+    // A platter of metal takes its time.
+    val heavy = if (art != null) 4 else 1
     val foreground = com.music.bitchord.ui.rememberIsForeground()
     val coverAngle: () -> Float = remember(trackKey) { { rotation } }
     val spinRate = remember(trackKey) { Animatable(if (spin) VINYL_SPIN_DEG_PER_SEC else 0f) }
@@ -327,9 +366,9 @@ internal fun VinylDisc(
     }
     LaunchedEffect(spin, coastOnPause, foreground, trackKey) {
         when {
-            spin && foreground -> spinRate.animateTo(VINYL_SPIN_DEG_PER_SEC, tween(260, easing = FastOutSlowInEasing))
+            spin && foreground -> spinRate.animateTo(VINYL_SPIN_DEG_PER_SEC, tween(260 * heavy, easing = FastOutSlowInEasing))
             spin -> spinRate.snapTo(VINYL_SPIN_DEG_PER_SEC)
-            foreground && coastOnPause -> spinRate.animateTo(0f, tween(230))
+            foreground && coastOnPause -> spinRate.animateTo(0f, tween(230 * heavy))
             else -> spinRate.snapTo(0f)
         }
     }
@@ -345,6 +384,10 @@ internal fun VinylDisc(
                 rotation = (rotation + spinRate.value * seconds) % 360f
             }
         }
+    }
+    art?.record?.let { record ->
+        record(artwork, { art.geometry?.invoke(it) ?: RecordGeometry(it, wholeDisc = true).run { TurntableGeometry(center, radius, pivot, reach, outer, inner) } }, { rotation }, dropElevation, modifier)
+        return
     }
     val picture = style.finish == VinylFinish.PICTURE_DISC
     val staticPlatter = style.finish.isRadiallySymmetric()
@@ -389,7 +432,7 @@ internal fun VinylDisc(
 
     BoxWithConstraints(modifier) {
         val geometry = with(density) {
-            RecordGeometry(Size(maxWidth.toPx(), maxHeight.toPx()), mountTopInset, maxDiscBottom, landscape, wholeDisc)
+            RecordGeometry(Size(maxWidth.toPx(), maxHeight.toPx()), mountTopInset, maxDiscBottom, landscape, wholeDisc, art?.geometry?.invoke(Size(maxWidth.toPx(), maxHeight.toPx())))
         }
         val radius = with(density) { geometry.radius.toDp() }
         val left = with(density) { (geometry.center.x - geometry.radius).toDp() }
@@ -400,7 +443,7 @@ internal fun VinylDisc(
         // Soft drop shadow behind the disc: dynamically softens, widens, and offsets while the
         // vinyl is dropping down onto the platter, then tightens right underneath as it lands.
         Box(Modifier.fillMaxSize().drawWithCache {
-            val g = RecordGeometry(size, mountTopInset, maxDiscBottom, landscape, wholeDisc)
+            val g = RecordGeometry(size, mountTopInset, maxDiscBottom, landscape, wholeDisc, art?.geometry?.invoke(size))
             val baseShadowAt = g.center + Offset(g.radius * 0.024f, g.radius * 0.057f)
             val baseOuter = (g.radius * 1.16f).coerceAtLeast(1f)
             val restShadow = Brush.radialGradient(
@@ -543,7 +586,7 @@ internal fun VinylDisc(
         // Lightweight dynamic needle-tip highlight arc (decoupled from the static groove layer so
         // 500ms progress ticks never invalidate or redraw the vinyl grooves).
         Box(Modifier.fillMaxSize().drawWithCache {
-            val g = RecordGeometry(size, mountTopInset, maxDiscBottom, landscape, wholeDisc)
+            val g = RecordGeometry(size, mountTopInset, maxDiscBottom, landscape, wholeDisc, art?.geometry?.invoke(size))
             val c = g.center
             val idleLight = Brush.sweepGradient(
                 0f to Color.Transparent, 0.034f to Color.White.copy(alpha = 0.16f),
@@ -970,6 +1013,9 @@ internal fun VinylFinishSwatch(
     }
 }
 
+/** Off the record and its platter, on the way to the arm's rest. */
+private const val ARM_CLEAR = -0.95f
+
 private class TonearmPose(var progress: Float, var lift: Float = 0f)
 
 @Composable
@@ -992,6 +1038,7 @@ internal fun VinylTonearm(
     recordLanded: Boolean = true,
     onNeedleSeated: (Boolean) -> Unit = {},
     wholeDisc: Boolean = false,
+    art: TurntableArt? = null,
 ) {
     val measurer = rememberTextMeasurer()
     val timeStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
@@ -1023,7 +1070,9 @@ internal fun VinylTonearm(
     val duration by rememberUpdatedState(durationMs)
     val reportSeated by rememberUpdatedState(onNeedleSeated)
     var traveling by remember { mutableStateOf(!recordLanded && !reduced) }
-    val restEdge = -0.08f
+    val restEdge = if (art?.arm != null) ARM_CLEAR else -0.08f
+    // It has further to go than the drawn one, which only clears the edge.
+    val tempo = if (art?.arm != null) 4 else 1
     LaunchedEffect(recordLanded, seeking, reduced) {
         if (reduced || seeking) {
             traveling = false
@@ -1037,19 +1086,19 @@ internal fun VinylTonearm(
                 trip.snapTo(0f)
                 traveling = true
                 // Lift needle and clear to outer resting edge immediately.
-                trip.animateTo(0.2f, tween(80, easing = LinearEasing))
+                trip.animateTo(0.2f, tween(80 * tempo, easing = LinearEasing))
             } else {
                 traveling = true
             }
         } else if (traveling || trip.value < 1f) {
             // Record just landed on the platter: finish clearing if mid-lift, then glide to groove & lower needle.
             if (trip.value < 0.2f) {
-                val remMs = (((0.2f - trip.value) / 0.2f) * 70f).roundToInt().coerceAtLeast(16)
+                val remMs = (((0.2f - trip.value) / 0.2f) * 70f * tempo).roundToInt().coerceAtLeast(16)
                 trip.animateTo(0.2f, tween(remMs, easing = LinearEasing))
             }
             withTimeoutOrNull(250) { snapshotFlow { duration }.first { it > 0L } }
-            trip.animateTo(0.8f, tween(180, easing = FastOutSlowInEasing))
-            trip.animateTo(1f, tween(85, easing = LinearEasing))
+            trip.animateTo(0.8f, tween(180 * tempo, easing = FastOutSlowInEasing))
+            trip.animateTo(1f, tween(85 * tempo, easing = LinearEasing))
             traveling = false
             reportSeated(true)
         } else {
@@ -1080,7 +1129,7 @@ internal fun VinylTonearm(
     val gesture = Modifier.seekArtwork(
         armPosition, onScrub, onFinish, onCancel, claimDown = true,
         accepts = { bounds, down, tolerance, fraction ->
-            val g = RecordGeometry(bounds, mountTopInset, maxDiscBottom, landscape, wholeDisc)
+            val g = RecordGeometry(bounds, mountTopInset, maxDiscBottom, landscape, wholeDisc, art?.geometry?.invoke(bounds))
             val tip = g.tip(fraction)
             val armDir = tip - g.pivot
             // Restrict seek touch hitbox strictly to the headshell + stylus tip
@@ -1096,7 +1145,7 @@ internal fun VinylTonearm(
         },
         along = { _, _, _ -> true },
         fraction = { bounds, down, current, initial ->
-            val g = RecordGeometry(bounds, mountTopInset, maxDiscBottom, landscape, wholeDisc)
+            val g = RecordGeometry(bounds, mountTopInset, maxDiscBottom, landscape, wholeDisc, art?.geometry?.invoke(bounds))
             val before = down - g.pivot
             val after = current - g.pivot
             val change = atan2(after.y, after.x) - atan2(before.y, before.x)
@@ -1107,8 +1156,8 @@ internal fun VinylTonearm(
     Box(modifier) {
         // Static plinth mount, cue lever, and gimbal base: cached brushes with zero offscreen GPU texture,
         // smooth machined shading with zero harsh stroke outlines.
-        Box(Modifier.fillMaxSize().drawWithCache {
-            val g = RecordGeometry(size, mountTopInset, maxDiscBottom, landscape, wholeDisc)
+        if (art?.arm == null) Box(Modifier.fillMaxSize().drawWithCache {
+            val g = RecordGeometry(size, mountTopInset, maxDiscBottom, landscape, wholeDisc, art?.geometry?.invoke(size))
             val u = g.unit
             val mountSize = Size(u * 0.148f, u * 0.248f)
             val mount = g.pivot - Offset(mountSize.width * 0.5f, mountSize.height * 0.34f)
@@ -1154,7 +1203,7 @@ internal fun VinylTonearm(
             }
         })
         Canvas(Modifier.fillMaxSize().then(gesture).artworkSeekControls(shown, durationMs, onScrub, onFinish)) {
-            val g = RecordGeometry(size, mountTopInset, maxDiscBottom, landscape, wholeDisc)
+            val g = RecordGeometry(size, mountTopInset, maxDiscBottom, landscape, wholeDisc, art?.geometry?.invoke(size))
             if (g.radius <= 1f) return@Canvas
             val u = g.unit
             val phase = trip.value
@@ -1175,14 +1224,14 @@ internal fun VinylTonearm(
             // Soft, zero-blur layered shadow (no half-screen GPU BlurEffect buffer).
             val shadowPasses = if (blurReduced) 1 else 3
             val passAlpha = ((dim - raised * 0.06f).coerceIn(0.10f, 0.30f)) / shadowPasses
-            for (i in 0 until shadowPasses) {
+            if (art?.arm != null) art.arm.invoke(this, swing, raised) else for (i in 0 until shadowPasses) {
                 val spread = u * i * (0.0035f + 0.002f * raised)
                 val p = g.pivot + Offset(shift + spread, shift * 1.45f + spread * 0.85f)
                 rotate(swing, p) {
                     drawArm(p, g.reach, u, Color.Black.copy(alpha = passAlpha))
                 }
             }
-            rotate(swing, g.pivot) {
+            if (art?.arm == null) rotate(swing, g.pivot) {
                 val liftScale = 1f + raised * 0.022f
                 scale(liftScale, liftScale, g.pivot) { drawArm(g.pivot, g.reach, u, null) }
             }

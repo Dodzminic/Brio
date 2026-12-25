@@ -465,11 +465,14 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
     val foreground = com.music.bitchord.ui.rememberIsForeground()
     val savedPosterVisualizer by PlayerSettings.posterVisualizer.collectAsStateWithLifecycle()
     val posterVisualizerEnabled = look?.posterVisualizer ?: savedPosterVisualizer
-    val visualizerActive = foreground && !vinyl && !preview && posterVisualizerEnabled && pane == PlayerPane.Main && video == null
+    val rimPreview = preview && look?.visualizerPreview == true
+    val rimListens = isPlaying || rimPreview
+    val rimStill = reduceAnimation && !rimPreview
+    val visualizerActive = foreground && !vinyl && (!preview || rimPreview) && posterVisualizerEnabled && pane == PlayerPane.Main && video == null
     val visualizerLevels = remember { FloatArray(24) }
     val visualizerRaw = remember { FloatArray(24) }
     val visualizerTick = remember { mutableLongStateOf(0L) }
-    val captureVisualizer = visualizerActive && isPlaying && !reduceAnimation
+    val captureVisualizer = visualizerActive && rimListens && !rimStill
     if (captureVisualizer) {
         DisposableEffect(Unit) {
             PlayerPlatform.host.setVisualizerActive(true)
@@ -477,8 +480,9 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
         }
     }
     val pace = LocalMotionPace.current.machineNanos
-    LaunchedEffect(visualizerActive, isPlaying, reduceAnimation, pace) {
-        if (!visualizerActive || reduceAnimation) {
+    val rimPace = look?.visualizerPace ?: 1f
+    LaunchedEffect(visualizerActive, rimListens, rimStill, rimPace, pace) {
+        if (!visualizerActive || rimStill) {
             visualizerLevels.fill(0f)
             visualizerTick.longValue++
             return@LaunchedEffect
@@ -489,10 +493,10 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
             if (lastNs != 0L && now - lastNs < minStepNs) return true
             val dt = if (lastNs == 0L) 0.016f else ((now - lastNs) / 1e9f).coerceIn(0.001f, 0.08f)
             lastNs = now
-            val heard = isPlaying && PlayerPlatform.host.readVisualizerSpectrum(visualizerRaw)
+            val heard = rimListens && PlayerPlatform.host.readVisualizerSpectrum(visualizerRaw)
             var maxLevel = 0f
-            val attack = 1f - kotlin.math.exp(-dt * 28f)
-            val decay = 1f - kotlin.math.exp(-dt * 11f)
+            val attack = 1f - kotlin.math.exp(-dt * 28f * rimPace)
+            val decay = 1f - kotlin.math.exp(-dt * 11f * rimPace)
             for (i in visualizerLevels.indices) {
                 val target = if (heard) visualizerRaw[i] else 0f
                 val cur = visualizerLevels[i]
@@ -501,7 +505,7 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                 if (visualizerLevels[i] > maxLevel) maxLevel = visualizerLevels[i]
             }
             visualizerTick.longValue = now
-            return isPlaying || maxLevel > 0f
+            return rimListens || maxLevel > 0f
         }
         while (pacedFrame(pace, ::step)) Unit
     }

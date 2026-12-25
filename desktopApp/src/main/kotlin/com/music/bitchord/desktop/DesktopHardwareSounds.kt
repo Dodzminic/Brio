@@ -34,13 +34,13 @@ internal object DesktopHardwareSounds {
     // The level the cached clips were made at; a new volume remakes them.
     @Volatile private var clipLevel = -1
 
-    fun play(sound: HardwareSound) {
-        if (!DesktopHardwareMode.soundEffects.value) return
+    fun play(sound: HardwareSound, machine: MachineSettings) {
+        if (!machine.sounds) return
         // Exclusive output belongs to the music alone.
         if (DesktopAudioDevices.wantsExclusive || DesktopPureMode.active.value) return
         scope.launch {
             runCatching {
-                val level = DesktopHardwareMode.soundLevel.value
+                val level = machine.soundLevel
                 if (level != clipLevel) {
                     clipLevel = level
                     clips.values.forEach { runCatching { it.close() } }

@@ -235,6 +235,9 @@ class DesktopPersistence(
     fun string(key: String, default: String = ""): String =
         DesktopPreferenceChunks.read(preferences, key) ?: default
 
+    /** Null when nothing was ever saved, so an older key can stand in. */
+    fun saved(key: String): String? = DesktopPreferenceChunks.read(preferences, key)
+
     fun saveString(key: String, value: String) {
         DesktopPreferenceChunks.write(preferences, key, value)
     }
