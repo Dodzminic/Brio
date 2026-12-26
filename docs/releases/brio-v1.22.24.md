@@ -1,7 +1,5 @@
 # Brio v1.22.24
 
-> Final text for the private release candidate. Not published. Remove this line before publishing.
-
 A whole new look, five workspaces in one app, music machines that really play, folders for your downloads, and much deeper control of your sound.
 
 ## Please read before you update
@@ -75,7 +73,18 @@ A whole new look, five workspaces in one app, music machines that really play, f
 
 - **DSD over PCM (DoP)** is off by default and **not yet verified with a real DAC**. Only turn it on if your DAC's manual says it supports DoP, and turn your volume down first: a device that does not read it plays loud hiss.
   - *Where to find it:* **Settings → Audio → Advanced audio settings → DSD output**
+- **Your own music server** (Navidrome and others that speak OpenSubsonic) is new, and has so far only been tried with test servers, not a real one.
+- **Custom add-ons** depend on whoever runs them. A server can refuse Brio or go offline; Brio then says so and plays from your other sources.
+
+## Not tested yet
+
+This version was tested on one Windows 11 PC. These have not been verified yet, so please report what you find:
+
+- USB DACs: bit-perfect output, WASAPI Exclusive above 48 kHz, and DSD
+- Bluetooth headphones and speakers
+- Windows 10, and PCs with 4 or 8 GB of memory
+- Brio together with Equalizer APO or Peace
 
 ## Install
 
-Download and run **Brio-1.22.24-windows-x64-setup.exe** to update your existing installation. Your playlists, downloads and settings are kept.
+Download and run **Brio-1.22.24-windows-x64-setup.exe** to update your existing installation. Your playlists, downloads and settings are kept. To check your download, compare it with **Brio-1.22.24-SHA256.txt**.

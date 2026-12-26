@@ -1,7 +1,7 @@
 # Brio desktop: release readiness, 26 December 2026
 
-**In short: the private release candidate 1.22.24 is built and checked. No known crash or blocking bug is left in it.** It waits for the owner's
-final listening and usability test (part 12). The older 1.22.23 does **not** have the fixes below, one of which stops a crash.
+**In short: the private release candidate 1.22.24 is built and checked. No known crash or blocking bug is left in it.** The owner did
+the final test (part 12) and approved the public release on 26 Dec 2026. The older 1.22.23 does **not** have the fixes below, one of which stops a crash.
 
 ## 1. Version and commit
 

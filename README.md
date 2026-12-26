@@ -84,7 +84,7 @@ Every APK is built from this repository, where complete **Corresponding Source**
 <a id="brio-for-windows"></a>
 ### Brio for Windows
 
-Download the latest `Brio-x.y.z.exe` from **[Releases](https://github.com/Dodzminic/Brio/releases)** and run it. Windows 10 or 11, 64-bit.
+Download the latest `Brio-x.y.z-windows-x64-setup.exe` from **[Releases](https://github.com/Dodzminic/Brio/releases)** and run it. Windows 10 or 11, 64-bit.
 
 - **"Windows protected your PC"?** The installer isn't code-signed yet. Click **More info → Run anyway**.
 - **Coming from ReChord for PC?** Just install Brio over it, no need to uninstall first. Your settings, sign-in, library and downloads carry over.

@@ -1,6 +1,6 @@
 # Brio roadmap
 
-26 Dec 2026. The Signature Console was the last planned big desktop feature. Public version: 1.22.10. Next: a **release candidate** on `brio-refined`, **1.22.24**, with a private installer. Not merged, not published. What was checked and what was not: [brio-release-readiness-report.md](brio-release-readiness-report.md).
+26 Dec 2026. The Signature Console was the last planned big desktop feature. Public version: **1.22.24**, released on 26 Dec 2026 after the owner's own test. What was checked and what was not: [brio-release-readiness-report.md](brio-release-readiness-report.md).
 
 **Roadmap A (the desktop app): development is finished.** What is left is the owner's final test, the installer and the release.
 
@@ -44,7 +44,7 @@
 
 The owner uses the private installer 1.22.23, which has all of these. The fixes of the final check (26 Dec 2026) came after it, among them one crash: they are in the private installer 1.22.24.
 
-## Before release
+## Before release (all done 26 Dec 2026)
 
 1. Build the installer 1.22.24, on the owner's word. **Done 26 Dec 2026.**
 2. The owner goes through the checklist in the readiness report and approves.

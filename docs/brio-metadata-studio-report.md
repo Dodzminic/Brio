@@ -29,7 +29,7 @@ album or picture inside; the covers lived only in Brio's own cache. WebM files c
 - Windows' own reader shows title, artist and album for all 9 car samples; a separate reader found the cover in the 8 FLACs.
 
 ## Not checked yet
-- The car unit. Samples: `C:\Users\Sarah\Documents\Brio car test` (8 FLAC, 1 Ogg).
+- The car unit. Samples: `%USERPROFILE%\Documents\Brio car test` (8 FLAC, 1 Ogg).
 - A real USB stick, FAT32/exFAT, a full drive. Choosing a picture file with the Windows file window.
 - A real new download in the running app (it uses mobile data). Windows Media Player itself.
 
