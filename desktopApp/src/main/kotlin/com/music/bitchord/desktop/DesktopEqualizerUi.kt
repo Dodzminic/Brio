@@ -124,8 +124,7 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
             Modifier
                 .graphicsLayer { this.alpha = alpha }
                 .then(if (enabled) Modifier else Modifier.pointerInput(Unit) {})
-                .then(desktopPanelBody(cardMax = 520.dp))
-                .brioVerticalScroll(),
+                .then(desktopPanelScroll(cardMax = 520.dp)),
         ) {
             Spacer(Modifier.height(14.dp))
             ModeTabs(mode, DesktopEqualizerSettings::setMode)

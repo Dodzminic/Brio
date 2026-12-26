@@ -67,6 +67,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.desktop.refined.SETTINGS_BAR
+import com.music.bitchord.desktop.refined.reachIntoGutter
+import com.music.bitchord.ui.components.brioVerticalScroll
 
 // The look every modal card in the app shares.
 
@@ -160,10 +163,13 @@ internal fun ColumnScope.desktopPanelBody(
     cardMax: Dp,
     cardMin: Dp = 0.dp,
     fill: Boolean = false,
+    /** How far it reaches into the page's gutter, see [desktopPanelScroll]. */
+    reach: Dp = 0.dp,
 ): Modifier = if (LocalDesktopPanelIsPage.current) {
     // The rows fade out at the foot of the page rather than being sliced off by the actions below.
     Modifier
         .weight(1f, fill = fill)
+        .reachIntoGutter(reach)
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -180,6 +186,12 @@ internal fun ColumnScope.desktopPanelBody(
 } else {
     Modifier.heightIn(min = cardMin, max = cardMax)
 }
+
+/** [desktopPanelBody], scrolling. On a page its scrollbar stands in the gutter, not on the rows. */
+@Composable
+internal fun ColumnScope.desktopPanelScroll(cardMax: Dp, fill: Boolean = false): Modifier =
+    desktopPanelBody(cardMax, fill = fill, reach = SETTINGS_BAR).brioVerticalScroll()
+        .padding(end = if (LocalDesktopPanelIsPage.current) SETTINGS_BAR else 0.dp)
 
 /**
  * A panel's own side inset: [card] on a card, none on a page, where the page's gutter is the inset

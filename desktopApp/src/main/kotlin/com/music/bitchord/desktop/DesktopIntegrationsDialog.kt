@@ -1,7 +1,6 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.desktop.refined.BrioSwitch
-import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +66,7 @@ internal fun DesktopIntegrationsDialog(
 
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 460) {
         Column(
-            desktopPanelBody(cardMax = 620.dp).brioVerticalScroll(),
+            desktopPanelScroll(cardMax = 620.dp),
         ) {
             Text(
                 DesktopStrings["account_integrations", "Account & integrations"],

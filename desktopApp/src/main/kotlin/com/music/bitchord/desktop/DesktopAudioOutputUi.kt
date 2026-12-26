@@ -1,7 +1,6 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.desktop.refined.BrioSwitch
-import com.music.bitchord.ui.components.brioVerticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,7 +43,7 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit, onOpenPipeline: () 
     val devices = remember(changes) { DesktopAudioDevices.available() }
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 440) {
         Column(
-            desktopPanelBody(cardMax = 680.dp).brioVerticalScroll()
+            desktopPanelScroll(cardMax = 680.dp)
                 .padding(horizontal = panelInset(22.dp), vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

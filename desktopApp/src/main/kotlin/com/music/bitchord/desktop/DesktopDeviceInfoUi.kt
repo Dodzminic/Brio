@@ -22,7 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.desktop.refined.DialogAction
-import com.music.bitchord.ui.components.brioVerticalScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -57,7 +56,7 @@ internal fun DesktopDeviceInfoPage(onDismiss: () -> Unit) {
     }
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 560) {
         Column(
-            desktopPanelBody(cardMax = 680.dp).brioVerticalScroll().padding(horizontal = panelInset(22.dp), vertical = 22.dp),
+            desktopPanelScroll(cardMax = 680.dp).padding(horizontal = panelInset(22.dp), vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("Device information", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

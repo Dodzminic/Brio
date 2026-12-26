@@ -45,7 +45,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.ui.components.brioVerticalScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -79,7 +78,7 @@ internal fun DesktopAnalysisPage(
 ) {
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 640) {
         Column(
-            desktopPanelBody(cardMax = 720.dp).brioVerticalScroll().padding(horizontal = panelInset(22.dp), vertical = 22.dp),
+            desktopPanelScroll(cardMax = 720.dp).padding(horizontal = panelInset(22.dp), vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("Audio analysis", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

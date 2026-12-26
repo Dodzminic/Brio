@@ -37,8 +37,7 @@ import com.music.bitchord.desktop.OutputBufferSetting
 import com.music.bitchord.desktop.PureModeSettings
 import com.music.bitchord.desktop.SettingsGroup
 import com.music.bitchord.desktop.SettingsNavigationRow
-import com.music.bitchord.desktop.desktopPanelBody
-import com.music.bitchord.ui.components.brioVerticalScroll
+import com.music.bitchord.desktop.desktopPanelScroll
 
 /** What Brio Reference's pages need from the window. */
 internal class ReferenceArgs(
@@ -80,7 +79,7 @@ internal fun ReferencePage(page: DesktopDestination, args: ReferenceArgs) {
 
 @Composable
 private fun SoundPage(args: ReferenceArgs) = DesktopSettingsPageFrame {
-    Column(desktopPanelBody(cardMax = 0.dp, fill = true).brioVerticalScroll().padding(top = 22.dp, end = 12.dp, bottom = 22.dp)) {
+    Column(desktopPanelScroll(cardMax = 0.dp, fill = true).padding(vertical = 22.dp)) {
         Text("Sound", Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         SettingsGroup("Pure Mode", Icons.Rounded.Verified) { PureModeSettings() }
         SettingsGroup("Listening profiles", Icons.Rounded.Headphones) { ListeningProfileSettings() }
