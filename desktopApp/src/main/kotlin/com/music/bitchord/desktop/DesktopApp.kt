@@ -4101,7 +4101,7 @@ fun BitChordDesktopApp() {
                 },
                 // A click on nothing in particular takes focus out of a text field, as on any
                 // desktop: the space bar is the player's again. Anything clickable keeps its click.
-                modifier = Modifier.pointerInput(Unit) {
+                modifier = Modifier.watchPointer().pointerInput(Unit) {
                     detectTapGestures { focusManager.clearFocus() }
                 }.onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false

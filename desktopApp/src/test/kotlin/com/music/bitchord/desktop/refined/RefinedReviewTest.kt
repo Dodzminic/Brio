@@ -6,8 +6,11 @@ import com.music.bitchord.desktop.DesktopDownloadItem
 import com.music.bitchord.desktop.DesktopDownloadManager
 import java.nio.file.Files
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +25,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -30,6 +35,8 @@ import com.music.bitchord.desktop.DesktopAppUiHost
 import com.music.bitchord.desktop.DesktopLook
 import com.music.bitchord.desktop.DesktopPersistence
 import com.music.bitchord.desktop.DesktopPlayerHost
+import com.music.bitchord.desktop.DesktopPointerMenuHost
+import com.music.bitchord.desktop.watchPointer
 import com.music.bitchord.desktop.desktopColorScheme
 import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.player.PlayerPlatform
@@ -98,6 +105,31 @@ class RefinedReviewTest {
             clock.run()
             assertContentEquals(before, clock.pixels())
             assertEquals(0, asked)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun `a menu asked for from beside the page opens under the pointer`() {
+        var menuAt: Offset? = null
+        var open: (String) -> Unit = {}
+        val scene = scene {
+            Box(Modifier.fillMaxSize().watchPointer()) {
+                Box(Modifier.size(600.dp, 700.dp)) {
+                    DesktopPointerMenuHost<String>({ _, _ -> Box(Modifier.onGloballyPositioned { menuAt = it.positionInWindow() }) }) { open = it }
+                }
+                Box(Modifier.offset(600.dp).size(400.dp, 700.dp).clickable { open("a song in the queue") })
+            }
+        }
+        try {
+            val clock = Clock(scene)
+            clock.run(5)
+            for (at in listOf(Offset(300f, 300f), Offset(610f, 90f), Offset(800f, 500f))) scene.sendPointerEvent(PointerEventType.Move, at)
+            scene.sendPointerEvent(PointerEventType.Press, Offset(800f, 500f), button = PointerButton.Primary, buttons = PointerButtons(isPrimaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Release, Offset(800f, 500f), button = PointerButton.Primary)
+            clock.run(5)
+            assertEquals(Offset(800f, 500f), menuAt)
         } finally {
             scene.close()
         }

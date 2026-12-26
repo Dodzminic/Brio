@@ -35,9 +35,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.model.SearchHistoryEntity
@@ -184,14 +187,30 @@ internal object DesktopSidebarVisibility {
     private const val KEY = "sidebar_hidden"
 }
 
+/** Where the pointer last was over anything that has [watchPointer]. */
+private var pointerInWindow = Offset.Zero
+
+/** Notes where the pointer is, without taking any of its events. */
+internal fun Modifier.watchPointer(): Modifier = composed {
+    var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    onGloballyPositioned { place = it }.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull() ?: continue
+                place?.takeIf { it.isAttached }?.let { pointerInWindow = it.localToWindow(change.position) }
+            }
+        }
+    }
+}
+
 /**
  * Opens a page's menus where the pointer is.
  *
  * The shared pages say "this row was held" — a long press on the phone, a
  * right-click here — without saying where it was; the desktop's menus hang off
- * an anchor. So this watches the pointer over the page without taking any of
- * its events, and plants a one-point anchor wherever it last was when a menu is
- * asked for.
+ * an anchor. So this plants a one-point anchor wherever the pointer last was when
+ * a menu is asked for: over the page itself, or over what [watchPointer] is on,
+ * since the queue beside the page and the player over it open these menus too.
  *
  * [menu] draws the menu for whatever was asked for; [content] is handed the
  * call that asks.
@@ -202,21 +221,15 @@ internal fun <T : Any> DesktopPointerMenuHost(
     modifier: Modifier = Modifier,
     content: @Composable (open: (T) -> Unit) -> Unit,
 ) {
-    var pointer by remember { mutableStateOf(Offset.Zero) }
+    var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var target by remember { mutableStateOf<Pair<T, Offset>?>(null) }
     Box(
         modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        event.changes.firstOrNull()?.let { pointer = it.position }
-                    }
-                }
-            },
+            .onGloballyPositioned { place = it }
+            .watchPointer(),
     ) {
-        content { item -> target = item to pointer }
+        content { item -> target = item to (place?.takeIf { it.isAttached }?.windowToLocal(pointerInWindow) ?: Offset.Zero) }
         target?.let { (item, at) ->
             Box(
                 Modifier
