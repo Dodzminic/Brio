@@ -225,7 +225,8 @@ class IdentifyTest {
         assertEquals(2, desk.entries!!.single().listings.size)
         desk.remove(desk.entries!!)
         until { desk.entries!!.isEmpty() }
-        assertTrue(MatchBook(folder.resolve("book.jsonl")).load().none { it.wanted.title == "One" })
+        // The list changes first and the file a moment later, so this waits for the file.
+        until { MatchBook(folder.resolve("book.jsonl")).load().none { it.wanted.title == "One" } }
     }
 
     @Test
