@@ -28,7 +28,7 @@ val isArm64 = hostArch == "aarch64" || hostArch == "arm64"
 // The build number is the desktop version code; it also keeps "-beta1" out of the numeric installer version.
 // Brio numbers its own releases from 1.22 on, apart from ReChord's; the build number restarts with it.
 val brioMajorMinor = "1.22"
-val desktopVersionCode = 17
+val desktopVersionCode = 24
 val nativePackageVersion = "$brioMajorMinor.$desktopVersionCode"
 
 // FFmpeg decodes audio; see DesktopAudioDecoder.

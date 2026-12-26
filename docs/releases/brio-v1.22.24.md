@@ -1,6 +1,6 @@
 # Brio v1.22.24
 
-> Draft, not published. The number is a proposal: it must be higher than 1.22.23, the newest private build. Remove this line before publishing.
+> Final text for the private release candidate. Not published. Remove this line before publishing.
 
 A whole new look, five workspaces in one app, music machines that really play, folders for your downloads, and much deeper control of your sound.
 

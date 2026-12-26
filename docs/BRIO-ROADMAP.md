@@ -1,6 +1,6 @@
 # Brio roadmap
 
-26 Dec 2026. The Signature Console was the last planned big desktop feature. Public version: 1.22.10. Next: a **release candidate** on `brio-refined`, proposed as **1.22.24**. Not merged, not published, and its installer is not built yet. What was checked and what was not: [brio-release-readiness-report.md](brio-release-readiness-report.md).
+26 Dec 2026. The Signature Console was the last planned big desktop feature. Public version: 1.22.10. Next: a **release candidate** on `brio-refined`, **1.22.24**, with a private installer. Not merged, not published. What was checked and what was not: [brio-release-readiness-report.md](brio-release-readiness-report.md).
 
 **Roadmap A (the desktop app): development is finished.** What is left is the owner's final test, the installer and the release.
 
@@ -42,11 +42,11 @@
 | Hide volume bar: now works in every full player | Completed and tested |
 | Quality upgrades: a refusing add-on is reported and rested | Completed; a real upgrade could not be tested, as all three add-ons refuse (`brio-quality-upgrades-report.md`) |
 
-The owner uses the private installer 1.22.23, which has all of these. The fixes of the final check (26 Dec 2026) came after it, among them one crash: they need a new installer. The version in `build.gradle.kts` is still 17.
+The owner uses the private installer 1.22.23, which has all of these. The fixes of the final check (26 Dec 2026) came after it, among them one crash: they are in the private installer 1.22.24.
 
 ## Before release
 
-1. Build the installer 1.22.24, on the owner's word.
+1. Build the installer 1.22.24, on the owner's word. **Done 26 Dec 2026.**
 2. The owner goes through the checklist in the readiness report and approves.
 3. Merge into `main`, tag `v1.22.24`, GitHub checks. Each needs the owner's yes.
 4. The owner publishes the release with `docs/releases/brio-v1.22.24.md`.

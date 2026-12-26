@@ -1,7 +1,7 @@
 # Brio desktop: release readiness, 26 December 2026
 
-**In short: the code is ready for a release candidate. No known crash or blocking bug is left in it.** The installer in use now (1.22.23) does
-**not** have the fixes below, one of which stops a crash, so a new installer is needed before the owner's final test.
+**In short: the private release candidate 1.22.24 is built and checked. No known crash or blocking bug is left in it.** It waits for the owner's
+final listening and usability test (part 12). The older 1.22.23 does **not** have the fixes below, one of which stops a crash.
 
 ## 1. Version and commit
 
@@ -9,10 +9,12 @@
 |---|---|
 | Public version | 1.22.10 |
 | Installed by the owner | 1.22.23, private, built from `eee98144` |
-| Candidate | branch `brio-refined`, code at `eb642fdf`; five commits after 1.22.23 with this report, on this PC only |
-| Version in `build.gradle.kts` | 17, not changed |
+| Candidate | **1.22.24**, private; branch `brio-refined`, code at `eb642fdf` plus the version number; on this PC only |
+| Version in `build.gradle.kts` | 24 |
+| Installer | `desktopApp/build/installer-1.22.24/Brio-1.22.24-windows-x64-setup.exe`, 339,883,008 bytes, unsigned |
+| SHA-256 | `6e7725784433dc0b827d885c7fa24ad969b0346f54d1e3d16a4573e8abbb5c00` |
 
-Most of part 2 was checked in the built app of 1.22.23, the rest in the candidate, started from its program files because it has no installer yet.
+Most of part 2 was checked in the built app of 1.22.23, the rest in the candidate, started from its program files before its installer was built. The installer check is in part 9.
 
 ## 2. Completed verification
 
@@ -106,10 +108,25 @@ Candidate against public 1.22.10, four starts each in turn, middle values:
 ## 9. Release blockers
 
 - **In the code: none known.**
-- **Before publishing:** a new installer, the owner's final test of it, and the owner's yes for merging and tagging.
+- **Before publishing:** the owner's final test, and the owner's yes for merging and tagging.
 
-The installer was looked at, not run: version, all Windows libraries and pictures are inside 1.22.23, and it is unsigned. Its script has not changed
-since installing, updating and removing were tested on a second drive (`brio-reliability-report.md`). The upgrade from 1.22.10 was tested with its settings, not by running the installer.
+**The installer 1.22.24 (26 Dec 2026).** Both real packages, 1.22.23 and 1.22.24, were given another name, IDs and folder, so they could not touch the owner's Brio, and then really installed.
+
+| Check | Result |
+|---|---|
+| Version, and the same product line as 1.22.23, so it updates it | Yes |
+| Files inside | 328, as in 1.22.23; the same list of Windows libraries and artwork |
+| Installed files against the build | Identical, except the packager's own marker file |
+| Update from 1.22.23 to 1.22.24 | 8 seconds; found the old folder itself; one entry left; no old files left |
+| Kept | All 209 stored settings values; playlists, 200 likes, a download, a preset, a listening profile, player looks, 3 add-ons |
+| After the update | Opens in 3 seconds; the same pages; the downloaded song plays |
+| Uninstall | Program files gone; settings, downloads and history untouched |
+| The owner's own Brio, before and after | Unchanged: files, entry, shortcut, settings |
+
+Not tested this time: the setup windows and the Windows permission question (the test ran silently), updating while Brio is open, and drives other than C:. These were
+tested earlier (`brio-reliability-report.md`), and the installer script has not changed since. The upgrade from public 1.22.10 was tested with its settings, not by running the installer.
+
+**"Unknown Album" (noted in the website project): fixed** in `4669cbf8`. Files that name the album artist before the album lost their album. A test covers that order, and older scans are read again once.
 
 | Weight | Open now |
 |---|---|

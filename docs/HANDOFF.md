@@ -118,9 +118,9 @@ gh auth login
 
 ## Local work not released yet (22 Dec 2026)
 
-- **Read first: `docs/brio-release-readiness-report.md`** (26 Dec 2026). A release candidate is ready in code, proposed as **1.22.24**; notes in
-  `docs/releases/brio-v1.22.24.md`, status of every part in `docs/BRIO-ROADMAP.md`. The version code in `build.gradle.kts` is still 17. The owner uses
-  the private 1.22.23, which lacks the last fixes. Installer, merge, tag, push and release each wait for the owner.
+- **Read first: `docs/brio-release-readiness-report.md`** (26 Dec 2026). The private release candidate **1.22.24** is built; notes in
+  `docs/releases/brio-v1.22.24.md`, status of every part in `docs/BRIO-ROADMAP.md`. The version code in `build.gradle.kts` is 24. The owner uses
+  the private 1.22.23 until they install it. Merge, tag, push and release each wait for the owner's final test and yes.
 - Branch `brio-refined`, on top of 1.22.10: the Refined look (`docs/brio-refined-plan.md`) and the
   performance work (`docs/brio-performance-report.md`: results, limits, what is untested). These two are
   backed up on `fork/brio-refined` (`15a7e33b`).
