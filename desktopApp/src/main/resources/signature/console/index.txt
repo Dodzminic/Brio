@@ -42,3 +42,7 @@ pressed_4 1714 1396 588 144
 pressed_4_black 1714 1396 588 144
 pressed_4_champagne 1714 1396 588 144
 pressed_4_platinum 1714 1396 588 144
+pressed_5 1702 46 252 104
+pressed_5_black 1702 46 252 104
+pressed_5_champagne 1702 46 252 104
+pressed_5_platinum 1702 46 252 104

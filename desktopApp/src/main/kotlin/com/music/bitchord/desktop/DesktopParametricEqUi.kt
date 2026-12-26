@@ -63,9 +63,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.music.bitchord.desktop.refined.BrioChevron
+import com.music.bitchord.desktop.refined.BrioMenu
 import com.music.bitchord.desktop.refined.BrioSwitch
 import com.music.bitchord.desktop.refined.DesktopAlert
 import com.music.bitchord.desktop.refined.DialogAction
+import com.music.bitchord.desktop.refined.brioChoices
+import com.music.bitchord.desktop.refined.brioClick
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -238,15 +242,17 @@ private fun FilterRow(number: Int, filter: ParametricFilter, chosen: Boolean, on
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         Text("$number", Modifier.width(16.dp), DesktopSecondary, style = MaterialTheme.typography.labelMedium)
-        // Steps through the shapes: five of them, and the graph shows each at once.
-        Text(
-            filter.kind.label,
-            Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable {
-                val next = ParametricKind.entries[(filter.kind.ordinal + 1) % ParametricKind.entries.size]
-                onChange(filter.copy(kind = next))
-            }.background(PanelInk.copy(alpha = 0.06f)).padding(horizontal = 8.dp, vertical = 6.dp),
-            PanelInk, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Box(Modifier.weight(1f)) {
+            var open by remember { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth().brioClick(RoundedCornerShape(6.dp), pressScale = 0.98f) { open = true }.background(PanelInk.copy(alpha = 0.06f)).padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(filter.kind.label, Modifier.weight(1f), PanelInk, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BrioChevron(open, DesktopSecondary, Modifier.size(15.dp))
+            }
+            BrioMenu(open, { open = false }, brioChoices(ParametricKind.entries, filter.kind, { it.label }) { onChange(filter.copy(kind = it)) }, minWidth = 170.dp)
+        }
         NumberField(filter.hz, "Hz", 0, 80) { onChange(filter.copy(hz = it)) }
         if (filter.kind.hasGain) NumberField(filter.gainDb, "dB", 1, 62) { onChange(filter.copy(gainDb = it)) } else Spacer(Modifier.width(62.dp))
         NumberField(filter.q, "Q", 2, 58) { onChange(filter.copy(q = it)) }

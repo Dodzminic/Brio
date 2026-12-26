@@ -26,3 +26,7 @@ pressed_0 272 738 1672 116
 pressed_0_black 272 738 1672 116
 pressed_0_champagne 272 738 1672 116
 pressed_0_platinum 272 738 1672 116
+pressed_1 1890 44 252 104
+pressed_1_black 1890 44 252 104
+pressed_1_champagne 1890 44 252 104
+pressed_1_platinum 1890 44 252 104

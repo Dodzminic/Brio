@@ -58,7 +58,7 @@ Two changes to the sound path, for every equalizer mode:
 
 ## Fader Motion
 
-Optional, off (Authentic) until chosen: **MOTION** on the console's display, **Fader motion** above the Analog face. Intensity, speed and smoothness are kept with it, apart from presets and profiles.
+Optional, off (Authentic) until chosen: the **MOTION** key at the top right of both machines, lit while a motion is chosen. Intensity, speed and smoothness are kept with it, apart from presets and profiles.
 
 - **Reactive**: each fader follows the measured level around its own frequency, against that band's last few seconds.
 - **Wave**: one slow wave across the ten.
@@ -69,6 +69,17 @@ Optional, off (Authentic) until chosen: **MOTION** on the console's display, **F
 It rests on pause, after half a second under -60 dBFS, while the window is hidden or minimized, with animations off and in Efficiency. A hand on a fader, or any change of the equalizer, brings all ten to their real places; motion returns two seconds later. DSD sent as DoP cannot be measured, so nothing moves then.
 
 `FaderMotionTest.kt` plays the same noise with every mode and compares each sample, and checks the right band, the beats, the motor's limits and the way home.
+
+## Menus
+
+Every dropdown of the three faces is one menu, `BrioMenu`. The machines' keys give it a hardware look: dark panel, amber lamps, grooves.
+
+- Opens in 180 ms out of its button, closes in 130 ms; lists inside slide and cross-fade in 180 ms; the highlight glides in 140 ms. The arrow turns over, and a machine's key stays pressed in while its menu is up. With animations off or in Efficiency all of it is instant.
+- At most 420 dp high, 62% of the window, and what the larger side of the button leaves. Longer lists scroll, open at the chosen row, and stay on one side of the button.
+- Arrows, Home, End, Enter, Escape and typing a name work; left and right turn a slider that is landed on.
+- The filter type is now chosen from a menu, on the console's TYPE key and in Modern's rows. It used to step to the next type.
+
+The MOTION key was rendered alone (layers `patch` and `pressed_5` / `pressed_1`); `pack_machine.py` lays the patch into the body picture, so the masters are untouched and no large picture was added.
 
 ## Measured
 

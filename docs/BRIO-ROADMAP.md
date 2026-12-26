@@ -33,6 +33,7 @@
 | Brio Reference: ten-band graphic equalizer, Analog face and Signature Console | Built, tested and measured 2026-12-26; approved by the owner, not judged by ear (`brio-console-report.md`) |
 | Equalizer presets and profiles: 15 factory presets, My Presets, six profile templates, deleting in the menus and on the Sound page | Completed and tested 2026-12-26; not judged by ear (`brio-console-report.md`) |
 | Fader Motion on Analog and the Signature Console: Authentic (default), Reactive, Wave, Pulse; the picture only | Completed and tested 2026-12-26; waits for the owner's look (`brio-console-report.md`) |
+| Equalizer polish: a MOTION key on both machines, one animated menu for all three faces, menus that fit the window, filter types in a menu | Completed and tested 2026-12-26; waits for the owner's look (`brio-console-report.md`) |
 | Hide volume bar: now works in every full player | Completed and tested |
 | Quality upgrades: a refusing add-on is reported and rested | Completed; a real upgrade could not be tested, as all three add-ons refuse (`brio-quality-upgrades-report.md`) |
 

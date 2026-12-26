@@ -33,10 +33,23 @@ def add(name, a, quality=92, coarse=False):
     index[name] = f"{x0 - SIDE} {y0 - RISE} {x1 - x0} {y1 - y0}"
 
 
-names = sorted(f[:-4] for f in os.listdir(SRC) if f.endswith(".png") and f != "full.png")
+def patched(body):
+    """[body] with the panel around a key that was added later, its edges melted into what was there."""
+    a = p.read("patch")
+    ys, xs = (np.where((a[..., 3] > 0.5).any(k))[0] for k in (1, 0))
+    y, x = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+    edge = np.minimum(np.minimum(x - xs[0], xs[-1] - x), np.minimum(y - ys[0], ys[-1] - y))
+    w = np.clip((edge - 2) / 12, 0, 1)[..., None].astype(np.float32)
+    return body * (1 - w) + a * w
+
+
+names = sorted(f[:-4] for f in os.listdir(SRC) if f.endswith(".png") and f not in ("full.png", "patch.png"))
 for n in names:
     if not ONLY or n.rstrip("0123456789") in ONLY:
-        add(n, p.half(p.read(n)), coarse=n.startswith(("rear_", "cover_")))
+        a = p.read(n)
+        if n == "body" and os.path.exists(os.path.join(SRC, "patch.png")):
+            a = patched(a)
+        add(n, p.half(a), coarse=n.startswith(("rear_", "cover_")))
 for side in "lr":  # a reel at winding speed
     if f"plate_{side}0" in names and (not ONLY or "plate_l" in ONLY):
         frames = [p.half(p.read(f"plate_{side}{i}")) for i in range(8)]

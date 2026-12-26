@@ -110,18 +110,10 @@ private fun SoftKey(text: String, description: String, cm: Dp, on: Boolean = fal
         .semantics { contentDescription = description }.padding(horizontal = cm * 0.4f, vertical = cm * 0.16f),
 ) { Glass(text, cm, if (on) HardwareColors.amber else ConsoleInk.text, 0.5f, weight = FontWeight.Medium) }
 
-/** Chooses the faders' motion, and says so, lit, while they move for show. */
-@Composable
-private fun MotionKey(cm: Dp, active: Boolean) = Box {
-    val motion by DesktopConsole.motion.collectAsState()
-    var open by remember { mutableStateOf(false) }
-    SoftKey(if (motion == FaderMotion.AUTHENTIC) "MOTION" else if (active) "● ${motion.label.uppercase()} · VISUAL ONLY" else "MOTION ${motion.label.uppercase()}", "Fader motion: ${motion.label}. Only the picture moves", cm, active) { open = true }
-    ConsoleMenu("motion", open, { open = false }, {}, {}, {})
-}
-
 @Composable
 private fun BoxScope.MainDisplay(s: ConsoleSettings, cm: Dp, pipeline: DesktopAudioPipeline, meters: ConsoleMeters, motion: FaderMotionState, playing: Boolean, note: String?) {
     val view by DesktopConsole.view.collectAsState()
+    val style by DesktopConsole.motion.collectAsState()
     val size by DesktopConsole.fftSize.collectAsState()
     val averaging by DesktopConsole.averaging.collectAsState()
     val channel by DesktopConsole.channel.collectAsState()
@@ -130,7 +122,8 @@ private fun BoxScope.MainDisplay(s: ConsoleSettings, cm: Dp, pipeline: DesktopAu
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(cm * 1.1f), verticalAlignment = Alignment.CenterVertically) {
             Glass(note ?: s.status, cm, if (note != null) ConsoleInk.text else if (s.enabled && !s.pure) HardwareColors.amber else ConsoleInk.dim, modifier = Modifier.padding(start = cm * 0.3f).weight(1f), weight = FontWeight.Medium)
-            MotionKey(cm, motion.active)
+            // Lit while the faders move for show; the MOTION key chooses.
+            if (motion.active) Glass("● ${style.label.uppercase()} · VISUAL ONLY", cm, HardwareColors.amber, 0.5f, Modifier.padding(horizontal = cm * 0.4f), FontWeight.Medium)
             if (view != ConsoleView.MONITOR) {
                 SoftKey("FFT $size", "Samples in one spectrum", cm) { DesktopConsole.fftSize.value = SpectrumAnalyser.SIZES.let { it[(it.indexOf(size) + 1) % it.size] } }
                 SoftKey("AVG ${averaging.label}", "Averaging of the spectrum", cm) { DesktopConsole.averaging.value = SignalAveraging.entries.let { it[(averaging.ordinal + 1) % it.size] } }

@@ -1,191 +1,107 @@
 package com.music.bitchord.desktop
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
+import com.music.bitchord.desktop.refined.BrioMenu
+import com.music.bitchord.desktop.refined.BrioMenuEntry
+import com.music.bitchord.desktop.refined.BrioMenuEntry.Divider
+import com.music.bitchord.desktop.refined.BrioMenuEntry.Header
+import com.music.bitchord.desktop.refined.BrioMenuEntry.Item
+import com.music.bitchord.desktop.refined.BrioMenuEntry.Note
+import com.music.bitchord.desktop.refined.brioChoices
 import com.music.bitchord.ui.components.LocalReduceMotion
-import androidx.compose.ui.unit.sp
 
-/** A console key's menu: a small panel of the same equipment, dark on every finish like the keys themselves. */
+/** A console key's menu: Brio's own, as a small panel of the same equipment. */
 @Composable
-internal fun ConsoleMenu(name: String, open: Boolean, onClose: () -> Unit, onNote: (String) -> Unit, onRemove: (Removal) -> Unit, onNewProfile: () -> Unit) = DropdownMenu(
-    open, onClose, Modifier.widthIn(min = 230.dp, max = 340.dp), shape = RoundedCornerShape(10.dp), containerColor = Color(0xFF1B1B1E), shadowElevation = 14.dp,
-    border = BorderStroke(1.dp, Brush.verticalGradient(listOf(HardwareColors.edge, HardwareColors.metal))),
-) {
-    if (!open) return@DropdownMenu
-    var page by remember { mutableStateOf<String?>(null) }
-    fun choose(act: () -> Unit) = { act(); onClose() }
-    when (name) {
-        "finish" -> {
-            val finish by DesktopConsole.finish.collectAsState()
-            val sounds by DesktopConsole.sounds.collectAsState()
-            MenuHeading("Finish")
-            MachineFinish.entries.forEach { MenuLine(it.label, it == finish, choose { DesktopConsole.setFinish(it) }) { Swatch(it) } }
-            MenuRule()
-            MenuLine("Key sounds", sounds, choose { DesktopConsole.setSounds(!sounds) }) { MenuTag(if (sounds) "On" else "Off") }
+internal fun ConsoleMenu(name: String, open: Boolean, onClose: () -> Unit, onNote: (String) -> Unit, onRemove: (Removal) -> Unit, onNewProfile: () -> Unit) =
+    BrioMenu(open, onClose, minWidth = 240.dp, hardware = true) {
+        when (name) {
+            "finish" -> finishEntries()
+            "motion" -> motionEntries()
+            "type" -> typeEntries()
+            "presets" -> presetEntries(onNote, onRemove)
+            else -> profileEntries(onRemove, onNewProfile)
         }
-        "motion" -> {
-            val motion by DesktopConsole.motion.collectAsState()
-            val feel by DesktopConsole.feel.collectAsState()
-            val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
-            MenuHeading("Fader motion")
-            // Stays open: the sliders below belong to the choice.
-            FaderMotion.entries.forEach { MenuLine(it.label, it == motion, { DesktopConsole.setMotion(it) }, about = it.about) }
-            if (motion != FaderMotion.AUTHENTIC) {
-                MenuRule()
-                MenuSlider("Intensity", feel.intensity) { DesktopConsole.setFeel(DesktopConsole.feel.value.copy(intensity = it), save = false) }
-                MenuSlider("Speed", feel.speed) { DesktopConsole.setFeel(DesktopConsole.feel.value.copy(speed = it), save = false) }
-                MenuSlider("Smoothness", feel.smoothness) { DesktopConsole.setFeel(DesktopConsole.feel.value.copy(smoothness = it), save = false) }
-            }
-            MenuNote(if (plain) "Resting while Efficiency is on." else if (LocalReduceMotion.current) "Resting while animations are off." else "Only the picture moves. The numbers, the curve and the sound stay as you set them.")
-        }
-        "presets" -> {
-            val own = ownPresets(manual = false)
-            val now = livePreset()?.second
-            when (page) {
-                "factory" -> {
-                    MenuBack("Factory Presets") { page = null }
-                    FactoryPreset.entries.forEach { MenuLine(it.label, it.tuning === now, choose { choosePreset(it.tuning) }, about = it.about) }
-                }
-                "own" -> {
-                    MenuBack("My Presets") { page = null }
-                    own.forEach { MenuLine(it.name, it.on, choose(it.use)) { MenuTag(it.kind) } }
-                }
-                "delete" -> {
-                    MenuBack("Delete a preset") { page = null }
-                    own.forEach { MenuLine(it.name, false, choose { onRemove(Removal(it.name, it.delete)) }) { MenuTag(it.kind) } }
-                }
-                else -> {
-                    MenuHeading("Presets")
-                    MenuLine("Factory Presets", FactoryPreset.entries.any { it.tuning === now }, { page = "factory" }) { MenuTag("${FactoryPreset.entries.size}  ›") }
-                    MenuLine("My Presets", own.any { it.on }, { page = "own" }, own.isNotEmpty()) { MenuTag("${own.size}  ›") }
-                    MenuRule()
-                    MenuLine(now?.let { "Duplicate ${it.name}" } ?: "Duplicate", false, choose { now?.let { onNote("Copied as ${DesktopEqualizerSettings.duplicateTuning(it)}") } }, now != null, "A copy of your own to change")
-                    if (own.isNotEmpty()) MenuLine("Delete a preset", false, { page = "delete" }) { MenuTag("›") }
-                    MenuNote(PRESET_ABOUT)
-                }
-            }
-        }
-        else -> {
-            val profiles by DesktopListeningProfiles.all.collectAsState()
-            val now = remember { DesktopListeningProfiles.now() }
-            val templates = DesktopListeningProfiles.templatesLeft(profiles)
-            when (page) {
-                "templates" -> {
-                    MenuBack("Templates") { page = null }
-                    templates.forEach { MenuLine(it.label, false, choose { DesktopListeningProfiles.start(it) }, about = it.about) }
-                }
-                "delete" -> {
-                    MenuBack("Delete a profile") { page = null }
-                    profiles.forEach { profile -> MenuLine(profile.name, false, choose { onRemove(Removal(profile.name) { DesktopListeningProfiles.remove(profile) }) }) }
-                }
-                else -> {
-                    MenuHeading("My Profiles")
-                    if (profiles.isEmpty()) MenuLine("Nothing saved yet", false, onClose, enabled = false)
-                    profiles.forEach { profile -> MenuLine(profile.name, profile.sound.matches(now), choose { DesktopListeningProfiles.apply(profile) }) { profile.deviceName?.let { MenuTag(it) } } }
-                    MenuRule()
-                    if (templates.isNotEmpty()) MenuLine("Start from a template", false, { page = "templates" }) { MenuTag("${templates.size}  ›") }
-                    MenuLine("Save the current settings…", false, choose(onNewProfile))
-                    if (profiles.isNotEmpty()) MenuLine("Delete a profile", false, { page = "delete" }) { MenuTag("›") }
-                    MenuNote(PROFILE_ABOUT)
-                }
-            }
-        }
+    }
+
+@Composable
+private fun finishEntries(): List<BrioMenuEntry> {
+    val finish by DesktopConsole.finish.collectAsState()
+    val sounds by DesktopConsole.sounds.collectAsState()
+    return listOf(Header("Finish")) +
+        MachineFinish.entries.map { Item(it.label, selected = it == finish, end = { Swatch(it) }) { DesktopConsole.setFinish(it) } } +
+        Divider + Item("Key sounds", value = if (sounds) "On" else "Off", selected = sounds, keepOpen = true) { DesktopConsole.setSounds(!sounds) }
+}
+
+@Composable
+private fun motionEntries(): List<BrioMenuEntry> {
+    val motion by DesktopConsole.motion.collectAsState()
+    val feel by DesktopConsole.feel.collectAsState()
+    val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
+    fun slider(label: String, value: Float, change: MotionFeel.(Float) -> MotionFeel) = BrioMenuEntry.Slider(
+        label, "$label of the fader motion", value, motion != FaderMotion.AUTHENTIC, { DesktopConsole.setFeel(DesktopConsole.feel.value, save = true) },
+    ) { DesktopConsole.setFeel(DesktopConsole.feel.value.change(it), save = false) }
+    // Stays open: the sliders belong to the choice.
+    return listOf(Header("Fader motion")) +
+        FaderMotion.entries.map { Item(it.label, about = it.about, selected = it == motion, keepOpen = true) { DesktopConsole.setMotion(it) } } +
+        slider("Intensity", feel.intensity) { copy(intensity = it) } +
+        slider("Speed", feel.speed) { copy(speed = it) } +
+        slider("Smoothness", feel.smoothness) { copy(smoothness = it) } +
+        Note(if (plain) "Resting while Efficiency is on." else if (LocalReduceMotion.current) "Resting while animations are off." else "Only the picture moves. The numbers, the curve and the sound stay as you set them.")
+}
+
+@Composable
+private fun typeEntries(): List<BrioMenuEntry> {
+    val tuning by DesktopEqualizerSettings.tuning.collectAsState()
+    val chosen by DesktopConsole.chosen.collectAsState()
+    val filter = tuning.filters.firstOrNull { it.id == chosen }
+    return listOf(Header("Filter type")) + brioChoices(ParametricKind.entries, filter?.kind, { it.label }) { kind -> filter?.let { DesktopConsole.change(it.copy(kind = kind), save = true) } }
+}
+
+@Composable
+private fun presetEntries(onNote: (String) -> Unit, onRemove: (Removal) -> Unit): List<BrioMenuEntry> {
+    val own = ownPresets(manual = false)
+    val now = livePreset()?.second
+    return buildList {
+        add(Header("Presets"))
+        add(Item("Factory Presets", value = "${FactoryPreset.entries.size}", selected = FactoryPreset.entries.any { it.tuning === now }, submenu = FactoryPreset.entries.map { preset ->
+            Item(preset.label, selected = preset.tuning === now, about = preset.about) { choosePreset(preset.tuning) }
+        }))
+        add(Item("My Presets", value = "${own.size}", selected = own.any { it.on }, enabled = own.isNotEmpty(), submenu = own.map { Item(it.name, value = it.kind, selected = it.on, onClick = it.use) }))
+        add(Divider)
+        add(Item(now?.let { "Duplicate ${it.name}" } ?: "Duplicate", enabled = now != null, about = "A copy of your own to change") { now?.let { onNote("Copied as ${DesktopEqualizerSettings.duplicateTuning(it)}") } })
+        if (own.isNotEmpty()) add(Item("Delete a preset", submenu = own.map { Item(it.name, value = it.kind) { onRemove(Removal(it.name, it.delete)) } }))
+        add(Note(PRESET_ABOUT))
     }
 }
 
 @Composable
-private fun MenuSlider(label: String, value: Float, onValue: (Float) -> Unit) = Row(Modifier.width(310.dp).height(38.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(label, Modifier.width(84.dp), ConsoleInk.text, fontSize = 12.sp, maxLines = 1)
-    DesktopBareSlider(value, onValue, Modifier.weight(1f).semantics { contentDescription = "$label of the fader motion" }, onValueChangeFinished = { DesktopConsole.setFeel(DesktopConsole.feel.value, save = true) })
-    Text("${Math.round(value * 100)}%", Modifier.width(44.dp).padding(start = 8.dp), ConsoleInk.dim, fontSize = 11.sp, maxLines = 1)
+private fun profileEntries(onRemove: (Removal) -> Unit, onNewProfile: () -> Unit): List<BrioMenuEntry> {
+    val profiles by DesktopListeningProfiles.all.collectAsState()
+    val now = remember { DesktopListeningProfiles.now() }
+    val templates = DesktopListeningProfiles.templatesLeft(profiles)
+    return buildList {
+        add(Header("My Profiles"))
+        if (profiles.isEmpty()) add(Item("Nothing saved yet", enabled = false))
+        profiles.forEach { profile -> add(Item(profile.name, value = profile.deviceName.orEmpty(), selected = profile.sound.matches(now)) { DesktopListeningProfiles.apply(profile) }) }
+        add(Divider)
+        if (templates.isNotEmpty()) add(Item("Start from a template", value = "${templates.size}", submenu = templates.map { Item(it.label, about = it.about) { DesktopListeningProfiles.start(it) } }))
+        add(Item("Save the current settings…", onClick = onNewProfile))
+        if (profiles.isNotEmpty()) add(Item("Delete a profile", submenu = profiles.map { profile -> Item(profile.name) { onRemove(Removal(profile.name) { DesktopListeningProfiles.remove(profile) }) } }))
+        add(Note(PROFILE_ABOUT))
+    }
 }
-
-@Composable
-private fun MenuNote(text: String) = Text(text, Modifier.widthIn(max = 260.dp).padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), ConsoleInk.dim, fontSize = 11.sp, lineHeight = 15.sp)
-
-/** The heading of a page inside a menu, which goes back. */
-@Composable
-private fun MenuBack(title: String, onBack: () -> Unit) {
-    MenuLine("‹  $title", false, onBack)
-    MenuRule()
-}
-
-@Composable
-private fun MenuHeading(text: String) =
-    Text(text.uppercase(), Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp), HardwareColors.label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.14.em)
-
-/** The groove between two groups: a dark cut with light on its lower edge. */
-@Composable
-private fun MenuRule() = Canvas(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).height(2.dp)) {
-    drawRect(Color.Black, size = Size(size.width, size.height / 2))
-    drawRect(Color.White.copy(alpha = 0.10f), Offset(0f, size.height / 2), Size(size.width, size.height / 2))
-}
-
-/** One choice, with a lamp that is lit on the one in use. */
-@Composable
-private fun MenuLine(text: String, on: Boolean, act: () -> Unit, enabled: Boolean = true, about: String = "", end: @Composable () -> Unit = {}) = DropdownMenuItem(
-    {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(text, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (about.isNotEmpty()) Text(about, color = ConsoleInk.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Box(Modifier.padding(start = 12.dp)) { end() }
-        }
-    },
-    act, Modifier.height(if (about.isEmpty()) 36.dp else 46.dp).semantics { selected = on }, enabled = enabled,
-    leadingIcon = {
-        Canvas(Modifier.size(14.dp)) {
-            if (on) drawCircle(Brush.radialGradient(listOf(HardwareColors.amber.copy(alpha = 0.55f), Color.Transparent)))
-            val lamp = Size(size.width * 0.75f, size.height * 0.22f)
-            drawRoundRect(if (on) Color(0xFFFFC46B) else Color.Black.copy(alpha = 0.6f), Offset((size.width - lamp.width) / 2, (size.height - lamp.height) / 2), lamp, CornerRadius(lamp.height / 2))
-        }
-    },
-    colors = MenuDefaults.itemColors(textColor = if (on) HardwareColors.amber else ConsoleInk.text, disabledTextColor = ConsoleInk.dim),
-)
-
-@Composable
-private fun MenuTag(text: String) = Text(
-    text.uppercase(), Modifier.widthIn(max = 130.dp).background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-    ConsoleInk.dim, fontSize = 9.sp, letterSpacing = 0.06.em, maxLines = 1, overflow = TextOverflow.Ellipsis,
-)
 
 /** A turned piece of the metal itself. */
 @Composable

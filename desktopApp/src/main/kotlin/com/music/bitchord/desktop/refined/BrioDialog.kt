@@ -259,7 +259,6 @@ internal fun BrioDropdown(
 ) {
     val tokens = LocalBrioTokens.current
     var open by remember { mutableStateOf(false) }
-    val turn by animateFloatAsState(if (open) 180f else 0f, brioSpec(BrioMotion.MENU_IN), label = "chevron")
     val fill by animateColorAsState(if (open) tokens.raised else tokens.raised.copy(alpha = 0.42f), brioSpec(BrioMotion.HOVER), label = "dropdown")
     Box(modifier) {
         Row(
@@ -277,7 +276,7 @@ internal fun BrioDropdown(
             }
             Text(label, color = tokens.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(4.dp))
-            Icon(Icons.Rounded.ExpandMore, null, tint = tokens.textDim, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn })
+            BrioChevron(open, tokens.textDim, Modifier.size(18.dp))
         }
         BrioMenu(open, { open = false }, entries, alignEnd = alignEnd)
     }

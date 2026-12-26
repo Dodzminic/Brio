@@ -1,6 +1,7 @@
 package com.music.bitchord.desktop
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -79,6 +82,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.music.bitchord.desktop.refined.BrioMotion
+import com.music.bitchord.desktop.refined.brioSpec
 import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.ui.rememberIsForeground
 import kotlinx.coroutines.Dispatchers
@@ -294,6 +299,7 @@ private fun ConsoleKeys(
     val slot by DesktopConsole.slot.collectAsState()
     val hold by DesktopConsole.hold.collectAsState()
     val where by DesktopConsole.place.collectAsState()
+    val motion by DesktopConsole.motion.collectAsState()
     var open by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<Removal?>(null) }
@@ -303,6 +309,7 @@ private fun ConsoleKeys(
 
     val keys = mapOf(
         "finish" to ConsoleKey("Finish", "Finish and key sounds", menu = true),
+        "motion" to ConsoleKey("Motion", "Fader motion: ${motion.label}. Only the picture moves", motion != FaderMotion.AUTHENTIC, switches = true, menu = true),
         "window" to ConsoleKey("Window", if (where == ConsolePlace.PAGE) "Open in its own window" else "Put back in Brio", where == ConsolePlace.WINDOW, switches = true) {
             DesktopConsole.place.value = if (where == ConsolePlace.PAGE) ConsolePlace.WINDOW else ConsolePlace.PAGE
         },
@@ -322,7 +329,7 @@ private fun ConsoleKeys(
             DesktopConsole.change(save = true) { it.copy(preventClipping = !it.preventClipping) }
         },
         "pure" to ConsoleKey("Pure", "Pure Mode: no equalizer or other effects", s.pure, switches = true) { DesktopLouderGate.setPureMode(!s.pure) },
-        "type" to ConsoleKey("Type", "Change the chosen filter's shape", enabled = parametric && s.filter != null) { edit { it.copy(kind = ParametricKind.entries[(it.kind.ordinal + 1) % ParametricKind.entries.size]) } },
+        "type" to ConsoleKey("Type", "Change the chosen filter's shape", enabled = parametric && s.filter != null, menu = true),
         "filter" to ConsoleKey("On", "Turn the chosen filter on or off", parametric && s.filter?.enabled == true, parametric && s.filter != null, switches = true) { edit { it.copy(enabled = !it.enabled) } },
         "add" to ConsoleKey("Add", "Add a filter", enabled = parametric && s.tuning.filters.size < ParametricTuning.MAX_FILTERS) {
             val id = (s.tuning.filters.maxOfOrNull { it.id } ?: 0) + 1
@@ -356,20 +363,25 @@ private fun ConsoleKeys(
     machine.keys.forEach { (name, at) ->
         val (row, area) = at
         val key = keys.getValue(name)
+        val turn by animateFloatAsState(if (open == name) 180f else 0f, brioSpec(BrioMotion.MENU_IN), label = "keyChevron")
         HardwareButton(
             key.description, { if (key.menu) open = name else key.press() }, place(area), key.lit, key.enabled, SignatureKeyArt(stage, area, "pressed_$row"),
             if (key.switches) (if (key.lit) "On" else "Off") else null,
+            // It stays in while its menu is up.
+            held = open == name,
         ) {
             val ink = if (key.lit) HardwareColors.amber else Color(0xFFE4E1DA)
             if (key.icon != null) Icon(key.icon, null, Modifier.size(cm * area.height * 0.62f), ink)
-            else Text(key.label.uppercase(), color = ink, fontSize = type(cm, 0.54f), fontWeight = FontWeight.SemiBold, letterSpacing = 0.04.em, maxLines = 1, softWrap = false)
+            else Text(key.label.uppercase(), Modifier.padding(end = if (key.menu && area.width < 4f) cm * 0.55f else 0.dp), color = ink, fontSize = type(cm, 0.54f), fontWeight = FontWeight.SemiBold, letterSpacing = 0.04.em, maxLines = 1, softWrap = false)
             // What opens a menu says so.
             if (key.menu) Canvas(Modifier.matchParentSize()) {
                 val u = size.height / area.height
                 val tip = Offset(size.width - 0.55f * u, size.height / 2 + 0.1f * u)
                 val arm = 0.17f * u
-                drawLine(ink, tip - Offset(arm, arm), tip, 0.07f * u, StrokeCap.Round)
-                drawLine(ink, tip - Offset(-arm, arm), tip, 0.07f * u, StrokeCap.Round)
+                rotate(turn, tip - Offset(0f, arm / 2)) {
+                    drawLine(ink, tip - Offset(arm, arm), tip, 0.07f * u, StrokeCap.Round)
+                    drawLine(ink, tip - Offset(-arm, arm), tip, 0.07f * u, StrokeCap.Round)
+                }
             }
             if (key.switches) Canvas(Modifier.matchParentSize()) {
                 val u = size.height / area.height

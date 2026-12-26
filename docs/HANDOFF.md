@@ -198,6 +198,7 @@ gh auth login
 - Signature Console and Analog equalizer: `DesktopConsole*.kt`, assets in `resources/signature/console` and `analogeq`, Blender source `tools/signature/console_layers.py`, report `docs/brio-console-report.md`
 - Equalizer presets and profile templates: `DesktopEqualizerPresets.kt` (the numbers), `DesktopPresetMenus.kt` (Modern menus, deleting, settings), `DesktopConsoleMenu.kt` (the same on the console)
 - Fader Motion: `DesktopFaderMotion.kt`; it moves only the drawn caps, never a setting
+- Dropdown menus: `refined/BrioMenu.kt` is the only one to use; `hardware = true` for the keys of a machine
   scripts in `tools/signature`; how it is made and checked is in `docs/brio-signature-report.md`. What makes turning parts
   visible: `sharedUi/.../ui/player/TurningMarks.kt`.
 - Downloads: `downloads/` (folders, records, reuse, moving over) and `DesktopDownloadQueue.kt`; see

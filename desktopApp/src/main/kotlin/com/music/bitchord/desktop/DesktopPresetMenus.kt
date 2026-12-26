@@ -1,7 +1,6 @@
 package com.music.bitchord.desktop
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -11,9 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,14 +20,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.desktop.refined.BrioChevron
 import com.music.bitchord.desktop.refined.BrioMenu
 import com.music.bitchord.desktop.refined.BrioMenuEntry
 import com.music.bitchord.desktop.refined.BrioTooltip
 import com.music.bitchord.desktop.refined.DesktopAlert
 import com.music.bitchord.desktop.refined.DialogAction
+import com.music.bitchord.desktop.refined.brioClick
 
 internal const val PRESET_ABOUT = "A preset changes only the equalizer"
 internal const val PROFILE_ABOUT = "A profile keeps the equalizer, effects, leveling and output together"
@@ -148,32 +145,20 @@ private fun MutableList<BrioMenuEntry>.templates(profiles: List<ListeningProfile
 }
 
 @Composable
-private fun MenuButton(what: String, value: String, about: String, enabled: Boolean, modifier: Modifier, entries: MutableList<BrioMenuEntry>.() -> Unit) =
-    MenuButton(what, value, about, enabled, modifier) { open, onClose -> BrioMenu(open, onClose, buildList(entries), minWidth = 250.dp) }
-
-/** The Analog face's way to its faders' motion, which has the console's own menu. */
-@Composable
-internal fun MotionMenuButton() {
-    val motion by DesktopConsole.motion.collectAsState()
-    MenuButton("Fader motion", motion.label, "How the faders move. Only the picture, never the sound", true, Modifier) { open, onClose -> ConsoleMenu("motion", open, onClose, {}, {}, {}) }
-}
-
-@Composable
-@JvmName("MenuButtonWithMenu")
-private fun MenuButton(what: String, value: String, about: String, enabled: Boolean, modifier: Modifier, menu: @Composable (Boolean, () -> Unit) -> Unit) = Box(modifier) {
+private fun MenuButton(what: String, value: String, about: String, enabled: Boolean, modifier: Modifier, entries: MutableList<BrioMenuEntry>.() -> Unit) = Box(modifier) {
     var open by remember { mutableStateOf(false) }
-    BrioTooltip(about) {
+    BrioTooltip(if (open) "" else about) {
         Row(
-            Modifier.clip(RoundedCornerShape(10.dp)).background(PanelInk.copy(alpha = 0.08f)).clickable(enabled = enabled) { open = true }.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.brioClick(RoundedCornerShape(10.dp), enabled, 0.98f) { open = true }.background(PanelInk.copy(alpha = 0.08f)).padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val ink = PanelInk.copy(alpha = if (enabled) 1f else 0.38f)
             Text(what, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
             Text(value, Modifier.weight(1f, fill = false).padding(start = 8.dp).widthIn(max = 190.dp), ink, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.Rounded.ExpandMore, null, Modifier.padding(start = 4.dp).size(18.dp), DesktopSecondary)
+            BrioChevron(open, DesktopSecondary, Modifier.padding(start = 4.dp).size(18.dp))
         }
     }
-    menu(open) { open = false }
+    BrioMenu(open, { open = false }, buildList(entries), minWidth = 250.dp)
 }
 
 /** Every preset of the listener's own in one place, to use, copy or delete. */

@@ -1,5 +1,14 @@
 package com.music.bitchord.desktop.refined
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
+import com.music.bitchord.ui.components.LocalReduceMotion
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.foundation.background
@@ -100,8 +109,65 @@ class BrioFoundationTest {
             val at = menuPlace(IntRect(x, y, x + 20, y + 20), window, size, 12, end).at
             assertTrue(at.x >= 12 && at.y >= 12 && at.x + 220 <= 888 && at.y + 300 <= 588, "$x,$y gave $at")
         }
+        // A short list with a long one behind it opens on the side the long one needs.
+        val low = IntRect(100, 400, 140, 440)
+        assertEquals(1f, menuPlace(low, window, IntSize(220, 100), 12, false, grows = 300).origin.pivotFractionY)
+        assertEquals(menuPlace(low, window, IntSize(220, 100), 12, false, 300).at.y + 100, menuPlace(low, window, size, 12, false, 300).at.y + 300)
         // Low on the window it opens upward, and grows from its foot.
         assertEquals(1f, menuPlace(IntRect(100, 550, 140, 590), window, size, 12, false).origin.pivotFractionY)
+    }
+
+    @Test
+    fun `a long menu keeps to the side of its button, at every scaling`() {
+        for (scale in listOf(1f, 1.25f, 1.5f, 2f)) for (window in listOf(IntSize(720, 500), IntSize(1_280, 800), IntSize(2_560, 1_440))) {
+            val margin = (12 * scale).toInt()
+            for (y in listOf(margin, window.height / 2, window.height - margin - 30)) {
+                val button = IntRect(100, y, 200, y + 30)
+                val room = menuRoom(button, window, margin, (180 * scale).toInt())
+                assertTrue(room in 1..window.height - 2 * margin, "$window at $scale: $room")
+                val place = menuPlace(button, window, IntSize(220, room), margin, false).at
+                assertTrue(place.y >= margin && place.y + room <= window.height - margin, "$window at $scale: $place")
+                // Where a side holds more than the least, the button stays in sight.
+                if (room > (180 * scale).toInt()) assertTrue(place.y >= button.bottom || place.y + room <= button.top, "$window at $scale covers its button")
+            }
+        }
+    }
+
+    @Test
+    fun `the arrows land on a slider only while it is there`() {
+        fun with(visible: Boolean) = listOf(BrioMenuEntry.Item("Wave"), BrioMenuEntry.Slider("Speed", "Speed", 0.5f, visible, {}) {}, BrioMenuEntry.Note("About"))
+        assertEquals(1, with(true).step(0, 1))
+        assertEquals(0, with(false).step(0, 1))
+        assertEquals(0, with(true).step(1, 1), "a note is passed over")
+    }
+
+    @Test
+    fun `a menu eases in and out, can be asked for again halfway, and stands at once without animations`() {
+        for (still in listOf(false, true)) for (hardware in listOf(false, true)) {
+            var open by mutableStateOf(false)
+            val scene = ImageComposeScene(400, 400, Density(1f)) {
+                CompositionLocalProvider(LocalReduceMotion provides still) {
+                    Box(Modifier.padding(40.dp).size(80.dp, 30.dp)) { BrioMenu(open, { open = false }, hardware = hardware) { menu } }
+                }
+            }
+            try {
+                var now = 0L
+                fun after(ms: Int): List<Byte> { repeat(ms / 10) { now += 10_000_000L; scene.render(now) }; return scene.render(now).toComposeImageBitmap().toPixelMap().buffer.map { it.toByte() } }
+                fun toggle(to: Boolean) { open = to; Snapshot.sendApplyNotifications() }
+                val empty = after(50)
+                toggle(true)
+                val halfway = after(60)
+                val up = after(400)
+                assertEquals(still, halfway == up, "halfway in")
+                assertEquals(up, after(500), "nothing moves once it is up")
+                toggle(false)
+                assertEquals(still, after(60) == empty, "halfway out")
+                toggle(true)
+                assertEquals(up, after(400), "asked for again before it had gone")
+                toggle(false); after(20); toggle(true); after(20); toggle(false)
+                assertEquals(empty, after(400), "gone after hurried clicks")
+            } finally { scene.close() }
+        }
     }
 
     @Test

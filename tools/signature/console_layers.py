@@ -25,7 +25,8 @@ if MODEL == "console":
             row(2.75, 7.6, 1.7, ("graphic", "parametric", "analyzer", "monitor"), (-12, -4, 4, 12)),
             {**row(-9.9, 4.0, 1.7, ("eq", "headroom", "pure"), (-27.9, -23.6, -19.3)), **row(-9.9, 3.0, 1.7, ("type", "filter", "add", "remove"), (18.55, 21.9, 25.25, 28.6))},
             row(-12.6, 5.7, 1.7, ("a", "b", "copy", "hold", "presets", "save", "profiles", "import", "export", "reset"), [6.1 * (i - 4.5) for i in range(10)]),
-            row(-16.5, 4.4, 2.5, ("previous", "play", "next"), (13.2, 17.9, 22.6))]
+            row(-16.5, 4.4, 2.5, ("previous", "play", "next"), (13.2, 17.9, 22.6)),
+            row(17.75, 5.4, 1.5, ("motion",), (13.4,))]
     MARK, TITLE, LINES = (-27.7, 17.75, 4.6), "SIGNATURE CONSOLE", (-14.0,)
 else:
     W, H, VIEW = 54.0, 22.0, (55.4, 23.4, 0.0)
@@ -33,7 +34,8 @@ else:
     METERS = [(-20.8, 4.4, 9.2, 5.2, "L"), (20.8, 4.4, 9.2, 5.2, "R")]
     FADERS = (3.0, 2.0, 4.6)
     KNOBS = {"preamp": (-20.8, -3.2), "balance": (20.8, -3.2)}
-    ROWS = [row(-8.3, 6.4, 1.8, ("eq", "graphic", "headroom", "presets", "save", "reset"), [6.9 * (i - 2.5) for i in range(6)])]
+    ROWS = [row(-8.3, 6.4, 1.8, ("eq", "graphic", "headroom", "presets", "save", "reset"), [6.9 * (i - 2.5) for i in range(6)]),
+            row(9.2, 5.4, 1.5, ("motion",), (22.7,))]
     MARK, TITLE, LINES = (-22.6, 9.2, 4.2), "GRAPHIC EQUALIZER", (-6.7,)
 FX = [FADERS[0] * (i - 4.5) for i in range(10)]
 INK = "ink" if FINISH in ("GRAPHITE", "BLACK") else "dark"
@@ -109,14 +111,17 @@ camera_on(*VIEW, EYE, 40)
 caps, knobs = (lambda o: under(o, "Cap")), (lambda o: under(o, "Knob_"))
 if want("full"):
     layer(); shot("full")
+around = lambda r, side, top: (min(x - w / 2 for x, y, w, h in r) - side, min(y - h / 2 for x, y, w, h in r) - side, max(x + w / 2 for x, y, w, h in r) + side, max(y + h / 2 for x, y, w, h in r) + top)
 still_part = lambda o: not (caps(o) or knobs(o))
 if want("body"):  # the knobs are drawn apart, but what they shade and reflect stays
     layer(still_part, ghost=[needle, index, caps]); shot("body")
-if want("pressed"):
+if "patch" in ONLY:  # a key added later: the panel around it alone, which pack_machine.py lays into the body it has
+    layer(still_part, ghost=[needle, index, caps]); shot("patch", around(ROWS[-1].values(), 0.3, 0.3))
+pressed = [i for i in range(len(ROWS)) if want("pressed") or f"pressed_{i}" in ONLY]
+if pressed:
     press_keys(True); layer(still_part, ghost=[needle, index, caps])
-    for i, r in enumerate(ROWS):
-        v = r.values()
-        shot(f"pressed_{i}", (min(x - w / 2 for x, y, w, h in v) - 0.4, min(y - h / 2 for x, y, w, h in v) - 0.4, max(x + w / 2 for x, y, w, h in v) + 0.4, max(y + h / 2 for x, y, w, h in v) + 0.6))
+    for i in pressed:
+        shot(f"pressed_{i}", around(ROWS[i].values(), 0.4, 0.6))
     press_keys(False)
 if want("knob"):
     n = "gain" if MODEL == "console" else "balance"

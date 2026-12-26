@@ -69,7 +69,8 @@ internal object SignatureConsole : ConsoleMachine("console", 64.6f, 40.6f) {
         row(2, -9.9f, 4f, 1.7f, "eq" to -27.9f, "headroom" to -23.6f, "pure" to -19.3f) +
         row(2, -9.9f, 3f, 1.7f, "type" to 18.55f, "filter" to 21.9f, "add" to 25.25f, "remove" to 28.6f) +
         row(3, -12.6f, 5.7f, 1.7f, *listOf("a", "b", "copy", "hold", "presets", "save", "profiles", "import", "export", "reset").mapIndexed { i, n -> n to 6.1f * (i - 4.5f) }.toTypedArray()) +
-        row(4, -16.5f, 4.4f, 2.5f, "previous" to 13.2f, "play" to 17.9f, "next" to 22.6f)
+        row(4, -16.5f, 4.4f, 2.5f, "previous" to 13.2f, "play" to 17.9f, "next" to 22.6f) +
+        row(5, 17.75f, 5.4f, 1.5f, "motion" to 13.4f)
     override val displays = mapOf(
         "main" to screen(0f, 10.45f, 32.6f, 12f), "bands" to screen(0f, -9.65f, 32.6f, 2f), "peaks" to screen(-23.6f, 1.15f, 13.6f, 5.2f),
         "pipeline" to screen(23.6f, 13.4f, 13.6f, 5.7f), "output" to screen(23.6f, 7.3f, 13.6f, 5.7f), "selected" to screen(23.6f, 1.15f, 13.6f, 5.2f),
@@ -87,7 +88,7 @@ internal object AnalogEqualizer : ConsoleMachine("analogeq", 55.4f, 23.4f) {
     override val travel = 4.6f
     override val knobs = mapOf("preamp" to Offset(-20.8f, -3.2f), "balance" to Offset(20.8f, -3.2f))
     override val dial = knob("balance")
-    override val keys = row(0, -8.3f, 6.4f, 1.8f, *listOf("eq", "graphic", "headroom", "presets", "save", "reset").mapIndexed { i, n -> n to 6.9f * (i - 2.5f) }.toTypedArray())
+    override val keys = row(0, -8.3f, 6.4f, 1.8f, *listOf("eq", "graphic", "headroom", "presets", "save", "reset").mapIndexed { i, n -> n to 6.9f * (i - 2.5f) }.toTypedArray()) + row(1, 9.2f, 5.4f, 1.5f, "motion" to 22.7f)
     override val displays = mapOf("bands" to screen(0f, -5f, 30.6f, 2f))
     override fun meterAt(left: Boolean) = Offset(if (left) -20.8f else 20.8f, 4.4f)
     override val meterW = 9.2f

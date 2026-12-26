@@ -134,20 +134,23 @@ internal fun HardwareButton(
     art: SignatureKeyArt? = null,
     /** What a key that switches something stands at, for screen readers. */
     state: String? = null,
+    /** Kept pressed in, as a key is while what it opened is up. */
+    held: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val machine = LocalMachine.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val travel by animateFloatAsState(if (pressed) 1f else 0f, spring(stiffness = 1_400f), label = "keyTravel")
+    val travel by animateFloatAsState(if (pressed || held) 1f else 0f, spring(stiffness = 1_400f), label = "keyTravel")
     val glow by animateFloatAsState(if (lit) 1f else 0f, tween(220), label = "keyLamp")
     val shape = RoundedCornerShape(12)
     // A click leaves the focus on a key; on the rendered ones its ring waits until the keyboard is used.
     var pointed by remember { mutableStateOf(false) }
     TooltipArea(
+        // What the key opened says the rest, and stands where this would.
         tooltip = {
-            Text(
+            if (!held) Text(
                 description, color = Color.White, fontSize = 12.sp,
                 modifier = Modifier.background(Color(0xE6202023), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
             )
