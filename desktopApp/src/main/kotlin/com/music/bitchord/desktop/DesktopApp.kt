@@ -42,7 +42,9 @@ import com.music.bitchord.desktop.refined.refinedLook
 import com.music.bitchord.desktop.refined.RefinedSettingsGroup
 import com.music.bitchord.desktop.refined.LocalSettingsHeading
 import com.music.bitchord.desktop.refined.SettingsPart
+import com.music.bitchord.desktop.refined.SETTINGS_BAR
 import com.music.bitchord.desktop.refined.SettingsBody
+import com.music.bitchord.desktop.refined.reachIntoGutter
 import com.music.bitchord.desktop.refined.SettingsTab
 import com.music.bitchord.desktop.refined.SettingsPlace
 import com.music.bitchord.desktop.refined.BrioSwitch
@@ -365,6 +367,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -7558,9 +7561,9 @@ internal fun DesktopSettingsScreen(
                     SettingsPlace.tab = tab
                 }, Modifier.weight(1f)) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().brioScrollbar(listState),
+                    modifier = (if (refined) Modifier.reachIntoGutter(SETTINGS_BAR) else Modifier).fillMaxSize().brioScrollbar(listState),
                     state = listState,
-                    contentPadding = pagePadding(top = if (refined) 0.dp else 12.dp, bottom = 28.dp),
+                    contentPadding = pagePadding(top = if (refined) 0.dp else 12.dp, end = if (refined) SETTINGS_BAR else 0.dp, bottom = 28.dp),
                 ) {
             (shown?.sections?.asList() ?: DesktopSettingsSection.entries).forEach { section ->
             if (section == DesktopSettingsSection.PLAYBACK) item {
@@ -7855,7 +7858,7 @@ internal fun DesktopSettingsScreen(
             if (section == DesktopSettingsSection.APPEARANCE) item {
                 SettingsGroup(DesktopStrings["appearance", "Appearance"], Icons.Rounded.Palette) {
                     val look by DesktopAppearanceSettings.look.collectAsState()
-                    SettingsNavigationRow("BRIO Studio", "Now on: ${look.label}. Seven looks for the whole app, each with its own settings", onOpenStudio)
+                    SettingsNavigationRow("Brio Studio", "Now on: ${look.label}. Seven looks for the whole app, each with its own settings", onOpenStudio)
                     WorkspaceStartSetting(workspaces)
                     PerformanceProfileSetting()
                     val reduceDynamicBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
@@ -8752,7 +8755,7 @@ internal fun rememberPlayingRowMatcher(rows: List<Song>): (Song) -> Boolean {
 /** The frosted pane the floating bars are made of. */
 @Composable
 internal fun Modifier.desktopBarGlass(shape: Shape): Modifier =
-    if (LocalBrioTokens.current.material != null) brioSurface(shape, 12.dp) else desktopFrosted(DesktopBarGlass, tintAlpha = 0.55f).border(0.5.dp, DesktopBarEdge, shape)
+    if (LocalBrioTokens.current.material != null) brioSurface(shape, 12.dp) else desktopFrosted(DesktopBarGlass.compositeOver(DesktopSurface), tintAlpha = 0.55f).border(0.5.dp, DesktopBarEdge, shape)
 
 /** The edge of a chrome pane that meets the page, and so has to dissolve into it. */
 internal enum class DesktopChromeEdge { NONE, BOTTOM, END }
@@ -9382,13 +9385,13 @@ private fun MetadataSettingsGroup() {
         val profileTitle = DesktopStrings["md_profile", "Artwork compatibility"]
         if (settingsRowVisible(profileTitle)) {
             Text(profileTitle, Modifier.padding(top = 13.dp), style = MaterialTheme.typography.bodyLarge)
-            Text(DesktopStrings["md_profile_detail_${profile.name.lowercase()}", profile.detail], color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium)
+            Text(DesktopStrings["md_profile_detail_${profile.name.lowercase()}", profile.detail], color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
             SettingsChoice(ArtworkProfile.entries, profile, { profile = it; settings.profile = it }, Modifier.padding(vertical = 10.dp)) { DesktopStrings["md_profile_${it.name.lowercase()}", it.label] }
         }
         val networkTitle = DesktopStrings["md_network", "Metadata internet use"]
         if (settingsRowVisible(networkTitle)) {
             Text(networkTitle, Modifier.padding(top = 13.dp), style = MaterialTheme.typography.bodyLarge)
-            Text(DesktopStrings["md_network_detail_${network.name.lowercase()}", network.detail], color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium)
+            Text(DesktopStrings["md_network_detail_${network.name.lowercase()}", network.detail], color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
             SettingsChoice(RepairNetwork.entries, network, { network = it; settings.network = it }, Modifier.padding(vertical = 10.dp)) { DesktopStrings["md_network_${it.name.lowercase()}", it.label] }
         }
         SettingsToggle(DesktopStrings["md_preserve", "Preserve existing valid metadata"], DesktopStrings["md_preserve_detail", "Repairs only fill in what is missing or broken"], preserve) { preserve = it; settings.preserve = it }
@@ -9548,7 +9551,7 @@ private fun SettingsSlider(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
-                Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium)
+                Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
             }
             Text(valueLabel, color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium)
         }
@@ -9574,7 +9577,7 @@ internal fun SettingsToggle(title: String, subtitle: String, checked: Boolean, o
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+            Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 3)
         }
         Spacer(Modifier.width(18.dp))
         BrioSwitch(checked, onCheckedChange)
@@ -9605,7 +9608,7 @@ private fun SettingsRow(
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+            Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 3)
         }
         if (onClick != null) {
             Spacer(Modifier.width(10.dp))

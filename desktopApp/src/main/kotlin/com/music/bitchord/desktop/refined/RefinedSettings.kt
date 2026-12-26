@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.desktop.DesktopAppearanceSettings
 import com.music.bitchord.desktop.DesktopLook
@@ -95,6 +97,16 @@ internal object SettingsPlace {
 
 /** The tab's own name, so a group called the same does not say it twice. */
 internal val LocalSettingsHeading = compositionLocalOf { "" }
+
+/** How far the settings list reaches past its cards, so the scrollbar stands beside them rather than on their edge. */
+internal val SETTINGS_BAR = 14.dp
+
+/** Lets a list be [by] wider than its place, into the page's empty gutter. */
+internal fun Modifier.reachIntoGutter(by: Dp) = layout { measurable, limits ->
+    val more = by.roundToPx()
+    val placed = measurable.measure(limits.copy(minWidth = limits.minWidth + more, maxWidth = limits.maxWidth + more))
+    layout(placed.width - more, placed.height) { placed.placeRelative(0, 0) }
+}
 
 /** The rail and the rows beside it; tabs across the top where there is no width for a rail. */
 @Composable

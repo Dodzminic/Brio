@@ -199,6 +199,7 @@ gh auth login
 - Equalizer presets and profile templates: `DesktopEqualizerPresets.kt` (the numbers), `DesktopPresetMenus.kt` (Modern menus, deleting, settings), `DesktopConsoleMenu.kt` (the same on the console)
 - Fader Motion: `DesktopFaderMotion.kt`; it moves only the drawn caps, never a setting
 - Brio Connect: `connect/` (page, source states, metered connection, format check, Navidrome, Jamendo). Every source is a `MusicProvider` made in `DesktopSourceRegistry.provider`. Code from a server is never run: `MODULE` and `CUSTOM_MODULE` entries are only kept. Jamendo needs `-Dbrio.experimental=true`. Report: `docs/brio-connect-report.md`
+- Performance and UI pass, 26 Dec: `docs/brio-performance-ui-report.md`. Anything that moves asks for frames through `MotionPace.kt` (`awaitBeat`, `pacedFrame`, `rememberPacedLoop(period, moving)`), and asks for none when nothing changes. The window frame is spread from the **bottom** edge in `window_jni.cpp`: any other way brings back Windows' own caption buttons behind Brio's.
 - Dropdown menus: `refined/BrioMenu.kt` is the only one to use; `hardware = true` for the keys of a machine
   scripts in `tools/signature`; how it is made and checked is in `docs/brio-signature-report.md`. What makes turning parts
   visible: `sharedUi/.../ui/player/TurningMarks.kt`.

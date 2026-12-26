@@ -96,13 +96,16 @@ suspend fun pacedRun(millis: Int, periodNanos: Long, easing: Easing = LinearEasi
     } while (passed < 1f)
 }
 
-/** 0 to 1 over [periodMs], again and again at the machines' pace. Read it only while drawing. */
+/** 0 to 1 over [periodMs], again and again at the machines' pace; it stands where it is while not [moving]. Read it only while drawing. */
 @Composable
-fun rememberPacedLoop(periodMs: Int): State<Float> {
+fun rememberPacedLoop(periodMs: Int, moving: Boolean = true): State<Float> {
     val phase = remember { mutableFloatStateOf(0f) }
     val pace = LocalMotionPace.current.machineNanos
-    LaunchedEffect(periodMs, pace) {
-        while (true) pacedRun(periodMs, pace) { phase.floatValue = it }
+    LaunchedEffect(periodMs, pace, moving) {
+        while (moving) {
+            val from = phase.floatValue
+            pacedRun(periodMs, pace) { phase.floatValue = (from + it) % 1f }
+        }
     }
     return phase
 }

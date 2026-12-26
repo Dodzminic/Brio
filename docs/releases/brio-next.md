@@ -17,6 +17,10 @@ Notes for features built after 1.22.17. The version number is the owner's choice
 
 - Brio opens a better copy and checks its real quality before changing to it.
 - When a source limits or refuses requests, Brio leaves it in peace and carries on with the others.
+- The Signature Console uses less power while music plays, and Audio Pipeline rests when the music does.
+- Windows' own window buttons no longer show faintly beside Brio's.
+- Settings are tidier: one text size for descriptions, and a scrollbar that stands clear of the cards.
+- In a small window with Efficiency on, the bottom bar is solid and easy to read over covers.
 
 ## Please note
 

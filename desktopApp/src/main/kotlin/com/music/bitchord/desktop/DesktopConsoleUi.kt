@@ -84,7 +84,10 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.desktop.refined.BrioMotion
 import com.music.bitchord.desktop.refined.brioSpec
+import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.LocalReduceMotion
+import com.music.bitchord.ui.components.awaitBeat
+import com.music.bitchord.ui.components.pacedFrame
 import com.music.bitchord.ui.rememberIsForeground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -144,6 +147,11 @@ private fun rememberConsoleSettings() = ConsoleSettings(
     DesktopEqualizerSettings.graphic.collectAsState().value, DesktopEqualizerSettings.tuning.collectAsState().value, DesktopConsole.chosen.collectAsState().value,
 )
 
+/** Whether [link]'s player is sounding right now. */
+@Composable
+internal fun rememberSounding(link: DesktopMiniPlayer.Link?): Boolean =
+    remember(link) { link?.playback?.map { it.isPlaying && !it.isLoading }?.distinctUntilChanged() ?: flowOf(false) }.collectAsState(false).value
+
 /** What the console measured last. Null spectra mean nothing is coming by, never a level of nothing. */
 @Stable
 internal class ConsoleMeters {
@@ -158,8 +166,8 @@ internal class ConsoleMeters {
 }
 
 /**
- * Reads the taps while this is on screen, 25 times a second and 10 in Efficiency; the sums are done off the window's
- * thread. [displays] is a face that shows them, [faders] one whose faders move to them: a tap is read in one place only.
+ * Reads the taps while this is on screen, about 25 times a second and 10 in Efficiency; the sums are done off the window's
+ * thread and shown together on the beat everything else moves to, so they ask for no frame of their own. [displays] is a face that shows them, [faders] one whose faders move to them: a tap is read in one place only.
  */
 @Composable
 internal fun rememberConsoleMeters(plain: Boolean, displays: Boolean, faders: Boolean): ConsoleMeters {
@@ -169,7 +177,8 @@ internal fun rememberConsoleMeters(plain: Boolean, displays: Boolean, faders: Bo
         if (visible) { if (displays) ConsoleSignal.before.acquire(); ConsoleSignal.after.acquire() }
         onDispose { if (visible) { if (displays) ConsoleSignal.before.release(); ConsoleSignal.after.release() } }
     }
-    LaunchedEffect(visible, plain, displays, faders) {
+    val beat = LocalMotionPace.current.machineNanos
+    LaunchedEffect(visible, plain, displays, faders, beat) {
         meters.bands = null
         if (!visible) return@LaunchedEffect
         withContext(Dispatchers.Default) {
@@ -179,8 +188,9 @@ internal fun rememberConsoleMeters(plain: Boolean, displays: Boolean, faders: Bo
             var last = System.nanoTime()
             val listener = if (faders) BandListener() else null
             var rate = 48_000
+            val between = metersEvery(if (plain) 100 else 40, beat)
             while (isActive) {
-                delay(if (plain) 100 else 40)
+                awaitBeat(between)
                 val now = System.nanoTime()
                 val dt = (now - last) / 1e9
                 last = now
@@ -191,24 +201,44 @@ internal fun rememberConsoleMeters(plain: Boolean, displays: Boolean, faders: Bo
                 }
                 val all = ConsoleSignal.after.read(if (listener != null) maxOf(size, BandListener.sizeAt(rate)) else size)
                 all?.let { rate = it.sampleRate }
-                meters.bands = all?.let { listener?.next(it, dt) }
-                if (!displays) continue
+                val bands = all?.let { listener?.next(it, dt) }
+                if (!displays) {
+                    if (bands != meters.bands) pacedFrame(beat) { meters.bands = bands }
+                    continue
+                }
                 val first = ConsoleSignal.before.read(size)
                 val second = all?.newest(size)
                 val drawn = DesktopConsole.view.value != ConsoleView.MONITOR
                 val channel = DesktopConsole.channel.value
                 val averaging = DesktopConsole.averaging.value
-                meters.after = second?.takeIf { drawn }?.let { post.next(it, channel, averaging, dt) }
-                meters.before = first?.takeIf { drawn && DesktopConsole.compare.value }?.let { pre.next(it, channel, averaging, dt) }
-                if (meters.letGo) { meters.letGo = false; meters.peaksBefore = PeakReading(); meters.peaksAfter = PeakReading() }
+                val after = second?.takeIf { drawn }?.let { post.next(it, channel, averaging, dt) }
+                val before = first?.takeIf { drawn && DesktopConsole.compare.value }?.let { pre.next(it, channel, averaging, dt) }
+                val fresh = meters.letGo
+                if (fresh) meters.letGo = false
                 val hold = DesktopConsole.hold.value
-                meters.peaksBefore = meters.peaksBefore.next(first, dt, hold)
-                meters.peaksAfter = meters.peaksAfter.next(second, dt, hold)
-                meters.hearing = second != null
+                val peaksBefore = (if (fresh) PeakReading() else meters.peaksBefore).next(first, dt, hold)
+                val peaksAfter = (if (fresh) PeakReading() else meters.peaksAfter).next(second, dt, hold)
+                val hearing = second != null
+                // Paused and settled, nothing is left to draw: asking for a frame would have the window drawn for nothing.
+                if (!hearing && !meters.hearing && peaksBefore == meters.peaksBefore && peaksAfter == meters.peaksAfter) continue
+                pacedFrame(beat) {
+                    meters.bands = bands
+                    meters.after = after
+                    meters.before = before
+                    meters.peaksBefore = peaksBefore
+                    meters.peaksAfter = peaksAfter
+                    meters.hearing = hearing
+                }
             }
         }
     }
     return meters
+}
+
+/** The whole number of [beat]s nearest to [millis], or [millis] itself where every frame is a beat. */
+internal fun metersEvery(millis: Int, beat: Long): Long {
+    val wanted = millis * 1_000_000L
+    return if (beat <= 0L) wanted else maxOf(1L, Math.round(wanted.toDouble() / beat)) * beat
 }
 
 /** One key: what it says, whether its lamp is on, and what it does. [menu] names the list it opens instead. */
@@ -234,7 +264,7 @@ internal fun ConsoleFace(machine: ConsoleMachine, width: Dp, modifier: Modifier 
     val balance by DesktopEqualizerSettings.balance.collectAsState()
     val link by DesktopMiniPlayer.link.collectAsState()
     // Not the whole state: it moves with every tick of the clock.
-    val playing by remember(link) { link?.playback?.map { it.isPlaying && !it.isLoading }?.distinctUntilChanged() ?: flowOf(false) }.collectAsState(false)
+    val playing = rememberSounding(link)
     var note by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(note) { if (note != null) { delay(6_000); note = null } }
 

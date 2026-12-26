@@ -186,7 +186,7 @@ internal fun StudioGallery(song: Song?, onDismiss: () -> Unit) {
 private fun StudioTitle() {
     val tokens = LocalBrioTokens.current
     Column(Modifier.padding(top = 14.dp, bottom = 14.dp)) {
-        Text("BRIO Studio", color = tokens.text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text("Brio Studio", color = tokens.text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Text("Your music. Your atmosphere.", color = tokens.textDim, style = MaterialTheme.typography.bodyMedium)
     }
 }

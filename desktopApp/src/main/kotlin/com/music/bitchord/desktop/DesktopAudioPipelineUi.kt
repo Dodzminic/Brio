@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -566,11 +567,15 @@ private val STAGE_EDGE = 18.dp
 
 private class Stage(val title: String, val icon: ImageVector, val answer: String?, val quality: QualityForm? = null, val rows: @Composable () -> Unit)
 
+/** Whether something plays: the lights rest while no sound takes the way they show. */
+@Composable
+private fun soundMoves(): Boolean = rememberSounding(DesktopMiniPlayer.link.collectAsState().value)
+
 /** The stages three to a row where there is width for it, one under another where there is not. */
 @Composable
 private fun PipelineFlow(stages: List<Stage>, tone: Color) {
     val still = LocalReduceMotion.current
-    val flow = if (still) remember { mutableFloatOf(-1f) } else rememberPacedLoop(9000)
+    val flow = if (still) remember { mutableFloatOf(-1f) } else rememberPacedLoop(9000, soundMoves())
     val reveal = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { if (!still) reveal.animateTo(1f, tween(1500, delayMillis = 180, easing = CubicBezierEasing(0.45f, 0f, 0.15f, 1f))) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -598,7 +603,7 @@ private fun PathSummary(pipeline: DesktopAudioPipeline, score: Int?, tone: Color
     val state = pipeline.state()
     val ink = PanelInk
     // Two soft lights drift behind the words, one lap in eighteen seconds.
-    val drift = if (LocalReduceMotion.current) remember { mutableFloatOf(0.1f) } else rememberPacedLoop(18_000)
+    val drift = if (LocalReduceMotion.current) remember { mutableFloatOf(0.1f) } else rememberPacedLoop(18_000, soundMoves())
     Row(
         Modifier
             .fillMaxWidth()
@@ -668,7 +673,7 @@ private fun FidelityRing(score: Int?, accent: Color) {
     }
     // A slow breath of light behind a proven 100; nothing for anything less.
     val glow = if (score == 100 && !still) {
-        val breath = rememberPacedLoop(3600)
+        val breath = rememberPacedLoop(3600, soundMoves())
         remember(breath) { derivedStateOf { 0.55f + 0.45f * FastOutSlowInEasing.transform(1f - abs(1f - 2f * breath.value)) } }
     } else {
         remember { mutableFloatOf(0.75f) }

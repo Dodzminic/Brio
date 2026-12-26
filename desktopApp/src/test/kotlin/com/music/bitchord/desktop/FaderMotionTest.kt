@@ -37,6 +37,15 @@ class FaderMotionTest {
     private fun drum(t: Double, every: Double) = (t % every).let { 0.8 * exp(-it * 18) * sin(2 * PI * 62 * it) }
 
     @Test
+    fun `the meters keep to the beat of everything else that moves`() {
+        val beat = 18_181_818L // 55 a second, as on a 165 Hz screen
+        assertEquals(2 * beat, metersEvery(40, beat))
+        assertEquals(6 * beat, metersEvery(100, beat))
+        assertEquals(40_000_000L, metersEvery(40, 0), "a 60 Hz screen, where every frame is a beat")
+        assertEquals(100_000_000L, metersEvery(40, 100_000_000L), "never less than one beat")
+    }
+
+    @Test
     fun `no motion changes a sample of the sound or a number of the equalizer`() {
         val tuning = FactoryPreset.ROCK_METAL.tuning
         val written = ParametricText.encode(tuning)

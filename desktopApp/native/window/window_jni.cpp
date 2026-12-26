@@ -348,7 +348,9 @@ bool set_backdrop(HWND window, int kind) {
     const HRESULT applied = DwmSetWindowAttribute(
         window, static_cast<DWMWINDOWATTRIBUTE>(BACKDROP_ATTRIBUTE), &type, sizeof(type));
     if (FAILED(applied)) return false;
-    MARGINS margins = material ? MARGINS{-1, -1, -1, -1} : MARGINS{1, 1, 1, 1};
+    // Spread from the bottom edge: spread from the top (or everywhere, -1), DWM also paints its own caption
+    // buttons, which show faintly beside Brio's.
+    MARGINS margins = material ? MARGINS{0, 0, 0, 0x7FFF} : MARGINS{1, 1, 1, 1};
     DwmExtendFrameIntoClientArea(window, &margins);
     return true;
 }
