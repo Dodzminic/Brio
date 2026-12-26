@@ -31,12 +31,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import com.music.bitchord.ui.components.LocalReduceMotion
 import androidx.compose.ui.unit.sp
 
 /** A console key's menu: a small panel of the same equipment, dark on every finish like the keys themselves. */
@@ -56,6 +59,21 @@ internal fun ConsoleMenu(name: String, open: Boolean, onClose: () -> Unit, onNot
             MachineFinish.entries.forEach { MenuLine(it.label, it == finish, choose { DesktopConsole.setFinish(it) }) { Swatch(it) } }
             MenuRule()
             MenuLine("Key sounds", sounds, choose { DesktopConsole.setSounds(!sounds) }) { MenuTag(if (sounds) "On" else "Off") }
+        }
+        "motion" -> {
+            val motion by DesktopConsole.motion.collectAsState()
+            val feel by DesktopConsole.feel.collectAsState()
+            val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
+            MenuHeading("Fader motion")
+            // Stays open: the sliders below belong to the choice.
+            FaderMotion.entries.forEach { MenuLine(it.label, it == motion, { DesktopConsole.setMotion(it) }, about = it.about) }
+            if (motion != FaderMotion.AUTHENTIC) {
+                MenuRule()
+                MenuSlider("Intensity", feel.intensity) { DesktopConsole.setFeel(DesktopConsole.feel.value.copy(intensity = it), save = false) }
+                MenuSlider("Speed", feel.speed) { DesktopConsole.setFeel(DesktopConsole.feel.value.copy(speed = it), save = false) }
+                MenuSlider("Smoothness", feel.smoothness) { DesktopConsole.setFeel(DesktopConsole.feel.value.copy(smoothness = it), save = false) }
+            }
+            MenuNote(if (plain) "Resting while Efficiency is on." else if (LocalReduceMotion.current) "Resting while animations are off." else "Only the picture moves. The numbers, the curve and the sound stay as you set them.")
         }
         "presets" -> {
             val own = ownPresets(manual = false)
@@ -110,6 +128,13 @@ internal fun ConsoleMenu(name: String, open: Boolean, onClose: () -> Unit, onNot
             }
         }
     }
+}
+
+@Composable
+private fun MenuSlider(label: String, value: Float, onValue: (Float) -> Unit) = Row(Modifier.width(310.dp).height(38.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(label, Modifier.width(84.dp), ConsoleInk.text, fontSize = 12.sp, maxLines = 1)
+    DesktopBareSlider(value, onValue, Modifier.weight(1f).semantics { contentDescription = "$label of the fader motion" }, onValueChangeFinished = { DesktopConsole.setFeel(DesktopConsole.feel.value, save = true) })
+    Text("${Math.round(value * 100)}%", Modifier.width(44.dp).padding(start = 8.dp), ConsoleInk.dim, fontSize = 11.sp, maxLines = 1)
 }
 
 @Composable

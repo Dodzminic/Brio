@@ -21,7 +21,12 @@ internal class SignalTap {
         val peakLeft: Float, val peakRight: Float, val squareLeft: Double, val squareRight: Double, val atFullScale: Long,
         /** Frames that came by since the last reading; the audio thread works in blocks, so often none. */
         val fresh: Int,
-    )
+    ) {
+        /** The same with only the newest [size] samples. */
+        fun newest(size: Int) = if (size >= left.size) this else Reading(
+            left.copyOfRange(left.size - size, left.size), right.copyOfRange(right.size - size, right.size), sampleRate, stereo, peakLeft, peakRight, squareLeft, squareRight, atFullScale, fresh,
+        )
+    }
 
     private var users = 0
     @Volatile private var on = false

@@ -6,7 +6,7 @@ Brio Reference > Equalizer has three looks, chosen above the page: **Modern** (t
 
 ## What it does
 
-- **Graphic EQ:** ten bands, 31 Hz to 16 kHz, ±12 dB. Drag, mouse wheel, arrow keys (Shift for 0.1 dB, Page Up/Down for 3 dB), 0 or a double click for flat. Faders travel to a value set elsewhere (a preset, A/B, a profile) and stand still otherwise.
+- **Graphic EQ:** ten bands, 31 Hz to 16 kHz, ±12 dB. Drag, mouse wheel, arrow keys (Shift for 0.1 dB, Page Up/Down for 3 dB), 0 or a double click for flat. Faders travel to a value set elsewhere (a preset, A/B, a profile) and stand still otherwise, unless Fader Motion is chosen.
 - **Parametric EQ:** the existing one, with knobs for frequency, gain and Q and keys for shape, on/off, add and remove. Graphic and Parametric never play together, and each keeps its own setting.
 - **Automatic headroom:** turns the music down by the most the whole curve lifts it, not by the highest band. The amount is shown.
 - **Other keys:** bypass, Pure Mode, A/B, copy, presets, save, listening profiles (with their headphones or device), import, export, reset, peak hold, finish, key sounds (off by default).
@@ -55,6 +55,20 @@ Two changes to the sound path, for every equalizer mode:
 - Automatic headroom also covers 192 kHz. It was worked out at 48 kHz and was up to 0.3 dB short for songs of a higher rate.
 
 `FactoryPresetTest.kt` checks each preset at full scale, headroom at four rates, all 210 changes from one preset to another in a loud tone, storage, and names.
+
+## Fader Motion
+
+Optional, off (Authentic) until chosen: **MOTION** on the console's display, **Fader motion** above the Analog face. Intensity, speed and smoothness are kept with it, apart from presets and profiles.
+
+- **Reactive**: each fader follows the measured level around its own frequency, against that band's last few seconds.
+- **Wave**: one slow wave across the ten.
+- **Pulse**: all ten rise on a beat found in the measured low half. A steady sound has no beat, so nothing moves.
+
+`FaderMotor` (`DesktopFaderMotion.kt`) is given measurements and time and returns distances; it knows no setting. The distance is added only where the cap is drawn, so the gain, the readouts, the curve, presets and the sound cannot follow it. The display says VISUAL ONLY while it moves.
+
+It rests on pause, after half a second under -60 dBFS, while the window is hidden or minimized, with animations off and in Efficiency. A hand on a fader, or any change of the equalizer, brings all ten to their real places; motion returns two seconds later. DSD sent as DoP cannot be measured, so nothing moves then.
+
+`FaderMotionTest.kt` plays the same noise with every mode and compares each sample, and checks the right band, the beats, the motor's limits and the way home.
 
 ## Measured
 

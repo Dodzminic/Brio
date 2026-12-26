@@ -147,25 +147,33 @@ internal class ConsoleMeters {
     var peaksBefore by mutableStateOf(PeakReading())
     var peaksAfter by mutableStateOf(PeakReading())
     var hearing by mutableStateOf(false)
+    /** For the faders' motion; null while that is off or nothing comes by. */
+    var bands by mutableStateOf<BandLevels?>(null)
     @Volatile var letGo = false
 }
 
-/** Reads both taps while this is on screen, 25 times a second and 10 in Efficiency; the sums are done off the window's thread. */
+/**
+ * Reads the taps while this is on screen, 25 times a second and 10 in Efficiency; the sums are done off the window's
+ * thread. [displays] is a face that shows them, [faders] one whose faders move to them: a tap is read in one place only.
+ */
 @Composable
-internal fun rememberConsoleMeters(plain: Boolean): ConsoleMeters {
+internal fun rememberConsoleMeters(plain: Boolean, displays: Boolean, faders: Boolean): ConsoleMeters {
     val meters = remember { ConsoleMeters() }
-    val visible = rememberIsForeground()
-    DisposableEffect(visible) {
-        if (visible) { ConsoleSignal.before.acquire(); ConsoleSignal.after.acquire() }
-        onDispose { if (visible) { ConsoleSignal.before.release(); ConsoleSignal.after.release() } }
+    val visible = rememberIsForeground() && (displays || faders)
+    DisposableEffect(visible, displays) {
+        if (visible) { if (displays) ConsoleSignal.before.acquire(); ConsoleSignal.after.acquire() }
+        onDispose { if (visible) { if (displays) ConsoleSignal.before.release(); ConsoleSignal.after.release() } }
     }
-    LaunchedEffect(visible, plain) {
+    LaunchedEffect(visible, plain, displays, faders) {
+        meters.bands = null
         if (!visible) return@LaunchedEffect
         withContext(Dispatchers.Default) {
             var size = 0
             var pre = SpectrumAnalyser(2_048)
             var post = pre
             var last = System.nanoTime()
+            val listener = if (faders) BandListener() else null
+            var rate = 48_000
             while (isActive) {
                 delay(if (plain) 100 else 40)
                 val now = System.nanoTime()
@@ -176,8 +184,12 @@ internal fun rememberConsoleMeters(plain: Boolean): ConsoleMeters {
                     pre = SpectrumAnalyser(size)
                     post = SpectrumAnalyser(size)
                 }
+                val all = ConsoleSignal.after.read(if (listener != null) maxOf(size, BandListener.sizeAt(rate)) else size)
+                all?.let { rate = it.sampleRate }
+                meters.bands = all?.let { listener?.next(it, dt) }
+                if (!displays) continue
                 val first = ConsoleSignal.before.read(size)
-                val second = ConsoleSignal.after.read(size)
+                val second = all?.newest(size)
                 val drawn = DesktopConsole.view.value != ConsoleView.MONITOR
                 val channel = DesktopConsole.channel.value
                 val averaging = DesktopConsole.averaging.value
@@ -229,6 +241,12 @@ internal fun ConsoleFace(machine: ConsoleMachine, width: Dp, modifier: Modifier 
     if (SignatureMachines.failed.collectAsState().value) return DesktopEqualizerDialog(onDismiss = {})
     fun Rect.place() = Modifier.offset(cm * left, cm * top).size(cm * this.width, cm * height)
 
+    val style by DesktopConsole.motion.collectAsState()
+    val meters = rememberConsoleMeters(plain, machine === SignatureConsole, playing && !still && style != FaderMotion.AUTHENTIC)
+    val motion = rememberFaderMotion(meters, playing, still)
+    // A setting that changes, by hand or by a preset, is shown as it is before anything moves for show again.
+    LaunchedEffect(settings.graphic) { motion.follow(settings.graphic) }
+
     // The displays come on once the pictures are there.
     val lamps = remember { Animatable(0f) }
     LaunchedEffect(stage.ready) { if (stage.ready) { if (still) lamps.snapTo(1f) else lamps.animateTo(1f, tween(700)) } }
@@ -244,15 +262,15 @@ internal fun ConsoleFace(machine: ConsoleMachine, width: Dp, modifier: Modifier 
                 ConsoleKeys(machine, stage, settings, playing, link?.controls, cm, { note = it }) { it.place() }
                 ConsoleKnobs(machine, stage, settings, balance, plain) { it.place() }
                 repeat(GraphicEq.BANDS_HZ.size) { band ->
-                    ConsoleFader(machine, stage, band, settings.graphic.filters[band].gainDb, settings.faders, still, machine.slot(band).place())
+                    ConsoleFader(machine, stage, band, settings.graphic.filters[band].gainDb, settings.faders, still, motion, machine.slot(band).place())
                 }
 
                 val display: @Composable (Rect, @Composable BoxScope.() -> Unit) -> Unit = { area, content ->
                     Box(area.deflate(0.35f).place().graphicsLayer { alpha = lamps.value }, content = content)
                 }
                 machine.displays.getValue("bands").let { area -> display(area) { BandReadouts(settings, cm, area, machine) } }
-                if (machine === SignatureConsole) ConsoleDisplays(settings, cm, playing, note, link, plain, display)
-                else note?.let { Text(it, Modifier.align(Alignment.TopCenter).offset(y = cm * 1.2f), ConsoleInk.dim, fontSize = type(cm, 0.6f)) }
+                if (machine === SignatureConsole) ConsoleDisplays(settings, cm, playing, note, link, meters, motion, display)
+                else (note ?: motionNote(style, motion.active))?.let { Text(it, Modifier.align(Alignment.TopCenter).offset(y = cm * 1.2f), ConsoleInk.dim, fontSize = type(cm, 0.6f)) }
             }
         }
     }
@@ -419,7 +437,7 @@ internal fun balanceText(balance: Float) = when {
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun ConsoleFader(machine: ConsoleMachine, stage: SignatureStage, band: Int, gain: Double, enabled: Boolean, still: Boolean, modifier: Modifier) {
+private fun ConsoleFader(machine: ConsoleMachine, stage: SignatureStage, band: Int, gain: Double, enabled: Boolean, still: Boolean, motion: FaderMotionState, modifier: Modifier) {
     // Read afresh: two steps of the wheel can come within one frame.
     fun current() = DesktopEqualizerSettings.graphic.value.filters[band].gainDb
     val works by rememberUpdatedState(enabled)
@@ -468,12 +486,17 @@ private fun ConsoleFader(machine: ConsoleMachine, stage: SignatureStage, band: I
                 set(current() + if (turn < 0) 0.5 else -0.5)
             }
             .pointerInput(Unit) {
-                detectTapGestures(onPress = { pointed = true; if (works) { focus.requestFocus(); DesktopConsole.chosen.value = DesktopEqualizerSettings.graphic.value.filters[band].id } }, onDoubleTap = { set(0.0) })
+                detectTapGestures(onPress = {
+                    pointed = true
+                    if (works) { focus.requestFocus(); DesktopConsole.chosen.value = DesktopEqualizerSettings.graphic.value.filters[band].id }
+                    motion.take()
+                    try { tryAwaitRelease() } finally { motion.letGo() }
+                }, onDoubleTap = { set(0.0) })
             }
             .pointerInput(machine) {
                 // Counted from the hand: several moves can arrive within one frame.
                 var at = 0.0
-                detectDragGestures({ held = works; at = current() }, { held = false }, { held = false }) { pointer, drag ->
+                detectDragGestures({ held = works; at = current(); motion.take() }, { held = false; motion.letGo() }, { held = false; motion.letGo() }) { pointer, drag ->
                     pointer.consume()
                     at = (at - drag.y / (size.height * machine.slotTravel / machine.slot(band).height) * 2 * GraphicEq.RANGE_DB).coerceIn(-GraphicEq.RANGE_DB, GraphicEq.RANGE_DB)
                     set(at)
@@ -485,7 +508,8 @@ private fun ConsoleFader(machine: ConsoleMachine, stage: SignatureStage, band: I
         Canvas(Modifier.fillMaxSize().graphicsLayer()) {
             val cm = size.width / slot.width
             val part = stage.pictures.value?.get("cap") ?: return@Canvas
-            val origin = slot.topLeft - machine.capShift(band, cap.value)
+            // Only the picture is moved: the setting, its readout and the sound stay with [gain].
+            val origin = slot.topLeft - machine.capShift(band, FaderMotor.drawn(cap.value, motion.offset(band)))
             val body = part.area.translate(-origin)
             // The shadow it throws on the panel, away from the lamp above.
             for (i in 1..4) drawRoundRect(

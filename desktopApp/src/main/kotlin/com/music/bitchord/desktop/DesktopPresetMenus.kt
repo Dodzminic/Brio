@@ -148,7 +148,19 @@ private fun MutableList<BrioMenuEntry>.templates(profiles: List<ListeningProfile
 }
 
 @Composable
-private fun MenuButton(what: String, value: String, about: String, enabled: Boolean, modifier: Modifier, entries: MutableList<BrioMenuEntry>.() -> Unit) = Box(modifier) {
+private fun MenuButton(what: String, value: String, about: String, enabled: Boolean, modifier: Modifier, entries: MutableList<BrioMenuEntry>.() -> Unit) =
+    MenuButton(what, value, about, enabled, modifier) { open, onClose -> BrioMenu(open, onClose, buildList(entries), minWidth = 250.dp) }
+
+/** The Analog face's way to its faders' motion, which has the console's own menu. */
+@Composable
+internal fun MotionMenuButton() {
+    val motion by DesktopConsole.motion.collectAsState()
+    MenuButton("Fader motion", motion.label, "How the faders move. Only the picture, never the sound", true, Modifier) { open, onClose -> ConsoleMenu("motion", open, onClose, {}, {}, {}) }
+}
+
+@Composable
+@JvmName("MenuButtonWithMenu")
+private fun MenuButton(what: String, value: String, about: String, enabled: Boolean, modifier: Modifier, menu: @Composable (Boolean, () -> Unit) -> Unit) = Box(modifier) {
     var open by remember { mutableStateOf(false) }
     BrioTooltip(about) {
         Row(
@@ -161,7 +173,7 @@ private fun MenuButton(what: String, value: String, about: String, enabled: Bool
             Icon(Icons.Rounded.ExpandMore, null, Modifier.padding(start = 4.dp).size(18.dp), DesktopSecondary)
         }
     }
-    BrioMenu(open, { open = false }, buildList(entries), minWidth = 250.dp)
+    menu(open) { open = false }
 }
 
 /** Every preset of the listener's own in one place, to use, copy or delete. */

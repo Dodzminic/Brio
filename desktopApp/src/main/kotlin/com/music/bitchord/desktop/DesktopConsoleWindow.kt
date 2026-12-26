@@ -60,7 +60,10 @@ internal fun EqualizerFacePage(onPipeline: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 14.dp, end = 22.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             SettingsChoice(EqualizerFace.entries, face, DesktopConsole::setFace) { it.label }
             // The one face without a key for it.
-            if (face == EqualizerFace.ANALOG) PresetAndProfileRow(Modifier, presets = false)
+            if (face == EqualizerFace.ANALOG) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MotionMenuButton()
+                PresetAndProfileRow(Modifier, presets = false)
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {

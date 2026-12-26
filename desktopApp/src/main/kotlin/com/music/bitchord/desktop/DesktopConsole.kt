@@ -31,6 +31,15 @@ internal object DesktopConsole {
     val sounds: StateFlow<Boolean> = _sounds
     fun setSounds(on: Boolean) { _sounds.value = on; persistence.saveBoolean("console_sounds", on) }
 
+    /** How the drawn faders move. Kept apart from every sound setting, and in no preset or profile. */
+    private val _motion = saved("console_fader_motion", FaderMotion.AUTHENTIC)
+    val motion: StateFlow<FaderMotion> = _motion
+    fun setMotion(value: FaderMotion) { _motion.value = value; persistence.saveString("console_fader_motion", value.name) }
+
+    private val _feel = MutableStateFlow(MotionFeel.of(persistence.string("console_fader_feel")))
+    val feel: StateFlow<MotionFeel> = _feel
+    fun setFeel(value: MotionFeel, save: Boolean) { _feel.value = value; if (save) persistence.saveString("console_fader_feel", value.stored()) }
+
     val place = MutableStateFlow(ConsolePlace.PAGE)
     val view = MutableStateFlow(ConsoleView.EQUALIZER)
 
