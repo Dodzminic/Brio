@@ -1,8 +1,10 @@
 # Brio roadmap
 
-26 Dec 2026. The Signature Console was the last planned big desktop feature. Public version: 1.22.10. Next: **1.22.17**, prepared on `brio-refined` for the owner's final test. Not merged, not published.
+26 Dec 2026. The Signature Console was the last planned big desktop feature. Public version: 1.22.10. Next: a **release candidate** on `brio-refined`, proposed as **1.22.24**. Not merged, not published, and its installer is not built yet. What was checked and what was not: [brio-release-readiness-report.md](brio-release-readiness-report.md).
 
-## In 1.22.17
+**Roadmap A (the desktop app): development is finished.** What is left is the owner's final test, the installer and the release.
+
+## Built up to 1.22.17 (never published)
 
 | Item | Status |
 |---|---|
@@ -11,7 +13,7 @@
 | Performance and stability | Completed and tested |
 | Installer and uninstaller | Completed and tested |
 | Repeated cover saving, saved sources protection | Completed and tested (automated tests) |
-| Large Spotify playlist deletion, click-through on the floating player bar | Fixed, confirmed by the owner |
+| Large Spotify playlist deletion, click-through on the floating player bar | Fixed, confirmed by the owner; a list of 3,000 songs deleted smoothly in the final check |
 | Brio Studio looks | Implemented but not fully tested: other screens and scaling |
 | Animated workspace switcher, Manage Workspaces, Brio Reference workspace | Completed and tested on screen |
 | Brio Resolve: find a copy | Implemented but not fully tested: Spotify and Apple links in the app, a real download |
@@ -23,7 +25,7 @@
 | WASAPI with Equalizer APO and Peace | Implemented but not fully tested: explained in the app, never tried with the two programs |
 | Audio popping | Implemented but not fully tested: none heard by the owner; the user who reported it has not answered |
 
-## Built after the 1.22.17 installer
+## Built after that
 
 | Item | Status |
 |---|---|
@@ -40,13 +42,14 @@
 | Hide volume bar: now works in every full player | Completed and tested |
 | Quality upgrades: a refusing add-on is reported and rested | Completed; a real upgrade could not be tested, as all three add-ons refuse (`brio-quality-upgrades-report.md`) |
 
-The 1.22.17 installer has none of these. A private 1.22.18 installer with all of them is for the owner's own check only; the version in `build.gradle.kts` is still 17. Which version they are released in is the owner's choice.
+The owner uses the private installer 1.22.23, which has all of these. The fixes of the final check (26 Dec 2026) came after it, among them one crash: they need a new installer. The version in `build.gradle.kts` is still 17.
 
 ## Before release
 
-1. The owner tests 1.22.17 and approves it.
-2. Merge into `main`, tag `v1.22.17`, GitHub checks. Each needs the owner's yes.
-3. The owner publishes the release with `docs/releases/brio-v1.22.17.md`.
+1. Build the installer 1.22.24, on the owner's word.
+2. The owner goes through the checklist in the readiness report and approves.
+3. Merge into `main`, tag `v1.22.24`, GitHub checks. Each needs the owner's yes.
+4. The owner publishes the release with `docs/releases/brio-v1.22.24.md`.
 
 ## Deferred to later versions
 

@@ -1,5 +1,7 @@
 # Brio v1.22.17
 
+> Never published. Its notes are part of [brio-v1.22.24.md](brio-v1.22.24.md).
+
 A whole new look, five workspaces in one app, covers and details saved inside your downloads, and much deeper control of your sound.
 
 ## Please read before you update
