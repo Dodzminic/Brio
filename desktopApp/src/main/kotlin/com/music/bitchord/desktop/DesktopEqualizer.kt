@@ -69,6 +69,9 @@ internal class DesktopEqualizer {
     /** Output trim per channel: make-up attenuation, and balance where stereo. */
     private var channelGain = FloatArray(0)
 
+    /** [channelGain] as the last frame had it. It moves a little each frame: a step per sub-block ticks. */
+    private var frameGain = FloatArray(0)
+
     private val limiter = PeakLimiter()
 
     /**
@@ -90,6 +93,7 @@ internal class DesktopEqualizer {
         this.sampleRate = sampleRate
         state = FloatArray(this.channels * EqLayout.SLOTS * 2)
         channelGain = FloatArray(this.channels) { 1f }
+        frameGain = FloatArray(this.channels) { 1f }
         running.fill(false)
         limiter.configure(sampleRate)
         snapToTarget()
@@ -126,6 +130,7 @@ internal class DesktopEqualizer {
 
             var at = index
             val end = index + block_
+            var left = block_ / channels
             while (at < end) {
                 val frameStart = at
                 var peak = 0f
@@ -135,11 +140,13 @@ internal class DesktopEqualizer {
                     for (slot in 0 until active) {
                         sample = section(activeSlots[slot], channel, sample)
                     }
-                    sample *= channelGain[channel]
+                    frameGain[channel] += (channelGain[channel] - frameGain[channel]) / left.coerceAtLeast(1)
+                    sample *= frameGain[channel]
                     block[at] = sample
                     if (abs(sample) > peak) peak = abs(sample)
                     at++
                 }
+                left--
                 val gain = limiter.gainFor(peak)
                 if (gain < 1f) {
                     for (i in frameStart until at) block[i] *= gain
@@ -158,6 +165,8 @@ internal class DesktopEqualizer {
         tuning.curve.qs.copyInto(currentQ)
         currentPreampDb = tuning.curve.preampDb
         currentBalance = tuning.balance
+        prepareChannelGains()
+        channelGain.copyInto(frameGain)
     }
 
     private fun glideTowards(tuning: Tuning) {

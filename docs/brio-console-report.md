@@ -40,6 +40,22 @@ Brio's peak limiter is part of the effects and the signal monitor says so. With 
 | `DesktopConsoleWindow.kt` | The page, the window, full screen |
 | `SignatureConsoleTest.kt`, `GraphicEqTest.kt` | Tests |
 
+## Presets and profiles
+
+A **preset** is only the equalizer. A **profile** is the equalizer, effects, volume leveling and output together.
+
+- **Factory presets** (`FactoryPreset` in `DesktopEqualizerPresets.kt`): 15 settings of the ten bands, at most 4.5 dB on a band, always with automatic headroom. They are taste, not a correction for any headphone. They are in the code, so they cannot be overwritten or deleted; saving under a factory name adds "(mine)".
+- **My Presets**: everything saved or duplicated before and after this, including those of the Manual tab (on the console only those with filters).
+- **Templates** (`ProfileTemplate`): Everyday Listening, IEM Listening, Headphones, Desktop Speakers, Critical Listening, Late Night. Starting one makes an ordinary profile and puts it on, after the usual question if that may be louder. It keeps the output device, Exclusive mode, buffer and balance as they are. They replace the five older examples; profiles already made from those stay.
+- **Deleting**: in the preset and profile menus and on Reference > Sound (also Settings > Listening profiles). It always asks first.
+
+Two changes to the sound path, for every equalizer mode:
+
+- The preamp now moves a little every sample. It used to step every 64 frames, which the preset test heard as small ticks. A band switched on or off grows from or fades to 0 dB at the same pace, so a change cannot go over full scale on its way.
+- Automatic headroom also covers 192 kHz. It was worked out at 48 kHz and was up to 0.3 dB short for songs of a higher rate.
+
+`FactoryPresetTest.kt` checks each preset at full scale, headroom at four rates, all 210 changes from one preset to another in a loud tone, storage, and names.
+
 ## Measured
 
 One running copy, one song, window 1500 x 882, 7 to 8 seconds each, on the owner's laptop. CPU is of one core.

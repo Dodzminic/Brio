@@ -265,12 +265,9 @@ private fun OutputDisplay(s: ConsoleSettings, cm: Dp, pipeline: DesktopAudioPipe
         value = profiles.firstOrNull { it.sound.matches(now) }?.let { listOfNotNull(it.name, it.deviceName?.let { d -> "for $d" }).joinToString(" ") }
     }
     val live = s.live
-    val kept = saved.firstOrNull { it.name == live?.name && GraphicEq.owns(it) == (s.mode == DesktopEqualizerMode.GRAPHIC) }
     Line("PRESET", when {
         live == null -> if (s.mode == DesktopEqualizerMode.DYNAMIC) "Dynamic" else "Manual"
-        live.name.isBlank() -> if (live.filters.none { it.enabled }) "Flat" else "Not saved"
-        kept == null || kept.filters == live.filters -> live.name
-        else -> "${live.name} (changed)"
+        else -> presetTitle(live, saved)
     }, cm, color = HardwareColors.amber)
     Line("PROFILE", profile ?: "None in use", cm)
     Line("DEVICE", pipeline.deviceName ?: DesktopAudioDevices.label(), cm)

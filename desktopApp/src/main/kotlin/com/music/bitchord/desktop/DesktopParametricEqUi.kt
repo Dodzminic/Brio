@@ -85,6 +85,7 @@ internal fun ParametricTab() {
     var chosen by remember { mutableStateOf<Int?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<Removal?>(null) }
     val scope = rememberCoroutineScope()
     val rate = DesktopPlayerHost.pipeline.collectAsState().value.outputSampleRateHz ?: 48_000
     val inset = Modifier.padding(horizontal = panelInset(22.dp))
@@ -139,7 +140,7 @@ internal fun ParametricTab() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(kept.name, color = PanelInk, style = MaterialTheme.typography.bodySmall)
-                    IconButton({ DesktopEqualizerSettings.deleteTuning(kept) }, Modifier.size(28.dp)) {
+                    IconButton({ removing = Removal(kept.name) { DesktopEqualizerSettings.deleteTuning(kept) } }, Modifier.size(28.dp)) {
                         Icon(Icons.Rounded.Close, "Delete ${kept.name}", tint = DesktopSecondary, modifier = Modifier.size(14.dp))
                     }
                 }
@@ -148,6 +149,7 @@ internal fun ParametricTab() {
 
         PreampControls(tuning, inset) { value, save -> DesktopEqualizerSettings.setTuning(value, save) }
     }
+    removing?.let { RemovalQuestion(it) { removing = null } }
     if (naming) NameDialog("Save tuning", tuning.name, { naming = false }) { DesktopEqualizerSettings.saveTuning(it) }
 }
 

@@ -115,6 +115,8 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
             BrioSwitch(enabled, DesktopEqualizerSettings::setEnabled)
         }
 
+        PresetAndProfileRow(Modifier.fillMaxWidth().padding(start = panelInset(22.dp), end = panelInset(22.dp), top = 10.dp), presets = true)
+
         // Off, the apparatus below reads as unavailable rather than merely idle: dimmed, and it
         // stops answering the pointer, so nobody drags a band wondering why nothing changed.
         val alpha by animateFloatAsState(if (enabled) 1f else 0.38f, label = "equalizerEnabled")

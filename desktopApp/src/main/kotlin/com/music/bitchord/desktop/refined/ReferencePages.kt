@@ -29,6 +29,7 @@ import com.music.bitchord.desktop.DesktopSettingsPageFrame
 import com.music.bitchord.desktop.DesktopVolumeLevelingSettings
 import com.music.bitchord.desktop.DsdRateSetting
 import com.music.bitchord.desktop.DspSettings
+import com.music.bitchord.desktop.EqualizerPresetSettings
 import com.music.bitchord.desktop.ListeningProfileSettings
 import com.music.bitchord.desktop.LocalDesktopPanelHasBack
 import com.music.bitchord.desktop.LocalDesktopPanelIsPage
@@ -83,6 +84,7 @@ private fun SoundPage(args: ReferenceArgs) = DesktopSettingsPageFrame {
         Text("Sound", Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         SettingsGroup("Pure Mode", Icons.Rounded.Verified) { PureModeSettings() }
         SettingsGroup("Listening profiles", Icons.Rounded.Headphones) { ListeningProfileSettings() }
+        SettingsGroup("Equalizer presets", Icons.Rounded.GraphicEq) { EqualizerPresetSettings() }
         SettingsGroup("Crossfeed and impulse response", Icons.Rounded.Equalizer) { DspSettings() }
         SettingsGroup("ReplayGain and loudness", Icons.Rounded.GraphicEq) { DesktopVolumeLevelingSettings(args.localSongs) }
         SettingsGroup("Advanced audio settings", Icons.Rounded.Tune) {

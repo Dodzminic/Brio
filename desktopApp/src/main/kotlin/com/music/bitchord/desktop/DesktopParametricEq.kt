@@ -58,7 +58,8 @@ internal data class ParametricTuning(
 ) {
     /** What is really taken off (or added) before the filters' own effect. */
     fun effectivePreampDb(sampleRate: Int = 48_000): Double =
-        if (preventClipping) min(preampDb, 0.0 - peakDb(sampleRate)) else preampDb
+        // The highest band rises a little further at higher rates, so there is room for a song of any rate.
+        if (preventClipping) min(preampDb, 0.0 - max(peakDb(sampleRate), peakDb(HIGHEST_RATE))) else preampDb
 
     /** The most any frequency is lifted; 0 when nothing is. */
     fun peakDb(sampleRate: Int = 48_000): Double {
@@ -79,6 +80,7 @@ internal data class ParametricTuning(
         const val MAX_FILTERS = 20
         const val MAX_PREAMP_DB = 24.0
         private const val RESPONSE_POINTS = 240
+        private const val HIGHEST_RATE = 192_000
     }
 }
 
@@ -215,11 +217,19 @@ internal class DesktopParametricEq {
 
     private fun glide(wanted: List<ParametricFilter>) {
         // A filter whose shape changed is a new one coming in while the old one fades out.
-        for (f in wanted) if (f.enabled && slots.none { it.id == f.id && it.kind == f.kind }) slots += slotFor(f)
+        for (f in wanted) if (f.enabled && slots.none { it.id == f.id && it.kind == f.kind }) slots += slotFor(f).apply {
+            // A boost grows from nothing at the pace the headroom makes room for it, so the two never add up to too much.
+            if (kind.hasGain) { gainDb = 0.0; wet = 1.0; wetWas = 1.0 }
+        }
         for (slot in slots) {
             val aim = wanted.firstOrNull { it.id == slot.id && it.kind == slot.kind && it.enabled }
-            slot.leaving = aim == null
+            slot.leaving = aim == null && abs(slot.gainDb) <= 0.005
             if (aim == null) {
+                if (!slot.leaving) {
+                    slot.gainDb -= slot.gainDb * GLIDE
+                    slot.moved = true
+                    continue
+                }
                 slot.wet = max(0.0, slot.wet - WET_STEP)
                 continue
             }

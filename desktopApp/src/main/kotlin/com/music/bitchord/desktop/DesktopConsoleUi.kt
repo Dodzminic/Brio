@@ -278,6 +278,7 @@ private fun ConsoleKeys(
     val where by DesktopConsole.place.collectAsState()
     var open by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf<String?>(null) }
+    var removing by remember { mutableStateOf<Removal?>(null) }
     val parametric = s.mode == DesktopEqualizerMode.PARAMETRIC && !s.pure
     fun mode(to: DesktopEqualizerMode) { DesktopEqualizerSettings.setMode(to); DesktopConsole.view.value = ConsoleView.EQUALIZER; DesktopConsole.chosen.value = null }
     fun edit(change: (ParametricFilter) -> ParametricFilter) { s.filter?.let { DesktopConsole.change(change(it), save = true) } }
@@ -321,9 +322,9 @@ private fun ConsoleKeys(
             onNote(if (slot == 0) "A copied to B" else "B copied to A")
         },
         "hold" to ConsoleKey("Peak hold", if (hold) "Let the peaks go" else "Hold the highest peaks", hold, switches = true) { DesktopConsole.hold.value = !hold },
-        "presets" to ConsoleKey("Presets", "Saved tunings", enabled = !s.pure, menu = true),
+        "presets" to ConsoleKey("Presets", "Factory presets and your own. $PRESET_ABOUT", enabled = !s.pure, menu = true),
         "save" to ConsoleKey("Save", "Save this tuning under a name", enabled = s.live != null) { naming = "Save tuning" },
-        "profiles" to ConsoleKey("Profiles", "Listening profiles, with their headphones or device", menu = true),
+        "profiles" to ConsoleKey("Profiles", PROFILE_ABOUT, menu = true),
         "import" to ConsoleKey("Import", "Import a tuning from AutoEq or Equalizer APO", enabled = !s.pure) {
             scope.launch { importTuning { DesktopEqualizerSettings.setTuning(it); mode(DesktopEqualizerMode.PARAMETRIC) }?.let(onNote) }
         },
@@ -360,11 +361,12 @@ private fun ConsoleKeys(
                 drawRoundRect(if (key.lit) Color(0xFFFFC46B) else Color.Black.copy(alpha = 0.45f), corner, lamp, CornerRadius(lamp.height / 2))
             }
         }
-        if (key.menu) Box(place(area)) { ConsoleMenu(name, open == name, { open = null }) { naming = "New profile" } }
+        if (key.menu) Box(place(area)) { ConsoleMenu(name, open == name, { open = null }, onNote, { removing = it }) { naming = "New profile" } }
     }
+    removing?.let { RemovalQuestion(it) { removing = null } }
     naming?.let { title ->
-        NameDialog(title, if (title == "Save tuning") s.live?.name.orEmpty() else "", { naming = null }) {
-            if (title == "Save tuning") { DesktopEqualizerSettings.saveTuning(it); onNote("Saved as $it") } else DesktopListeningProfiles.create(it)
+        NameDialog(title, if (title == "Save tuning") ownPresetName(s.live?.name.orEmpty(), DesktopEqualizerSettings.savedTunings.value.map { it.name }) else "", { naming = null }) {
+            if (title == "Save tuning") onNote("Saved as ${DesktopEqualizerSettings.saveTuning(it)}") else DesktopListeningProfiles.create(it)
         }
     }
 }

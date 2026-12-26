@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,7 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -38,11 +41,12 @@ import androidx.compose.ui.unit.sp
 
 /** A console key's menu: a small panel of the same equipment, dark on every finish like the keys themselves. */
 @Composable
-internal fun ConsoleMenu(name: String, open: Boolean, onClose: () -> Unit, onNewProfile: () -> Unit) = DropdownMenu(
+internal fun ConsoleMenu(name: String, open: Boolean, onClose: () -> Unit, onNote: (String) -> Unit, onRemove: (Removal) -> Unit, onNewProfile: () -> Unit) = DropdownMenu(
     open, onClose, Modifier.widthIn(min = 230.dp, max = 340.dp), shape = RoundedCornerShape(10.dp), containerColor = Color(0xFF1B1B1E), shadowElevation = 14.dp,
     border = BorderStroke(1.dp, Brush.verticalGradient(listOf(HardwareColors.edge, HardwareColors.metal))),
 ) {
     if (!open) return@DropdownMenu
+    var page by remember { mutableStateOf<String?>(null) }
     fun choose(act: () -> Unit) = { act(); onClose() }
     when (name) {
         "finish" -> {
@@ -54,22 +58,68 @@ internal fun ConsoleMenu(name: String, open: Boolean, onClose: () -> Unit, onNew
             MenuLine("Key sounds", sounds, choose { DesktopConsole.setSounds(!sounds) }) { MenuTag(if (sounds) "On" else "Off") }
         }
         "presets" -> {
-            val saved by DesktopEqualizerSettings.savedTunings.collectAsState()
-            MenuHeading("Presets")
-            if (saved.isEmpty()) MenuLine("Nothing saved yet", false, onClose, enabled = false)
-            saved.forEach { kept ->
-                MenuLine(kept.name, kept == DesktopEqualizerSettings.playing(), choose { DesktopEqualizerSettings.recall(kept); DesktopConsole.chosen.value = null }) { MenuTag(if (GraphicEq.owns(kept)) "Graphic" else "Parametric") }
+            val own = ownPresets(manual = false)
+            val now = livePreset()?.second
+            when (page) {
+                "factory" -> {
+                    MenuBack("Factory Presets") { page = null }
+                    FactoryPreset.entries.forEach { MenuLine(it.label, it.tuning === now, choose { choosePreset(it.tuning) }, about = it.about) }
+                }
+                "own" -> {
+                    MenuBack("My Presets") { page = null }
+                    own.forEach { MenuLine(it.name, it.on, choose(it.use)) { MenuTag(it.kind) } }
+                }
+                "delete" -> {
+                    MenuBack("Delete a preset") { page = null }
+                    own.forEach { MenuLine(it.name, false, choose { onRemove(Removal(it.name, it.delete)) }) { MenuTag(it.kind) } }
+                }
+                else -> {
+                    MenuHeading("Presets")
+                    MenuLine("Factory Presets", FactoryPreset.entries.any { it.tuning === now }, { page = "factory" }) { MenuTag("${FactoryPreset.entries.size}  ›") }
+                    MenuLine("My Presets", own.any { it.on }, { page = "own" }, own.isNotEmpty()) { MenuTag("${own.size}  ›") }
+                    MenuRule()
+                    MenuLine(now?.let { "Duplicate ${it.name}" } ?: "Duplicate", false, choose { now?.let { onNote("Copied as ${DesktopEqualizerSettings.duplicateTuning(it)}") } }, now != null, "A copy of your own to change")
+                    if (own.isNotEmpty()) MenuLine("Delete a preset", false, { page = "delete" }) { MenuTag("›") }
+                    MenuNote(PRESET_ABOUT)
+                }
             }
         }
         else -> {
             val profiles by DesktopListeningProfiles.all.collectAsState()
             val now = remember { DesktopListeningProfiles.now() }
-            MenuHeading("Profiles")
-            profiles.forEach { profile -> MenuLine(profile.name, profile.sound.matches(now), choose { DesktopListeningProfiles.apply(profile) }) { profile.deviceName?.let { MenuTag(it) } } }
-            if (profiles.isNotEmpty()) MenuRule()
-            MenuLine("Save the current settings…", false, choose(onNewProfile))
+            val templates = DesktopListeningProfiles.templatesLeft(profiles)
+            when (page) {
+                "templates" -> {
+                    MenuBack("Templates") { page = null }
+                    templates.forEach { MenuLine(it.label, false, choose { DesktopListeningProfiles.start(it) }, about = it.about) }
+                }
+                "delete" -> {
+                    MenuBack("Delete a profile") { page = null }
+                    profiles.forEach { profile -> MenuLine(profile.name, false, choose { onRemove(Removal(profile.name) { DesktopListeningProfiles.remove(profile) }) }) }
+                }
+                else -> {
+                    MenuHeading("My Profiles")
+                    if (profiles.isEmpty()) MenuLine("Nothing saved yet", false, onClose, enabled = false)
+                    profiles.forEach { profile -> MenuLine(profile.name, profile.sound.matches(now), choose { DesktopListeningProfiles.apply(profile) }) { profile.deviceName?.let { MenuTag(it) } } }
+                    MenuRule()
+                    if (templates.isNotEmpty()) MenuLine("Start from a template", false, { page = "templates" }) { MenuTag("${templates.size}  ›") }
+                    MenuLine("Save the current settings…", false, choose(onNewProfile))
+                    if (profiles.isNotEmpty()) MenuLine("Delete a profile", false, { page = "delete" }) { MenuTag("›") }
+                    MenuNote(PROFILE_ABOUT)
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun MenuNote(text: String) = Text(text, Modifier.widthIn(max = 260.dp).padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), ConsoleInk.dim, fontSize = 11.sp, lineHeight = 15.sp)
+
+/** The heading of a page inside a menu, which goes back. */
+@Composable
+private fun MenuBack(title: String, onBack: () -> Unit) {
+    MenuLine("‹  $title", false, onBack)
+    MenuRule()
 }
 
 @Composable
@@ -85,14 +135,17 @@ private fun MenuRule() = Canvas(Modifier.fillMaxWidth().padding(horizontal = 12.
 
 /** One choice, with a lamp that is lit on the one in use. */
 @Composable
-private fun MenuLine(text: String, on: Boolean, act: () -> Unit, enabled: Boolean = true, end: @Composable () -> Unit = {}) = DropdownMenuItem(
+private fun MenuLine(text: String, on: Boolean, act: () -> Unit, enabled: Boolean = true, about: String = "", end: @Composable () -> Unit = {}) = DropdownMenuItem(
     {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f), fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f)) {
+                Text(text, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (about.isNotEmpty()) Text(about, color = ConsoleInk.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Box(Modifier.padding(start = 12.dp)) { end() }
         }
     },
-    act, Modifier.height(36.dp).semantics { selected = on }, enabled = enabled,
+    act, Modifier.height(if (about.isEmpty()) 36.dp else 46.dp).semantics { selected = on }, enabled = enabled,
     leadingIcon = {
         Canvas(Modifier.size(14.dp)) {
             if (on) drawCircle(Brush.radialGradient(listOf(HardwareColors.amber.copy(alpha = 0.55f), Color.Transparent)))

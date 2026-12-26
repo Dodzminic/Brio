@@ -109,7 +109,16 @@ internal object DesktopListeningProfiles {
     fun remove(profile: ListeningProfile) = store(all.value - profile)
     fun rename(profile: ListeningProfile, name: String) = replace(profile, profile.copy(name = free(name, names(profile))))
     fun update(profile: ListeningProfile) = replace(profile, profile.copy(sound = now()))
-    fun addExamples() = store(all.value + EXAMPLES.map { it.copy(name = free(it.name, names())) })
+
+    /** The templates not taken yet; one that was is among the listener's own profiles, theirs to change. */
+    fun templatesLeft(profiles: List<ListeningProfile>) = ProfileTemplate.entries.filter { t -> profiles.none { it.name.equals(t.label, ignoreCase = true) } }
+
+    /** Makes a profile of [template] on top of the output settings in use, and puts it on. */
+    fun start(template: ProfileTemplate) {
+        val profile = ListeningProfile(free(template.label, names()), template.on(now()))
+        store(all.value + profile)
+        apply(profile)
+    }
 
     fun tie(profile: ListeningProfile, toDevice: Boolean) {
         val id = DesktopAudioDevices.selected.value
@@ -187,28 +196,28 @@ internal object DesktopListeningProfiles {
         DesktopPureMode.set(s.pureMode)
     }
 
-    /** Places to start from. None names a headphone: Brio does not guess what is plugged in. */
-    internal val EXAMPLES = listOf(
-        ListeningProfile("Everyday", SoundSettings(normalize = true)),
-        ListeningProfile("Pure", SoundSettings(pureMode = true)),
-        ListeningProfile("Headphone Reference", SoundSettings(crossfeed = DesktopCrossfeed.Level.LIGHT.name, replayGain = DesktopVolumeLeveling.Mode.ALBUM.name)),
-        ListeningProfile("IEM Tuning", SoundSettings(equalizer = true, equalizerMode = DesktopEqualizerMode.PARAMETRIC.name)),
-        ListeningProfile("Desktop DAC", SoundSettings(exclusive = true)),
+}
+
+/** The sound settings as they are, followed: any of these moving can make a profile the one in use, or no longer. */
+@Composable
+internal fun soundNow(): SoundSettings {
+    val state = listOf(
+        DesktopPureMode.active.collectAsState().value, DesktopAudioDevices.exclusive.collectAsState().value, DesktopAudioDevices.buffer.collectAsState().value,
+        DesktopEqualizerSettings.enabled.collectAsState().value, DesktopEqualizerSettings.mode.collectAsState().value, DesktopEqualizerSettings.tuning.collectAsState().value, DesktopEqualizerSettings.graphic.collectAsState().value,
+        DesktopEqualizerSettings.balance.collectAsState().value, DesktopEqualizerSettings.bands.collectAsState().value,
+        DesktopDspSettings.crossfeed.collectAsState().value, DesktopDspSettings.impulseOn.collectAsState().value,
+        DesktopVolumeLeveling.replayGain.collectAsState().value, DesktopVolumeLeveling.normalize.collectAsState().value,
+        DesktopAudioDevices.selected.collectAsState().value, DesktopListeningProfiles.all.collectAsState().value,
     )
+    return remember(state) { DesktopListeningProfiles.now() }
 }
 
 @Composable
 internal fun ListeningProfileSettings() {
     val profiles by DesktopListeningProfiles.all.collectAsState()
-    // Any of these moving can make a profile the one in use, or no longer.
-    val state = listOf(
-        DesktopPureMode.active.collectAsState().value, DesktopAudioDevices.exclusive.collectAsState().value, DesktopAudioDevices.buffer.collectAsState().value,
-        DesktopEqualizerSettings.enabled.collectAsState().value, DesktopEqualizerSettings.mode.collectAsState().value, DesktopEqualizerSettings.tuning.collectAsState().value, DesktopEqualizerSettings.graphic.collectAsState().value,
-        DesktopDspSettings.crossfeed.collectAsState().value, DesktopDspSettings.impulseOn.collectAsState().value,
-        DesktopVolumeLeveling.replayGain.collectAsState().value, DesktopVolumeLeveling.normalize.collectAsState().value,
-    )
     val selected by DesktopAudioDevices.selected.collectAsState()
-    val now = remember(state, profiles, selected) { DesktopListeningProfiles.now() }
+    val now = soundNow()
+    var removing by remember { mutableStateOf<Removal?>(null) }
     var naming by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<ListeningProfile?>(null) }
     var open by remember { mutableStateOf<String?>(null) }
@@ -227,19 +236,20 @@ internal fun ListeningProfileSettings() {
                 DialogAction("Duplicate", { DesktopListeningProfiles.duplicate(profile) })
                 if (profile.device != null) DialogAction("Any device", { DesktopListeningProfiles.tie(profile, false) })
                 else DialogAction("Tie to this device", { DesktopListeningProfiles.tie(profile, true) }, selected != DesktopAudioDevices.SYSTEM_DEFAULT)
-                DialogAction("Remove", { DesktopListeningProfiles.remove(profile) })
+                DialogAction("Delete", { removing = Removal(profile.name) { DesktopListeningProfiles.remove(profile) } })
             }
         }
     }
     AudioSetting(
         if (profiles.isEmpty()) "Listening profiles" else "New profile",
-        "Keeps the output, equalizer, DSP and loudness settings under a name, to switch between them. Brio's volume is never part of it.",
+        "Keeps the output, equalizer, DSP and loudness settings under a name, to switch between them. A preset is only the equalizer's part. Brio's volume is in neither, and a template keeps your output settings.",
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DialogAction("Save the current settings", { naming = true })
-            if (profiles.isEmpty()) DialogAction("Add examples", DesktopListeningProfiles::addExamples)
+            TemplateButton()
         }
     }
+    removing?.let { RemovalQuestion(it) { removing = null } }
     if (naming) NameDialog("New profile", "", { naming = false }) { DesktopListeningProfiles.create(it) }
     renaming?.let { profile -> NameDialog("Rename profile", profile.name, { renaming = null }) { DesktopListeningProfiles.rename(profile, it); open = null } }
 }

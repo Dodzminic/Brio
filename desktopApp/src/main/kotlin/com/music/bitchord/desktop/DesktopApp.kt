@@ -8176,6 +8176,9 @@ internal fun DesktopSettingsScreen(
             if (section == DesktopSettingsSection.PROFILES) item {
                 SettingsGroup("Listening profiles", Icons.Rounded.Headphones) { ListeningProfileSettings() }
             }
+            if (section == DesktopSettingsSection.PROFILES) item {
+                SettingsGroup("Equalizer presets", Icons.Rounded.GraphicEq) { EqualizerPresetSettings() }
+            }
             if (section == DesktopSettingsSection.OUTPUT_PRECISION) item {
                 SettingsGroup("Advanced audio settings", Icons.Rounded.Tune) {
                     OutputBufferSetting()

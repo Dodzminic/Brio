@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -56,7 +57,11 @@ internal fun EqualizerFacePage(onPipeline: () -> Unit) {
     val place by DesktopConsole.place.collectAsState()
     SideEffect { DesktopConsole.openPipeline = onPipeline }
     Column(Modifier.fillMaxSize()) {
-        SettingsChoice(EqualizerFace.entries, face, DesktopConsole::setFace, Modifier.padding(start = 22.dp, top = 14.dp, end = 22.dp)) { it.label }
+        Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 14.dp, end = 22.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            SettingsChoice(EqualizerFace.entries, face, DesktopConsole::setFace) { it.label }
+            // The one face without a key for it.
+            if (face == EqualizerFace.ANALOG) PresetAndProfileRow(Modifier, presets = false)
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 face == EqualizerFace.MODERN -> DesktopEqualizerDialog(onDismiss = {})

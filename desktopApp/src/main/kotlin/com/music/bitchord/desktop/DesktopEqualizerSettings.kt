@@ -179,13 +179,23 @@ internal object DesktopEqualizerSettings {
     /** Tunings kept by name, in the order they were saved. */
     val savedTunings: StateFlow<List<ParametricTuning>> = _savedTunings
 
-    fun saveTuning(name: String) {
-        val clean = name.replace(Regex("[\\t\\n\\r]"), " ").trim().take(MAX_NAME)
-        if (clean.isEmpty()) return
+    /** Keeps the tuning in charge under [name], and says which name it got: a factory preset's own is never taken. */
+    fun saveTuning(name: String): String {
+        val clean = ownPresetName(name.replace(Regex("[\\t\\n\\r]"), " ").trim().take(MAX_NAME), _savedTunings.value.map { it.name })
+        if (clean.isEmpty()) return clean
         val graphic = _mode.value == DesktopEqualizerMode.GRAPHIC
         if (graphic) setGraphic(_graphic.value.copy(name = clean)) else setTuning(_tuning.value.copy(name = clean))
         // A graphic and a parametric tuning may share a name: saving one never takes the other.
         storeTunings(_savedTunings.value.filterNot { it.name.equals(clean, ignoreCase = true) && GraphicEq.owns(it) == graphic } + playingOrTuning())
+        return clean
+    }
+
+    /** Puts on a copy of [kept] that is the listener's own to change. */
+    fun duplicateTuning(kept: ParametricTuning): String {
+        val copy = kept.copy(name = DesktopListeningProfiles.free("${kept.name.take(MAX_NAME - 5)} copy", _savedTunings.value.map { it.name }))
+        storeTunings(_savedTunings.value + copy)
+        recall(copy)
+        return copy.name
     }
 
     private fun playingOrTuning() = if (_mode.value == DesktopEqualizerMode.GRAPHIC) _graphic.value else _tuning.value
