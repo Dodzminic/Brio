@@ -131,6 +131,7 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
             when (mode) {
                 DesktopEqualizerMode.DYNAMIC -> DynamicTab()
                 DesktopEqualizerMode.MANUAL -> ManualTab()
+                DesktopEqualizerMode.GRAPHIC -> GraphicTab()
                 DesktopEqualizerMode.PARAMETRIC -> ParametricTab()
             }
 
@@ -178,6 +179,7 @@ private fun ModeTabs(mode: DesktopEqualizerMode, onSelect: (DesktopEqualizerMode
                     when (option) {
                         DesktopEqualizerMode.DYNAMIC -> DesktopStrings["equalizer_dynamic", "Dynamic"]
                         DesktopEqualizerMode.MANUAL -> DesktopStrings["equalizer_manual", "Manual"]
+                        DesktopEqualizerMode.GRAPHIC -> "Graphic"
                         DesktopEqualizerMode.PARAMETRIC -> "Parametric"
                     },
                     style = MaterialTheme.typography.labelLarge,
@@ -416,8 +418,23 @@ private fun ManualTab() {
     }
 }
 
+/** The ten-band graphic equalizer; it plays through the same filters as the Parametric tab. */
+@Composable
+private fun GraphicTab() {
+    val graphic by DesktopEqualizerSettings.graphic.collectAsState()
+    SectionLabel(DesktopStrings["equalizer_bands", "Bands"])
+    BandSliders(
+        graphic.filters.map { it.gainDb.toFloat() }, Modifier.fillMaxWidth().padding(horizontal = panelInset(18.dp)),
+        GraphicEq.BANDS_HZ.map(Double::toFloat), GraphicEq.RANGE_DB.toFloat(),
+    ) { gains -> DesktopEqualizerSettings.setGraphic(graphic.copy(filters = GraphicEq.filters(gains.map(Float::toDouble)))) }
+    PreampControls(graphic, Modifier.padding(horizontal = panelInset(22.dp))) { value, save -> DesktopEqualizerSettings.setGraphic(value, save) }
+    TextButton({ DesktopEqualizerSettings.setGraphic(ParametricTuning()) }, Modifier.padding(horizontal = panelInset(12.dp))) {
+        Text(DesktopStrings["equalizer_reset", "Reset all bands"], color = DesktopAccent)
+    }
+}
+
 /**
- * Seven vertical faders, drawn.
+ * Vertical faders, drawn.
  *
  * A Material slider rotated a quarter turn keeps its horizontal geometry and its horizontal thumb,
  * which is why every Compose equaliser built that way feels wrong. The fill runs from the centre
@@ -425,9 +442,15 @@ private fun ManualTab() {
  * floor would draw them as a short one and a tall one.
  */
 @Composable
-private fun BandSliders(bands: List<Float>, modifier: Modifier = Modifier, onChange: (List<Float>) -> Unit) {
+private fun BandSliders(
+    bands: List<Float>,
+    modifier: Modifier = Modifier,
+    centres: List<Float> = EqLayout.MANUAL_BANDS_HZ.toList(),
+    range: Float = EqLayout.MANUAL_RANGE_DB,
+    onChange: (List<Float>) -> Unit,
+) {
     Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
-        EqLayout.MANUAL_BANDS_HZ.forEachIndexed { index, hz ->
+        centres.forEachIndexed { index, hz ->
             val value = bands.getOrElse(index) { 0f }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -437,7 +460,7 @@ private fun BandSliders(bands: List<Float>, modifier: Modifier = Modifier, onCha
                     maxLines = 1,
                 )
                 Spacer(Modifier.height(6.dp))
-                BandFader(value) { updated ->
+                BandFader(value, range) { updated ->
                     onChange(bands.toMutableList().also { it[index] = updated })
                 }
                 Spacer(Modifier.height(6.dp))
@@ -454,8 +477,7 @@ private fun BandSliders(bands: List<Float>, modifier: Modifier = Modifier, onCha
 }
 
 @Composable
-private fun BandFader(value: Float, onChange: (Float) -> Unit) {
-    val range = EqLayout.MANUAL_RANGE_DB
+private fun BandFader(value: Float, range: Float, onChange: (Float) -> Unit) {
     val latest by rememberUpdatedState(value)
     // The caller's lambda closes over the whole band list; a stale one writes the other bands back.
     val currentOnChange by rememberUpdatedState(onChange)

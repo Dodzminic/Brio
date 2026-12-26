@@ -9,13 +9,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Which of the equaliser's two tabs is driving the sound.
+ * Which of the equaliser's tabs is driving the sound.
  *
  * One at a time rather than both at once: they are two ways of describing the same curve, and
  * summing them would mean a tone pad sitting at dead centre still quietly altering whatever the
  * sliders said.
  */
-internal enum class DesktopEqualizerMode { DYNAMIC, MANUAL, PARAMETRIC }
+internal enum class DesktopEqualizerMode { DYNAMIC, MANUAL, GRAPHIC, PARAMETRIC }
 
 /** The listener's equaliser, kept where the rest of the desktop settings are. */
 internal object DesktopEqualizerSettings {
@@ -134,14 +134,34 @@ internal object DesktopEqualizerSettings {
         DesktopEqualizerMode.DYNAMIC -> toneCurve(_toneX.value, _toneY.value, _focused.value)
         DesktopEqualizerMode.MANUAL -> manualCurve(_bands.value)
         // The filters are a stage of their own; only their preamp goes through here.
-        DesktopEqualizerMode.PARAMETRIC -> EqCurve(
-            FloatArray(EqLayout.SLOTS), FloatArray(EqLayout.SLOTS) { 0.707f }, _tuning.value.effectivePreampDb().toFloat(),
+        DesktopEqualizerMode.GRAPHIC, DesktopEqualizerMode.PARAMETRIC -> EqCurve(
+            FloatArray(EqLayout.SLOTS), FloatArray(EqLayout.SLOTS) { 0.707f }, playing()!!.effectivePreampDb().toFloat(),
         )
     }
 
-    /** What the parametric tab plays, empty while another tab is in charge. */
-    fun filters(): List<ParametricFilter> =
-        if (_enabled.value && _mode.value == DesktopEqualizerMode.PARAMETRIC) _tuning.value.filters else emptyList()
+    /** The tuning the mode in charge plays; null for the two modes that are a curve instead. Never both. */
+    fun playing(): ParametricTuning? = when (_mode.value) {
+        DesktopEqualizerMode.GRAPHIC -> _graphic.value
+        DesktopEqualizerMode.PARAMETRIC -> _tuning.value
+        else -> null
+    }
+
+    /** The filters to play, empty while a mode without any is in charge. */
+    fun filters(): List<ParametricFilter> = if (_enabled.value) playing()?.filters.orEmpty().filter { it.enabled } else emptyList()
+
+    private val _graphic = MutableStateFlow(GraphicEq.clean(ParametricText.decode(persistence.string(KEY_GRAPHIC, "")) ?: ParametricTuning()))
+
+    /** The ten graphic bands and their preamp, kept apart from the parametric tuning. */
+    val graphic: StateFlow<ParametricTuning> = _graphic
+
+    /** [save] as for [setTuning]. */
+    fun setGraphic(value: ParametricTuning, save: Boolean = true) {
+        _graphic.value = GraphicEq.clean(value)
+        if (save) persistence.saveString(KEY_GRAPHIC, ParametricText.encode(_graphic.value))
+    }
+
+    fun setGraphicBand(band: Int, gainDb: Double, save: Boolean = true) =
+        setGraphic(_graphic.value.copy(filters = GraphicEq.filters(_graphic.value.filters.map { it.gainDb }.toMutableList().also { it[band] = gainDb })), save)
 
     private val _tuning = MutableStateFlow(ParametricText.decode(persistence.string(KEY_TUNING, "")) ?: ParametricTuning())
 
@@ -195,6 +215,7 @@ internal object DesktopEqualizerSettings {
     private const val KEY_BANDS = "equalizer_bands"
     private const val KEY_SAVED = "equalizer_saved_presets"
     private const val KEY_TUNING = "equalizer_parametric"
+    private const val KEY_GRAPHIC = "equalizer_graphic"
     private const val KEY_TUNINGS = "equalizer_parametric_saved"
     private const val MAX_NAME = 32
 

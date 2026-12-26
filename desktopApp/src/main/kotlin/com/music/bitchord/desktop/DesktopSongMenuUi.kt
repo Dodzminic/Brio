@@ -980,6 +980,7 @@ private fun DesktopEqualizerState(): String {
     return when {
         !enabled -> DesktopStrings["off", "Off"]
         mode == DesktopEqualizerMode.DYNAMIC -> DesktopStrings["equalizer_dynamic", "Dynamic"]
+        mode == DesktopEqualizerMode.GRAPHIC -> "Graphic"
         mode == DesktopEqualizerMode.PARAMETRIC -> "Parametric"
         else -> presetLabel(preset)
     }

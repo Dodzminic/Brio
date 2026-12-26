@@ -233,7 +233,7 @@ internal object DesktopPlayerSettings : PlayerSettingsSource {
     override val lyricsStyle get() = DesktopNowPlayingStyle.lyricsEffect
     override val hideSongStatus = MutableStateFlow(false)
     override val showQueueHistory = MutableStateFlow(false)
-    override val hideVolumeBar = MutableStateFlow(false)
+    override val hideVolumeBar get() = DesktopAppearanceSettings.hideVolumeBar
     // A desktop window has no status bar to hide.
     override val hideStatusBar = MutableStateFlow(false)
     override val lastPlayerScreen = MutableStateFlow(

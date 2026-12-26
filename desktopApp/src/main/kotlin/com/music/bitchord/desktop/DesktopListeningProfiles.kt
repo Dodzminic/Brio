@@ -46,6 +46,8 @@ internal data class SoundSettings(
     val untagged: String = DesktopVolumeLeveling.Untagged.LEAVE.name,
     val untaggedDb: Float = -6f,
     val normalize: Boolean = false,
+    /** The ten bands, as [ParametricText] keeps them. */
+    val graphic: String = "",
 )
 
 @Serializable
@@ -90,6 +92,7 @@ internal object DesktopListeningProfiles {
             eq.enabled.value, eq.mode.value.name, eq.toneX.value, eq.toneY.value, eq.focused.value, eq.bands.value, ParametricText.encode(eq.tuning.value), eq.balance.value,
             DesktopDspSettings.crossfeed.value.name, DesktopDspSettings.impulseOn.value, DesktopDspSettings.impulseName.value, spatial(),
             level.replayGain.value.name, level.preampDb.value, level.preventClipping.value, level.untagged.value.name, level.untaggedDb.value, level.normalize.value,
+            ParametricText.encode(eq.graphic.value),
         )
     }
 
@@ -146,9 +149,13 @@ internal object DesktopListeningProfiles {
         return DesktopVolumeLeveling.Choice(mode, replayGainPreamp, preventClipping, other, untaggedDb, normalize)
     }
 
-    /** What the profile's equalizer would take off; only the parametric one is known without playing it. */
+    /** What the profile's equalizer would take off; only the ones made of filters are known without playing them. */
     internal fun preampOf(sound: SoundSettings): Float =
-        if (sound.equalizer && sound.equalizerMode == DesktopEqualizerMode.PARAMETRIC.name) ParametricText.decode(sound.tuning)?.effectivePreampDb()?.toFloat() ?: 0f else 0f
+        when (sound.equalizerMode.takeIf { sound.equalizer }) {
+            DesktopEqualizerMode.PARAMETRIC.name -> ParametricText.decode(sound.tuning)
+            DesktopEqualizerMode.GRAPHIC.name -> ParametricText.decode(sound.graphic)
+            else -> null
+        }?.effectivePreampDb()?.toFloat() ?: 0f
 
     private fun write(s: SoundSettings, device: String) {
         val eq = DesktopEqualizerSettings
@@ -161,6 +168,7 @@ internal object DesktopListeningProfiles {
         level.setNormalize(s.normalize)
         DesktopVolumeLeveling.Mode.entries.firstOrNull { it.name == s.replayGain }?.let(level::setReplayGain)
         ParametricText.decode(s.tuning)?.let { eq.setTuning(it) }
+        ParametricText.decode(s.graphic)?.let { eq.setGraphic(it) }
         eq.setTone(s.toneX, s.toneY)
         eq.setFocused(s.focused)
         if (s.bands.isNotEmpty()) eq.setBands(s.bands)
@@ -195,7 +203,7 @@ internal fun ListeningProfileSettings() {
     // Any of these moving can make a profile the one in use, or no longer.
     val state = listOf(
         DesktopPureMode.active.collectAsState().value, DesktopAudioDevices.exclusive.collectAsState().value, DesktopAudioDevices.buffer.collectAsState().value,
-        DesktopEqualizerSettings.enabled.collectAsState().value, DesktopEqualizerSettings.mode.collectAsState().value, DesktopEqualizerSettings.tuning.collectAsState().value,
+        DesktopEqualizerSettings.enabled.collectAsState().value, DesktopEqualizerSettings.mode.collectAsState().value, DesktopEqualizerSettings.tuning.collectAsState().value, DesktopEqualizerSettings.graphic.collectAsState().value,
         DesktopDspSettings.crossfeed.collectAsState().value, DesktopDspSettings.impulseOn.collectAsState().value,
         DesktopVolumeLeveling.replayGain.collectAsState().value, DesktopVolumeLeveling.normalize.collectAsState().value,
     )
@@ -251,6 +259,7 @@ private fun SoundSettings.heard(): SoundSettings {
         focused = mode == DesktopEqualizerMode.DYNAMIC.name && focused,
         bands = if (mode == DesktopEqualizerMode.MANUAL.name) bands else emptyList(),
         tuning = if (mode == DesktopEqualizerMode.PARAMETRIC.name) tuning.ifBlank { ParametricText.encode(ParametricTuning()) } else "",
+        graphic = if (mode == DesktopEqualizerMode.GRAPHIC.name) graphic.ifBlank { ParametricText.encode(GraphicEq.clean(ParametricTuning())) } else "",
         impulse = if (impulseOn) impulse else "",
         replayGainPreamp = if (gain) replayGainPreamp else 0f, preventClipping = !gain || preventClipping,
         untagged = if (gain) untagged else "", untaggedDb = if (lower) untaggedDb else 0f,
@@ -264,6 +273,7 @@ internal fun SoundSettings.summary(): String = listOfNotNull(
     when {
         !equalizer -> null
         equalizerMode == DesktopEqualizerMode.PARAMETRIC.name -> "Parametric equalizer"
+        equalizerMode == DesktopEqualizerMode.GRAPHIC.name -> "Graphic equalizer"
         else -> "Equalizer"
     },
     "Crossfeed".takeIf { crossfeed != DesktopCrossfeed.Level.OFF.name },

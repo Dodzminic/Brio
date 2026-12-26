@@ -170,28 +170,35 @@ internal fun ParametricTab() {
             }
         }
 
-        Row(inset.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Prevent clipping", color = PanelInk, style = MaterialTheme.typography.bodyMedium)
-                Text("Turns the music down by as much as the loudest boost.", color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
-            }
-            BrioSwitch(tuning.preventClipping, { DesktopEqualizerSettings.setTuning(tuning.copy(preventClipping = it)) })
-        }
-        Row(inset.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Preamp", color = PanelInk, style = MaterialTheme.typography.bodyMedium)
-            DesktopBareSlider(
-                tuning.preampDb.toFloat(), { DesktopEqualizerSettings.setTuning(tuning.copy(preampDb = Math.round(it * 10) / 10.0), false) },
-                Modifier.weight(1f).padding(horizontal = 12.dp), -24f..12f,
-                onValueChangeFinished = { DesktopEqualizerSettings.setTuning(DesktopEqualizerSettings.tuning.value) },
-            )
-            val used = tuning.effectivePreampDb(rate)
-            Text(
-                "%+.1f dB".format(tuning.preampDb) + if (abs(used - tuning.preampDb) > 0.05) " (%.1f used)".format(used) else "",
-                color = DesktopSecondary, style = MaterialTheme.typography.bodySmall,
-            )
-        }
+        PreampControls(tuning, inset) { value, save -> DesktopEqualizerSettings.setTuning(value, save) }
     }
     if (naming) NameDialog("Save tuning", tuning.name, { naming = false }) { DesktopEqualizerSettings.saveTuning(it) }
+}
+
+/** Preamp and clipping prevention, for either tuning made of filters. */
+@Composable
+internal fun PreampControls(tuning: ParametricTuning, modifier: Modifier, onChange: (ParametricTuning, save: Boolean) -> Unit) {
+    val rate = DesktopPlayerHost.pipeline.collectAsState().value.outputSampleRateHz ?: 48_000
+    Row(modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Prevent clipping", color = PanelInk, style = MaterialTheme.typography.bodyMedium)
+            Text("Turns the music down by as much as the loudest boost.", color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+        BrioSwitch(tuning.preventClipping, { onChange(tuning.copy(preventClipping = it), true) })
+    }
+    Row(modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Preamp", color = PanelInk, style = MaterialTheme.typography.bodyMedium)
+        DesktopBareSlider(
+            tuning.preampDb.toFloat(), { onChange(tuning.copy(preampDb = Math.round(it * 10) / 10.0), false) },
+            Modifier.weight(1f).padding(horizontal = 12.dp), -24f..12f,
+            onValueChangeFinished = { onChange(tuning, true) },
+        )
+        val used = tuning.effectivePreampDb(rate)
+        Text(
+            "%+.1f dB".format(tuning.preampDb) + if (abs(used - tuning.preampDb) > 0.05) " (%.1f used)".format(used) else "",
+            color = DesktopSecondary, style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }
 
 @Composable

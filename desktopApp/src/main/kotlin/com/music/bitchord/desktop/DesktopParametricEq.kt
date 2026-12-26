@@ -83,6 +83,28 @@ internal data class ParametricTuning(
 }
 
 /**
+ * The ten-band graphic equalizer: ten fixed peaks for the same filters the Parametric tab plays, so the two differ
+ * only in how they are set. Their ids are their own, so one fades into the other when the mode changes.
+ */
+internal object GraphicEq {
+    val BANDS_HZ = listOf(31.0, 62.0, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0)
+    const val RANGE_DB = 12.0
+
+    /** An octave wide, as the bands are apart. */
+    const val Q = 1.414
+    private const val FIRST_ID = 1_001
+
+    /** A band at 0 dB is switched off rather than run, so a flat setting leaves every sample alone. */
+    fun filters(gains: List<Double>) = BANDS_HZ.mapIndexed { at, hz ->
+        val gain = (gains.getOrNull(at)?.takeIf { it.isFinite() } ?: 0.0).coerceIn(-RANGE_DB, RANGE_DB)
+        ParametricFilter(FIRST_ID + at, ParametricKind.PEAK, hz, gain, Q, enabled = gain != 0.0)
+    }
+
+    /** [tuning] with its filters put back to the ten bands, whatever it was read from. */
+    fun clean(tuning: ParametricTuning) = tuning.copy(filters = filters(BANDS_HZ.indices.map { at -> tuning.filters.firstOrNull { it.id == FIRST_ID + at }?.gainDb ?: 0.0 }))
+}
+
+/**
  * One filter's numbers: the trapezoidal state-variable filter the graphic equalizer also uses, which
  * stays stable while its settings move. The graph is worked out from these same numbers, so what
  * is drawn is what is heard, up to the top of the band where a digital filter is squeezed.

@@ -2122,12 +2122,13 @@ fun BitChordDesktopApp() {
     val eqBalance by DesktopEqualizerSettings.balance.collectAsState()
     val eqBands by DesktopEqualizerSettings.bands.collectAsState()
     val eqTuning by DesktopEqualizerSettings.tuning.collectAsState()
+    val eqGraphic by DesktopEqualizerSettings.graphic.collectAsState()
     val crossfeed by DesktopDspSettings.crossfeed.collectAsState()
     val impulseOn by DesktopDspSettings.impulseOn.collectAsState()
     val impulse by DesktopDspSettings.impulse.collectAsState()
     val impulseName by DesktopDspSettings.impulseName.collectAsState()
     LaunchedEffect(impulseOn, impulseName) { if (impulseOn) DesktopDspSettings.load(impulseName) }
-    LaunchedEffect(eqEnabled, eqMode, eqToneX, eqToneY, eqFocused, eqBalance, eqBands, eqTuning, crossfeed, impulseOn, impulse) {
+    LaunchedEffect(eqEnabled, eqMode, eqToneX, eqToneY, eqFocused, eqBalance, eqBands, eqTuning, eqGraphic, crossfeed, impulseOn, impulse) {
         playbackEngine.setSound(
             SoundShape(
                 eqEnabled, DesktopEqualizerSettings.curve(), eqBalance, DesktopEqualizerSettings.filters(),
