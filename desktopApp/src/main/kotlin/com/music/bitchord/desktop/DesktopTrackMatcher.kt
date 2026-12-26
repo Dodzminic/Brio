@@ -23,6 +23,25 @@ internal object DesktopTrackMatcher {
         .sortedByDescending { it.second }
         .map { it.first }
 
+    /**
+     * [fits] without the guesses. Copies that name both the artist and the length win; without any,
+     * the rest are taken only when nothing says they are different recordings.
+     */
+    fun settled(fits: List<Song>, target: Song): List<Song> {
+        fun named(song: Song) = artistNames(song.artist).isNotEmpty()
+        fun timed(song: Song) = song.durationMillis() > 0L
+        val sure = fits.filter { named(it) && named(target) && timed(it) && timed(target) }
+        if (sure.isNotEmpty()) return sure
+        // A title alone is not a recording.
+        val likely = fits.filter { (named(it) && named(target)) || (timed(it) && timed(target)) }
+        if (likely.size < 2) return likely
+        val first = artistNames(likely.first().artist)
+        val lengths = likely.map { it.durationMillis() }.filter { it > 0L }
+        val agree = likely.all { artistNames(it.artist) == first } && first.isNotEmpty() &&
+            (lengths.isEmpty() || lengths.max() - lengths.min() <= DURATION_TOLERANCE_MS)
+        return if (agree) likely else emptyList()
+    }
+
     /** Whether two rows agree on runtime to within [seconds]. */
     fun withinSeconds(candidate: Song, target: Song, seconds: Int): Boolean {
         val wanted = target.durationMillis().takeIf { it > 0L } ?: return false

@@ -2,6 +2,7 @@ package com.music.bitchord.desktop
 
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.model.Song
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -146,7 +147,7 @@ class DesktopPersistence(
         val setAside = DesktopPreferenceChunks.read(preferences, KEY_SOURCE_CONFIGS_UNREADABLE)?.let(::decodeSources)
         val initial = (readable + setAside.orEmpty().filter { old -> old.isUserAdded && readable.none { it.id == old.id } })
             .filterNot { it.kind == DesktopSourceKind.MODULE }
-        val withBuiltIns = initial.toMutableList().apply {
+        val withBuiltIns = withPersonal(initial).toMutableList().apply {
             if (none { it.kind == DesktopSourceKind.JIOSAAVN }) {
                 add(
                     DesktopSourceConfig(
@@ -170,7 +171,7 @@ class DesktopPersistence(
         // over a list that holds the user's own sources.
         val worthSaving = protected != null || legacy != null || initial.isNotEmpty()
         if (worthSaving &&
-            (stored == null || normalized != stored || (DesktopPlatform.isWindows && protected == null))
+            (stored == null || normalized.filterNot { it.kind.personal } != stored || (DesktopPlatform.isWindows && protected == null))
         ) {
             saveSourceConfigs(normalized)
             if (DesktopPlatform.isWindows && stored == null) {
@@ -183,11 +184,43 @@ class DesktopPersistence(
 
     /** A stored list, sealed by Windows or plain, or null when it cannot be read. */
     private fun decodeSources(value: String): List<DesktopSourceConfig>? = runCatching {
-        val plain = runCatching { Base64.getDecoder().decode(value) }.getOrNull()
-            ?.let(DesktopWindowsCrypto::unprotect)
-            ?.toString(StandardCharsets.UTF_8)
-        sourceJson.decodeFromString<List<DesktopSourceConfig>>(plain ?: value)
+        sourceJson.decodeFromString<List<DesktopSourceConfig>>(opened(value))
     }.getOrNull()
+
+    private fun opened(value: String): String = runCatching { Base64.getDecoder().decode(value) }.getOrNull()
+        ?.let(DesktopWindowsCrypto::unprotect)
+        ?.toString(StandardCharsets.UTF_8)
+        ?: value
+
+    /** A personal source and its place among the ones the listener added. */
+    @Serializable
+    private class PersonalSource(val at: Int, val source: DesktopSourceConfig)
+
+    private fun decodePersonal(value: String): List<PersonalSource>? =
+        runCatching { sourceJson.decodeFromString<List<PersonalSource>>(opened(value)) }.getOrNull()
+
+    /** [configs] with the personal sources put back where the listener had them. */
+    private fun withPersonal(configs: List<DesktopSourceConfig>): List<DesktopSourceConfig> {
+        val personal = DesktopPreferenceChunks.read(preferences, KEY_PERSONAL_SOURCES)?.let(::decodePersonal).orEmpty()
+        if (personal.isEmpty()) return configs
+        val added = configs.filter { it.isUserAdded }.toMutableList()
+        personal.sortedBy { it.at }.forEach { added.add(it.at.coerceIn(0, added.size), it.source) }
+        return added + configs.filterNot { it.isUserAdded }
+    }
+
+    private fun savePersonal(configs: List<DesktopSourceConfig>) {
+        val stored = DesktopPreferenceChunks.read(preferences, KEY_PERSONAL_SOURCES)
+        val personal = configs.inSourceOrder().filter { it.isUserAdded }.mapIndexed(::PersonalSource).filter { it.source.kind.personal }
+        if (stored == null && personal.isEmpty()) return
+        // As with the main list: one that cannot be read is set aside, never written over.
+        if (stored != null && decodePersonal(stored) == null) DesktopPreferenceChunks.write(preferences, "${KEY_PERSONAL_SOURCES}_unreadable", stored)
+        val raw = sourceJson.encodeToString(personal)
+        DesktopPreferenceChunks.write(preferences, KEY_PERSONAL_SOURCES, if (DesktopPlatform.isWindows) sealed(raw) else raw)
+    }
+
+    private fun sealed(raw: String): String = Base64.getEncoder().encodeToString(
+        DesktopWindowsCrypto.protect(raw.toByteArray(StandardCharsets.UTF_8)) ?: error("Windows could not protect the configured source credentials"),
+    )
 
     /** Saves [configs]. A stored list that cannot be read is set aside first instead of being written over. */
     internal fun saveSourceConfigs(configs: List<DesktopSourceConfig>) {
@@ -197,7 +230,8 @@ class DesktopPersistence(
                 DesktopPreferenceChunks.write(preferences, KEY_SOURCE_CONFIGS_UNREADABLE, it)
                 DesktopTrackLog.log("data: kept the unreadable sources instead of writing over them")
             }
-        val normalized = configs.map { config ->
+        savePersonal(configs)
+        val normalized = configs.filterNot { it.kind.personal }.map { config ->
             if (config.kind == DesktopSourceKind.ADDON) {
                 config.copy(baseUrl = DesktopAddonClient.normalizeBase(config.baseUrl))
             } else {
@@ -206,13 +240,7 @@ class DesktopPersistence(
         }
         val raw = sourceJson.encodeToString(normalized)
         if (DesktopPlatform.isWindows) {
-            val sealed = DesktopWindowsCrypto.protect(raw.toByteArray(StandardCharsets.UTF_8))
-                ?: error("Windows could not protect the configured source credentials")
-            DesktopPreferenceChunks.write(
-                preferences,
-                KEY_SOURCE_CONFIGS_PROTECTED,
-                Base64.getEncoder().encodeToString(sealed),
-            )
+            DesktopPreferenceChunks.write(preferences, KEY_SOURCE_CONFIGS_PROTECTED, sealed(raw))
             DesktopPreferenceChunks.remove(preferences, KEY_SOURCE_CONFIGS)
         } else {
             DesktopPreferenceChunks.write(preferences, KEY_SOURCE_CONFIGS, raw)
@@ -241,10 +269,6 @@ class DesktopPersistence(
     fun saveString(key: String, value: String) {
         DesktopPreferenceChunks.write(preferences, key, value)
     }
-
-    /** A configured module index, when one is still set up. */
-    fun moduleIndexUrl(): String =
-        sourceConfigs().firstOrNull { it.kind == DesktopSourceKind.CUSTOM_MODULE }?.baseUrl.orEmpty()
 
     /** The single module URL older desktop builds stored, as a source entry. */
     private fun migrateLegacySources(): List<DesktopSourceConfig> {
@@ -305,6 +329,8 @@ class DesktopPersistence(
         private const val KEY_AUDIO_QUALITY_RUNGS = "audio_quality_rungs"
         const val KEY_SOURCE_CONFIGS = "source_configs"
         const val KEY_SOURCE_CONFIGS_PROTECTED = "source_configs_dpapi_v1"
+        /** Navidrome and Jamendo: apart, because an older Brio could not read a list that held them. */
+        const val KEY_PERSONAL_SOURCES = "source_configs_personal_v1"
         const val KEY_SOURCE_CONFIGS_UNREADABLE = "source_configs_unreadable"
         const val MAX_HISTORY = 100
         const val MAX_QUEUE = 200

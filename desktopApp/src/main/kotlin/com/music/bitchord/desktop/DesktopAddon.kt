@@ -3,6 +3,8 @@ package com.music.bitchord.desktop
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.desktop.connect.FormatCheck
+import com.music.bitchord.desktop.connect.SourceHealthBook
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
@@ -256,13 +258,35 @@ internal class DesktopAddonNotFound : DesktopAddonException("Not found")
 internal class DesktopAddonUnavailable(message: String) : DesktopAddonException(message)
 
 /** The addon answered that this link may not be used: an expired or blocked one. */
-internal class DesktopAddonRefused(code: Int) :
+internal class DesktopAddonRefused(val code: Int) :
     DesktopAddonException("This addon refused Brio (HTTP $code). Its link may have expired: get a new one from the addon's own page.")
+
+/** Asked too often. [until] is when it said, or is taken, to be ready again. */
+internal class DesktopAddonLimited(val until: Long) : DesktopAddonException("This source is limiting requests") {
+    companion object {
+        private const val UNSTATED_MS = 60_000L
+        private const val LONGEST_MS = 24 * 60 * 60_000L
+
+        /** Milliseconds asked for by a `Retry-After`: seconds, or a date. */
+        fun waitFrom(header: String?): Long? {
+            val text = header?.trim().orEmpty()
+            return text.toDoubleOrNull()?.times(1000)?.toLong() ?: runCatching {
+                java.time.ZonedDateTime.parse(text, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() - System.currentTimeMillis()
+            }.getOrNull()
+        }
+
+        fun untilFrom(header: String?): Long = System.currentTimeMillis() + (waitFrom(header) ?: UNSTATED_MS).coerceIn(1_000L, LONGEST_MS)
+    }
+}
 
 // ── Client ───────────────────────────────────────────────────────────────
 
 /** One addon server, and every question this app knows how to ask it. */
-internal class DesktopAddonClient(rawBaseUrl: String) {
+internal class DesktopAddonClient(
+    rawBaseUrl: String,
+    /** Told how each request went, and how long the server took. */
+    private val heard: (Throwable?, Long?) -> Unit = { _, _ -> },
+) {
 
     /** Where this addon lives, with `/manifest.json` and trailing slashes off. */
     val baseUrl: String = normalizeBase(rawBaseUrl)
@@ -281,6 +305,14 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
     private var refusal: DesktopAddonRefused? = null
     @Volatile
     private var refusedUntilMs = 0L
+    private var refusals = 0
+
+    /** How long the last answer took. */
+    @Volatile
+    private var tookMs: Long? = null
+
+    /** Turned away lately, so nothing may be asked of it for the sake of a song. */
+    val resting: Boolean get() = refusal != null && System.currentTimeMillis() < refusedUntilMs
 
     // shortcut: the last call alone decides, whichever song it was for; keep it per song if the badge is seen to waver.
     /** Whether the last call went wrong, so "nothing better" cannot be concluded from this addon. */
@@ -296,7 +328,7 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
             }
             if (!manifest.isPlayable) {
                 val declared = manifest.resources.joinToString(", ")
-                throw DesktopAddonException("This addon declares $declared — BitChord needs search")
+                throw DesktopAddonException("This addon declares $declared — Brio needs search")
             }
             manifest
         }.recoverCatching { failure ->
@@ -315,12 +347,15 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
     private fun noteSearch(answer: Result<*>) {
         val refused = answer.exceptionOrNull() as? DesktopAddonRefused
         refusal = refused
-        refusedUntilMs = if (refused != null) System.currentTimeMillis() + REFUSED_REST_MS else 0L
+        // Twice as long each time: whoever keeps saying no is asked less and less.
+        refusedUntilMs = if (refused != null) System.currentTimeMillis() + (REFUSED_REST_MS shl refusals.coerceAtMost(6)) else 0L
+        refusals = if (refused != null) refusals + 1 else 0
         note(answer)
     }
 
     private fun note(answer: Result<*>) {
         inTrouble = answer.exceptionOrNull().let { it != null && it !is DesktopAddonNotFound }
+        heard(answer.exceptionOrNull(), tookMs)
     }
 
     /** Tracks the addon holds for [query]. */
@@ -328,7 +363,7 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return Result.success(emptyList())
         // Asked again for every song, a refusing addon was sent hundreds of requests an hour.
-        refusal?.takeIf { System.currentTimeMillis() < refusedUntilMs }?.let { return Result.failure(it) }
+        refusal?.takeIf { resting }?.let { return Result.failure(it) }
         val params = settingsFor(tier)
         // The parameters are in the key because they are in the request: the same query at a
         // different quality is a different question.
@@ -353,6 +388,7 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
         streams.clear()
         quietUntilMs = 0L
         refusal = null
+        refusals = 0
         inTrouble = false
     }
 
@@ -429,12 +465,18 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
     private suspend fun body(url: String): String = withContext(Dispatchers.IO) {
         var attempt = 0
         while (true) {
-            (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let { delay(it) }
+            (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let {
+                // Told to stay away for longer than a song can wait: the next source is asked instead.
+                if (it > BACKOFF_CAP_MS) throw DesktopAddonLimited(quietUntilMs)
+                delay(it)
+            }
 
+            val began = System.nanoTime()
             val response = http.get(url) {
                 header("Accept", "application/json")
                 header("User-Agent", USER_AGENT)
             }
+            tookMs = (System.nanoTime() - began) / 1_000_000
             val code = response.status.value
             val wait = when {
                 code in 200..299 -> return@withContext response.bodyAsText().takeIf { it.isNotBlank() }
@@ -443,7 +485,10 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
                 code >= 500 -> throw DesktopAddonUnavailable("HTTP $code")
                 code == 401 || code == 403 -> throw DesktopAddonRefused(code)
                 code != 429 -> throw DesktopAddonException("HTTP $code")
-                attempt >= MAX_RETRIES -> throw DesktopAddonUnavailable("This addon is rate limiting BitChord")
+                attempt >= MAX_RETRIES || (DesktopAddonLimited.waitFrom(response.headers["Retry-After"]) ?: 0L) > BACKOFF_CAP_MS -> {
+                    quietUntilMs = DesktopAddonLimited.untilFrom(response.headers["Retry-After"])
+                    throw DesktopAddonLimited(quietUntilMs)
+                }
                 else -> retryAfterMs(response.headers["Retry-After"], attempt)
             }
             quietUntilMs = System.currentTimeMillis() + wait
@@ -455,8 +500,7 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
 
     /** How long to wait after a 429, from the header when it sent one. */
     private fun retryAfterMs(header: String?, attempt: Int): Long {
-        val stated = header?.trim()?.toDoubleOrNull()?.times(1000)?.toLong()
-        return (stated ?: (BACKOFF_BASE_MS shl attempt)).coerceIn(BACKOFF_BASE_MS, BACKOFF_CAP_MS)
+        return (DesktopAddonLimited.waitFrom(header) ?: (BACKOFF_BASE_MS shl attempt)).coerceIn(BACKOFF_BASE_MS, BACKOFF_CAP_MS)
     }
 
     /** Parts joined length-prefixed, so no byte a part may contain can act as a delimiter. */
@@ -566,12 +610,14 @@ internal object DesktopAddonSource {
         val existing = clients[config.id]
         if (existing != null && existing.baseUrl == base) return existing
         existing?.clear()
-        return DesktopAddonClient(config.baseUrl).also { clients[config.id] = it }
+        return DesktopAddonClient(config.baseUrl) { failure, tookMs -> SourceHealthBook.heard(config.id, failure, tookMs) }.also { clients[config.id] = it }
     }
 
     /** Drops everything held for a source that was edited or removed. */
     fun forget(sourceId: String) {
         clients.remove(sourceId)?.clear()
+        SourceHealthBook.forget(sourceId)
+        FormatCheck.forget(sourceId)
         rows.keys.removeIf { it.startsWith("$sourceId$SEPARATOR") }
     }
 
@@ -593,6 +639,7 @@ internal object DesktopAddonSource {
 
     /** Picks up a changed `allowDownloads` from the manifest — the client's cached copy, which the request reads anyway. */
     private suspend fun refreshPolicy(config: DesktopSourceConfig) {
+        if (client(config).resting) return
         client(config).manifest().getOrNull()?.let { record(config, it) }
     }
 
@@ -688,7 +735,7 @@ internal object DesktopAddonSource {
         for (query in DesktopTrackMatcher.queries(song)) {
             val candidates = search(config, query, 25).getOrDefault(emptyList())
                 .mapNotNull { (it as? SearchResult.Track)?.song }
-            DesktopTrackMatcher.ranked(candidates, song).ifEmpty { null }?.let { return it }
+            DesktopTrackMatcher.settled(DesktopTrackMatcher.ranked(candidates, song), song).ifEmpty { null }?.let { return it }
         }
         return emptyList()
     }
@@ -755,7 +802,7 @@ internal object DesktopAddonSource {
         // Never sent a `?drm=`, so an encrypted answer is an addon ignoring the protocol.
         if (answer.isEncrypted) {
             DesktopTrackLog.log(
-                "${config.displayName}: that rendition came back encrypted, which BitChord never asked for",
+                "${config.displayName}: that rendition came back encrypted, which Brio never asked for",
             )
             return null
         }
@@ -843,7 +890,7 @@ internal sealed interface DesktopDetectedFormat {
     /** An addon server. */
     data class Addon(val manifest: DesktopAddonManifest, val baseUrl: String) : DesktopDetectedFormat
 
-    /** A module index: JS plugins listed under `category:*` keys. */
+    /** A module index: JS plugins listed under `category:*` keys. Recognised only to say it cannot be used. */
     data class ModuleIndex(val moduleCount: Int, val url: String) : DesktopDetectedFormat
 
     data class Unsupported(val reason: String) : DesktopDetectedFormat
@@ -860,7 +907,7 @@ internal object DesktopSourceFormats {
             parsed.protocol.name.lowercase() !in setOf("http", "https")
         ) {
             return@withContext Result.success(
-                DesktopDetectedFormat.Unsupported("That is not a web address BitChord can open"),
+                DesktopDetectedFormat.Unsupported("That is not a web address Brio can open"),
             )
         }
         val base = DesktopAddonClient.normalizeBase(url)
@@ -900,16 +947,16 @@ internal object DesktopSourceFormats {
             ?: return DesktopDetectedFormat.Unsupported("That address did not return JSON")
         val obj = root as? JsonObject
             ?: return DesktopDetectedFormat.Unsupported(
-                "That JSON is a list, and every format BitChord reads is an object",
+                "That JSON is a list, and every format Brio reads is an object",
             )
 
         // A module index first: its marker is unmistakable and belongs to no other format.
         if (obj.keys.any { it.startsWith("category:") }) {
-            val modules = runCatching { DesktopModuleSource.parseIndex(body) }.getOrDefault(emptyList())
-            return if (modules.isEmpty()) {
+            val modules = DesktopModuleSource.countModules(obj)
+            return if (modules == 0) {
                 DesktopDetectedFormat.Unsupported("That module index listed no modules")
             } else {
-                DesktopDetectedFormat.ModuleIndex(modules.size, url)
+                DesktopDetectedFormat.ModuleIndex(modules, url)
             }
         }
 
@@ -925,7 +972,7 @@ internal object DesktopSourceFormats {
                 manifest.id.isBlank() ->
                     DesktopDetectedFormat.Unsupported("That JSON has no addon id, so it is not a manifest")
                 !manifest.isPlayable -> DesktopDetectedFormat.Unsupported(
-                    "This addon declares ${manifest.resources.joinToString(", ")} — BitChord needs search",
+                    "This addon declares ${manifest.resources.joinToString(", ")} — Brio needs search",
                 )
                 else -> DesktopDetectedFormat.Addon(manifest, DesktopAddonClient.normalizeBase(url))
             }
@@ -934,7 +981,7 @@ internal object DesktopSourceFormats {
         val listKey = obj.entries.firstOrNull { it.value is JsonArray && (it.value as JsonArray).isNotEmpty() }?.key
         if (listKey != null) {
             return DesktopDetectedFormat.Unsupported(
-                "That JSON lists \"$listKey\", which is not a format BitChord reads",
+                "That JSON lists \"$listKey\", which is not a format Brio reads",
             )
         }
         val keys = obj.keys.take(4).joinToString(", ").ifBlank { "nothing" }

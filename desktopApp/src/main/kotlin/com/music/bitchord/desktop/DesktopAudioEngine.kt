@@ -1,6 +1,8 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.desktop.connect.DataPreferences
+import com.music.bitchord.desktop.connect.FormatCheck
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.data.settings.MixBlend
 import com.music.bitchord.data.settings.SmartAnalysis
@@ -137,7 +139,11 @@ class DesktopPlaybackEngine internal constructor(
     @Volatile private var paused = true
     // Volatile, every one of them: these are set from the UI thread when a setting changes and read
     // from the audio thread on the next block.
-    @Volatile private var audioQuality = "HIGH"
+    @Volatile private var chosenQuality = "HIGH"
+
+    /** What sources are asked for now: the listener's choice, or less while Windows says the connection is metered. */
+    private val audioQuality: String
+        get() = DesktopMusicSources.ceiling(chosenQuality).let { if (it.name == chosenQuality) DataPreferences.limited(it).name else chosenQuality }
     @Volatile private var chosenCrossfade = 0
     @Volatile private var chosenAutomix = false
     /** Whether a manual skip may blend into the next track instead of cutting; see [transitionSecondsFor]. */
@@ -329,6 +335,7 @@ class DesktopPlaybackEngine internal constructor(
                 )
                 return@launch
             }
+            if (localUrl == null) DataPreferences.refresh()
             val ahead = if (localUrl == null && excludedSourceId == null) foundAhead(song) else null
             val resolved = (
                 (localUrl?.let(::DesktopStream) ?: ahead)?.let { Result.success(DesktopLiveResolution(it)) }
@@ -397,6 +404,7 @@ class DesktopPlaybackEngine internal constructor(
 
     /** Finds better copies of the [songs] to come, so each starts on one. */
     suspend fun lookAhead(songs: List<Song>) = withContext(Dispatchers.IO) {
+        DataPreferences.refresh()
         DesktopUpgradeAhead.prepare(songs, audioQuality)
     }
 
@@ -423,6 +431,7 @@ class DesktopPlaybackEngine internal constructor(
                 },
             ).map {
                 if (startAtMs > 0) decoder.seek(startAtMs * 1_000)
+                FormatCheck.note(stream, decoder.measuredFormat)
                 // From here the decoder belongs to its own read-ahead thread: the audio thread only
                 // ever takes what has already been decoded, so a slow network read is not a gap.
                 val ahead = DesktopDecodeAhead(
@@ -474,9 +483,9 @@ class DesktopPlaybackEngine internal constructor(
                     if (current.song?.videoId != song.videoId) return@launch
                     if (current.streamFormat?.isLossless == true) return@launch
                     if (current.streamFormat?.isDolbyAtmos == true) return@launch
-                    if (DesktopMusicSources.ceiling(null) != DesktopAudioQuality.LOSSLESS) return@launch
+                    if (!DesktopMusicSources.ceiling(audioQuality).wantsLossless) return@launch
                     val playing = DesktopStream(url = "", format = current.streamFormat ?: DesktopStreamFormat(), sourceId = current.streamSourceId)
-                    if (take(song, DesktopMusicSources.upgradeFor(song, playing))) return@launch
+                    if (take(song, DesktopMusicSources.upgradeFor(song, playing, audioQuality))) return@launch
                 }
                 DesktopTrackLog.log("no better copy of '${song.title}' was found")
             } finally {
@@ -506,7 +515,7 @@ class DesktopPlaybackEngine internal constructor(
         val pending = live.pendingSubstitute ?: return live
         if (DesktopQualityUpgrade.mode.value != QualityUpgrade.WAIT || DesktopListenTogether.state.value.inParty) return live
         val better = kotlinx.coroutines.withTimeoutOrNull(DesktopQualityUpgrade.WAIT_MS) {
-            runCatching { pending.await() }.getOrNull()
+            runCatching { pending.await()?.let { FormatCheck.verified(it) } }.getOrNull()
         }
         return when {
             better != null && DesktopMusicSources.worthSwapping(better.format, live.stream.format) -> {
@@ -523,8 +532,11 @@ class DesktopPlaybackEngine internal constructor(
     }
 
     /** Swaps [better] in when it is worth the break, and says whether the question is settled. */
-    private suspend fun take(song: Song, better: DesktopStream?): Boolean {
-        if (better == null) return false
+    private suspend fun take(song: Song, offered: DesktopStream?): Boolean {
+        if (offered == null) return false
+        // One that has passed off compressed audio as lossless before is measured before anything else.
+        val trusted = !offered.format.isLossless || FormatCheck.believed(offered)
+        var better = if (trusted) offered else FormatCheck.verified(offered) ?: return false
         val current = _state.value
         if (current.song?.videoId != song.videoId) return true
         if (!DesktopMusicSources.worthSwapping(better.format, current.streamFormat)) {
@@ -534,8 +546,6 @@ class DesktopPlaybackEngine internal constructor(
             )
             return false
         }
-        // Whether or not it can be used now, the song starts on it the next time it is played.
-        DesktopUpgradeAhead.remember(song, better, audioQuality)
         val upgrade = DesktopQualityUpgrade.mode.value
         val leftMs = current.durationMs - current.positionMs
         val notNow = when {
@@ -545,6 +555,10 @@ class DesktopPlaybackEngine internal constructor(
             else -> null
         }
         if (notNow != null) {
+            // Kept for the next time, once it is known to be what its source says.
+            if (trusted) better = FormatCheck.verified(better) ?: return false
+            if (!DesktopMusicSources.worthSwapping(better.format, current.streamFormat)) return false
+            DesktopUpgradeAhead.remember(song, better, audioQuality)
             if (better.format.isLossless) losslessNextFor = song.videoId
             DesktopTrackLog.log(
                 "found ${better.format.summary.ifBlank { "a better copy" }} of '${song.title}'; " +
@@ -556,8 +570,11 @@ class DesktopPlaybackEngine internal constructor(
             "upgrading '${song.title}' to ${better.format.summary.ifBlank { "another rendition" }}" +
                 " from ${DesktopMusicSources.sourceNameFor(better)}",
         )
+        // The song starts on it the next time it is played, unless the swap turns it down.
+        DesktopUpgradeAhead.remember(song, better, audioQuality)
         swapStream(song, better, current.positionMs, automatic = true)
-        return true
+        // Found out just now: the other sources are worth asking after all.
+        return !trusted || !better.format.isLossless || FormatCheck.believed(better)
     }
 
     /**
@@ -578,7 +595,9 @@ class DesktopPlaybackEngine internal constructor(
                             "bringing it to ${_state.value.positionMs / 1000}s",
                     )
                     val refused = try {
-                        if (automatic) {
+                        if (automatic && !asGoodAsSaid(stream, track)) {
+                            CueRefusal.NOT_BETTER
+                        } else if (automatic) {
                             // Aimed again once if the listener seeks away while the two are compared.
                             // And once more, later in the song, if a quiet opening left it unsure.
                             val first = cueAtPlayhead(song, track, positionMs) ?: alignToPlaying(song, track)
@@ -626,6 +645,13 @@ class DesktopPlaybackEngine internal constructor(
                 },
             )
         }
+    }
+
+    /** Whether what the decoder found in [track] still beats what is playing, whatever its source said. */
+    private fun asGoodAsSaid(stream: DesktopStream, track: Track): Boolean {
+        val measured = track.decoder.measuredFormat ?: return true
+        if (stream.isDolbyAtmos) return true
+        return DesktopMusicSources.worthSwapping(measured.copy(kbps = measured.kbps ?: stream.format.kbps), _state.value.streamFormat)
     }
 
     /**
@@ -739,6 +765,7 @@ class DesktopPlaybackEngine internal constructor(
         UNMATCHED("could not be confirmed as the same recording", null),
         UNSURE("was too unlike the one playing to be sure of", null),
         MISSED("could not be compared with the one playing in time", null),
+        NOT_BETTER("is not the quality its source said", null),
         SILENT("gave no audio", "Could not switch version: that copy would not play"),
         TOO_SLOW(
             "arrives slower than it plays",
@@ -809,7 +836,7 @@ class DesktopPlaybackEngine internal constructor(
 
     /** Sets the source quality ceiling used the next time a track is resolved. */
     fun setAudioQuality(quality: String) {
-        audioQuality = quality.uppercase()
+        chosenQuality = quality.uppercase()
     }
 
     fun setCrossfadeSeconds(seconds: Int) {
@@ -910,6 +937,7 @@ class DesktopPlaybackEngine internal constructor(
     private fun resolveUpcoming(song: Song, local: DesktopStream? = null, race: Boolean = false) {
         nextResolveJob = scope.launch {
             val askedAt = System.nanoTime()
+            if (local == null) DataPreferences.refresh()
             val ahead = if (local == null) foundAhead(song) else null
             val resolved: Result<DesktopLiveResolution> = when {
                 local != null -> Result.success(DesktopLiveResolution(local))

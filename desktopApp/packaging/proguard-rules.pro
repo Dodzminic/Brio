@@ -48,12 +48,8 @@
 -dontwarn org.freedesktop.**
 -dontwarn com.github.hypfvieh.**
 
-# Both script engines are discovered rather than referenced.
+# The script engine is discovered rather than referenced.
 -keep class org.mozilla.javascript.** { *; }
--keep class com.oracle.truffle.** { *; }
--keep class org.graalvm.** { *; }
--dontwarn org.graalvm.**
--dontwarn com.oracle.truffle.**
 
 # NewPipe's extractor reflects over its service list.
 -keep class org.schabi.newpipe.** { *; }

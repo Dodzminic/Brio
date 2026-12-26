@@ -232,8 +232,8 @@ internal object DesktopMusicSources {
         DesktopSourceRegistry.resolveLive(song, qualityOverride, excludedSourceId)
 
     /** A second look, asked from scratch once the first one settled for nothing better. */
-    suspend fun upgradeFor(song: Song, playing: DesktopStream?): DesktopStream? =
-        DesktopSourceRegistry.upgradeFor(song, playing)
+    suspend fun upgradeFor(song: Song, playing: DesktopStream?, quality: String? = null): DesktopStream? =
+        DesktopSourceRegistry.upgradeFor(song, playing, quality)
 
     /** The quality rung in force. */
     fun ceiling(qualityOverride: String? = null): DesktopAudioQuality =

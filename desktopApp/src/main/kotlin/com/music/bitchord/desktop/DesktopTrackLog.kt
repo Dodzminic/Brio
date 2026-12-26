@@ -22,7 +22,9 @@ internal object DesktopTrackLog {
         }.getOrNull()
     }
 
-    fun log(line: String) {
+    /** Addresses and keys are taken out before anything is written, not only before it is shared. */
+    fun log(message: String) {
+        val line = redact(message)
         val stamped = "${LocalTime.now().format(clock)}  $line"
         println("BitChord: $stamped")
         val target = file ?: return
@@ -56,7 +58,7 @@ internal object DesktopTrackLog {
 
     private val urlPattern = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
     private val secretPattern = Regex(
-        """\b(token|key|sig|signature|cookie|auth|authorization|password|session|sapisid)\b\s*[=:]\s*\S+""",
+        """\b(token|api_?key|client_?id|secret|key|sig|signature|cookie|auth|authorization|password|session|sapisid)\b\s*[=:]\s*\S+""",
         RegexOption.IGNORE_CASE,
     )
 

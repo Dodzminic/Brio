@@ -3,6 +3,14 @@ package com.music.bitchord.desktop
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.desktop.connect.DataPreferences
+import com.music.bitchord.desktop.connect.FormatCheck
+import com.music.bitchord.desktop.connect.JamendoProvider
+import com.music.bitchord.desktop.connect.MusicProvider
+import com.music.bitchord.desktop.connect.NavidromeProvider
+import com.music.bitchord.desktop.connect.ProviderAbility
+import com.music.bitchord.desktop.connect.SourceHealthBook
+import com.music.bitchord.desktop.connect.SourceState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +20,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,27 +49,14 @@ internal data class DesktopSourceDescriptor(
 
 /** Desktop counterpart of Android's SourceRegistry. */
 internal object DesktopSourceRegistry {
-    private interface SourceAdapter {
-        val config: DesktopSourceConfig
-        val descriptor: DesktopSourceDescriptor
-        suspend fun resolve(song: Song, quality: String?): Result<DesktopStream?>
-        /** [resolve] for a row this source owns, played as itself rather than as a match. */
-        suspend fun resolveOwned(song: Song, quality: String?): Result<DesktopStream?> = resolve(song, quality)
-        /** Every copy this source holds of [song], most confident first. */
-        suspend fun matches(song: Song): List<Song> = emptyList()
+    private class AddonProvider(override val config: DesktopSourceConfig) : MusicProvider {
+        override val abilities get() = setOfNotNull(
+            ProviderAbility.SEARCH, ProviderAbility.MATCH, ProviderAbility.LOSSLESS, ProviderAbility.SAVE.takeIf { saysDownloads },
+        )
+        override val inTrouble get() = DesktopAddonSource.inTrouble(config)
+        override val saysDownloads get() = DesktopAddonSource.allowsDownloads(config)
 
-        suspend fun match(song: Song): Song? = matches(song).firstOrNull()
-        fun owns(song: Song): Boolean = false
-    }
-
-    private class AddonAdapter(
-        override val config: DesktopSourceConfig,
-    ) : SourceAdapter {
-        override val descriptor: DesktopSourceDescriptor
-            get() = config.descriptor()
-
-        override fun owns(song: Song): Boolean =
-            DesktopAddonSource.parseTrack(song.videoId)?.sourceId == config.id
+        override suspend fun search(query: String, limit: Int) = DesktopAddonSource.search(config, query, limit)
 
         override suspend fun resolve(song: Song, quality: String?): Result<DesktopStream?> =
             DesktopAddonSource.stream(config, song, quality)
@@ -69,51 +65,76 @@ internal object DesktopSourceRegistry {
             DesktopAddonSource.stream(config, song, quality, picked = true)
 
         override suspend fun matches(song: Song): List<Song> = DesktopAddonSource.matches(config, song)
+
+        override suspend fun test() = DesktopAddonSource.health(config)
     }
 
-    private class ModuleAdapter(
-        override val config: DesktopSourceConfig,
-    ) : SourceAdapter {
-        override val descriptor: DesktopSourceDescriptor
-            get() = config.descriptor()
+    private class JioProvider(override val config: DesktopSourceConfig) : MusicProvider {
+        override val abilities = setOf(ProviderAbility.SEARCH, ProviderAbility.MATCH, ProviderAbility.LOSSY)
+        override val inTrouble = false
+        override val mayDownload = true
 
-        override fun owns(song: Song): Boolean =
-            DesktopModuleSource.parseTrack(song.videoId)?.let { ref ->
-                ref.sourceId == null || ref.sourceId == config.id
-            } == true
+        override suspend fun search(query: String, limit: Int) = DesktopJioSaavn.search(query, limit)
 
         override suspend fun resolve(song: Song, quality: String?): Result<DesktopStream?> =
-            DesktopModuleSource.stream(config, song, quality)
-
-        override suspend fun matches(song: Song): List<Song> = DesktopModuleSource.matches(config, song)
-    }
-
-    private class JioAdapter(
-        override val config: DesktopSourceConfig,
-    ) : SourceAdapter {
-        override val descriptor: DesktopSourceDescriptor
-            get() = config.descriptor()
-
-        override fun owns(song: Song): Boolean = song.videoId.startsWith("jiosaavn:")
-
-        override suspend fun resolve(song: Song, quality: String?): Result<DesktopStream?> =
-            DesktopJioSaavn.stream(song.videoId)
+            DesktopJioSaavn.stream(song.videoId).also { answered(config, it) }
 
         override suspend fun matches(song: Song): List<Song> = DesktopJioSaavn.matches(song)
+
+        override suspend fun test() = timed(config) { DesktopJioSaavn.search(TEST_QUERY, 1) }
     }
 
-    private class YouTubeAdapter(
-        override val config: DesktopSourceConfig,
-    ) : SourceAdapter {
-        override val descriptor: DesktopSourceDescriptor
-            get() = config.descriptor()
+    private class YouTubeProvider(override val config: DesktopSourceConfig) : MusicProvider {
+        override val abilities = setOf(ProviderAbility.SEARCH, ProviderAbility.MATCH, ProviderAbility.LOSSY)
+        override val inTrouble = false
+        override val mayDownload = true
+
+        override suspend fun search(query: String, limit: Int) = DesktopSearchClient.search(query, SearchFilter.SONGS)
 
         override suspend fun resolve(song: Song, quality: String?): Result<DesktopStream?> =
-            DesktopStreamClient.resolve(song, youtubeCeiling(quality)).map { it.copy(sourceId = config.id) }
+            DesktopStreamClient.resolve(song, youtubeCeiling(quality)).map { it.copy(sourceId = config.id) }.also { answered(config, it) }
 
         /** Allows an unavailable module/Jio stream to fall back by identity. */
         override suspend fun matches(song: Song): List<Song> = youTubeMatches(song)
+
+        override suspend fun test() = timed(config) { DesktopSearchClient.search(TEST_QUERY, SearchFilter.SONGS) }
     }
+
+    /** A built-in that sent a song is up. One song it could not send says nothing about the rest. */
+    private fun answered(config: DesktopSourceConfig, answer: Result<DesktopStream?>) {
+        if (answer.getOrNull() != null) SourceHealthBook.heard(config.id, null, null)
+    }
+
+    private suspend fun timed(config: DesktopSourceConfig, question: suspend () -> Result<*>): Result<String> {
+        val began = System.nanoTime()
+        val answer = question()
+        SourceHealthBook.heard(config.id, answer.exceptionOrNull(), (System.nanoTime() - began) / 1_000_000)
+        return answer.map { config.displayName }
+    }
+
+    /** How [config] is spoken to, or null for one Brio keeps but does not use. */
+    fun provider(config: DesktopSourceConfig): MusicProvider? = when (config.kind) {
+        DesktopSourceKind.ADDON -> AddonProvider(config)
+        DesktopSourceKind.CUSTOM_MODULE, DesktopSourceKind.MODULE -> null
+        DesktopSourceKind.JIOSAAVN -> JioProvider(config)
+        DesktopSourceKind.YOUTUBE -> YouTubeProvider(config)
+        DesktopSourceKind.NAVIDROME -> NavidromeProvider(config)
+        DesktopSourceKind.JAMENDO -> if (JamendoProvider.allowed) JamendoProvider(config) else null
+    }
+
+    /** One real question to [config], because the listener asked for it. */
+    suspend fun test(config: DesktopSourceConfig): Result<String> {
+        val provider = provider(config) ?: return Result.failure(DesktopAddonException("Brio no longer uses this kind of source"))
+        SourceHealthBook.checking(config.id)
+        val answer = provider.test()
+        // Whatever went wrong before anything was sent.
+        if (SourceHealthBook.of(config.id).state == SourceState.CHECKING) SourceHealthBook.heard(config.id, answer.exceptionOrNull(), null)
+        return answer
+    }
+
+    private const val TEST_QUERY = "music"
+
+    private val MusicProvider.descriptor get() = config.descriptor()
 
     /** YouTube Music's copies of [song], most confident first, found by title and artist. */
     private suspend fun youTubeMatches(song: Song): List<Song> {
@@ -160,27 +181,19 @@ internal object DesktopSourceRegistry {
         val asked = playbackAdapters(null).map { it.config.id }.toSet()
         adapters().forEach { source ->
             launch(Dispatchers.IO) {
-                val says = source.config.kind == DesktopSourceKind.ADDON && DesktopAddonSource.allowsDownloads(source.config)
+                val says = source.saysDownloads
                 if (source.config.id !in asked) return@launch heard(SourceAnswer(source.descriptor, emptyList(), says, leftOut = true))
                 val found = withTimeoutOrNull(SUBSTITUTE_TIMEOUT_MS) { runCatching { candidates(source, song) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() }
                 // The addon's word on downloads is learned with its first answer.
-                val nowSays = source.config.kind == DesktopSourceKind.ADDON && DesktopAddonSource.allowsDownloads(source.config)
-                heard(SourceAnswer(source.descriptor, found.orEmpty(), nowSays, silent = found == null))
+                heard(SourceAnswer(source.descriptor, found.orEmpty(), source.saysDownloads, silent = found == null))
             }
         }
     }
 
-    /** What a search turns up, whether or not it is the same recording; a module answers only with what matches. */
-    private suspend fun candidates(source: SourceAdapter, song: Song): List<Song> {
-        val search: (suspend (String) -> Result<List<SearchResult>>)? = when (source.config.kind) {
-            DesktopSourceKind.ADDON -> { query -> DesktopAddonSource.search(source.config, query, WHO_HAS_LIMIT) }
-            DesktopSourceKind.YOUTUBE -> { query -> DesktopSearchClient.search(query, SearchFilter.SONGS) }
-            DesktopSourceKind.JIOSAAVN -> { query -> DesktopJioSaavn.search(query, WHO_HAS_LIMIT) }
-            else -> null
-        }
-        if (search == null) return source.matches(song)
+    /** What a search turns up, whether or not it is the same recording. */
+    private suspend fun candidates(source: MusicProvider, song: Song): List<Song> {
         val query = DesktopTrackMatcher.queries(song).firstOrNull() ?: return emptyList()
-        return search(query).getOrThrow().mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song }.distinctBy { it.videoId }.take(WHO_HAS_LIMIT)
+        return source.search(query, WHO_HAS_LIMIT).getOrThrow().mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song }.distinctBy { it.videoId }.take(WHO_HAS_LIMIT)
     }
 
     /** What [copy]'s own source says it would send for it now, or null when it would send nothing playable. */
@@ -200,7 +213,7 @@ internal object DesktopSourceRegistry {
      * `worthPrefetching`.
      */
     fun mayServeFromAddon(song: Song): Boolean {
-        val addons = playbackAdapters(null).filterIsInstance<AddonAdapter>()
+        val addons = playbackAdapters(null).filter { it.config.isUserAdded }
         if (addons.isEmpty()) return false
         if (DesktopAddonSource.parseTrack(song.videoId) != null) return true
         return hasYouTubeOriginal(song) && !song.isVideo && !DesktopOriginalVersion.isPinned(song.videoId)
@@ -223,30 +236,21 @@ internal object DesktopSourceRegistry {
      * The sources a *stream* may come from: enabled, complete, and permitted by the ceiling in
      * force.
      */
-    private fun playbackAdapters(quality: String?, forDownload: Boolean = false): List<SourceAdapter> {
+    private fun playbackAdapters(quality: String?, forDownload: Boolean = false): List<MusicProvider> {
         val ceiling = ceiling(quality)
         return adapters(forDownload).filter { ceiling.permits(it.config.kind) }
     }
 
     /**
-     * For a download, minus any addon whose manifest says `allowDownloads: 0`, so the next source
-     * in line serves the file.
+     * For a download, minus any source that does not let its songs be saved (an addon's
+     * `allowDownloads: 0`), so the next source in line serves the file.
      */
-    private fun adapters(forDownload: Boolean = false): List<SourceAdapter> =
+    private fun adapters(forDownload: Boolean = false): List<MusicProvider> =
         configs()
             .inSourceOrder()
             .filter { it.enabled && it.isComplete }
-            .filterNot { forDownload && it.kind == DesktopSourceKind.ADDON && !DesktopAddonSource.allowsDownloads(it) }
-            .map { config ->
-                when (config.kind) {
-                    DesktopSourceKind.ADDON -> AddonAdapter(config)
-                    DesktopSourceKind.CUSTOM_MODULE,
-                    DesktopSourceKind.MODULE,
-                    -> ModuleAdapter(config)
-                    DesktopSourceKind.JIOSAAVN -> JioAdapter(config)
-                    DesktopSourceKind.YOUTUBE -> YouTubeAdapter(config)
-                }
-            }
+            .mapNotNull(::provider)
+            .filterNot { forDownload && !it.mayDownload }
 
     fun descriptors(): List<DesktopSourceDescriptor> = configs()
         .inSourceOrder()
@@ -270,20 +274,17 @@ internal object DesktopSourceRegistry {
         val addonReference = DesktopAddonSource.parseTrack(song.videoId)
         val owned = when {
             addonReference != null -> available.firstOrNull { it.config.id == addonReference.sourceId }
-            moduleReference?.sourceId != null -> available.firstOrNull { it.config.id == moduleReference.sourceId }
-            moduleReference != null -> available.firstOrNull {
-                it.config.kind == DesktopSourceKind.CUSTOM_MODULE || it.config.kind == DesktopSourceKind.MODULE
-            }
             song.videoId.startsWith("jiosaavn:") -> available.firstOrNull { it.config.kind == DesktopSourceKind.JIOSAAVN }
             else -> null
         }
 
         // A row from an addon that is out of the walk only for policy — a download from one whose
         // manifest says `allowDownloads: 0` — is looked up elsewhere, like any other track, rather
-        // than refused the way a disabled source's row is.
-        val heldBack = addonReference != null && owned == null &&
+        // than refused the way a disabled source's row is. So is a row saved from a module source,
+        // which Brio no longer runs.
+        val heldBack = moduleReference != null || addonReference != null && owned == null &&
             configs().any { it.id == addonReference.sourceId && it.enabled && it.isComplete }
-        if (!heldBack && (addonReference != null || moduleReference != null || song.videoId.startsWith("jiosaavn:"))) {
+        if (!heldBack && (addonReference != null || song.videoId.startsWith("jiosaavn:"))) {
             if (owned == null) error("The source for this track is disabled or no longer configured")
             // This path has nothing to race.
             DesktopTrackLog.log(
@@ -364,7 +365,7 @@ internal object DesktopSourceRegistry {
         excludedSourceId: String? = null,
     ): Result<DesktopLiveResolution> = runCatching {
         val available = playbackAdapters(quality)
-        val owned = available.any { it.owns(song) } ||
+        val owned = DesktopAddonSource.parseTrack(song.videoId) != null ||
             DesktopModuleSource.parseTrack(song.videoId) != null ||
             song.videoId.startsWith("jiosaavn:")
         if (owned) {
@@ -428,7 +429,8 @@ internal object DesktopSourceRegistry {
             ?: lookup.await()
             ?: error("No enabled music source could play this track")
         // Still running means it lost the race rather than ran out of answers.
-        val pending = lookup.takeIf { it.isActive }
+        val pending = lookup.takeIf { it.isActive && upgradesWanted() }
+        if (pending == null) lookup.cancel()
         if (pending != null) {
             DesktopTrackLog.log("'${song.title}' started on YouTube while the other sources keep looking")
         }
@@ -440,11 +442,11 @@ internal object DesktopSourceRegistry {
      */
     private fun betterThan(
         playing: DesktopStream,
-        candidates: List<SourceAdapter>,
+        candidates: List<MusicProvider>,
         song: Song,
         quality: String?,
     ): Deferred<DesktopStream?>? {
-        if (playing.format.isLossless) return null
+        if (playing.format.isLossless || !upgradesWanted()) return null
         val winnerRank = configs().firstOrNull { it.id == playing.sourceId }?.kind?.rank
             ?: DesktopSourceKind.YOUTUBE.rank
         val better = candidates.filter { it.config.kind.rank < winnerRank }
@@ -455,27 +457,35 @@ internal object DesktopSourceRegistry {
         )
         // The registry's own scope, like both legs of the race above: this outlives the call that
         // started it by design.
-        return scope.async { withTimeoutOrNull(UPGRADE_TIMEOUT_MS) { firstSubstitute(better, song, quality) } }
+        return scope.async { withTimeoutOrNull(UPGRADE_TIMEOUT_MS) { firstSubstitute(better, song, quality, GRACE_MS) } }
     }
 
-    /** The first usable stream from any of [sources], each asked in parallel. */
+    /** Whether a better copy may be looked for once a song has one it can play. */
+    private fun upgradesWanted(): Boolean = DataPreferences.mayUpgrade()
+
+    /**
+     * The first usable stream from any of [sources], each asked in parallel. With [graceMs], for when
+     * nobody is waiting, the others get that much longer and the best of what arrived is taken; equal
+     * copies go by the listener's own order.
+     */
     private suspend fun firstSubstitute(
-        sources: List<SourceAdapter>,
+        sources: List<MusicProvider>,
         song: Song,
         quality: String?,
+        graceMs: Long = 0L,
     ): DesktopStream? = coroutineScope {
-        val running = sources
-            .map { source ->
-                async { openBest(source, song, quality) }
-            }
-            .toMutableList()
+        val all = sources.map { source -> async { openBest(source, song, quality) } }
+        val running = all.toMutableList()
         try {
             while (running.isNotEmpty()) {
                 val done = select<Deferred<DesktopStream?>> {
                     running.forEach { candidate -> candidate.onAwait { candidate } }
                 }
                 running -= done
-                done.await()?.let { return@coroutineScope it }
+                val first = done.await() ?: continue
+                if (graceMs <= 0 || running.isEmpty()) return@coroutineScope first
+                withTimeoutOrNull(graceMs) { running.joinAll() }
+                return@coroutineScope all.filter { it.isCompleted }.mapNotNull { it.await() }.best(quality)
             }
             null
         } finally {
@@ -485,19 +495,36 @@ internal object DesktopSourceRegistry {
 
     /**
      * The best copy any source above YouTube holds of a song that is still to come. Nobody is
-     * waiting, so every source is heard out, where the live race takes the first to answer.
+     * waiting, so every source is heard out, where the live race takes the first to answer. What is
+     * promised is opened and measured before it counts.
      */
     suspend fun lookAhead(song: Song, quality: String?): DesktopStream? {
-        if (song.isVideo || !hasYouTubeOriginal(song) || DesktopOriginalVersion.isPinned(song.videoId)) return null
-        return coroutineScope {
+        if (!upgradesWanted() || song.isVideo || !hasYouTubeOriginal(song) || DesktopOriginalVersion.isPinned(song.videoId)) return null
+        val offered = coroutineScope {
             playbackAdapters(quality)
                 .filter { it.config.kind != DesktopSourceKind.YOUTUBE }
                 .map { source -> async { withTimeoutOrNull(UPGRADE_TIMEOUT_MS) { openBest(source, song, quality) } } }
                 .awaitAll()
                 .filterNotNull()
-                .fold<DesktopStream, DesktopStream?>(null) { held, next -> betterOf(held, next) }
         }
+        return firstTrue(offered, quality, FormatCheck::verified)
     }
+
+    /** The best of [offered] that is what it says, opening no more of them than it takes to know. */
+    internal suspend fun firstTrue(offered: List<DesktopStream>, quality: String?, verify: suspend (DesktopStream) -> DesktopStream?): DesktopStream? {
+        val left = offered.toMutableList()
+        var held: DesktopStream? = null
+        while (left.isNotEmpty()) {
+            val next = left.best(quality) ?: break
+            if (held != null && betterOf(held, next, quality) === held) break
+            left.removeAt(left.indexOfFirst { it === next })
+            held = betterOf(held, verify(next) ?: continue, quality)
+        }
+        return held
+    }
+
+    private fun List<DesktopStream>.best(quality: String?): DesktopStream? =
+        fold<DesktopStream, DesktopStream?>(null) { held, next -> betterOf(held, next, quality) }
 
     /** The sources ranked above YouTube when a song was last looked up. */
     @Volatile
@@ -507,7 +534,10 @@ internal object DesktopSourceRegistry {
      * Whether one of them is refusing or failing, so a better copy cannot be ruled out. Memory only:
      * the audio thread asks.
      */
-    fun leftUnanswered(): Boolean = lastAsked.any { it.kind == DesktopSourceKind.ADDON && DesktopAddonSource.inTrouble(it) }
+    fun leftUnanswered(): Boolean = lastAsked.any {
+        // With upgrades off nobody waited for the answer, so nothing can be said about it either.
+        !upgradesWanted() || if (it.kind == DesktopSourceKind.ADDON) DesktopAddonSource.inTrouble(it) else SourceHealthBook.troubled(it.id)
+    }
 
     /** Whether a [stream] found earlier may still serve [song], after any change in Settings since. */
     fun usable(song: Song, stream: DesktopStream, quality: String?): Boolean =
@@ -533,6 +563,7 @@ internal object DesktopSourceRegistry {
         playing: DesktopStream?,
         quality: String? = null,
     ): DesktopStream? {
+        if (!upgradesWanted()) return null
         // This is an explicit second look. Empty catalogue answers and failed/expired stream URLs
         // from the first pass must not make the retry a cache hit.
         DesktopAddonSource.clearCompletedTrackCalls()
@@ -546,10 +577,9 @@ internal object DesktopSourceRegistry {
             "asking ${better.joinToString { it.descriptor.name }} again for a better copy of " +
                 "'${song.title}'",
         )
-        return withTimeoutOrNull(UPGRADE_TIMEOUT_MS) { firstSubstitute(better, song, quality) }
+        return withTimeoutOrNull(UPGRADE_TIMEOUT_MS) { firstSubstitute(better, song, quality, GRACE_MS) }
     }
 
-    /** Whether a stream a source handed back can actually be played here. */
     /**
      * The best copy [source] can actually serve for [song], or null when it has none.
      *
@@ -557,7 +587,7 @@ internal object DesktopSourceRegistry {
      * particular row matched first — and rows advertising the tier being asked for go first.
      */
     private suspend fun openBest(
-        source: SourceAdapter,
+        source: MusicProvider,
         song: Song,
         quality: String?,
     ): DesktopStream? {
@@ -565,14 +595,16 @@ internal object DesktopSourceRegistry {
         if (matches.isEmpty()) {
             // A leg cancelled by a sibling winning the race has not missed anything.
             if (currentCoroutineContext().isActive) {
-                val answered = source.config.kind != DesktopSourceKind.ADDON || !DesktopAddonSource.inTrouble(source.config)
+                val answered = !source.inTrouble
+                if (answered) SourceHealthBook.matched(source.config.id, found = false)
                 DesktopTrackLog.log("${source.descriptor.name} ${if (answered) "has no copy of" else "could not say whether it has"} '${song.title}'")
             }
             return null
         }
-        val wantsLossless = ceiling(quality) == DesktopAudioQuality.LOSSLESS
+        SourceHealthBook.matched(source.config.id, found = true)
+        val wantsLossless = ceiling(quality).wantsLossless
         var settleFor: DesktopStream? = null
-        for (match in preferred(matches, song, wantsLossless).take(STREAM_ATTEMPTS)) {
+        for (match in preferred(matches, song, wantsLossless, cdFirst(quality)).take(STREAM_ATTEMPTS)) {
             val stream = source.resolve(match, quality).getOrNull() ?: continue
             if (!playableHere(source, stream)) continue
             val served = stream.format
@@ -588,7 +620,7 @@ internal object DesktopSourceRegistry {
                     " for '${match.title}'; looking further",
             )
             // The floor is the best of what was refused, not the first of it.
-            settleFor = betterOf(settleFor, stream)
+            settleFor = betterOf(settleFor, stream, quality)
         }
         if (settleFor == null && currentCoroutineContext().isActive) {
             DesktopTrackLog.log("${source.descriptor.name} matched '${song.title}' but returned no stream")
@@ -597,25 +629,40 @@ internal object DesktopSourceRegistry {
     }
 
     /** The matching rows in the order they are worth opening. */
-    internal fun preferred(matches: List<Song>, target: Song, wantsLossless: Boolean): List<Song> {
+    internal fun preferred(matches: List<Song>, target: Song, wantsLossless: Boolean, cdFirst: Boolean = false): List<Song> {
         val sameLength = matches.filter { DesktopTrackMatcher.withinSeconds(it, target, SAME_RECORDING_SEC) }
         val eligible = sameLength.ifEmpty { matches }
         if (!wantsLossless) return eligible
         // Stable, so the confidence order the matcher produced survives inside each tier.
-        return eligible.sortedByDescending { it.sourceQuality == DesktopModuleSource.LOSSLESS }
+        return eligible.sortedByDescending { if (it.sourceQuality != DesktopModuleSource.LOSSLESS) 0 else if (cdFirst && it.sourceHiRes) 1 else 2 }
     }
 
-    /** Which of two renditions of the same recording is the better one. */
-    private fun betterOf(current: DesktopStream?, candidate: DesktopStream): DesktopStream {
+    /** "Prefer Lossless" takes CD quality over Hi-Res, for its smaller size. */
+    private fun cdFirst(quality: String?) = ceiling(quality) == DesktopAudioQuality.PREFER_LOSSLESS
+
+    /**
+     * Which of two renditions of the same recording is the better one; the one held when they are
+     * equal, so copies are compared in the listener's order. A source caught passing off compressed
+     * audio as lossless is not taken at its word again.
+     */
+    internal fun betterOf(current: DesktopStream?, candidate: DesktopStream, quality: String?): DesktopStream {
         val held = current ?: return candidate
         val a = candidate.format
         val b = held.format
-        if (a.isLossless != b.isLossless) return if (a.isLossless) candidate else held
+        val lossless = FormatCheck.believed(candidate)
+        if (lossless != FormatCheck.believed(held)) return if (lossless) candidate else held
+        if (lossless) {
+            // Not stated counts as CD quality, never as more.
+            fun size(format: DesktopStreamFormat) = (format.bitDepth ?: 16) * 1_000_000L + (format.sampleRateHz ?: 44_100)
+            fun hiRes(format: DesktopStreamFormat) = (format.bitDepth ?: 16) > 16 || (format.sampleRateHz ?: 44_100) > 48_000
+            if (cdFirst(quality) && hiRes(a) != hiRes(b)) return if (hiRes(a)) held else candidate
+            return if (size(a) > size(b)) candidate else held
+        }
         if (a.isDolbyAtmos != b.isDolbyAtmos) return if (a.isDolbyAtmos) candidate else held
         return if ((a.kbps ?: 0) > (b.kbps ?: 0)) candidate else held
     }
 
-    private fun playableHere(source: SourceAdapter, stream: DesktopStream): Boolean {
+    private fun playableHere(source: MusicProvider, stream: DesktopStream): Boolean {
         if (stream.isDolbyAtmos && !DesktopCodecs.supportsDolbyAtmos) {
             DesktopTrackLog.log(
                 "${source.descriptor.name} offered a Dolby Atmos rendition, " +
@@ -653,6 +700,9 @@ internal object DesktopSourceRegistry {
      * first note by then and a cold addon routinely needs more than one call to settle.
      */
     private const val UPGRADE_TIMEOUT_MS = 90_000L
+
+    /** How much longer the other sources get once a better copy has turned up and nobody is waiting. */
+    private const val GRACE_MS = 2_000L
 
     /** How many matched rows are opened before a source is written off. */
     private const val STREAM_ATTEMPTS = 3

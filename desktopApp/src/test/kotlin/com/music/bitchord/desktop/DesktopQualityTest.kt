@@ -13,6 +13,9 @@ class DesktopQualityTest {
         DesktopSourceKind.entries.forEach {
             assertTrue(DesktopAudioQuality.LOSSLESS.permits(it), it.name)
         }
+        DesktopSourceKind.entries.forEach {
+            assertTrue(DesktopAudioQuality.PREFER_LOSSLESS.permits(it), it.name)
+        }
         // No lossless answer is wanted, and a source that can serve one is the slow half of the
         // list.
         assertFalse(DesktopAudioQuality.HIGH.permits(DesktopSourceKind.ADDON))
@@ -50,6 +53,8 @@ class DesktopQualityTest {
         assertEquals(DesktopAudioQuality.LOW, DesktopAudioQuality.stored("LOW", hasFourRungs = false))
         // Once the four rungs have been seen, a stored HIGH is a real choice.
         assertEquals(DesktopAudioQuality.HIGH, DesktopAudioQuality.stored("HIGH", hasFourRungs = true))
+        // Every choice saved before "Prefer Lossless" existed still means what it meant.
+        listOf("LOW", "MEDIUM", "HIGH", "LOSSLESS").forEach { assertEquals(it, DesktopAudioQuality.stored(it, hasFourRungs = true).name) }
     }
 
     @Test

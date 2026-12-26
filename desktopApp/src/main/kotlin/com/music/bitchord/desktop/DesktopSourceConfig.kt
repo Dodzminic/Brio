@@ -3,7 +3,7 @@ package com.music.bitchord.desktop
 import kotlinx.serialization.Serializable
 import java.net.URI
 
-/** The kinds of source this build knows how to talk to. */
+/** The kinds of source this build knows how to talk to. New ones go under [personal]: an older Brio cannot read them. */
 @Serializable
 internal enum class DesktopSourceKind(
     val label: String,
@@ -27,7 +27,7 @@ internal enum class DesktopSourceKind(
     /** A module index the user pointed at themselves. */
     CUSTOM_MODULE(
         label = DesktopStrings["d_custom_module", "Custom module"],
-        detail = "Your own compatible module index. Tried before the built-in one.",
+        detail = "Kept in your list, but no longer used: a module is code sent by a server, and Brio does not run that.",
         labels = listOf("FLAC", "Lossless", "Hi-Res", "Plugins"),
         needsServer = true,
         supportsLossless = true,
@@ -59,6 +59,33 @@ internal enum class DesktopSourceKind(
         supportsLossless = false,
         rank = 3,
     ),
+
+    /** The listener's own server, over the OpenSubsonic API. */
+    NAVIDROME(
+        label = "Navidrome",
+        detail = "Your own music server",
+        labels = listOf("Lossless", "Your files"),
+        needsServer = true,
+        supportsLossless = true,
+        rank = 0,
+    ),
+
+    /** Experimental; see [com.music.bitchord.desktop.connect.JamendoProvider]. */
+    JAMENDO(
+        label = "Jamendo",
+        detail = "Independent music under open licences. Experimental",
+        labels = listOf("FLAC", "Open licences"),
+        needsServer = false,
+        supportsLossless = true,
+        rank = 0,
+    ),
+    ;
+
+    /** Saved apart from the rest, under a key of its own. */
+    val personal: Boolean get() = this == NAVIDROME || this == JAMENDO
+
+    /** Was JavaScript run from a server. Kept, never run. */
+    val retired: Boolean get() = this == CUSTOM_MODULE || this == MODULE
 }
 
 /** The stream ceiling in force, as the rungs the settings sheet offers. */
@@ -68,15 +95,20 @@ internal enum class DesktopAudioQuality(
     val label: String,
     val detail: String,
 ) {
-    LOW(64, "Low", "~64 kbps · smallest download"),
-    MEDIUM(Int.MAX_VALUE, "Medium", "Best available · ~171 kbps Opus"),
-    HIGH(Int.MAX_VALUE, "High", "JioSaavn up to 320kbps, YouTube fallback"),
-    LOSSLESS(Int.MAX_VALUE, "Lossless", "Your addons + JioSaavn, bit-exact where available"),
+    LOW(64, "Data Saver", "YouTube Music at about 64 kbps"),
+    MEDIUM(Int.MAX_VALUE, "Medium", "YouTube Music, up to about 171 kbps"),
+    HIGH(Int.MAX_VALUE, "High", "JioSaavn up to 320 kbps, otherwise YouTube Music. Lossless sources are not asked"),
+    PREFER_LOSSLESS(Int.MAX_VALUE, "Prefer Lossless", "Lossless at CD quality first, which uses less data than Hi-Res. Otherwise the best compressed copy"),
+
+    /** Saved under this name since the first release; it always meant the best there is, Hi-Res included. */
+    LOSSLESS(Int.MAX_VALUE, "Highest available", "The best quality your sources have, Hi-Res included. Otherwise the best compressed copy"),
     ;
+
+    val wantsLossless: Boolean get() = this >= PREFER_LOSSLESS
 
     /** Whether a stream started under this ceiling may be served by [kind]. */
     fun permits(kind: DesktopSourceKind): Boolean = when (this) {
-        LOSSLESS -> true
+        PREFER_LOSSLESS, LOSSLESS -> true
         // No lossless answer is wanted here, and a source that can serve one is the slow half of
         // the list.
         HIGH -> !kind.supportsLossless
@@ -105,7 +137,14 @@ internal data class DesktopSourceConfig(
     val enabled: Boolean = true,
     /** The addon manifest's `allowDownloads`, as last read. */
     val allowDownloads: Boolean = true,
+    /** The account on a personal server; blank when it is opened with a key. */
+    val user: String = "",
+    /** The key, or what stands in for the password. Sealed by Windows with the rest of the list. */
+    val secret: String = "",
 ) {
+    /** Neither the address nor the secret: an add-on's address is its key. */
+    override fun toString() = "DesktopSourceConfig($id, $kind)"
+
     val displayName: String
         get() = label.ifBlank {
             baseUrl.takeIf(String::isNotBlank)
@@ -115,11 +154,11 @@ internal data class DesktopSourceConfig(
         }
 
     val isComplete: Boolean
-        get() = !kind.needsServer || baseUrl.isNotBlank()
+        get() = (!kind.needsServer || baseUrl.isNotBlank()) && (!kind.personal || secret.isNotBlank())
 
     /** Whether this entry exists because the user added it, and so can be removed. */
     val isUserAdded: Boolean
-        get() = kind == DesktopSourceKind.ADDON || kind == DesktopSourceKind.CUSTOM_MODULE
+        get() = kind == DesktopSourceKind.ADDON || kind == DesktopSourceKind.CUSTOM_MODULE || kind.personal
 }
 
 /**

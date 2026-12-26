@@ -1,5 +1,12 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.connect.ConnectShortcut
+import com.music.bitchord.desktop.connect.ConnectSources
+import com.music.bitchord.desktop.connect.ConnectionDiagnostics
+import com.music.bitchord.desktop.connect.ConnectionTests
+import com.music.bitchord.desktop.connect.DataUseSettings
+import com.music.bitchord.desktop.connect.QualityNote
+import com.music.bitchord.desktop.connect.SourceActions
 import com.music.bitchord.desktop.metadata.ArtworkProfile
 import com.music.bitchord.desktop.metadata.CoverChange
 import com.music.bitchord.desktop.metadata.MetadataScanner
@@ -260,7 +267,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Cloud
@@ -281,8 +287,6 @@ import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
@@ -309,7 +313,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -456,7 +459,6 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.materials.HazeMaterials
-import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.system.exitProcess
@@ -1090,7 +1092,6 @@ fun BitChordDesktopApp() {
     }
     var audioQuality by remember { mutableStateOf(persistence.audioQuality()) }
     var sourceConfigs by remember { mutableStateOf(persistence.sourceConfigs()) }
-    var sourceStatus by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val youtubeSourceEnabled = sourceConfigs.any {
         it.kind == DesktopSourceKind.YOUTUBE && it.enabled
     }
@@ -3790,11 +3791,11 @@ fun BitChordDesktopApp() {
     }
     SyncQualityIndicators(playback.phase(), selectedSong?.thumbnailUrl)
     LaunchedEffect(playback.betterCopy, audioQuality) {
-        NerdStats.fallback.value = playback.betterCopy.badge(audioQuality == DesktopAudioQuality.LOSSLESS)
+        NerdStats.fallback.value = playback.betterCopy.badge(audioQuality.wantsLossless)
     }
     LaunchedEffect(playback.searchingBetter, playback.isLoading, audioQuality, selectedSong?.videoId) {
         // Before a streamed song's first sound, the sources are already being asked for its best copy.
-        val choosing = playback.isLoading && audioQuality == DesktopAudioQuality.LOSSLESS &&
+        val choosing = playback.isLoading && audioQuality.wantsLossless &&
             selectedSong?.let { it.localPath == null && downloads.none { own -> own.videoId == it.videoId } } == true
         NerdStats.racingLossless.value = selectedSong?.videoId
             ?.takeIf { playback.searchingBetter || choosing }
@@ -4826,7 +4827,7 @@ fun BitChordDesktopApp() {
                     }
                     DesktopSlowStreamCard(
                         playback = playback,
-                        losslessChosen = audioQuality == DesktopAudioQuality.LOSSLESS,
+                        losslessChosen = audioQuality.wantsLossless,
                         onSwitchToOpus = {
                             audioQuality = DesktopAudioQuality.MEDIUM
                             persistence.saveAudioQuality(DesktopAudioQuality.MEDIUM)
@@ -5063,63 +5064,36 @@ fun BitChordDesktopApp() {
                                     sleepRemainingMs = sleepRemainingMs,
                                     onSleepTimerCycle = ::cycleSleepTimer,
                                     sourceConfigs = sourceConfigs,
-                                    sourceStatus = sourceStatus,
-                                    onSourceEnabledChange = { config, enabled ->
-                                        val next = sourceConfigs.map {
-                                            if (it.id == config.id && it.kind != DesktopSourceKind.YOUTUBE) {
-                                                it.copy(enabled = enabled)
-                                            } else {
-                                                it
-                                            }
-                                        }
-                                        persistence.saveSourceConfigs(next)
-                                        sourceConfigs = persistence.sourceConfigs()
-                                        DesktopModuleSource.reload()
-                                    },
-                                    onSaveSource = { saved ->
-                                        // Replaced by id, so any number of addons can be configured.
-                                        val without = sourceConfigs.filterNot {
-                                            it.id == saved.id ||
-                                                (saved.kind == DesktopSourceKind.CUSTOM_MODULE &&
-                                                    it.kind == DesktopSourceKind.CUSTOM_MODULE)
-                                        }
-                                        persistence.saveSourceConfigs((without + saved).inSourceOrder())
-                                        sourceConfigs = persistence.sourceConfigs()
-                                        // Whatever was held for this entry describes a server that may no
-                                        // longer be the one selected.
-                                        DesktopAddonSource.forget(saved.id)
-                                        DesktopModuleSource.reload()
-                                    },
-                                    onRemoveSource = { config ->
-                                        if (config.isUserAdded) {
-                                            persistence.saveSourceConfigs(sourceConfigs.filterNot { it.id == config.id })
+                                    sourceActions = SourceActions(
+                                        enable = { config, enabled ->
+                                            persistence.saveSourceConfigs(sourceConfigs.map {
+                                                if (it.id == config.id && it.kind != DesktopSourceKind.YOUTUBE) it.copy(enabled = enabled) else it
+                                            })
                                             sourceConfigs = persistence.sourceConfigs()
-                                            DesktopAddonSource.forget(config.id)
-                                            DesktopModuleSource.reload()
-                                        }
-                                    },
-                                    onMoveSource = { config, delta ->
-                                        val next = moveUserSource(sourceConfigs, config.id, delta)
-                                        persistence.saveSourceConfigs(next)
-                                        sourceConfigs = persistence.sourceConfigs()
-                                    },
-                                    onTestSource = { candidate ->
-                                        sourceStatus = sourceStatus + (candidate.id to "Checking source…")
-                                        scope.launch {
-                                            val health = if (candidate.kind == DesktopSourceKind.ADDON) {
-                                                DesktopAddonSource.health(candidate)
-                                            } else {
-                                                DesktopModuleSource.health(candidate)
+                                        },
+                                        save = { saved ->
+                                            // In its own place when it was there already, so editing does not cost it its turn.
+                                            val known = sourceConfigs.any { it.id == saved.id }
+                                            val next = if (known) sourceConfigs.map { if (it.id == saved.id) saved else it } else sourceConfigs + saved
+                                            persistence.saveSourceConfigs(next.inSourceOrder())
+                                            // Whatever was held for this entry describes a server that may no
+                                            // longer be the one selected.
+                                            DesktopAddonSource.forget(saved.id)
+                                            sourceConfigs = persistence.sourceConfigs()
+                                            ConnectionTests.run(listOf(saved))
+                                        },
+                                        remove = { config ->
+                                            if (config.isUserAdded) {
+                                                persistence.saveSourceConfigs(sourceConfigs.filterNot { it.id == config.id })
+                                                sourceConfigs = persistence.sourceConfigs()
+                                                DesktopAddonSource.forget(config.id)
                                             }
-                                            health.fold(
-                                                onSuccess = { sourceStatus = sourceStatus + (candidate.id to it) },
-                                                onFailure = {
-                                                    sourceStatus = sourceStatus +
-                                                        (candidate.id to (it.message ?: "Source unavailable"))
-                                                },
-                                            )
-                                        }
-                                    },
+                                        },
+                                        move = { config, delta ->
+                                            persistence.saveSourceConfigs(moveUserSource(sourceConfigs, config.id, delta))
+                                            sourceConfigs = persistence.sourceConfigs()
+                                        },
+                                    ),
                                     onOpenIntegrations = { overlays.settingsPage = DesktopSettingsPage.INTEGRATIONS },
                                     onOpenLicenses = { overlays.settingsPage = DesktopSettingsPage.LICENSES },
                                     onOpenStudio = { overlays.settingsPage = DesktopSettingsPage.STUDIO },
@@ -7443,6 +7417,9 @@ internal enum class DesktopSettingsSection {
     PLAYBACK,
     DESKTOP_PLAYBACK,
     AUDIO_QUALITY,
+    DATA_USE,
+    /** On the Audio tab: the way to Brio Connect. */
+    CONNECT_LINK,
     AUDIO_OUTPUT,
     PURE_MODE,
     SOUND,
@@ -7456,6 +7433,7 @@ internal enum class DesktopSettingsSection {
     LOCAL_MUSIC,
     STORAGE,
     SOURCES,
+    CONNECTIONS,
     MISCELLANEOUS,
     ADVANCED,
 }
@@ -7538,12 +7516,7 @@ internal fun DesktopSettingsScreen(
     sleepRemainingMs: Long?,
     onSleepTimerCycle: () -> Unit,
     sourceConfigs: List<DesktopSourceConfig>,
-    sourceStatus: Map<String, String>,
-    onSourceEnabledChange: (DesktopSourceConfig, Boolean) -> Unit,
-    onSaveSource: (DesktopSourceConfig) -> Unit,
-    onRemoveSource: (DesktopSourceConfig) -> Unit,
-    onMoveSource: (DesktopSourceConfig, Int) -> Unit,
-    onTestSource: (DesktopSourceConfig) -> Unit,
+    sourceActions: SourceActions,
     onOpenIntegrations: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenStudio: () -> Unit,
@@ -7552,15 +7525,6 @@ internal fun DesktopSettingsScreen(
     onManageFolders: () -> Unit,
     localSongs: () -> List<Song> = { emptyList() },
 ) {
-    var editingSource by remember { mutableStateOf<DesktopSourceConfig?>(null) }
-    val sourceProbeKey = sourceConfigs
-        .filter { it.kind.needsServer && it.isComplete }
-        .joinToString { "${it.id}@${it.baseUrl}" }
-    LaunchedEffect(sourceProbeKey) {
-        sourceConfigs
-            .filter { it.kind.needsServer && it.isComplete }
-            .forEach(onTestSource)
-    }
     val refined = refinedLook()
     val searching = query.isNotBlank()
     val shown = SettingsPlace.tab.takeIf { refined && !searching }
@@ -8115,16 +8079,11 @@ internal fun DesktopSettingsScreen(
                 SettingsGroup(DesktopStrings["audio_quality", "Audio quality"], Icons.Rounded.HighQuality) {
                     if (settingsRowVisible(DesktopStrings["audio_quality", "Audio quality"])) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                        SettingsChoice(DesktopAudioQuality.entries, audioQuality, { onAudioQualityChange(it) }) { rung -> rung.label }
+                        SettingsChoice(DesktopAudioQuality.entries.reversed(), audioQuality, { onAudioQualityChange(it) }) { rung -> rung.label }
                         Spacer(Modifier.height(8.dp))
                         // A rung is not a bitrate: it decides which kinds of source are allowed to
                         // answer, so say which.
-                        Text(
-                            audioQuality.detail,
-                            color = DesktopSecondary,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        PlaybackDiagnosticsExport()
+                        QualityNote(audioQuality)
                     }
                     }
                     QualityUpgradeSettings()
@@ -8219,47 +8178,15 @@ internal fun DesktopSettingsScreen(
             }
             if (section == DesktopSettingsSection.DOWNLOADS) item { files.work?.let { DownloadFolderSettings(it, files.downloadFolder) } }
             if (section == DesktopSettingsSection.DOWNLOADS) item { MetadataSettingsGroup() }
-            if (section == DesktopSettingsSection.SOURCES) item {
-                SettingsGroup(DesktopStrings["sources_order_header", "Sources · tried in this order"], Icons.Rounded.Hub) {
-                    val sourcesHeading = DesktopStrings["sources_order_header", "Sources · tried in this order"]
-                    val userAddedIds = sourceConfigs.inSourceOrder()
-                        .filter(DesktopSourceConfig::isUserAdded)
-                        .map(DesktopSourceConfig::id)
-                    sourceConfigs.inSourceOrder().forEachIndexed { index, config ->
-                        if (!settingsRowVisible(sourcesHeading, config.displayName)) return@forEachIndexed
-                        DesktopSourceSettingsRow(
-                            position = index + 1,
-                            config = config,
-                            status = sourceStatus[config.id],
-                            skippedByQuality = config.enabled && !audioQuality.permits(config.kind),
-                            onEdit = if (config.kind.needsServer) {
-                                { editingSource = config }
-                            } else {
-                                null
-                            },
-                            onToggle = if (config.kind == DesktopSourceKind.YOUTUBE) {
-                                null
-                            } else {
-                                { onSourceEnabledChange(config, it) }
-                            },
-                            onMoveUp = if (userAddedIds.indexOf(config.id) > 0) {
-                                { onMoveSource(config, -1) }
-                            } else null,
-                            onMoveDown = if (userAddedIds.indexOf(config.id) in 0 until userAddedIds.lastIndex) {
-                                { onMoveSource(config, 1) }
-                            } else null,
-                        )
-                    }
-                    // One entry point, and it creates an addon.
-                    SettingsRow(
-                        BitChordIcons.Plus,
-                        "Add a source",
-                        DesktopSourceKind.ADDON.detail,
-                    ) {
-                        editingSource = DesktopSourceConfig(
-                            id = UUID.randomUUID().toString(),
-                            kind = DesktopSourceKind.ADDON,
-                        )
+            if (section == DesktopSettingsSection.SOURCES) item { ConnectSources(sourceConfigs, audioQuality, sourceActions) }
+            if (section == DesktopSettingsSection.DATA_USE) item { DataUseSettings(audioQuality) }
+            if (section == DesktopSettingsSection.CONNECTIONS) item { ConnectionDiagnostics(sourceConfigs) }
+            // Where the sources used to be. In the Original look and in a search the real rows are already there.
+            if (section == DesktopSettingsSection.CONNECT_LINK && shown != null) item {
+                SettingsGroup(SettingsTab.CONNECT.label, Icons.Rounded.Hub) {
+                    ConnectShortcut(sourceConfigs, audioQuality) {
+                        scope.launch { listState.scrollToItem(0) }
+                        SettingsPlace.tab = SettingsTab.CONNECT
                     }
                 }
             }
@@ -8294,25 +8221,6 @@ internal fun DesktopSettingsScreen(
         }
         }
             }
-    }
-
-    editingSource?.let { config ->
-        DesktopSourceEditorDialog(
-            config = config,
-            configuredSources = sourceConfigs,
-            isNew = sourceConfigs.none { it.id == config.id },
-            status = sourceStatus[config.id],
-            onDismiss = { editingSource = null },
-            onSave = {
-                onSaveSource(it)
-                editingSource = null
-            },
-            onRemove = {
-                onRemoveSource(config)
-                editingSource = null
-            },
-            onTest = onTestSource,
-        )
     }
 }
 
@@ -8426,201 +8334,6 @@ private fun DesktopLicensesPage(onDismiss: () -> Unit) {
             ) { Text(DesktopStrings["done", "Done"]) }
         }
     }
-}
-
-@Composable
-private fun DesktopSourceSettingsRow(
-    position: Int,
-    config: DesktopSourceConfig,
-    status: String?,
-    skippedByQuality: Boolean = false,
-    onEdit: (() -> Unit)?,
-    onToggle: ((Boolean) -> Unit)?,
-    onMoveUp: (() -> Unit)? = null,
-    onMoveDown: (() -> Unit)? = null,
-) {
-    val enabledAlpha = if (config.enabled) 1f else 0.45f
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .desktopRowClickable(enabled = onEdit != null) { onEdit?.invoke() }
-            .padding(vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "$position",
-            color = DesktopSecondary,
-            modifier = Modifier.width(20.dp).alpha(enabledAlpha),
-        )
-        Icon(
-            when (config.kind) {
-                DesktopSourceKind.ADDON -> Icons.Rounded.Extension
-                DesktopSourceKind.CUSTOM_MODULE, DesktopSourceKind.MODULE -> Icons.Rounded.Extension
-                DesktopSourceKind.JIOSAAVN -> Icons.Rounded.GraphicEq
-                DesktopSourceKind.YOUTUBE -> Icons.Rounded.PlayCircle
-            },
-            contentDescription = null,
-            tint = DesktopAccent,
-            modifier = Modifier.size(21.dp).alpha(enabledAlpha),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).alpha(enabledAlpha)) {
-            Text(config.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                when {
-                    // The ceiling in force, not the switch, is why this one is being passed over —
-                    // worth saying, or the row reads as enabled and silently unused.
-                    skippedByQuality -> "Skipped at this audio quality"
-                    status != null -> status
-                    !config.isComplete -> "Setup required"
-                    config.kind.needsServer -> "Checking…"
-                    else -> config.kind.detail
-                } + if (!config.allowDownloads) {
-                    " · " + DesktopStrings["source_downloads_off", "Streaming only"]
-                } else {
-                    ""
-                },
-                color = if (skippedByQuality) DesktopAccent else DesktopSecondary,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        if (onMoveUp != null) {
-            IconButton(onClick = onMoveUp, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.KeyboardArrowUp, "Move source earlier")
-            }
-        }
-        if (onMoveDown != null) {
-            IconButton(onClick = onMoveDown, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.KeyboardArrowDown, "Move source later")
-            }
-        }
-        if (onToggle == null) {
-            Text(DesktopStrings["always_on", "Always on"], color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
-        } else {
-            BrioSwitch(config.enabled, onToggle)
-        }
-    }
-}
-
-@Composable
-private fun DesktopSourceEditorDialog(
-    config: DesktopSourceConfig,
-    configuredSources: List<DesktopSourceConfig>,
-    isNew: Boolean,
-    status: String?,
-    onDismiss: () -> Unit,
-    onSave: (DesktopSourceConfig) -> Unit,
-    onRemove: () -> Unit,
-    onTest: (DesktopSourceConfig) -> Unit,
-) {
-    var label by remember(config.id) { mutableStateOf(config.label) }
-    var baseUrl by remember(config.id) { mutableStateOf(config.baseUrl) }
-    var checking by remember(config.id) { mutableStateOf(false) }
-    var message by remember(config.id) { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val candidate = config.copy(label = label.trim(), baseUrl = baseUrl.trim())
-
-    /** Works out what is actually on the end of the URL before storing it. */
-    fun identify(thenSave: Boolean) {
-        if (candidate.baseUrl.isBlank() || checking) return
-        checking = true
-        message = null
-        scope.launch {
-            val outcome = DesktopSourceFormats.identify(candidate.baseUrl)
-            checking = false
-            outcome.fold(
-                onSuccess = { detected ->
-                    when (detected) {
-                        is DesktopDetectedFormat.Addon -> {
-                            val named = candidate.copy(
-                                kind = DesktopSourceKind.ADDON,
-                                baseUrl = detected.baseUrl,
-                                label = candidate.label.ifBlank { detected.manifest.displayName },
-                                allowDownloads = detected.manifest.downloadsAllowed,
-                            )
-                            val duplicate = configuredSources.duplicateOf(named.baseUrl, exceptId = named.id)
-                            if (duplicate != null) {
-                                message = "Already added as ${duplicate.displayName}"
-                            } else {
-                                message = "Addon · ${detected.manifest.displayName}"
-                                if (thenSave) onSave(named)
-                            }
-                        }
-                        is DesktopDetectedFormat.ModuleIndex -> {
-                            val asIndex = candidate.copy(
-                                kind = DesktopSourceKind.CUSTOM_MODULE,
-                                baseUrl = detected.url.ifBlank { candidate.baseUrl },
-                            )
-                            message = "Module index · ${detected.moduleCount} modules"
-                            if (thenSave) onSave(asIndex)
-                        }
-                        is DesktopDetectedFormat.Unsupported -> message = detected.reason
-                    }
-                },
-                onFailure = { message = it.message ?: "Nothing answered at that address" },
-            )
-        }
-    }
-
-    DesktopAlert(
-
-        modifier = Modifier.desktopPopIn(),
-        onDismissRequest = onDismiss,
-        title = { Text(if (isNew) "Add a source" else config.displayName) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = baseUrl,
-                    onValueChange = {
-                        baseUrl = it
-                        message = null
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(DesktopStrings["d_addon_url", "Addon URL"]) },
-                    placeholder = { Text("https://example.com/addon") },
-                    singleLine = true,
-                )
-                Text(
-                    DesktopStrings[
-                        "d_an_addon_server",
-                        "An addon server — BitChord asks it over plain HTTP and runs no code from it. " +
-                            "A compatible module index also works and is stored as one.",
-                    ],
-                    color = DesktopSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(DesktopStrings["d_name_optional", "Name (optional)"]) },
-                    placeholder = { Text(DesktopStrings["d_my_music_source", "My music source"]) },
-                    singleLine = true,
-                )
-                (message ?: status)?.let {
-                    Text(it, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        dismissButton = {
-            Row {
-                if (!isNew) DialogAction(DesktopStrings["remove", "Remove"], onRemove)
-                DialogAction(DesktopStrings["cancel", "Cancel"], onDismiss)
-            }
-        },
-        confirmButton = {
-            Row {
-                DialogAction(if (checking) "Checking…" else "Test", {
-                    onTest(candidate)
-                    identify(thenSave = false)
-                }, enabled = candidate.baseUrl.isNotBlank() && !checking)
-                DialogAction(DesktopStrings["save", "Save"], { identify(thenSave = true) }, candidate.baseUrl.isNotBlank() && !checking, primary = true)
-            }
-        },
-    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

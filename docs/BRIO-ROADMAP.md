@@ -34,6 +34,8 @@
 | Equalizer presets and profiles: 15 factory presets, My Presets, six profile templates, deleting in the menus and on the Sound page | Completed and tested 2026-12-26; not judged by ear (`brio-console-report.md`) |
 | Fader Motion on Analog and the Signature Console: Authentic (default), Reactive, Wave, Pulse; the picture only | Completed and tested 2026-12-26; waits for the owner's look (`brio-console-report.md`) |
 | Equalizer polish: a MOTION key on both machines, one animated menu for all three faces, menus that fit the window, filter types in a menu | Completed and tested 2026-12-26; waits for the owner's look (`brio-console-report.md`) |
+| Brio Connect: sources, quality, data use and connection states on one Settings page; optional Navidrome server; code from module servers is never run | Built 2026-12-26 and tested with mock servers (`brio-connect-report.md`); no real Navidrome server or add-on upgrade; waits for the owner's look |
+| Jamendo | Experimental, off and hidden; waits for Jamendo's answer on donations and a credit beside the player |
 | Hide volume bar: now works in every full player | Completed and tested |
 | Quality upgrades: a refusing add-on is reported and rested | Completed; a real upgrade could not be tested, as all three add-ons refuse (`brio-quality-upgrades-report.md`) |
 
@@ -52,6 +54,8 @@ The 1.22.17 installer has none of these. A private 1.22.18 installer with all of
 - ASIO and native DSD (`brio-asio-report.md`)
 - Virtual DAC (`brio-virtual-dac-plan.md`)
 - Brio Analog and Brio Sync: not started, on the owner's word
+- A page to browse the library of a Navidrome server
+- Rust migration: not started
 - Lyrics in the mini-player: a new layout, suggested, not started
 - The website update: a separate phase
 
