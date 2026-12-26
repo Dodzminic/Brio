@@ -741,7 +741,7 @@ private fun KeyFace(icon: ImageVector, caption: String?, keyHeight: Dp, lit: Boo
 
 /** Text as tall as its letters: the app's own line height is made for paragraphs, and pushes icons and lines off a small key or display. */
 @Composable
-private fun SnugLines(content: @Composable () -> Unit) =
+internal fun SnugLines(content: @Composable () -> Unit) =
     androidx.compose.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(lineHeight = 1.2.em), content)
 
 /** The track display: cover, title, artist, real stream format, time and an accessible seek bar. */

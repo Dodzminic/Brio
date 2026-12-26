@@ -182,11 +182,22 @@ internal object DesktopEqualizerSettings {
     fun saveTuning(name: String) {
         val clean = name.replace(Regex("[\\t\\n\\r]"), " ").trim().take(MAX_NAME)
         if (clean.isEmpty()) return
-        setTuning(_tuning.value.copy(name = clean))
-        storeTunings(_savedTunings.value.filterNot { it.name.equals(clean, ignoreCase = true) } + _tuning.value)
+        val graphic = _mode.value == DesktopEqualizerMode.GRAPHIC
+        if (graphic) setGraphic(_graphic.value.copy(name = clean)) else setTuning(_tuning.value.copy(name = clean))
+        // A graphic and a parametric tuning may share a name: saving one never takes the other.
+        storeTunings(_savedTunings.value.filterNot { it.name.equals(clean, ignoreCase = true) && GraphicEq.owns(it) == graphic } + playingOrTuning())
     }
 
-    fun deleteTuning(name: String) = storeTunings(_savedTunings.value.filterNot { it.name == name })
+    private fun playingOrTuning() = if (_mode.value == DesktopEqualizerMode.GRAPHIC) _graphic.value else _tuning.value
+
+    /** Puts a kept tuning on, in the mode it was made in. */
+    fun recall(kept: ParametricTuning) {
+        val graphic = GraphicEq.owns(kept)
+        if (graphic) setGraphic(kept) else setTuning(kept)
+        setMode(if (graphic) DesktopEqualizerMode.GRAPHIC else DesktopEqualizerMode.PARAMETRIC)
+    }
+
+    fun deleteTuning(kept: ParametricTuning) = storeTunings(_savedTunings.value - kept)
 
     private fun storeTunings(list: List<ParametricTuning>) {
         _savedTunings.value = list

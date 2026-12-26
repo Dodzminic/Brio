@@ -145,13 +145,13 @@ internal fun SignatureDoor(stage: SignatureStage, openness: () -> Float, glass: 
 }
 
 /** What a key of a rendered machine looks like: nothing at rest, for the body shows it; its own part of the pushed-in picture as it travels. */
-internal class SignatureKeyArt(private val stage: SignatureStage, private val area: Rect) {
+internal class SignatureKeyArt(private val stage: SignatureStage, private val area: Rect, private val pressed: String = "pressed") {
     fun draw(scope: DrawScope, travel: Float, glow: Float, focused: Boolean) = with(scope) {
         val cm = size.width / area.width
         if (travel > 0.01f) stage.pictures.value?.let {
             // The gap around the key is part of the picture, and so is its upper side, seen from above.
             val gap = 0.10f * cm
-            clipRect(-gap, -0.28f * cm, size.width + gap, size.height + gap) { cutout(it["pressed"], cm, area.topLeft, travel.coerceIn(0f, 1f)) }
+            clipRect(-gap, -0.28f * cm, size.width + gap, size.height + gap) { cutout(it[pressed], cm, area.topLeft, travel.coerceIn(0f, 1f)) }
         }
         if (glow > 0.01f) {
             drawRect(Brush.radialGradient(listOf(HardwareColors.amber.copy(alpha = 0.16f * glow), Color.Transparent), radius = size.width * 0.45f))

@@ -1399,6 +1399,7 @@ class DesktopPlaybackEngine internal constructor(
         DesktopVuMeter.feed(samples, count, sink.format.channels)
         DesktopBassMeter.feed(samples, count, sink.format.channels, sink.format.sampleRate)
         DesktopSoundMonitor.feed(samples, count, sink.format.channels, sink.format.sampleRate)
+        ConsoleSignal.after.feed(samples, count, sink.format.channels, sink.format.sampleRate)
     }
 
     /** The beatmatch stretch [track] is actually rendered at — [DesktopTempoBuffer]'s clamp included. */
@@ -1428,6 +1429,7 @@ class DesktopPlaybackEngine internal constructor(
         val incoming = upcoming
         // Widened first, whether or not a mix is running, then equalised.
         widen(spatial, track, block, count)
+        if (!sink.format.dop) ConsoleSignal.before.feed(block, count, sink.format.channels, sink.format.sampleRate)
         equalise(equalizer, block, count)
         if (fadeRemaining <= 0 || incoming == null) return block to count
 

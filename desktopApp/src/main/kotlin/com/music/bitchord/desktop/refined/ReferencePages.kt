@@ -22,7 +22,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.desktop.DesktopAudioOutputDialog
 import com.music.bitchord.desktop.DesktopDestination
 import com.music.bitchord.desktop.DesktopDeviceInfoPage
-import com.music.bitchord.desktop.DesktopEqualizerDialog
+import com.music.bitchord.desktop.EqualizerFacePage
 import com.music.bitchord.desktop.DesktopPlayerHost
 import com.music.bitchord.desktop.DesktopSettingsPage
 import com.music.bitchord.desktop.DesktopSettingsPageFrame
@@ -67,7 +67,7 @@ internal fun ReferencePage(page: DesktopDestination, args: ReferenceArgs) {
         Box(Modifier.fillMaxSize().padding(bottom = args.bottom)) {
             when (page) {
                 DesktopDestination.REFERENCE_SOUND -> SoundPage(args)
-                DesktopDestination.REFERENCE_EQUALIZER -> DesktopEqualizerDialog(onDismiss = {})
+                DesktopDestination.REFERENCE_EQUALIZER -> EqualizerFacePage(onPipeline = { args.go(DesktopDestination.REFERENCE) })
                 DesktopDestination.REFERENCE_OUTPUT -> DesktopAudioOutputDialog(onDismiss = {}, onOpenPipeline = { args.go(DesktopDestination.REFERENCE) })
                 DesktopDestination.REFERENCE_ANALYSIS -> args.analysis {}
                 DesktopDestination.REFERENCE_DEVICE -> DesktopDeviceInfoPage(onDismiss = {})

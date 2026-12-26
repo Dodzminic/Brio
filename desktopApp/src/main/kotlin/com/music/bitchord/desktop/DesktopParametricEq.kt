@@ -100,6 +100,9 @@ internal object GraphicEq {
         ParametricFilter(FIRST_ID + at, ParametricKind.PEAK, hz, gain, Q, enabled = gain != 0.0)
     }
 
+    /** Whether [tuning] is a setting of the ten bands. */
+    fun owns(tuning: ParametricTuning) = tuning.filters.map { it.id } == BANDS_HZ.indices.map { FIRST_ID + it }
+
     /** [tuning] with its filters put back to the ten bands, whatever it was read from. */
     fun clean(tuning: ParametricTuning) = tuning.copy(filters = filters(BANDS_HZ.indices.map { at -> tuning.filters.firstOrNull { it.id == FIRST_ID + at }?.gainDb ?: 0.0 }))
 }

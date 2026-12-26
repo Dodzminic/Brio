@@ -270,7 +270,10 @@ internal fun RotaryKnob(
             .focusable(interactionSource = interaction)
             .onPointerEvent(PointerEventType.Scroll) { event ->
                 val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
-                if (delta != 0f) change(KnobTravel.step(current, if (delta < 0) 1 else -1, detents))
+                if (delta != 0f) {
+                    event.changes.forEach { it.consume() }
+                    change(KnobTravel.step(current, if (delta < 0) 1 else -1, detents))
+                }
             }
             .pointerInput(Unit) {
                 // Counted from the hand, not from the value last drawn: several moves can arrive within one frame.

@@ -323,6 +323,7 @@ private fun desktopMain() = application {
         }
     }
     DesktopMiniPlayerWindow(mainVisible = visible)
+    DesktopConsoleWindow()
     }
 }
 

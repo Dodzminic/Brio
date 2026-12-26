@@ -21,7 +21,8 @@ public class PerfDriver {
         answers = new PrintWriter(new FileWriter(home.resolve("answers").toFile()), true);
         Thread t = new Thread(PerfDriver::loop, "perf-driver"); t.setDaemon(true); t.start();
     }
-    static Window window() { for (Window w : Window.getWindows()) if (w instanceof Frame f && "Brio".equals(f.getTitle()) && w.isDisplayable()) return w; return null; }
+    static volatile String title = "Brio"; // The window the commands go to.
+    static Window window() { for (Window w : Window.getWindows()) if (w instanceof Frame f && title.equals(f.getTitle()) && w.isDisplayable()) return w; return null; }
     static void loop() {
         try {
             while (window() == null || !window().isShowing()) Thread.sleep(20);
@@ -56,6 +57,8 @@ public class PerfDriver {
             case "key": { String[] v = arg.split(" "); int code = KeyEvent.class.getField("VK_" + v[0]).getInt(null); int mods = v.length > 1 && v[1].equals("ctrl") ? InputEvent.CTRL_DOWN_MASK : v.length > 1 && v[1].equals("alt") ? InputEvent.ALT_DOWN_MASK : 0; Component c = target(); post(new KeyEvent(c, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), mods, code, KeyEvent.CHAR_UNDEFINED)); post(new KeyEvent(c, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), mods, code, KeyEvent.CHAR_UNDEFINED)); return "ok"; }
             case "type": { Component c = target(); for (char ch : arg.toCharArray()) { post(new KeyEvent(c, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0, KeyEvent.VK_UNDEFINED, ch)); Thread.sleep(60); } return "ok"; }
             case "files": { String[] v = arg.split(" ", 3); return dropFiles(Integer.parseInt(v[0]), Integer.parseInt(v[1]), List.of(new File(v[2]))); } // As if dropped from Explorer.
+            case "window": title = arg; return window() == null ? "FAILED no such window" : window().getBounds().toString();
+            case "close": { Window w = window(); post(new WindowEvent(w, WindowEvent.WINDOW_CLOSING)); return "ok"; }
             case "minimize": onEdt(() -> { ((Frame) window()).setExtendedState(Frame.ICONIFIED); return null; }); return "ok";
             case "restore": onEdt(() -> { ((Frame) window()).setExtendedState(Frame.NORMAL); return null; }); return "ok";
             case "size": { String[] v = arg.split(" "); onEdt(() -> { window().setSize(Integer.parseInt(v[0]), Integer.parseInt(v[1])); return null; }); return "ok"; }

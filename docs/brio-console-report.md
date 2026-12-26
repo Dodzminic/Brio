@@ -1,0 +1,74 @@
+# Brio Reference: Signature Console
+
+26 Dec 2026, branch `brio-refined`. Local commits only, not published. Waits for the owner's look and listening.
+
+Brio Reference > Equalizer has three looks, chosen above the page: **Modern** (the equalizer as it was), **Analog** (a ten-band hi-fi fader equalizer) and **Signature Console**. They are three faces of one set of settings (`DesktopEqualizerSettings`) and one audio engine. Changing the look changes no setting, starts no second effect and does not touch playback.
+
+## What it does
+
+- **Graphic EQ:** ten bands, 31 Hz to 16 kHz, ±12 dB. Drag, mouse wheel, arrow keys (Shift for 0.1 dB, Page Up/Down for 3 dB), 0 or a double click for flat. Faders travel to a value set elsewhere (a preset, A/B, a profile) and stand still otherwise.
+- **Parametric EQ:** the existing one, with knobs for frequency, gain and Q and keys for shape, on/off, add and remove. Graphic and Parametric never play together, and each keeps its own setting.
+- **Automatic headroom:** turns the music down by the most the whole curve lifts it, not by the highest band. The amount is shown.
+- **Other keys:** bypass, Pure Mode, A/B, copy, presets, save, listening profiles (with their headphones or device), import, export, reset, peak hold, finish, key sounds (off by default).
+- **Views:** equalizer, large analyzer, signal monitor.
+- **Places:** in the page, in its own window (remembers where it stood; opens elsewhere if that screen is gone), or filling the screen the pointer is on. Escape or F11 leaves full screen.
+- **Finishes:** Graphite, Platinum, Champagne, Black. Frosted Clear stays with the cassette: this machine is metal.
+
+## Calculated, measured, reported
+
+| Shown | Where it comes from |
+|---|---|
+| Curve | **Calculated** from the filters that play, at the rate that plays |
+| Spectrum, peaks, RMS, VU needles | **Measured** from the samples on their way out |
+| Before | Just before the equalizer stage, after leveling and widening |
+| After | After every effect, before Brio's own volume (the sink applies that later) |
+| Source, device, format | **Reported** by the file and by Windows. Not proof of what the DAC does |
+| Bit-perfect | The same verdict as the Audio Pipeline page |
+
+Brio's peak limiter is part of the effects and the signal monitor says so. With DoP the displays say there is nothing to measure, because DSD bits are not levels. The taps only copy samples and are off while no console is on screen.
+
+## How it is made
+
+`tools/signature/console_layers.py` renders both machines in Blender as still layers: body, pressed keys, a knob at four angles, one fader cap. The app draws the lettering, needles, lamps, displays and moving parts with the loader, cache and clean-up of the Signature machines. No live 3D, no video. All pictures of both machines in four finishes are about 2 MB.
+
+| File | Holds |
+|---|---|
+| `DesktopConsole.kt` | Look, place, view, A/B |
+| `DesktopConsoleSignal.kt` | Taps, spectrum, peaks |
+| `DesktopConsoleMachines.kt` | Where everything sits on the two faces |
+| `DesktopConsoleUi.kt`, `DesktopConsoleMenu.kt`, `DesktopConsoleDisplays.kt` | Keys, knobs, faders; menus; displays |
+| `DesktopConsoleWindow.kt` | The page, the window, full screen |
+| `SignatureConsoleTest.kt`, `GraphicEqTest.kt` | Tests |
+
+## Measured
+
+One running copy, one song, window 1500 x 882, 7 to 8 seconds each, on the owner's laptop. CPU is of one core.
+
+| Look | CPU | GPU | Frames a second | Longest gap |
+|---|---|---|---|---|
+| Modern | 14% | 7% | draws only on change | - |
+| Analog | 44% | 23% | 57 | 43 ms |
+| Signature Console | 50% | 33% | 83 | 22 ms |
+| Console, main window minimized | 10% | 3% | nearly none | - |
+| Modern again afterwards | 9% | 6% | draws only on change | - |
+| Console, Efficiency profile and no animations | 28% | 11% | 37 | 52 ms |
+
+Private memory in a second run: Modern 701 MB, Console 737 MB, back on Modern 723 MB, after a second visit 727 MB. The console's pictures and analysers were all gone after leaving. The Efficiency row is from another copy while two more were running.
+
+## Tests
+
+The full suite passed once after everything was in: 1,241 of 1,241 (desktop 845, shared 246, shared UI 150). Lettering was corrected after that; the console, equalizer and profile tests were run again.
+
+The tests check, among others: the gain of every band at 44.1, 48, 96 and 192 kHz, the drawn curve against what the filters do to a real tone, combined headroom, a tone at its right frequency and level in the spectrum for every size and rate, silence, mono, stale signal, a change of rate, full scale, peak hold, and that a tap changes no sample.
+
+Pictures and a short preset recall: `tools/signature/masters/console-pictures/` (not in git: they name the owner's speakers).
+
+Seen on screen in private test copies: both faces, all three console views, separate window, small window, full screen, closing, preset recall, A/B, wheel and arrow keys, Pure Mode with Windows Exclusive, 100/125/200% scaling and the laptop's own scaling, Efficiency with animations off.
+
+## Not checked
+
+- **By ear.** Every on-screen run was silent (volume 0).
+- A second monitor, a USB DAC, DoP, a 24-hour run.
+- Import and export through the real file window from the console; it is the same code as the Modern page.
+- The concept picture for the console never arrived, so the look was not compared with it.
+- Brio Refined has only a dark appearance, so there is no light page to check it on.

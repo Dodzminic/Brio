@@ -81,7 +81,7 @@ import kotlin.math.pow
 @Composable
 internal fun ParametricTab() {
     val tuning by DesktopEqualizerSettings.tuning.collectAsState()
-    val saved by DesktopEqualizerSettings.savedTunings.collectAsState()
+    val saved = DesktopEqualizerSettings.savedTunings.collectAsState().value.filterNot(GraphicEq::owns)
     var chosen by remember { mutableStateOf<Int?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
@@ -117,34 +117,10 @@ internal fun ParametricTab() {
             }, tuning.filters.size < ParametricTuning.MAX_FILTERS)
             DialogAction("Save as…", { naming = true }, tuning.filters.isNotEmpty())
             DialogAction("Import", {
-                scope.launch {
-                    val file = DesktopFolderPicker.file("Import a parametric tuning", "AutoEq or Equalizer APO text", "txt") ?: return@launch
-                    val read = withContext(Dispatchers.IO) {
-                        runCatching {
-                            require(Files.size(file) < 1_000_000) { "too big" }
-                            ParametricText.read(Files.readString(file), file.fileName.toString().substringBeforeLast('.'))
-                        }.getOrNull()
-                    }
-                    note = when {
-                        read == null -> "That file could not be read."
-                        read.tuning.filters.isEmpty() -> "No filters were found in that file."
-                        else -> {
-                            DesktopEqualizerSettings.setTuning(read.tuning)
-                            chosen = null
-                            "${read.tuning.filters.size} filters imported" +
-                                if (read.skipped.isEmpty()) "." else ". ${read.skipped.size} could not be used: ${read.skipped.first()}"
-                        }
-                    }
-                }
+                scope.launch { importTuning { DesktopEqualizerSettings.setTuning(it); chosen = null }?.let { note = it } }
             })
             DialogAction("Export", {
-                scope.launch {
-                    val name = tuning.name.ifBlank { "Brio tuning" }.replace(Regex("""[\\/:*?"<>|]"""), " ")
-                    val file = DesktopFolderPicker.save("Export this tuning", "$name.txt") ?: return@launch
-                    note = withContext(Dispatchers.IO) {
-                        runCatching { Files.writeString(file, ParametricText.write(tuning)) }
-                    }.fold({ "Saved to ${file.fileName}." }, { "It could not be saved there." })
-                }
+                scope.launch { exportTuning(tuning)?.let { note = it } }
             }, tuning.filters.isNotEmpty())
             DialogAction("Reset", { DesktopEqualizerSettings.setTuning(ParametricTuning()); chosen = null; note = null }, tuning != ParametricTuning())
         }
@@ -163,7 +139,7 @@ internal fun ParametricTab() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(kept.name, color = PanelInk, style = MaterialTheme.typography.bodySmall)
-                    IconButton({ DesktopEqualizerSettings.deleteTuning(kept.name) }, Modifier.size(28.dp)) {
+                    IconButton({ DesktopEqualizerSettings.deleteTuning(kept) }, Modifier.size(28.dp)) {
                         Icon(Icons.Rounded.Close, "Delete ${kept.name}", tint = DesktopSecondary, modifier = Modifier.size(14.dp))
                     }
                 }
@@ -173,6 +149,35 @@ internal fun ParametricTab() {
         PreampControls(tuning, inset) { value, save -> DesktopEqualizerSettings.setTuning(value, save) }
     }
     if (naming) NameDialog("Save tuning", tuning.name, { naming = false }) { DesktopEqualizerSettings.saveTuning(it) }
+}
+
+/** Asks for a file and hands over the tuning in it. What came of it, in words; null when nobody chose a file. */
+internal suspend fun importTuning(onRead: (ParametricTuning) -> Unit): String? {
+    val file = DesktopFolderPicker.file("Import a parametric tuning", "AutoEq or Equalizer APO text", "txt") ?: return null
+    val read = withContext(Dispatchers.IO) {
+        runCatching {
+            require(Files.size(file) < 1_000_000) { "too big" }
+            ParametricText.read(Files.readString(file), file.fileName.toString().substringBeforeLast('.'))
+        }.getOrNull()
+    }
+    return when {
+        read == null -> "That file could not be read."
+        read.tuning.filters.isEmpty() -> "No filters were found in that file."
+        else -> {
+            onRead(read.tuning)
+            "${read.tuning.filters.size} filters imported" +
+                if (read.skipped.isEmpty()) "." else ". ${read.skipped.size} could not be used: ${read.skipped.first()}"
+        }
+    }
+}
+
+/** Asks where to and writes [tuning] there. */
+internal suspend fun exportTuning(tuning: ParametricTuning): String? {
+    val name = tuning.name.ifBlank { "Brio tuning" }.replace(Regex("""[\\/:*?"<>|]"""), " ")
+    val file = DesktopFolderPicker.save("Export this tuning", "$name.txt") ?: return null
+    return withContext(Dispatchers.IO) {
+        runCatching { Files.writeString(file, ParametricText.write(tuning)) }
+    }.fold({ "Saved to ${file.fileName}." }, { "It could not be saved there." })
 }
 
 /** Preamp and clipping prevention, for either tuning made of filters. */
@@ -275,17 +280,19 @@ private fun NumberField(value: Double, unit: String, decimals: Int, width: Int, 
     }
 }
 
-private fun across(hz: Double): Float = (ln(hz / 20.0) / ln(1_000.0)).toFloat()
+internal fun across(hz: Double): Float = (ln(hz / 20.0) / ln(1_000.0)).toFloat()
 
 /** The combined curve, worked out from the same numbers the sound goes through. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun ResponseGraph(
+internal fun ResponseGraph(
     tuning: ParametricTuning,
     rate: Int,
     chosen: Int?,
     onChoose: (Int) -> Unit,
     modifier: Modifier,
+    /** Off for a curve that is not made of points to take hold of. */
+    points: Boolean = true,
     onMove: (ParametricFilter, done: Boolean) -> Unit,
 ) {
     val curve = remember(tuning.filters, rate) {
@@ -295,7 +302,7 @@ private fun ResponseGraph(
     // Room for what is there, in steps of 6 dB, so the scale does not creep under a drag.
     val most = max(tuning.filters.maxOfOrNull { abs(it.gainDb) } ?: 0.0, curve.maxOf { it }.toDouble())
     val reach = (ceil(most / 6 + 0.2) * 6).coerceIn(12.0, 30.0).toFloat()
-    val filters by rememberUpdatedState(tuning.filters)
+    val filters by rememberUpdatedState(if (points) tuning.filters else emptyList())
     val scale by rememberUpdatedState(reach)
     val picked by rememberUpdatedState(chosen)
     val move by rememberUpdatedState(onMove)
@@ -369,7 +376,7 @@ private fun ResponseGraph(
         drawPath(path, ink, style = Stroke(2.dp.toPx()))
         val preamp = tuning.effectivePreampDb(rate).toFloat()
         if (abs(preamp) > 0.05f) drawLine(ink.copy(alpha = 0.45f), Offset(0f, y(preamp)), Offset(size.width, y(preamp)), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f)))
-        tuning.filters.forEachIndexed { at, f ->
+        if (points) tuning.filters.forEachIndexed { at, f ->
             val centre = place(f, size)
             val on = f.id == chosen
             if (on) drawCircle(ink.copy(alpha = 0.2f), 15.dp.toPx(), centre)
@@ -388,6 +395,6 @@ private const val CURVE_POINTS = 240
 private val GRID_HZ = listOf(20.0, 50.0, 100.0, 200.0, 500.0, 1_000.0, 2_000.0, 5_000.0, 10_000.0)
 
 /** Somewhere no filter is yet, so a new point does not hide under another. */
-private fun freeSpot(tuning: ParametricTuning): Double =
+internal fun freeSpot(tuning: ParametricTuning): Double =
     listOf(1_000.0, 100.0, 4_000.0, 300.0, 10_000.0, 50.0, 2_000.0, 500.0, 7_000.0, 160.0)
         .firstOrNull { spot -> tuning.filters.none { kotlin.math.abs(kotlin.math.ln(it.hz / spot)) < 0.2 } } ?: 1_000.0
