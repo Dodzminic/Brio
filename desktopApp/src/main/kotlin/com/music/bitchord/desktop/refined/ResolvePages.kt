@@ -294,7 +294,7 @@ internal fun ResolveHistoryPage(desk: ResolveDesk, bottom: Dp, list: LazyListSta
             val did = when (entry.did) {
                 "played" -> r("did_play", "Played from %s").format(entry.source)
                 "saved" -> r("did_save", "Downloaded from %s").format(entry.source)
-                else -> if (entry.same > 0) r("n_same", "%d copies of this recording").format(entry.same) else r("did_none", "No sure copy found")
+                else -> if (entry.same == 1) r("one_same", "1 copy of this recording") else if (entry.same > 0) r("n_same", "%d copies of this recording").format(entry.same) else r("did_none", "No sure copy found")
             }
             PlainRow(entry.recording.cover, entry.recording.title, listOfNotNull(entry.recording.artist, entry.recording.album).joinToString(" · "), did, whenText(entry.at), { desk.forget(entry) }) { onOpen(entry.recording) }
         }

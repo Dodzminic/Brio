@@ -1709,8 +1709,12 @@ class DesktopPlaybackEngine internal constructor(
         return out to processor.outputCount
     }
 
+    /** Another song was picked and its [Command.Flush] waits: what ends or follows on now is nobody's any more. */
+    private fun pickedAnother() = commands.any { it === Command.Flush }
+
     /** End of a track. */
     private fun finishTrack(track: Track) {
+        if (pickedAnother()) return
         dropPendingSwap()
         upcoming?.let { next ->
             if (fadeRemaining > 0 || displaySwitched) {
@@ -1729,6 +1733,8 @@ class DesktopPlaybackEngine internal constructor(
         if (sink.requestedExclusive) sink.close()
         current = null
         track.decoder.close()
+        // Playing out takes a moment. A song picked in it would be skipped by this one's end.
+        if (pickedAnother()) return
         _state.update {
             it.copy(isPlaying = false, positionMs = it.durationMs, positionSampledAtNanos = System.nanoTime())
         }

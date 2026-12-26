@@ -1941,24 +1941,32 @@ fun BitChordDesktopApp() {
     playbackEngine = remember {
         DesktopPlaybackEngine(
             onEnded = {
-                selectedSong?.let(DesktopScrobbling::onPlaybackEnded)
-                if (DesktopSleepTimer.afterTrack.value) {
-                    DesktopSleepTimer.cancel()
-                } else if (repeatMode == DesktopRepeatMode.ONE) {
-                    // Replayed in place. [startSong] makes the track a queue of one, which threw
-                    // the rest of the queue away the first time it repeated.
-                    val song = selectedSong
-                    if (song != null && liveQueue.current?.videoId == song.videoId) {
-                        playCurrent()
+                val ended = playbackEngine.state.value.song?.videoId
+                // Here, where a pick is made too, so neither can catch the other halfway.
+                scope.launch {
+                    // Another song was picked meanwhile: moving on would skip it.
+                    if (playbackEngine.state.value.let { it.isLoading || it.song?.videoId != ended }) return@launch
+                    selectedSong?.let(DesktopScrobbling::onPlaybackEnded)
+                    if (DesktopSleepTimer.afterTrack.value) {
+                        DesktopSleepTimer.cancel()
+                    } else if (repeatMode == DesktopRepeatMode.ONE) {
+                        // Replayed in place. [startSong] makes the track a queue of one, which threw
+                        // the rest of the queue away the first time it repeated.
+                        val song = selectedSong
+                        if (song != null && liveQueue.current?.videoId == song.videoId) {
+                            playCurrent()
+                        } else {
+                            song?.let { startSong(it, true) }
+                        }
                     } else {
-                        song?.let { startSong(it, true) }
+                        playNext()
                     }
-                } else {
-                    playNext()
                 }
             },
             onCrossfaded = { song ->
                 scope.launch {
+                    // Another song was picked before this ran: the queue is that one's now.
+                    if (playbackEngine.state.value.song?.videoId != song.videoId) return@launch
                     // The queue moves with the audio. Only the selection used to, which left the
                     // queue on the track that had just finished — so Next "advanced" onto the song
                     // already playing, and every later skip landed one behind.

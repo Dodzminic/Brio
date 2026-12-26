@@ -1,7 +1,7 @@
 package com.music.bitchord.desktop
 
 /** Takes samples at ten times the speed of a real device, and keeps them. */
-internal class TestSpeakers(private val exclusive: Boolean) : DesktopAudioSink() {
+internal open class TestSpeakers(private val exclusive: Boolean) : DesktopAudioSink() {
     val opened = mutableListOf<Int>()
 
     /** Where in what was heard each opening began, in frames. */

@@ -97,6 +97,34 @@ class DesktopGaplessTest {
     }
 
     @Test
+    fun `a song picked while the last one plays out is not skipped`() {
+        val picked = song(part(44_100, 0, 44_100))
+        val endedOn = mutableListOf<String?>()
+        lateinit var engine: DesktopPlaybackEngine
+        // Exclusive output closes once the first song's last sound has played out: the pick lands just then.
+        val speakers = object : TestSpeakers(exclusive = true) {
+            private var picks = 0
+            override fun close() {
+                if (requestedExclusive && picks++ == 0) engine.load(picked)
+                super.close()
+            }
+        }
+        engine = DesktopPlaybackEngine({ endedOn += engine.state.value.song?.videoId }, {}, speakers)
+        try {
+            engine.load(song(part(44_100, 0, 44_100)))
+            val until = System.nanoTime() + 20_000_000_000L
+            while (endedOn.isEmpty() || speakers.left().size < 2 * 44_100) {
+                assertTrue(System.nanoTime() < until, "timed out")
+                Thread.sleep(5)
+            }
+            Thread.sleep(100)
+        } finally {
+            engine.shutdown()
+        }
+        assertEquals(listOf<String?>(picked.videoId), endedOn, "only the picked song's own end moves the queue on")
+    }
+
+    @Test
     fun `a song at another rate opens the output again at its own`() {
         val run = play(part(44_100, 0, 2 * 44_100), part(96_000, 0, 2 * 96_000), exclusive = true)
         assertEquals(listOf(44_100, 96_000), run.speakers.opened)

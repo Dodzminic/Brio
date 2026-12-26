@@ -230,6 +230,7 @@ internal fun MetadataOrganise(studio: MetadataStudio, bottom: Dp) {
     val tokens = LocalBrioTokens.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(studio, studio.owned) { studio.checkLibrary() }
+    LaunchedEffect(studio) { studio.undoNote = null }
     var pattern by remember { mutableStateOf(studio.filePattern) }
     var left by remember { mutableStateOf<Set<Path>>(emptySet()) }
     var asking by remember { mutableStateOf(false) }
