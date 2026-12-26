@@ -28,6 +28,8 @@ import com.music.bitchord.desktop.downloads.Downloads
 import java.nio.file.Path
 import com.music.bitchord.desktop.refined.brioChoices
 import com.music.bitchord.desktop.refined.BrioMenu
+import com.music.bitchord.desktop.refined.BrioMenuEntry
+import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.desktop.refined.BrioSearchField
 import com.music.bitchord.desktop.refined.refinedLook
 import com.music.bitchord.desktop.refined.RefinedSettingsGroup
@@ -299,8 +301,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChipDefaults
@@ -6256,15 +6256,7 @@ private fun DesktopSidebarItem(
             }
         }
         if (onHide != null) {
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(DesktopStrings["hide_from_sidebar", "Hide from sidebar"]) },
-                    onClick = {
-                        menuOpen = false
-                        onHide()
-                    },
-                )
-            }
+            BrioMenu(menuOpen, { menuOpen = false }, listOf(BrioMenuEntry.Item(DesktopStrings["hide_from_sidebar", "Hide from sidebar"], onClick = onHide)))
         }
     }
 }
@@ -6307,26 +6299,12 @@ private fun DesktopSidebarRestoreRow(hidden: Map<String, String>) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            hidden.forEach { (key, label) ->
-                DropdownMenuItem(
-                    text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    onClick = {
-                        DesktopSidebarVisibility.show(key)
-                        if (DesktopSidebarVisibility.hidden.value.isEmpty()) open = false
-                    },
-                )
-            }
-            if (hidden.size > 1) {
-                DropdownMenuItem(
-                    text = { Text(DesktopStrings["show_all", "Show all"]) },
-                    onClick = {
-                        DesktopSidebarVisibility.showAll()
-                        open = false
-                    },
-                )
-            }
-        }
+        BrioMenu(
+            open, { open = false },
+            hidden.map { (key, label) ->
+                BrioMenuEntry.Item(label, onClick = { DesktopSidebarVisibility.show(key) })
+            } + if (hidden.size > 1) listOf(BrioMenuEntry.Divider, BrioMenuEntry.Item(DesktopStrings["show_all", "Show all"], onClick = DesktopSidebarVisibility::showAll)) else emptyList(),
+        )
     }
 }
 
@@ -7202,23 +7180,13 @@ private fun DesktopLocalMusicPage(
                 Box {
                     TextButton(onClick = { sortMenu = true }) {
                         Text(sort.label())
-                        Icon(Icons.Rounded.ExpandMore, null, modifier = Modifier.size(18.dp))
+                        val flip by animateFloatAsState(if (sortMenu) 180f else 0f, BrioMotion.spec(BrioMotion.MENU_IN, LocalReduceMotion.current), label = "sortArrow")
+                        Icon(Icons.Rounded.ExpandMore, null, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = flip })
                     }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        DesktopLibrarySort.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.menuLabel()) },
-                                trailingIcon = if (option == sort) {
-                                    { Icon(BitChordIcons.Check, null, tint = DesktopAccent, modifier = Modifier.size(18.dp)) }
-                                } else null,
-                                onClick = {
-                                    sort = option
-                                    sortMenu = false
-                                    persistence.saveString("${persistenceKey}_sort", option.name)
-                                },
-                            )
-                        }
-                    }
+                    BrioMenu(sortMenu, { sortMenu = false }, brioChoices(DesktopLibrarySort.entries, sort, { it.menuLabel() }) {
+                        sort = it
+                        persistence.saveString("${persistenceKey}_sort", it.name)
+                    }, alignEnd = true)
                 }
                 IconButton(onClick = {
                     view = if (view == DesktopLibraryView.LIST) DesktopLibraryView.GRID else DesktopLibraryView.LIST
@@ -7825,25 +7793,10 @@ internal fun DesktopSettingsScreen(
                             DesktopStrings["app_language", "App language"],
                             DesktopStrings.languageLabel(),
                         ) { languageMenuOpen = true }
-                        if (refined) BrioMenu(
+                        BrioMenu(
                             languageMenuOpen, { languageMenuOpen = false },
                             brioChoices(DesktopStrings.available, DesktopStrings.available.firstOrNull { it.tag == chosen }, { it.label }) { DesktopStrings.setLanguage(it.tag) },
-                        ) else DropdownMenu(languageMenuOpen, onDismissRequest = { languageMenuOpen = false }) {
-                            DesktopStrings.available.forEach { language ->
-                                DropdownMenuItem(
-                                    text = { Text(language.label) },
-                                    trailingIcon = if (language.tag == chosen) {
-                                        { Icon(BitChordIcons.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        DesktopStrings.setLanguage(language.tag)
-                                        languageMenuOpen = false
-                                    },
-                                )
-                            }
-                        }
+                        )
                     }
                 }
             }
@@ -8840,73 +8793,20 @@ private fun DesktopCollectionPage(
                                     DesktopStrings["sort", "Sort"],
                                     onClick = { sortOpen = true },
                                 )
-                                DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
-                                    (listOf(null) + COLLECTION_SORTS).forEach { option ->
-                                        DropdownMenuItem(
-                                            text = { Text(option?.menuLabel() ?: DesktopStrings["d_list_order", "List order"]) },
-                                            trailingIcon = if (option == listSort) {
-                                                { Icon(BitChordIcons.Check, null, tint = DesktopAccent, modifier = Modifier.size(18.dp)) }
-                                            } else null,
-                                            onClick = {
-                                                listSort = option
-                                                sortOpen = false
-                                            },
-                                        )
-                                    }
-                                }
+                                BrioMenu(sortOpen, { sortOpen = false }, brioChoices(listOf(null) + COLLECTION_SORTS, listSort, { it?.menuLabel() ?: DesktopStrings["d_list_order", "List order"] }) { listSort = it })
                             }
                             Box {
                                 DesktopCircleButton(Icons.Rounded.MoreHoriz, DesktopStrings["more", "More"], onClick = { moreOpen = true })
-                                DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(DesktopStrings["download_all", "Download all"]) },
-                                        leadingIcon = { Icon(BitChordIcons.Download, null) },
-                                        onClick = {
-                                            moreOpen = false
-                                            onDownloadAll(songs)
-                                        },
-                                    )
-                                    onShare?.let { share ->
-                                        DropdownMenuItem(
-                                            text = { Text(DesktopStrings["share", "Share"]) },
-                                            leadingIcon = { Icon(Icons.Rounded.Share, null) },
-                                            onClick = {
-                                                moreOpen = false
-                                                share()
-                                            },
-                                        )
+                                BrioMenu(moreOpen, { moreOpen = false }, buildList {
+                                    add(BrioMenuEntry.Item(DesktopStrings["download_all", "Download all"], BitChordIcons.Download, onClick = { onDownloadAll(songs) }))
+                                    onShare?.let { add(BrioMenuEntry.Item(DesktopStrings["share", "Share"], Icons.Rounded.Share, onClick = it)) }
+                                    onRename?.let { add(BrioMenuEntry.Item(DesktopStrings["rename", "Rename"], Icons.Rounded.Edit, onClick = it)) }
+                                    onReorder?.let { add(BrioMenuEntry.Item(DesktopStrings["reorder_playlist", "Edit order"], Icons.Rounded.DragHandle, onClick = it)) }
+                                    onDelete?.let {
+                                        add(BrioMenuEntry.Divider)
+                                        add(BrioMenuEntry.Item(DesktopStrings["delete", "Delete"], Icons.Rounded.Delete, destructive = true, onClick = it))
                                     }
-                                    onRename?.let { rename ->
-                                        DropdownMenuItem(
-                                            text = { Text(DesktopStrings["rename", "Rename"]) },
-                                            leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-                                            onClick = {
-                                                moreOpen = false
-                                                rename()
-                                            },
-                                        )
-                                    }
-                                    onReorder?.let { reorder ->
-                                        DropdownMenuItem(
-                                            text = { Text(DesktopStrings["reorder_playlist", "Edit order"]) },
-                                            leadingIcon = { Icon(Icons.Rounded.DragHandle, null) },
-                                            onClick = {
-                                                moreOpen = false
-                                                reorder()
-                                            },
-                                        )
-                                    }
-                                    onDelete?.let { delete ->
-                                        DropdownMenuItem(
-                                            text = { Text(DesktopStrings["delete", "Delete"]) },
-                                            leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                                            onClick = {
-                                                moreOpen = false
-                                                delete()
-                                            },
-                                        )
-                                    }
-                                }
+                                })
                             }
                         }
                     }

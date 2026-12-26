@@ -10,6 +10,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
+import com.music.bitchord.desktop.refined.BrioMenu
+import com.music.bitchord.desktop.refined.brioChoices
 import com.music.bitchord.ui.icons.BitChordIcons
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -19,9 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
@@ -239,30 +238,13 @@ internal fun DesktopLibrarySortMenu() {
         DesktopToolbarButton(onClick = { open = true }) {
             Icon(Icons.AutoMirrored.Rounded.Sort, DesktopStrings["sort_library", "Sort library"], tint = PanelInk)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            LibrarySort.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            when (option) {
-                                LibrarySort.DEFAULT -> DesktopStrings["sort_default", "Default order"]
-                                LibrarySort.TITLE_ASC -> DesktopStrings["sort_title_ascending", "Alphabetical (A to Z)"]
-                                LibrarySort.TITLE_DESC -> DesktopStrings["sort_title_descending", "Alphabetical (Z to A)"]
-                            },
-                        )
-                    },
-                    trailingIcon = if (option == sort) {
-                        { Icon(Icons.Rounded.Check, contentDescription = null) }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        DesktopAppUiHost.setLibrarySort(option)
-                        open = false
-                    },
-                )
+        BrioMenu(open, { open = false }, brioChoices(LibrarySort.entries, sort, { option ->
+            when (option) {
+                LibrarySort.DEFAULT -> DesktopStrings["sort_default", "Default order"]
+                LibrarySort.TITLE_ASC -> DesktopStrings["sort_title_ascending", "Alphabetical (A to Z)"]
+                LibrarySort.TITLE_DESC -> DesktopStrings["sort_title_descending", "Alphabetical (Z to A)"]
             }
-        }
+        }, DesktopAppUiHost::setLibrarySort), alignEnd = true)
     }
 }
 
