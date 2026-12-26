@@ -906,7 +906,7 @@ private fun DesktopAudioPipeline.qualityLine(): String {
             "alac" -> "ALAC"
             "mp4a.40.2", "aac", "mp4a" -> "AAC"
             "mpeg", "mp3" -> "MP3"
-            else -> it.uppercase(Locale.ROOT)
+            else -> if (it.startsWith("pcm_")) "PCM" else it.uppercase(Locale.ROOT)
         }
     }
     val rate = (format?.sampleRateHz ?: decodedSampleRateHz)?.takeIf { it > 0 }

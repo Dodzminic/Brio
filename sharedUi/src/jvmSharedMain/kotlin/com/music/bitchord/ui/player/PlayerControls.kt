@@ -2113,6 +2113,7 @@ private fun codecLabel(mimeType: String?): String? = when {
     mimeType.endsWith("mpeg") -> "MP3"
     mimeType.endsWith("flac") -> "FLAC"
     mimeType.endsWith("alac") -> "ALAC"
+    mimeType.endsWith("raw") -> "PCM"
     else -> mimeType.substringAfter('/').uppercase(Locale.ROOT)
 }
 

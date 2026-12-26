@@ -52,7 +52,8 @@ internal class BandListener {
     private var quiet = 0.0
 
     fun next(reading: SignalTap.Reading, dt: Double): BandLevels {
-        val wanted = sizeAt(reading.sampleRate)
+        // How much was read was settled on the last look's rate, and a song at a higher one may have begun since.
+        val wanted = minOf(sizeAt(reading.sampleRate), reading.left.size)
         if (wanted != size) { size = wanted; analyser = SpectrumAnalyser(wanted) }
         // A look between two blocks has no peak of its own.
         if (max(reading.peakLeft, reading.peakRight) > SILENCE) quiet = 0.0 else quiet += dt

@@ -37,6 +37,18 @@ class FaderMotionTest {
     private fun drum(t: Double, every: Double) = (t % every).let { 0.8 * exp(-it * 18) * sin(2 * PI * 62 * it) }
 
     @Test
+    fun `a song at a higher rate than the last is heard from what was read for the last`() {
+        val listener = BandListener()
+        for (rate in listOf(44_100, 96_000, 192_000)) {
+            val tap = SignalTap().apply { acquire() }
+            val sound = FloatArray(2 * SignalTap.MAX_SIZE) { (0.5 * sin(2 * PI * 1_000 * (it / 2) / rate)).toFloat() }
+            tap.feed(sound, sound.size, 2, rate, 1L)
+            val levels = listener.next(tap.read(BandListener.sizeAt(44_100), 1L)!!, 0.04)
+            assertEquals(5, levels.db.indices.maxBy { levels.db[it] }, "1 kHz at $rate")
+        }
+    }
+
+    @Test
     fun `the meters keep to the beat of everything else that moves`() {
         val beat = 18_181_818L // 55 a second, as on a 165 Hz screen
         assertEquals(2 * beat, metersEvery(40, beat))
