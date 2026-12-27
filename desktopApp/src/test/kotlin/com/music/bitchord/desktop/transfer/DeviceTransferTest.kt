@@ -11,6 +11,7 @@ import com.music.bitchord.desktop.metadata.TagField
 import com.music.bitchord.desktop.metadata.testPicture
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.FileTime
 import kotlin.io.path.name
 import kotlin.io.path.readBytes
@@ -137,6 +138,18 @@ class DeviceTransferTest {
         assertEquals(listOf("ok.flac"), plan.files.map { it.place.fileName.toString() })
         assertEquals(5, plan.left.size)
         assertEquals(5, plan.left.map { it.why }.distinct().size)
+    }
+
+    @Test
+    fun `a file too big for the card, and a lot too big for the drive, are told before anything is copied`() {
+        val big = song(music.resolve("big.dsf")) // 4 GB on paper only: the file is empty inside and takes no room
+        java.io.RandomAccessFile(music.resolve("big.dsf").toFile().also { Files.newByteChannel(it.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, StandardOpenOption.SPARSE).close() }, "rw").use { it.setLength(4L shl 30) }
+        val songs = listOf(big, song(file("ok.flac")))
+        val card = runBlocking { DeviceTransfer({ listOf(music) }, fat32 = { true }).plan(songs, device, TransferLayout.ORIGINAL) }
+        assertEquals(listOf("ok.flac"), card.files.map { it.place.name })
+        assertTrue("4 GB" in card.left.single().why)
+        assertEquals(2, runBlocking { transfer.plan(songs, device, TransferLayout.ORIGINAL) }.files.size)
+        assertEquals(listOf(true, false), listOf(40_001L, 40_000L).map { TransferPlan(device, card.files, emptyList(), it).fits(IfThere.SKIP) })
     }
 
     @Test
