@@ -30,6 +30,13 @@ object DesktopLocalMusic {
     // Song has no album-artist field (it is shared with the phone), so the scan keeps it here by path.
     private val albumArtists = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    /** What a file says that Song has no field for. */
+    internal class More(val genre: String?, val year: Int?, val bitRate: Int?, val channels: Int?)
+
+    private val more = java.util.concurrent.ConcurrentHashMap<String, More>()
+
+    internal fun more(song: Song): More? = song.localPath?.let(more::get)
+
     /** Who the album holding [song] is by, when its file's tags say so. */
     internal fun albumArtist(song: Song): String? = song.localPath?.let(albumArtists::get)
 
@@ -147,7 +154,7 @@ object DesktopLocalMusic {
      * Whether [file] is a cloud folder's stand-in for a file that is not on this PC. Reading its tags
      * would make OneDrive and the like download all of it.
      */
-    private fun isOnlyInCloud(file: Path): Boolean = DesktopPlatform.isWindows &&
+    internal fun isOnlyInCloud(file: Path): Boolean = DesktopPlatform.isWindows &&
         ((runCatching { Files.getAttribute(file, "dos:attributes") }.getOrNull() as? Int ?: 0) and NOT_ON_THIS_PC) != 0
 
     /** FILE_ATTRIBUTE_OFFLINE, RECALL_ON_OPEN and RECALL_ON_DATA_ACCESS. */
@@ -393,6 +400,7 @@ object DesktopLocalMusic {
         val tags = DesktopLocalTags.forFile(absolutePath, attributes?.size() ?: 0L, modified?.toEpochMilli() ?: 0L, freshTags)
         val (codec, hiRes) = localQuality(extension, tags)
         tags.albumArtist?.let { albumArtists[identity] = it } ?: albumArtists.remove(identity)
+        more[identity] = More(tags.genre, tags.year, tags.bitRate, tags.channels)
         return Song(
             videoId = "local:$identity",
             // The file's own tags win; the name is the fallback for untagged files.

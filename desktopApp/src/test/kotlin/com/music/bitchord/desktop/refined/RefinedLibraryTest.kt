@@ -107,7 +107,7 @@ class RefinedLibraryTest {
             DownloadFiles(songs, setOf("id2"), 120L shl 30), queue, Path.of("C:\\Users\\Someone\\Music\\ReChord"), view, 0.dp, { it.videoId == "id4" }, { _, _ -> }, {}, setOf("id1"), {}, {}, {}, {}, null, {},
         )
         for ((w, h) in listOf(1280 to 860, 860 to 760)) refinedPicture("downloads-$w", w, h) { Page { RefinedDownloads(args(FilesView("t", store), queue)) } }
-        val picking = FilesView("t", store).apply { selecting = true; selected.addAll(listOf("id0", "id3")) }
+        val picking = FilesView("t", store).apply { selection.open(); listOf("id0", "id3").forEach { selection.click(it, false, false) { emptyList() } } }
         refinedPicture("downloads-select", 1180, 620) { Page { RefinedDownloads(args(picking, emptyList())) } }
     }
 
@@ -144,7 +144,7 @@ class RefinedLibraryTest {
 
     @Test
     fun `the view a listener chose is kept, under the names the original look uses`() {
-        FilesView("local", store).apply { sortBy(DesktopLibrarySort.ARTIST_ASC); showGrid(true); makeCompact(true); openDrop(false) }
+        FilesView("local", store).apply { sortBy(DesktopLibrarySort.ARTIST_ASC); show(FilesLayout.GRID); makeCompact(true); openDrop(false) }
         val again = FilesView("local", store)
         assertEquals(listOf(DesktopLibrarySort.ARTIST_ASC, true, true, false), listOf(again.sort, again.grid, again.compact, again.dropOpen))
         assertEquals("GRID", store.string("local_view", ""))

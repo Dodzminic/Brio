@@ -112,6 +112,10 @@ internal object DesktopKeys {
     @Volatile
     var lastKeyDownMs = 0L
 
+    /** Ctrl+A and Escape for the list on screen, while it can be picked from. */
+    var selectAll: (() -> Boolean)? = null
+    var clearSelection: (() -> Boolean)? = null
+
     /** Whether a drop adds to Local Music, on its page, instead of playing. */
     var dropAdds = false
 

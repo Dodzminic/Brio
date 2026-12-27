@@ -95,6 +95,13 @@ internal data class DesktopQueue(
         song.asQueueEntry(QueueTier.USER_QUEUE),
     )
 
+    /** [added] as one block at the end of the listener's own section, in their order. */
+    fun enqueueAll(added: List<Song>): DesktopQueue {
+        if (added.isEmpty()) return this
+        val at = QueueTimeline.findUserQueueInsertionIndex(songs, index, isNext = false)
+        return copy(songs = songs.take(at) + added.map { it.asQueueEntry(QueueTier.USER_QUEUE) } + songs.drop(at))
+    }
+
     /** Adds tracks at the end — where AutoPlay's own additions go. */
     fun append(more: List<Song>): DesktopQueue =
         if (more.isEmpty()) this else copy(songs = songs + more)

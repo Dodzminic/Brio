@@ -123,6 +123,7 @@ internal fun RefinedDownloadsRoute(
     onPlay: (List<Song>, Song) -> Unit,
     onRemove: (List<Song>) -> Unit,
     onFound: (List<Song>) -> Unit,
+    batch: BatchActions = BatchActions(),
 ) {
     val scope = state.scope
     val folder = state.downloadFolder
@@ -137,6 +138,7 @@ internal fun RefinedDownloadsRoute(
             batches = remember(batches) { batches.values.sortedByDescending { it.startedAt } },
             arrived = arrived,
             work = state.work,
+            batch = batch,
             files = files,
             queue = remember(queue) { queue.values.sortedBy { it.sequence } },
             folder = folder,
@@ -180,6 +182,7 @@ internal fun RefinedLocalRoute(
     onFoldersChanged: () -> Unit,
     /** Whether a folder dropped on the window is meant for this page: not while the player covers it. */
     takesDrops: Boolean,
+    batch: BatchActions = BatchActions(),
 ) {
     DisposableEffect(takesDrops) {
         DesktopKeys.dropAdds = takesDrops
@@ -202,6 +205,7 @@ internal fun RefinedLocalRoute(
             onRescan = { onRescan(it, null) },
             onStopScan = onStopScan,
             onFindCovers = { state.findCovers(songs) { onRescan(false, null) } },
+            batch = batch,
         ),
     )
     if (state.managing) ManageFoldersDialog(

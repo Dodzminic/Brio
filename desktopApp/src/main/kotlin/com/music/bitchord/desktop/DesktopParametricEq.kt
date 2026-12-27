@@ -219,7 +219,8 @@ internal class DesktopParametricEq {
         // A filter whose shape changed is a new one coming in while the old one fades out.
         for (f in wanted) if (f.enabled && slots.none { it.id == f.id && it.kind == f.kind }) slots += slotFor(f).apply {
             // A boost grows from nothing at the pace the headroom makes room for it, so the two never add up to too much.
-            if (kind.hasGain) { gainDb = 0.0; wet = 1.0; wetWas = 1.0 }
+            // And from a true wire: its memory is empty, so even the first half decibel at full strength would tick.
+            if (kind.hasGain) { gainDb = 0.0; wet = 1.0; wetWas = 1.0; section = Section.of(kind, hz, 0.0, q, sampleRate) }
         }
         for (slot in slots) {
             val aim = wanted.firstOrNull { it.id == slot.id && it.kind == slot.kind && it.enabled }

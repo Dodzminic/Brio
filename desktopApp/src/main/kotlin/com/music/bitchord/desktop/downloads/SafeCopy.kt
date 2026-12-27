@@ -1,12 +1,16 @@
 package com.music.bitchord.desktop.downloads
 
+import com.sun.nio.file.ExtendedOpenOption
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.Channels
 import java.nio.channels.FileChannel
 import java.nio.file.AccessDeniedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -20,11 +24,19 @@ import kotlinx.coroutines.sync.withLock
 /** Puts a file somewhere else without ever showing half of it or writing over anything. */
 internal object SafeCopy {
     const val PART = ".brio-copy"
+    /** Written out to a drive that may be pulled this often. */
+    private const val THROUGH = 8L shl 20
     private const val SPARE = 16L shl 20
     private const val LEFT_BEHIND_MS = 10 * 60_000L
     private val busy = ConcurrentHashMap<String, Mutex>()
 
-    class Placed(val path: Path, /** The same file under a second name, taking no more space. */ val linked: Boolean)
+    class Placed(
+        val path: Path,
+        /** The same file under a second name, taking no more space. */
+        val linked: Boolean,
+        /** Compared with what the drive itself gave back, not with what Windows still had in memory. */
+        val fromDrive: Boolean = false,
+    )
 
     /** Space that can still be used where [folder] is or would be, or null when it cannot be told. */
     fun free(folder: Path): Long? = runCatching { Files.getFileStore(generateSequence(folder.toAbsolutePath()) { it.parent }.first(Files::exists)).usableSpace }.getOrNull()
@@ -62,8 +74,13 @@ internal object SafeCopy {
         error("unreachable")
     }
 
-    /** Copies [from] into [folder] as [name]; with [link], as a second name for the same file where the drive can do that. */
-    suspend fun put(from: Path, folder: Path, name: String, link: Boolean = false, progress: (Long, Long) -> Unit = { _, _ -> }): Placed {
+    /**
+     * Copies [from] into [folder] as [name]; with [link], as a second name for the same file where the
+     * drive can do that. [onDrive] is for one that may be pulled out: written through as it goes, so
+     * progress is true and stopping is quick, and read back from the drive itself. With [replace] the
+     * proved copy takes the place of a file of that name.
+     */
+    suspend fun put(from: Path, folder: Path, name: String, link: Boolean = false, onDrive: Boolean = false, replace: Boolean = false, progress: (Long, Long) -> Unit = { _, _ -> }): Placed {
         makeFolder(folder)
         if (link) linked(from, folder, name)?.let { return Placed(it, true) }
         val part = folder.resolve(".$name$PART")
@@ -74,7 +91,9 @@ internal object SafeCopy {
             try {
                 val sum = MessageDigest.getInstance("SHA-256")
                 val buffer = ByteArray(1 shl 18)
-                Files.newOutputStream(part).use { out ->
+                FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE).use { file ->
+                    val out = Channels.newOutputStream(file)
+                    var unwritten = 0L
                     Files.newInputStream(from).use { source ->
                         var done = 0L
                         while (true) {
@@ -84,24 +103,57 @@ internal object SafeCopy {
                             out.write(buffer, 0, read)
                             sum.update(buffer, 0, read)
                             done += read
+                            unwritten += read
+                            if (onDrive && unwritten >= THROUGH) { file.force(false); unwritten = 0 }
                             progress(done, size)
                         }
                     }
                 }
                 FileChannel.open(part, StandardOpenOption.WRITE).use { it.force(true) }
                 val back = MessageDigest.getInstance("SHA-256")
-                Files.newInputStream(part).use { copy ->
-                    while (true) { currentCoroutineContext().ensureActive(); val read = copy.read(buffer); if (read < 0) break; back.update(buffer, 0, read) }
+                val fromDrive = onDrive && readPastMemory(part, back)
+                if (!fromDrive) {
+                    back.reset()
+                    Files.newInputStream(part).use { copy ->
+                        while (true) { currentCoroutineContext().ensureActive(); val read = copy.read(buffer); if (read < 0) break; back.update(buffer, 0, read) }
+                    }
                 }
                 if (Files.size(part) != size || !sum.digest().contentEquals(back.digest())) throw IOException("The copy did not come out the same, so it was not kept")
                 if (Files.size(from) != size || Files.getLastModifiedTime(from) != stamp) throw IOException("The song changed while it was being copied")
                 Files.setLastModifiedTime(part, stamp)
-                Placed(settle(part, folder, name), false)
+                Placed(if (replace) Files.move(part, folder.resolve(name), StandardCopyOption.REPLACE_EXISTING) else settle(part, folder, name), false, fromDrive)
             } catch (failure: FileSystemException) {
                 throw plain(failure, folder)
             } finally {
                 runCatching { Files.deleteIfExists(part) }
             }
+        }
+    }
+
+    /** [file] into [sum] straight from the drive. False where that cannot be done. */
+    private suspend fun readPastMemory(file: Path, sum: MessageDigest): Boolean {
+        val context = currentCoroutineContext()
+        return try {
+            val block = Files.getFileStore(file).blockSize.toInt()
+            // Such reads want memory and lengths in whole blocks of the drive.
+            val size = maxOf(1 shl 20, block) / block * block
+            val buffer = ByteBuffer.allocateDirect(size + block).alignedSlice(block).limit(size).slice()
+            FileChannel.open(file, StandardOpenOption.READ, ExtendedOpenOption.DIRECT).use { channel ->
+                // Not once more at the end: a read may only start at a whole block.
+                while (channel.position() < channel.size()) {
+                    context.ensureActive()
+                    buffer.clear()
+                    if (channel.read(buffer) < 0) break
+                    sum.update(buffer.flip())
+                }
+            }
+            true
+        } catch (_: IOException) {
+            false
+        } catch (_: UnsupportedOperationException) {
+            false
+        } catch (_: IllegalArgumentException) {
+            false
         }
     }
 

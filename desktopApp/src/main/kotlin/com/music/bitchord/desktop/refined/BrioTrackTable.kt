@@ -71,7 +71,10 @@ internal class TrackActions(
     val downloading: Set<String> = emptySet(),
     val onDownload: ((Song) -> Unit)? = null,
     val onRemove: ((Song) -> Unit)? = null,
-)
+) {
+    /** The same row with another answer to a click. */
+    fun playing(onPlay: (Song) -> Unit) = TrackActions(onPlay, onMenu, likedIds, onToggleLike, downloadedIds, downloading, onDownload, onRemove)
+}
 
 /**
  * What is known about a song's sound, or nothing. A file on this computer says its own format; a
@@ -80,11 +83,7 @@ internal class TrackActions(
 internal fun Song.qualityText(): String {
     val format = localFormat?.takeIf { it.isNotBlank() }?.uppercase()
     val bits = localBitsPerSample?.takeIf { it > 0 }?.let { "$it-bit" }
-    val rate = localSampleRateHz?.takeIf { it > 0 }?.let {
-        val khz = it / 1000.0
-        if (it >= 1_000_000) "%.1f MHz".format(Locale.ROOT, khz / 1000)
-        else (if (khz % 1.0 == 0.0) "%.0f kHz" else "%.1f kHz").format(Locale.ROOT, khz)
-    }
+    val rate = localSampleRateHz?.takeIf { it > 0 }?.let(::rateText)
     if (format != null || rate != null) return listOfNotNull(format, bits, rate).joinToString(" · ")
     return when (sourceQualityBadge()) {
         SourceQuality.DOLBY_ATMOS -> "Dolby Atmos"
@@ -254,7 +253,7 @@ internal fun TrackRow(
 }
 
 @Composable
-private fun SelectBox(on: Boolean) {
+internal fun SelectBox(on: Boolean) {
     val tokens = LocalBrioTokens.current
     val shape = RoundedCornerShape(5.dp)
     Box(Modifier.size(18.dp).clip(shape).background(if (on) tokens.accent else Color.Transparent).border(1.5.dp, if (on) tokens.accent else tokens.textDim, shape), contentAlignment = Alignment.Center) {

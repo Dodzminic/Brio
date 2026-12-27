@@ -51,6 +51,8 @@ internal data class DesktopAudioPipeline(
     val equalizerPreampDb: Float? = null,
     /** How many parametric filters are running; 0 when the equalizer is off or on another tab. */
     val parametricFilters: Int = 0,
+    /** Those filters are the bass, mid and treble knobs. */
+    val toneControl: Boolean = false,
     val crossfeed: String? = null,
     val impulseResponse: String? = null,
     val pureMode: Boolean = false,
@@ -82,7 +84,7 @@ internal data class DesktopAudioPipeline(
         if (mixing) processing("Two tracks are being mixed", EFFECT_POINTS)
         if (balanceChanged) processing("Channel balance is adjusted", LEVEL_POINTS)
         if (skipSilence) processing("Skip silence is on", LEVEL_POINTS)
-        if (equalizerEnabled) processing(if (parametricFilters > 0) "Parametric equalizer is on" else "Equalizer is on", EFFECT_POINTS)
+        if (equalizerEnabled) processing(if (toneControl) "Tone control is on" else if (parametricFilters > 0) "Parametric equalizer is on" else "Equalizer is on", EFFECT_POINTS)
         crossfeed?.let { processing("Crossfeed is on ($it)", EFFECT_POINTS) }
         impulseResponse?.let { processing("An impulse response is applied", EFFECT_POINTS) }
         if (spatialAudio) processing("Spatial audio is on", EFFECT_POINTS)

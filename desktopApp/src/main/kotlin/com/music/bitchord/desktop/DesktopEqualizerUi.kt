@@ -115,7 +115,7 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
             BrioSwitch(enabled, DesktopEqualizerSettings::setEnabled)
         }
 
-        PresetAndProfileRow(Modifier.fillMaxWidth().padding(start = panelInset(22.dp), end = panelInset(22.dp), top = 10.dp), presets = true)
+        PresetAndProfileRow(Modifier.fillMaxWidth().padding(start = panelInset(22.dp), end = panelInset(22.dp), top = 10.dp), presets = mode != DesktopEqualizerMode.TONE)
 
         // Off, the apparatus below reads as unavailable rather than merely idle: dimmed, and it
         // stops answering the pointer, so nobody drags a band wondering why nothing changed.
@@ -130,6 +130,7 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
             ModeTabs(mode, DesktopEqualizerSettings::setMode)
 
             when (mode) {
+                DesktopEqualizerMode.TONE -> ToneKnobs(Modifier.fillMaxWidth().padding(horizontal = panelInset(22.dp)).padding(top = 16.dp))
                 DesktopEqualizerMode.DYNAMIC -> DynamicTab()
                 DesktopEqualizerMode.MANUAL -> ManualTab()
                 DesktopEqualizerMode.GRAPHIC -> GraphicTab()
@@ -178,6 +179,7 @@ private fun ModeTabs(mode: DesktopEqualizerMode, onSelect: (DesktopEqualizerMode
             ) {
                 Text(
                     when (option) {
+                        DesktopEqualizerMode.TONE -> DesktopStrings["d_tone_simple", "Simple"]
                         DesktopEqualizerMode.DYNAMIC -> DesktopStrings["equalizer_dynamic", "Dynamic"]
                         DesktopEqualizerMode.MANUAL -> DesktopStrings["equalizer_manual", "Manual"]
                         DesktopEqualizerMode.GRAPHIC -> "Graphic"
@@ -186,6 +188,8 @@ private fun ModeTabs(mode: DesktopEqualizerMode, onSelect: (DesktopEqualizerMode
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = if (selected) PanelPaper else PanelInk,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }

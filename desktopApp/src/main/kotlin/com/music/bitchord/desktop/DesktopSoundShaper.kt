@@ -11,6 +11,8 @@ internal data class SoundShape(
     val filters: List<ParametricFilter> = emptyList(),
     val crossfeed: DesktopCrossfeed.Level = DesktopCrossfeed.Level.OFF,
     val impulse: ImpulseResponse? = null,
+    /** The filters are the three knobs of the tone control. */
+    val tone: Boolean = false,
 ) {
     /** A stage before the limiter that can push a peak past full scale. */
     val needsLimit: Boolean get() = filters.isNotEmpty() || crossfeed != DesktopCrossfeed.Level.OFF || impulse != null

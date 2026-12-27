@@ -72,6 +72,7 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbDownOffAlt
@@ -133,6 +134,8 @@ internal data class DesktopSongActions(
     val onSleepTimer: (Int?) -> Unit,
     val onSleepAfterTrack: () -> Unit,
     val onShare: (Song) -> Unit,
+    /** Copies the file to a player, a card or a folder; null for a song that is not the listener's own file. */
+    val onSend: (() -> Unit)? = null,
 )
 
 /**
@@ -267,6 +270,7 @@ internal fun DesktopSongMenuFor(
         onSleepTimer = { actions.onSleepTimer(it); close() },
         onSleepAfterTrack = { actions.onSleepAfterTrack(); close() },
         onShare = { actions.onShare(song); close() },
+        onSend = actions.onSend?.let { { it(); close() } },
         onMore = onMore,
         onSwitchLyricsQueue = onSwitchLyricsQueue?.let { { it(); close() } },
         queueShowing = queueShowing,
@@ -314,6 +318,7 @@ internal fun DesktopSongMenu(
     onSleepTimer: (Int?) -> Unit,
     onSleepAfterTrack: () -> Unit,
     onShare: () -> Unit,
+    onSend: (() -> Unit)? = null,
     /** Opens the player's own overflow; null on a menu raised from a list. */
     onMore: (() -> Unit)? = null,
     /** Switch the player between lyrics and queue; null when there is no player. */
@@ -438,6 +443,15 @@ internal fun DesktopSongMenu(
                 tint = if (disliked) DesktopAccent else null,
                 onClick = onToggleDislike,
             )
+        }
+        if (onSwitchLyricsQueue != null) {
+            // First, because this menu is longer than a window is high.
+            // The player stays in view beside them, so what is changed is seen and heard at once.
+            DesktopMenuRow(Icons.Rounded.Tune, DesktopStrings["d_quick_controls", "Quick controls"]) {
+                onDismiss()
+                DesktopQuickControls.open.value = true
+            }
+            DesktopMenuDivider()
         }
         DesktopMenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, DesktopStrings["add_to_playlist", "Add to playlist"], onClick = onAddToPlaylist)
         DesktopMenuDivider()
@@ -597,6 +611,7 @@ internal fun DesktopSongMenu(
         if (!isOffline) {
             DesktopMenuRow(Icons.Rounded.Share, DesktopStrings["share", "Share"], onClick = onShare)
         }
+        onSend?.let { DesktopMenuRow(Icons.Rounded.SaveAlt, DesktopStrings["d_send_to_device", "Send to device…"], onClick = it) }
         onMore?.let {
             DesktopMenuDivider()
             DesktopMenuRow(Icons.Rounded.Tune, DesktopStrings["d_more", "More…"], onClick = it)
@@ -973,7 +988,7 @@ internal fun DesktopMoreButton(onClick: () -> Unit, modifier: Modifier = Modifie
 
 /** What the Equalizer row says is on now: Off, Dynamic, or the preset's name. */
 @Composable
-private fun DesktopEqualizerState(): String {
+internal fun DesktopEqualizerState(): String {
     val enabled by DesktopEqualizerSettings.enabled.collectAsState()
     val mode by DesktopEqualizerSettings.mode.collectAsState()
     val preset by DesktopEqualizerSettings.preset.collectAsState()
@@ -982,6 +997,7 @@ private fun DesktopEqualizerState(): String {
         mode == DesktopEqualizerMode.DYNAMIC -> DesktopStrings["equalizer_dynamic", "Dynamic"]
         mode == DesktopEqualizerMode.GRAPHIC -> "Graphic"
         mode == DesktopEqualizerMode.PARAMETRIC -> "Parametric"
+        mode == DesktopEqualizerMode.TONE -> DesktopStrings["d_tone_control", "Tone control"]
         else -> presetLabel(preset)
     }
 }

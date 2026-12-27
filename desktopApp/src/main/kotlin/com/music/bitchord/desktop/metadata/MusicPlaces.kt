@@ -51,5 +51,8 @@ internal object MusicDrives {
         runCatching { Files.getFileStore(root).let { MusicDrive(root, it.name().ifBlank { "USB drive" }, it.type(), it.totalSpace, it.usableSpace, it.isReadOnly) } }.getOrNull()
     }
 
+    /** Whether [path] is on a drive that is made to be unplugged. */
+    fun isRemovable(path: Path): Boolean = path.toAbsolutePath().root?.let(::removable) == true
+
     private fun removable(root: Path) = runCatching { Kernel32.INSTANCE.GetDriveType(root.toString()) == WinBase.DRIVE_REMOVABLE }.getOrDefault(false)
 }

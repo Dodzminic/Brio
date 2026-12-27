@@ -2735,6 +2735,7 @@ class DesktopPlaybackEngine internal constructor(
             equalizerPreampDb = shape.curve.preampDb.takeIf { shape.equalizer },
             parametricFilters = shape.filters.count { it.enabled }.takeIf { shape.equalizer } ?: 0,
             crossfeed = shape.crossfeed.takeIf { it != DesktopCrossfeed.Level.OFF }?.label,
+            toneControl = shape.equalizer && shape.tone,
             impulseResponse = shape.impulse?.name,
             pureMode = pure,
             exclusiveRefusal = sink.exclusiveRefusal.takeIf { sink.isOpen },

@@ -64,7 +64,12 @@ object EqLayout {
     const val TONE_MID = 13
     const val TONE_HIGH = 14
 
-    const val SLOTS = 15
+    /** Slots 15..17: the three knobs of [ToneControl]. */
+    const val BASS = 15
+    const val MID = 16
+    const val TREBLE = 17
+
+    const val SLOTS = 18
 
     val slots: List<FilterSlot> = buildList {
         MANUAL_BANDS_HZ.forEachIndexed { index, hz ->
@@ -78,6 +83,9 @@ object EqLayout {
         add(FilterSlot(FilterKind.LOW_SHELF, 250f))
         add(FilterSlot(FilterKind.BELL, 1_000f))
         add(FilterSlot(FilterKind.HIGH_SHELF, 4_000f))
+        add(FilterSlot(FilterKind.LOW_SHELF, ToneControl.BASS_HZ))
+        add(FilterSlot(FilterKind.BELL, ToneControl.MID_HZ))
+        add(FilterSlot(FilterKind.HIGH_SHELF, ToneControl.TREBLE_HZ))
     }
 
     /** How far a manual slider or preamp travels either way. */
@@ -231,7 +239,10 @@ fun toneCurve(x: Int, y: Int, focused: Boolean): EqCurve {
  * decibels add — and takes its actual peak. Runs on whoever changed the
  * setting, never on the audio thread.
  */
-private fun preampFor(gainsDb: FloatArray, qs: FloatArray): Float {
+private fun preampFor(gainsDb: FloatArray, qs: FloatArray): Float = -peakDb(gainsDb, qs) * MAKEUP_FRACTION
+
+/** The most the summed response lifts any frequency; 0 when it lifts none. */
+internal fun peakDb(gainsDb: FloatArray, qs: FloatArray): Float {
     var peak = 0f
     for (point in 0 until RESPONSE_POINTS) {
         val hz = responseFrequency(point)
@@ -241,7 +252,7 @@ private fun preampFor(gainsDb: FloatArray, qs: FloatArray): Float {
         }
         if (sum > peak) peak = sum
     }
-    return -peak * MAKEUP_FRACTION
+    return peak
 }
 
 /** Log-spaced across the audible band: 20 Hz to 20 kHz. */
