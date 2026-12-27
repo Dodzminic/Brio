@@ -1,6 +1,6 @@
 # Brio 1.23.0 Atmosphere: development and performance report
 
-27 Dec 2026. Branch `brio-atmosphere`, local commits only. Not pushed, not released, no installer built.
+27 Dec 2026. Branch `brio-atmosphere`, local commits only. Not pushed and not released. A private installer is built (part 9).
 Plan and baseline: [brio-atmosphere-plan.md](brio-atmosphere-plan.md). Draft notes: [releases/brio-v1.23.0.md](releases/brio-v1.23.0.md).
 
 ## 1. Community reports
@@ -110,3 +110,17 @@ not touched, and were not listened to again.
 8. **Local Music → Manage folders**: add a folder on another drive, rescan only that one, stop a scan.
 9. Minimize Brio while music plays: does everything come back?
 10. Play one song in WASAPI Exclusive and one in Pure Mode.
+
+## 9. The private installer 1.23.0
+
+`desktopApp/build/installer-1.23.0/Brio-1.23.0-windows-x64-setup.exe`, 340,263,936 bytes, unsigned, 27 Dec 2026.
+SHA-256: `43366bd7205e34c27f1e121f6207c299f93130ca1b6ea7ce61cb7ce646dd61cd`. The older installers are still there.
+
+| Check | Result |
+|---|---|
+| Version, and the same product line as 1.22.24, so it updates it | Yes |
+| Files inside | 328, the same list as in 1.22.24 |
+| Asks for permission, closes a running Brio first, keeps the folder | Same steps as in 1.22.24; the installer script has not changed |
+| The packaged program, with settings from 1.22.24 | Opens, plays, Atmosphere and lyrics work, About shows 1.23.0, no errors |
+
+**Not done:** really installing it or updating from 1.22.24. Its contents were only read.

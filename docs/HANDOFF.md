@@ -120,7 +120,7 @@ gh auth login
 
 - Branch `brio-atmosphere`, on top of `v1.22.24`, local commits only. Read `docs/brio-atmosphere-report.md` first: what was built, measured and not tested;
   baseline and decisions are in `docs/brio-atmosphere-plan.md`, draft notes in `docs/releases/brio-v1.23.0.md`.
-- `build.gradle.kts` still says 1.22 and 24. An installer needs `brioMajorMinor` 1.23 and the owner's yes first; so does every push, merge, tag and release.
+- `build.gradle.kts` says 1.23 and 0. The private installer is in `desktopApp/build/installer-1.23.0/`; the next build needs 1.23.1. Every push, merge, tag and release needs the owner's yes.
 - Code: `desktopApp/.../desktop/atmosphere`. Anything that moves in a scene asks `AtmosphereScene.period`, so light, words and machine share one beat;
   a loop with its own clock makes the window draw twice.
 - The Studio look `ATMOSPHERE` is shown as "Cover Color". Keep the saved name.

@@ -59,7 +59,7 @@ The owner uses the private installer 1.22.23, which has all of these. The fixes 
 | Listen Together: says why its server does not answer | Completed; parties cannot be tested while the server is suspended |
 | Brio Studio Atmosphere: lights, middle, camera, window, full screen, presets | Built, tested and measured 27 Dec 2026 (`brio-atmosphere-report.md`); waits for the owner's look |
 | Lyrics that move, nine styles | Built and tested; romanized lines not tried with a real song |
-| Private release candidate 1.23.0 | Waits for the owner's yes |
+| Private release candidate 1.23.0 | Installer built 27 Dec 2026; waits for the owner's test |
 
 After it: Brio Android, then iOS and iPadOS.
 
