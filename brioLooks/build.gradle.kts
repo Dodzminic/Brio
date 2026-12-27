@@ -50,3 +50,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
 }
+
+// The tests read these too, so a change there has to run them again.
+tasks.withType<Test>().configureEach { inputs.files(rootProject.fileTree("design"), rootProject.fileTree("app/src/main/res") { include("values*/strings.xml") }) }
