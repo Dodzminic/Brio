@@ -10,9 +10,13 @@ Brio Studio Atmosphere: light, words and music machines that move with your song
   - *Where to find it:* click the logo, then **Brio Studio → Atmosphere**
 - **Choose what stands in the middle.** The cover, a cassette, the Signature cassette deck, turntable, reel-to-reel or boombox, a clock, only the lyrics, or nothing but light. Tilt it, turn it, and let it sway or hold still.
   - *Where to find it:* **Atmosphere → Customize → View**
-- **Lyrics that move with the song.** Nine styles, from a quiet Ballad to a big Impact, with a translation or romanized words under each line. Change the size, weight, spacing and color of the letters.
-  - *Where to find it:* **Atmosphere → Customize → Lyrics**
-- **Presets.** Midnight Sessions, Vintage Hi-Fi, Jazz Lounge, Ocean Drive, After Hours, Studio Reference, Golden Hour and Pure Black. Change any of them and save your own.
+- **Lyrics that move with the song.** Eight ways to show them: Word by Word, Kinetic, Karaoke, Flow, Cinematic, Gothic, Minimal, and Adaptive, which chooses for you. Pick from 21 effects for how words arrive, move while they are sung, and leave. A small preview shows every change at once.
+  - *Where to find it:* **Atmosphere → Customize → Lyrics → Motion**
+- **Fonts for every mood.** Twelve fonts, from a fine serif to blackletter, metal and marker pen, or add your own TTF or OTF font. Set the size, weight, spacing, outline, shadow and capitals.
+  - *Where to find it:* **Atmosphere → Customize → Lyrics → Typography**
+- **Your colors.** Take them from the cover or choose your own, with glow, and with a translation or romanized words under each line.
+  - *Where to find it:* **Atmosphere → Customize → Lyrics → Appearance**, and **Layout** for the line underneath
+- **Presets.** Midnight Sessions, Vintage Hi-Fi, Jazz Lounge, Ocean Drive, After Hours, Studio Reference, Golden Hour and Pure Black, and eight built around the lyrics: Gothic Cathedral, Blackened Steel, Inferno, Emo Nights, Anarchy, Symphony, Neon Groove and Afterglow. Change any of them and save your own.
   - *Where to find it:* **Atmosphere → Customize → Presets**
 - **Its own window, or full screen.** Press **F11** for full screen and **Esc** to go back. With more than one screen, choose which one it fills. The controls fade away while you listen.
   - *Where to find it:* the buttons at the bottom right of Atmosphere
@@ -25,6 +29,7 @@ Brio Studio Atmosphere: light, words and music machines that move with your song
   - *Where to find it:* **Local Music → Manage folders**
 - **Files kept only in the cloud** are no longer downloaded just to read their details. Brio tells you which ones it left out.
 - **The spacebar plays and pauses once**, however long you hold it, also while you read the lyrics.
+- **Jump while paused and the lyrics follow at once.** Before, they waited until you pressed play.
 - **Lyrics follow your translation language.** The language you chose for translations now also counts in the full player.
 - **Listen Together tells you why** when its party server does not answer.
 - **Lighter while minimized.** Brio's window no longer redraws while it is minimized, and Efficiency mode does less drawing with the music machines.
@@ -34,8 +39,9 @@ Brio Studio Atmosphere: light, words and music machines that move with your song
 ## Good to know
 
 - **The Listen Together party server is switched off** by whoever runs it. Creating or joining a party does not work until it is back, or until you enter a server of your own.
-- Lyrics move word by word only when the lyrics have a time for every word. Otherwise the whole line lights up.
+- Lyrics move word by word only when the lyrics have a time for every word. Otherwise they move line by line; Brio never guesses.
 - Atmosphere uses about as much of your PC as the turntable player. On an older laptop, choose **Efficiency** under **Settings → Appearance → Performance**.
+- A line with letters a font does not have is shown in a plain font that has them.
 - Atmosphere's own settings are in English only for now.
 
 ## Not tested yet

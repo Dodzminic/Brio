@@ -124,6 +124,9 @@ gh auth login
 - Code: `desktopApp/.../desktop/atmosphere`. Anything that moves in a scene asks `AtmosphereScene.period`, so light, words and machine share one beat;
   a loop with its own clock makes the window draw twice.
 - The Studio look `ATMOSPHERE` is shown as "Cover Color". Keep the saved name.
+- **Lyrical 2.0** (27 Dec 2026, on the same branch, not in the private installer): read `docs/brio-lyrical-2-report.md`. `LyricMotion.kt` answers where a word is at a time and
+  nothing else, `LyricStage.kt` sets and draws, `WordInk.kt` holds one shaped word, `LyricFaces.kt` the fonts. Old scenes carry `wordsLook.style`; it is read, never written.
+- **Party server** (same branch, own commits): `docs/brio-party-server-report.md`. Not online; putting it online needs the owner's yes and the owner's own account.
 
 ## Local work not released yet (22 Dec 2026)
 
