@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -20,6 +23,7 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.Font
@@ -36,6 +40,8 @@ import com.music.bitchord.desktop.MachineLook
 import com.music.bitchord.desktop.MachineSettings
 import com.music.bitchord.desktop.RecordSkin
 import com.music.bitchord.desktop.ReelSkin
+import com.music.bitchord.desktop.SignatureMachines
+import com.music.bitchord.desktop.SignatureRecords
 import com.music.bitchord.desktop.SignatureTurntable
 import com.music.bitchord.desktop.SignatureTurntableArtwork
 import com.music.bitchord.ui.player.PlayerArtworkFrame
@@ -62,7 +68,13 @@ fun BrioDeck(arm: () -> Float, turning: Boolean, label: Bitmap?, modifier: Modif
             playing = turning, durationMs = 0, shown = { rest + (0.03f - rest) * at() }, onScrub = null, onFinish = {}, onCancel = {}, reducedMotion = !turning, preview = true,
         )
     }
-    CompositionLocalProvider(LocalHardwareLook provides look) { SignatureTurntableArtwork(frame, modifier.clearAndSetSemantics { }) }
+    // Its pictures load one after another; it comes into the light as one piece. Without them the drawn deck is there at once.
+    val machines by SignatureMachines.sets.collectAsState()
+    val records by SignatureRecords.sets.collectAsState()
+    val failed = SignatureMachines.failed.collectAsState().value || SignatureRecords.failed.collectAsState().value
+    val whole = failed || (machines.keys.any { it.first == SignatureTurntable && it.second == MachineFinish.BLACK } && records.isNotEmpty())
+    val lit by animateFloatAsState(if (whole) 1f else 0f, if (turning) tween(BrioTokens.TIME_LAMP) else snap(), label = "deck")
+    CompositionLocalProvider(LocalHardwareLook provides look) { SignatureTurntableArtwork(frame, modifier.graphicsLayer { alpha = lit }.clearAndSetSemantics { }) }
 }
 
 /** The paper label of Brio's own record. */

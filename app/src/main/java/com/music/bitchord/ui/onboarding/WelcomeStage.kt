@@ -160,6 +160,7 @@ fun WelcomeStage(page: WelcomePage, modifier: Modifier = Modifier, resting: Bool
             // Nothing reaches the app underneath, and a tap beside the field puts the keyboard away.
             .pointerInput(Unit) { detectTapGestures { focus.requestFocus() } }
             .drawBehind { brioLamp(lamp.value) },
+        AbsoluteAlignment.TopLeft,
     ) {
         val at = remember(maxWidth, maxHeight) { welcomeLayout(maxWidth.value, maxHeight.value, brioDeckShape) }
         BrioDeck(

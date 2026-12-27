@@ -19,11 +19,14 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -40,17 +43,19 @@ import com.music.bitchord.looks.brioLetters
 fun BrioSignInCard(onSignIn: () -> Unit, modifier: Modifier = Modifier) = Box(
     modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(Room).drawBehind { brioLamp(1f) },
 ) {
-    BoxWithConstraints(Modifier.matchParentSize()) {
-        // Only the record looks in, its label just right of the words.
+    BoxWithConstraints(Modifier.matchParentSize(), AbsoluteAlignment.TopLeft) {
+        // Only the record looks in, on the side where no words begin.
+        val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
         val deck = 380.dp
         val high = deck / brioDeckShape
-        val left = maxWidth - 60.dp - deck * brioDeckMiddle.x
+        val left = (if (mirrored) 60.dp else maxWidth - 60.dp) - deck * brioDeckMiddle.x
         BrioDeck(
             { 0f }, turning = false, rememberRecordLabel(),
             Modifier.absoluteOffset(left, maxHeight / 2 - high * brioDeckMiddle.y).wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true).size(deck, high),
         )
         Box(Modifier.matchParentSize().drawBehind {
-            drawRect(Brush.horizontalGradient(listOf(Room, Color.Transparent), left.toPx() + 4.dp.toPx(), left.toPx() + 170.dp.toPx()))
+            val edge = (if (mirrored) left + deck - 4.dp else left + 4.dp).toPx()
+            drawRect(Brush.linearGradient(listOf(Room, Color.Transparent), Offset(edge, 0f), Offset(edge + (if (mirrored) -166 else 166).dp.toPx(), 0f)))
             brioGrain()
         })
     }
