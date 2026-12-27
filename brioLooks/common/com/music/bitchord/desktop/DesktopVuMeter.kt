@@ -1,6 +1,11 @@
 package com.music.bitchord.desktop
 
-import java.util.concurrent.atomic.AtomicInteger
+import com.music.bitchord.nanoTime
+import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.decrementAndFetch
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.log10
@@ -19,7 +24,8 @@ internal data class VuReading(val left: Float, val right: Float, val leftPeak: B
  * shift by the sink's latency if the needles ever look early.
  */
 internal object DesktopVuMeter {
-    private val users = AtomicInteger()
+    @OptIn(ExperimentalAtomicApi::class)
+    private val users = AtomicInt(0)
     @Volatile private var on = false
     @Volatile private var leftSquare = 0f
     @Volatile private var rightSquare = 0f
@@ -27,13 +33,15 @@ internal object DesktopVuMeter {
     @Volatile private var rightPeak = 0f
     @Volatile private var stampNs = 0L
 
+    @OptIn(ExperimentalAtomicApi::class)
     fun acquire() {
-        if (users.incrementAndGet() == 1) on = true
+        if (users.incrementAndFetch() == 1) on = true
     }
 
+    @OptIn(ExperimentalAtomicApi::class)
     fun release() {
-        if (users.decrementAndGet() <= 0) {
-            users.set(0)
+        if (users.decrementAndFetch() <= 0) {
+            users.store(0)
             on = false
             leftSquare = 0f
             rightSquare = 0f
@@ -66,7 +74,7 @@ internal object DesktopVuMeter {
         rightSquare = (right / frames).toFloat()
         leftPeak = peakL
         rightPeak = peakR
-        stampNs = System.nanoTime()
+        stampNs = nanoTime()
     }
 
     /** The latest reading; at rest when nothing has been heard lately. */

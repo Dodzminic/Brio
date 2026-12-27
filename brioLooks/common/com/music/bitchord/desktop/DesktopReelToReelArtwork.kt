@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.music.bitchord.nanoTime
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.LocalReduceMotion
@@ -150,7 +151,7 @@ internal fun DesktopReelToReelArtwork(
             val finalRotation = rewindRotation()
             motion.adoptRotation(finalRotation, live.shown(), live.durationMs)
             rotation = finalRotation
-            clock?.reset(live.shown(), live.durationMs, System.nanoTime())
+            clock?.reset(live.shown(), live.durationMs, nanoTime())
             rewindStart = null
         }
     }
@@ -205,7 +206,7 @@ internal fun DesktopReelToReelArtwork(
     LaunchedEffect(frame.trackKey, frame.playing, frame.durationMs, reduced, visible, pace) {
         if (reduced || !visible || frame.preview || frame.durationMs <= 0L) {
             motion.settle(frame.shown(), frame.durationMs)
-            clock?.reset(frame.shown(), frame.durationMs, System.nanoTime())
+            clock?.reset(frame.shown(), frame.durationMs, nanoTime())
             return@LaunchedEffect
         }
         var lastFrame = 0L
@@ -213,7 +214,7 @@ internal fun DesktopReelToReelArtwork(
             val seconds = if (lastFrame == 0L) 1.0 / 60 else (now - lastFrame) / 1e9
             lastFrame = now
             val fraction = live.shown()
-            val reading = clock?.sample(fraction, live.durationMs, live.playing, System.nanoTime())
+            val reading = clock?.sample(fraction, live.durationMs, live.playing, nanoTime())
             val smooth = reading?.fraction ?: fraction
             if (reading?.rebase == true || exchange.value < DesktopReelExchange.THREAD_START || rewindStart != null) {
                 motion.rebase(smooth, live.durationMs)
@@ -320,7 +321,7 @@ internal fun DesktopReelToReelArtwork(
             if (scrubbing) {
                 val seconds = (shownFrame.shown().coerceIn(0f, 1f) * shownFrame.durationMs / 1000).toLong()
                 Text(
-                    "%d:%02d".format(seconds / 60, seconds % 60),
+                    "${seconds / 60}:${two(seconds % 60)}",
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.align(Alignment.BottomCenter).offset(y = -height * 0.19f)
@@ -374,7 +375,7 @@ private fun OpenReelAssembly(
                 val degrees = if (index == 0) phase.supply else phase.takeUp
                 val radii = openReelTape.radii(frame.shown(), frame.durationMs)
                 signatureReel(rendered.value, index == 0, degrees, openReelTape.normalizedRadius(if (index == 0) radii.supply else radii.takeUp),
-                    if (plain) 0f else blurs[index].sample(degrees, System.nanoTime()), cover?.value, plain)
+                    if (plain) 0f else blurs[index].sample(degrees, nanoTime()), cover?.value, plain)
             } else Box(Modifier.fillMaxSize().graphicsLayer {
                 val phase = rotation()
                 rotationZ = if (index == 0) -phase.supply.toFloat() else -phase.takeUp.toFloat()

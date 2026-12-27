@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import com.music.bitchord.nanoTime
 import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.pacedFrame
 import com.music.bitchord.ui.rememberIsForeground
@@ -64,7 +65,7 @@ internal fun rememberVuNeedles(playing: Boolean): VuNeedles {
         fun step(now: Long): Boolean {
             val dt = if (last == 0L) 1.0 / 60 else (now - last) / 1e9
             last = now
-            val reading = if (listening) DesktopVuMeter.read(System.nanoTime()) else VuReading(0f, 0f, false, false)
+            val reading = if (listening) DesktopVuMeter.read(nanoTime()) else VuReading(0f, 0f, false, false)
             needles.left.advance(reading.left, reading.leftPeak, dt)
             needles.right.advance(reading.right, reading.rightPeak, dt)
             return listening || !needles.left.atRest() || !needles.right.atRest()

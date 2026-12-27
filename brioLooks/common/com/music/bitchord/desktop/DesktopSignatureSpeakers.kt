@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import com.music.bitchord.nanoTime
 import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.pacedFrame
 import com.music.bitchord.ui.rememberIsForeground
@@ -33,7 +34,7 @@ internal fun SignatureSpeakers(stage: SignatureStage, settings: MachineSettings,
         fun step(now: Long): Boolean {
             val dt = if (last == 0L) 1.0 / 60 else (now - last) / 1e9
             last = now
-            val clock = System.nanoTime()
+            val clock = nanoTime()
             left = ConeMotion.follow(left, if (listening) ConeMotion.target(DesktopBassMeter.left(clock), excursion) else 0f, dt)
             right = ConeMotion.follow(right, if (listening) ConeMotion.target(DesktopBassMeter.right(clock), excursion) else 0f, dt)
             return listening || left > 0f || right > 0f

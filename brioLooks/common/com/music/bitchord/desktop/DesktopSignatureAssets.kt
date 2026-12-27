@@ -10,7 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import coil3.request.ImageRequest
+import com.music.bitchord.Recent
 import com.music.bitchord.desktop.SignatureGeometry.SCALE
+import com.music.bitchord.locked
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -46,13 +48,11 @@ internal class SignatureSet(
 
 /** The Signature cassette's pictures, one set for each finish on screen, and the covers printed on its card. */
 internal object SignatureAssets {
-    val store = SignatureStore<SignatureFinish, SignatureSet>(onEmpty = { synchronized(plates) { plates.clear() } }, ::load)
+    val store = SignatureStore<SignatureFinish, SignatureSet>(onEmpty = { locked(plates) { plates.clear() } }, ::load)
     val failed get() = store.failed
 
     // The cassette in the machine and the one just leaving it.
-    private val plates = object : LinkedHashMap<Any, Image>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<Any, Image>) = size > 2
-    }
+    private val plates = Recent<Any, Image>(2)
 
     private suspend fun load(finish: SignatureFinish, level: Float): SignatureSet = coroutineScope {
         fun picture(name: String) = async(Dispatchers.Default) { decode(finish, name, level) }
@@ -85,17 +85,17 @@ internal object SignatureAssets {
     /** The rear of the cassette with [artwork] printed on its card, lit by the light the render recorded there. */
     suspend fun plate(finish: SignatureFinish, artwork: Any?, level: Float): Image {
         val key = keyOf(finish, artwork, level)
-        synchronized(plates) { plates[key] }?.let { return it }
+        locked(plates) { plates[key] }?.let { return it }
         val cover = signatureCover(artwork, 1400)
         val printed = withContext(Dispatchers.Default) { print(finish, cover, level) }
         // A cover that did not arrive is tried again next time, not remembered as missing.
-        if (artwork == null || cover != null) synchronized(plates) { plates[key] = printed }
+        if (artwork == null || cover != null) locked(plates) { plates[key] = printed }
         return printed
     }
 
     private fun keyOf(finish: SignatureFinish, artwork: Any?, level: Float): Any = Triple(finish, (artwork as? ImageRequest)?.data ?: artwork ?: "blank", level)
 
-    fun ready(finish: SignatureFinish, artwork: Any?, level: Float): Image? = synchronized(plates) { plates[keyOf(finish, artwork, level)] }
+    fun ready(finish: SignatureFinish, artwork: Any?, level: Float): Image? = locked(plates) { plates[keyOf(finish, artwork, level)] }
 
     // The two pictures it is printed from are read for the moment only: a song brings one print.
     private fun print(finish: SignatureFinish, cover: Image?, level: Float): Image =

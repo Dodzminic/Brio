@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.lyrics.LyricAlignment
 import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.nanoTime
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -234,7 +235,7 @@ internal class LyricPage(
         val look = on.look
         val spacing = em * (0.35f + 1.15f * look.spacing)
         val at = max(0, lineAt(lines, now + LEAD_MS))
-        val nanos = System.nanoTime()
+        val nanos = nanoTime()
         val dt = if (lastFrame == 0L) 0f else ((nanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
         lastFrame = nanos
         if (at != focus) {

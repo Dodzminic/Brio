@@ -22,12 +22,16 @@ import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
+import com.music.bitchord.data.model.Song
+import com.music.bitchord.ui.player.ArtworkMeshBackdrop
+import com.music.bitchord.ui.player.PlaybackQualityLabel
+import com.music.bitchord.ui.player.rememberArtworkMesh
 import java.awt.Cursor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
 
-// What the shared looks in brioLooks/common ask of the platform they stand on. Android's answers are in brioLooks/src/main.
+// What the shared looks in brioLooks/common ask of the platform they stand on. Android's answers are in brioLooks/src/androidMain, the iPhone's in src/iosMain.
 
 /** The picture behind [artwork], at most [size] pixels wide; null when there is none or it did not arrive. */
 internal suspend fun signatureCover(artwork: Any?, size: Int): Image? {
@@ -70,3 +74,14 @@ internal fun playingFormat(): String {
     val pipeline by DesktopPlayerHost.pipeline.collectAsState()
     return formatLine(pipeline.sourceFormat?.codec, pipeline.sourceFormat?.sampleRateHz ?: pipeline.decodedSampleRateHz, pipeline.sourceFormat?.channels ?: pipeline.decodedChannels)
 }
+
+/** A picture that ships with the app, by its path; null when it is not there. */
+internal fun signatureFile(path: String): ByteArray? = SignatureGeometry.javaClass.getResourceAsStream("/$path")?.use { it.readBytes() }
+
+/** The room behind a machine, in the cover's own colors. */
+@Composable
+internal fun MachineRoom(cover: String?, modifier: Modifier) = ArtworkMeshBackdrop(rememberArtworkMesh(cover), modifier)
+
+/** The player's own quality badge, on a machine's display. */
+@Composable
+internal fun QualityLabel(song: Song, loading: Boolean) = PlaybackQualityLabel(song, loading)

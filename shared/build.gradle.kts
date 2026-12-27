@@ -19,6 +19,9 @@ kotlin {
         }
     }
 
+    // The iPhone only when asked for, so nothing of Apple's is fetched or built with the other apps.
+    if (providers.gradleProperty("brio.ios").orNull == "true") { iosArm64(); iosSimulatorArm64() }
+
     // Android and desktop are both JVM, but the default hierarchy gives them no source set in
     // common.
     applyDefaultHierarchyTemplate()

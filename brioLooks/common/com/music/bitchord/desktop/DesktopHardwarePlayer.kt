@@ -114,7 +114,6 @@ import com.music.bitchord.ui.player.HardwareTurntable
 import com.music.bitchord.ui.player.PlayerArtworkFrame
 import com.music.bitchord.ui.player.PlayerArtworkSeekTrack
 import com.music.bitchord.ui.rememberIsForeground
-import java.util.Locale
 
 /** Everything the machine shows and every action it can take, wired by the window to the engine. */
 internal class HardwarePlayerArgs(
@@ -182,10 +181,7 @@ internal fun DesktopHardwarePlayer(
         // The room the machine sits in: the cover's own colours, dimmed well down and darkened toward
         // the edges like a spotlight on a shelf. Performance mode keeps the plain gradient.
         if (room && !plain) {
-            com.music.bitchord.ui.player.ArtworkMeshBackdrop(
-                com.music.bitchord.ui.player.rememberArtworkMesh(args.song.thumbnailUrl),
-                Modifier.fillMaxSize(),
-            )
+            MachineRoom(args.song.thumbnailUrl, Modifier.fillMaxSize())
         }
         if (room) Box(
             Modifier.fillMaxSize().background(
@@ -856,7 +852,7 @@ private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, cha
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     if (!args.preview) {
                         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color(0xFFE4E1DA)) {
-                            com.music.bitchord.ui.player.PlaybackQualityLabel(args.song, args.isLoading)
+                            QualityLabel(args.song, args.isLoading)
                         }
                     }
                 }
@@ -915,7 +911,7 @@ private fun LyricsReadout(args: HardwarePlayerArgs, u: Dp, modifier: Modifier) {
 
 private fun clock(ms: Long): String {
     val total = (ms.coerceAtLeast(0) / 1000).toInt()
-    return "%d:%02d".format(total / 60, total % 60)
+    return "${total / 60}:${two(total % 60)}"
 }
 
 private val HardwareDevice.title: String
@@ -1052,7 +1048,7 @@ private fun BoomboxBody(plain: Boolean, modifier: Modifier) {
                     }
                     drawCircle(Color.White.copy(alpha = 0.05f), radius * 0.32f, c)
                     for (k in 0 until 4) {
-                        val a = Math.toRadians(45.0 + k * 90.0)
+                        val a = radians(45.0 + k * 90.0)
                         screw(Offset(c.x + (radius + u(6f)) * kotlin.math.cos(a).toFloat(), c.y + (radius + u(6f)) * kotlin.math.sin(a).toFloat()), u(5f), HardwareColors.edge)
                     }
                 }

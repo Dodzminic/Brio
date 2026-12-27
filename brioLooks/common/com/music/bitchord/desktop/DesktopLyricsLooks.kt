@@ -87,12 +87,14 @@ internal object DesktopLyricsLooks {
     const val PANEL = "PANEL"
     private val persistence by lazy { DesktopPersistence() }
     val looks = MutableStateFlow(LyricsLooks.load(persistence::saved))
+    /** The effect of every player that has none of its own. */
+    val effect = MutableStateFlow(looks.value.everywhere.effect)
 
     fun set(next: LyricsLooks) {
         if (next == looks.value) return
         next.save(persistence::saveString)
         looks.value = next
-        DesktopNowPlayingStyle.lyricsEffect.value = next.everywhere.effect
+        effect.value = next.everywhere.effect
     }
 }
 

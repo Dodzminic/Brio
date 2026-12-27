@@ -1,5 +1,5 @@
 {
-  "$description": "Brio's design values for phones and tablets. The Kotlin copy is brioLooks/src/main/kotlin/com/music/bitchord/looks/BrioTokens.kt and a test keeps the two the same. A Swift app reads this file. Sizes are points (dp, pt), letters are scalable points (sp, Dynamic Type), times are milliseconds, effects are percent.",
+  "$description": "Brio's design values for phones and tablets. The Kotlin copy is brioLooks/src/commonMain/kotlin/com/music/bitchord/looks/BrioTokens.kt and a test keeps the two the same. A Swift app reads this file. Sizes are points (dp, pt), letters are scalable points (sp, Dynamic Type), times are milliseconds, effects are percent.",
   "color": {
     "room": { "$value": "#0C0A08", "$description": "The dark behind everything" },
     "panel": { "$value": "#17130F", "$description": "A field or card in the room" },

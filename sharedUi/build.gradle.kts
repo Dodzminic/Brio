@@ -50,6 +50,9 @@ kotlin {
         }
     }
 
+    // The iPhone only when asked for, so nothing of Apple's is fetched or built with the other apps.
+    val apple = providers.gradleProperty("brio.ios").orNull == "true"
+    if (apple) { iosArm64(); iosSimulatorArm64() }
     applyDefaultHierarchyTemplate()
 
     compilerOptions {
@@ -91,6 +94,11 @@ kotlin {
         jvmTest.dependencies {
             implementation(kotlin("test"))
             implementation("junit:junit:4.13.2")
+        }
+        // Apple's side is built from machine code against exactly this Compose: these are the versions made with it.
+        if (apple) iosMain.dependencies {
+            api("org.jetbrains.compose.material3:material3:1.9.0")
+            api("io.coil-kt.coil3:coil-compose:3.3.0")
         }
         androidMain.dependencies {
             // The phone's own versions, so nothing here moves them.

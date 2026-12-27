@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.nanoTime
 import com.music.bitchord.ui.player.TurningMarks
 import androidx.compose.ui.graphics.toArgb
 import org.jetbrains.skia.Shader
@@ -181,7 +182,7 @@ internal fun SignatureCassette(
             val (left, right) = hand.shown(turning())
             val set = pictures.value ?: return@Canvas
             val rear = plate ?: return@Canvas
-            val nanos = System.nanoTime()
+            val nanos = nanoTime()
             drawIntoCanvas {
                 val canvas = it.nativeCanvas
                 canvas.save()

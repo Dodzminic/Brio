@@ -1,6 +1,11 @@
 package com.music.bitchord.desktop
 
-import java.util.concurrent.atomic.AtomicInteger
+import com.music.bitchord.nanoTime
+import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.decrementAndFetch
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -17,7 +22,8 @@ import kotlin.math.sqrt
  * shortcut: like the meters, a buffer's length ahead of what is heard; shift both by the sink's latency if it ever shows.
  */
 internal object DesktopBassMeter {
-    private val users = AtomicInteger()
+    @OptIn(ExperimentalAtomicApi::class)
+    private val users = AtomicInt(0)
     @Volatile private var on = false
     @Volatile private var levelL = 0f
     @Volatile private var levelR = 0f
@@ -31,13 +37,15 @@ internal object DesktopBassMeter {
     private val envelope = DoubleArray(2)
     private var fall = 0.0
 
+    @OptIn(ExperimentalAtomicApi::class)
     fun acquire() {
-        if (users.incrementAndGet() == 1) on = true
+        if (users.incrementAndFetch() == 1) on = true
     }
 
+    @OptIn(ExperimentalAtomicApi::class)
     fun release() {
-        if (users.decrementAndGet() <= 0) {
-            users.set(0)
+        if (users.decrementAndFetch() <= 0) {
+            users.store(0)
             on = false
             levelL = 0f
             levelR = 0f
@@ -47,7 +55,7 @@ internal object DesktopBassMeter {
     /** Called with each block on its way to the speakers. Mono moves both cones alike. */
     fun feed(samples: FloatArray, count: Int, channels: Int, sampleRate: Int) {
         if (!on || count <= 0 || channels <= 0 || sampleRate < 1_000) return
-        val now = System.nanoTime()
+        val now = nanoTime()
         if (sampleRate != rate || now - stampNs > STALE_NS) tune(sampleRate)
         val sides = minOf(channels, 2)
         for (side in 0 until sides) {

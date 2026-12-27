@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** "+3.0 dB", with a true minus, and a plain 0 for neutral. */
-internal fun toneDb(db: Float): String = if (db == 0f) "0 dB" else "%s%.1f dB".format(java.util.Locale.ROOT, if (db > 0) "+" else "\u2212", kotlin.math.abs(db))
+internal fun toneDb(db: Float): String = if (db == 0f) "0 dB" else (if (db > 0) "+" else "\u2212") + tenths(kotlin.math.abs(db)) + " dB"
 
 /**
  * Three machined knobs on a graphite plate. [names] are bass, mid and treble; [nudge] draws the two small
@@ -89,7 +89,7 @@ private fun Knob(name: String, db: Float, size: Dp, share: Dp, nudge: @Composabl
 private fun DrawScope.toneFace(degrees: Float, focused: Boolean) {
     val r = size.minDimension / 2
     val c = center
-    fun at(turn: Float) = Math.toRadians(turn - 90.0).let { Offset(cos(it).toFloat(), sin(it).toFloat()) }
+    fun at(turn: Float) = radians(turn - 90.0).let { Offset(cos(it).toFloat(), sin(it).toFloat()) }
     for (i in -12..12) {
         val turn = i / 12f * KnobTravel.SWEEP_DEGREES / 2
         val on = i == 0 || turn in minOf(0f, degrees) - 0.5f..maxOf(0f, degrees) + 0.5f

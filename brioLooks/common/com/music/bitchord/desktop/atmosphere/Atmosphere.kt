@@ -2,6 +2,7 @@ package com.music.bitchord.desktop.atmosphere
 
 import com.music.bitchord.desktop.DesktopPersistence
 import com.music.bitchord.desktop.HardwarePlayerArgs
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview

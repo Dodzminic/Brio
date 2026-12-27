@@ -58,8 +58,8 @@ internal suspend fun loadSignatureParts(folder: String, scale: Float, finish: Ma
 }
 
 internal fun signatureIndex(folder: String): Map<String, Rect> =
-    checkNotNull(SignatureGeometry.javaClass.getResourceAsStream("/signature/$folder/index.txt")) { "No Signature pictures in $folder" }.bufferedReader().useLines { lines ->
-        lines.filter { it.isNotBlank() }.associate { line ->
+    checkNotNull(signatureFile("signature/$folder/index.txt")) { "No Signature pictures in $folder" }.decodeToString().let { text ->
+        text.lineSequence().filter { it.isNotBlank() }.associate { line ->
             val (name, x, y, w, h) = line.trim().split(' ')
             name to Rect(x.toFloat(), y.toFloat(), x.toFloat() + w.toFloat(), y.toFloat() + h.toFloat())
         }

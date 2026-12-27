@@ -129,7 +129,6 @@ import com.music.bitchord.data.listentogether.PartyMember
 import com.music.bitchord.data.settings.TrackAnalysisState
 import com.music.bitchord.data.model.Song
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 /**
@@ -2007,13 +2006,6 @@ internal fun Modifier.bleedHorizontally(gutter: Dp): Modifier = layout { measura
     layout(width, placeable.height) {
         placeable.place(-(placeable.width - width) / 2, 0)
     }
-}
-
-internal fun formatTime(ms: Long): String {
-    if (ms <= 0) return "0:00"
-    val minutes = TimeUnit.MILLISECONDS.toMinutes(ms)
-    val seconds = TimeUnit.MILLISECONDS.toSeconds(ms) % 60
-    return "%d:%02d".format(Locale.ROOT, minutes, seconds)
 }
 
 /** How long the light takes to cross the caption, and how long it then rests. */

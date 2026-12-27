@@ -45,7 +45,6 @@ import com.music.bitchord.data.settings.NowPlayingLayout
 import com.music.bitchord.data.settings.VinylAppearance
 import com.music.bitchord.data.settings.VinylColorMode
 import com.music.bitchord.data.settings.VinylFinish
-import com.music.bitchord.ui.player.NowPlayingStylePreview
 import com.music.bitchord.ui.player.PlayerLookOverride
 import com.music.bitchord.playback.PlaybackPosition
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -152,9 +151,6 @@ internal object DesktopNowPlayingStyle {
     val vinylFullDisc = MutableStateFlow(_style.value.fullDisc)
     val posterEdge = MutableStateFlow(PosterEdge.load(persistence::saved))
     val posterVisualizer = MutableStateFlow(_style.value == DesktopPlayerStyle.POSTER && posterEdge.value.pulse)
-
-    /** The effect of every player that has none of its own; [DesktopLyricsLooks] keeps it. */
-    val lyricsEffect = MutableStateFlow(LyricsLooks.load(persistence::saved).everywhere.effect)
 
     val pickerOpen = MutableStateFlow(false)
 

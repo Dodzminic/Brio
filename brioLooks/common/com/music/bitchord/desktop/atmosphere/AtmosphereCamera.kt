@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import com.music.bitchord.nanoTime
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -27,7 +28,7 @@ internal fun rememberPose(scene: AtmosphereScene, still: Boolean, wide: Boolean,
     val depth by animateFloatAsState(camera.depth, glide, label = "depth")
     val sway by animateFloatAsState(if (fixed) 0f else camera.sway * (if (scene.calm) 0.4f else 1f), glide, label = "sway")
     val follow by animateFloatAsState(if (fixed) 0f else camera.parallax * (if (scene.calm) 0.4f else 1f), glide, label = "follow")
-    val start = remember { System.nanoTime() }
+    val start = remember { nanoTime() }
     fun angles(): Offset {
         val (pointer, tick) = live()
         val t = if (tick == 0L) 0f else ((tick - start) / 1e9f)

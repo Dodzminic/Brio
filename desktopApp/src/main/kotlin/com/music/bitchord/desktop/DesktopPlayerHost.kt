@@ -230,7 +230,7 @@ internal object DesktopPlayerSettings : PlayerSettingsSource {
     override val vinylAppearance get() = DesktopNowPlayingStyle.vinylAppearance
     override val vinylLandscapeFullDisc get() = DesktopNowPlayingStyle.vinylFullDisc
     override val posterVisualizer get() = DesktopNowPlayingStyle.posterVisualizer
-    override val lyricsStyle get() = DesktopNowPlayingStyle.lyricsEffect
+    override val lyricsStyle get() = DesktopLyricsLooks.effect
     override val hideSongStatus = MutableStateFlow(false)
     override val showQueueHistory = MutableStateFlow(false)
     override val hideVolumeBar get() = DesktopAppearanceSettings.hideVolumeBar

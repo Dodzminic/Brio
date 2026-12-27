@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.nanoTime
 import com.music.bitchord.ui.player.TurningMarks
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.animation.core.Animatable
@@ -157,7 +158,7 @@ internal fun DesktopCassetteArtwork(
             val finalRotation = rewindRotation()
             motion.adoptRotation(finalRotation, live.shown(), live.durationMs)
             rotation = finalRotation
-            clock?.reset(live.shown(), live.durationMs, System.nanoTime())
+            clock?.reset(live.shown(), live.durationMs, nanoTime())
             rewindStart = null
         }
     }
@@ -214,7 +215,7 @@ internal fun DesktopCassetteArtwork(
     LaunchedEffect(frame.trackKey, frame.playing, frame.durationMs, reduced, visible, pace) {
         if (reduced || !visible || frame.preview || frame.durationMs <= 0) {
             motion.settle(frame.shown(), frame.durationMs)
-            clock?.reset(frame.shown(), frame.durationMs, System.nanoTime())
+            clock?.reset(frame.shown(), frame.durationMs, nanoTime())
             wound = Float.NaN
             return@LaunchedEffect
         }
@@ -223,7 +224,7 @@ internal fun DesktopCassetteArtwork(
             val dt = if (previousNanos == 0L) 1.0 / 60 else (now - previousNanos) / 1e9
             previousNanos = now
             val value = live.shown()
-            val smooth = clock?.sample(value, live.durationMs, live.playing, System.nanoTime())
+            val smooth = clock?.sample(value, live.durationMs, live.playing, nanoTime())
             if (smooth?.rebase == true || exchange.value < DesktopCassetteExchange.ENGAGE_START || rewindStart != null) {
                 motion.rebase(smooth?.fraction ?: value, live.durationMs)
             }

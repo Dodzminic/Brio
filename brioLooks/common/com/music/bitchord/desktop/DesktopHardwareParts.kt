@@ -292,7 +292,7 @@ internal fun RotaryKnob(
             // Scale ticks around the knob, brighter up to the current setting.
             for (i in 0..30) {
                 val t = i / 30f
-                val a = Math.toRadians((KnobTravel.angle(t) - 90).toDouble())
+                val a = radians((KnobTravel.angle(t) - 90).toDouble())
                 val dir = Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat())
                 val on = t <= value + 1e-4f
                 drawLine(

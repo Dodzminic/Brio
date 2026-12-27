@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.music.bitchord.locked
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,16 +55,15 @@ internal class SignatureStore<K : Any, V : SignaturePictures>(private val onEmpt
     private val users = mutableMapOf<Any, Pair<K, Float>>()
     private val jobs = mutableMapOf<K, Job>()
 
-    @Synchronized
-    fun acquire(user: Any, key: K, level: Float) {
+    fun acquire(user: Any, key: K, level: Float) = locked(this) {
         val before = users.put(user, key to level)?.first
         settle(key)
         if (before != null && before != key) settle(before)
     }
 
-    @Synchronized
-    fun release(user: Any) {
+    fun release(user: Any): Unit = locked(this) {
         users.remove(user)?.let { settle(it.first) }
+        Unit
     }
 
     private fun wanted(key: K) = users.values.filter { it.first == key }.maxOfOrNull { it.second }
@@ -88,11 +88,11 @@ internal class SignatureStore<K : Any, V : SignaturePictures>(private val onEmpt
         }
     }
 
-    @Synchronized
-    private fun forget(key: K) {
-        if (wanted(key) != null) return
-        _sets.update { it - key }
-        if (users.isEmpty()) onEmpty()
+    private fun forget(key: K): Unit = locked(this) {
+        if (wanted(key) == null) {
+            _sets.update { it - key }
+            if (users.isEmpty()) onEmpty()
+        }
     }
 
     private companion object {
@@ -127,7 +127,7 @@ internal inline fun signatureRaster(width: Int, height: Int, draw: (Canvas) -> U
 
 /** Reads /signature/[path].webp at [level]: decoded now, off the window's thread, rather than at its first draw. */
 internal fun signaturePicture(path: String, level: Float): Image {
-    val bytes = checkNotNull(SignatureGeometry.javaClass.getResourceAsStream("/signature/$path.webp")) { "Missing Signature picture $path" }.use { it.readBytes() }
+    val bytes = checkNotNull(signatureFile("signature/$path.webp")) { "Missing Signature picture $path" }
     return Image.makeFromEncoded(bytes).use { packed ->
         signatureRaster((packed.width * level).roundToInt(), (packed.height * level).roundToInt()) {
             it.drawImageRect(packed, Rect.makeWH(packed.width.toFloat(), packed.height.toFloat()), Rect.makeWH(packed.width * level, packed.height * level),

@@ -288,28 +288,6 @@ private val PORTRAIT_PREVIEW_RATIO = STAGE_SHORT_SIDE / STAGE_LONG_SIDE
 private val LANDSCAPE_PREVIEW_RATIO = STAGE_LONG_SIDE / STAGE_SHORT_SIDE
 
 /**
- * A player style's own vinyl and poster options, standing in for the saved ones: how a host with
- * more styles than layouts (the PC's Turntable) previews and plays each of them.
- */
-data class PlayerLookOverride(
-    val vinylAppearance: com.music.bitchord.data.settings.VinylAppearance? = null,
-    val vinylFullDisc: Boolean? = null,
-    val posterVisualizer: Boolean? = null,
-    /** How much longer the poster's rim bars run than the phone's; a monitor needs them bolder. */
-    val visualizerBoost: Float? = null,
-    /** How quickly the rim follows the music; 1 is the phone's pace, less is smoother. */
-    val visualizerPace: Float? = null,
-    /** A style preview's rim may listen to the music that is playing, so its settings can be judged. */
-    val visualizerPreview: Boolean = false,
-    /** Optional desktop transport artwork, rendered in place of the poster. */
-    val artworkContent: (@Composable (PlayerArtworkFrame, Modifier) -> Unit)? = null,
-    /** The landscape player's cover runs edge to edge down the left side, fading into the controls. */
-    val landscapeHeroArt: Boolean? = null,
-)
-
-val LocalPlayerLookOverride = androidx.compose.runtime.compositionLocalOf<PlayerLookOverride?> { null }
-
-/**
  * One style drawn as a screen of [stageWidth] by [stageHeight] and scaled into its card — the
  * PC's picker draws its styles at a desktop window's shape rather than a phone's.
  */
