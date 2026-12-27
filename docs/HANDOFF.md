@@ -116,6 +116,15 @@ gh auth login
   fills an 8-second buffer within 8 seconds, otherwise the playing copy stays and the player says
   the connection is too slow.
 
+## Next version: 1.23.0 Atmosphere (27 Dec 2026, not released)
+
+- Branch `brio-atmosphere`, on top of `v1.22.24`, local commits only. Read `docs/brio-atmosphere-report.md` first: what was built, measured and not tested;
+  baseline and decisions are in `docs/brio-atmosphere-plan.md`, draft notes in `docs/releases/brio-v1.23.0.md`.
+- `build.gradle.kts` still says 1.22 and 24. An installer needs `brioMajorMinor` 1.23 and the owner's yes first; so does every push, merge, tag and release.
+- Code: `desktopApp/.../desktop/atmosphere`. Anything that moves in a scene asks `AtmosphereScene.period`, so light, words and machine share one beat;
+  a loop with its own clock makes the window draw twice.
+- The Studio look `ATMOSPHERE` is shown as "Cover Color". Keep the saved name.
+
 ## Local work not released yet (22 Dec 2026)
 
 - **Read first: `docs/brio-release-readiness-report.md`** (26 Dec 2026). **1.22.24 is the public release**, approved by the owner; notes in

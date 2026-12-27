@@ -51,6 +51,18 @@ The owner uses the private installer 1.22.23, which has all of these. The fixes 
 3. Merge into `main`, tag `v1.22.24`, GitHub checks. Each needs the owner's yes.
 4. The owner publishes the release with `docs/releases/brio-v1.22.24.md`.
 
+## 1.23.0 (in work, not released)
+
+| Item | Status |
+|---|---|
+| Community fixes: music folders on several drives, Space with lyrics | Completed and tested; not on real cloud, network or USB folders |
+| Listen Together: says why its server does not answer | Completed; parties cannot be tested while the server is suspended |
+| Brio Studio Atmosphere: lights, middle, camera, window, full screen, presets | Built, tested and measured 27 Dec 2026 (`brio-atmosphere-report.md`); waits for the owner's look |
+| Lyrics that move, nine styles | Built and tested; romanized lines not tried with a real song |
+| Private release candidate 1.23.0 | Waits for the owner's yes |
+
+After it: Brio Android, then iOS and iPadOS.
+
 ## Deferred to later versions
 
 - Audio fingerprints (Chromaprint and AcoustID): need a new library and a free key registered by the owner
