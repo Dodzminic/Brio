@@ -1,5 +1,18 @@
 package com.music.bitchord.looks
 
+import com.music.bitchord.ui.player.PlayerLinks
+import com.music.bitchord.desktop.playerLinks
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Box
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -59,11 +72,12 @@ object BrioLooks {
      * Once, before the first screen. [saved] is the app's own settings file, so a backup carries the looks along;
      * [outputTaken] says when the output belongs to the music alone, and a machine's noises stay silent.
      */
-    fun start(context: Context, saved: SharedPreferences, outputTaken: () -> Boolean) {
+    fun start(context: Context, saved: SharedPreferences, host: BrioHost, outputTaken: () -> Boolean) {
         val app = context.applicationContext
         Android.app = app
         Android.saved = saved
         Android.outputTaken = outputTaken
+        brioHost = host
         LyricFaces.assets = app.assets
         val power = app.getSystemService(PowerManager::class.java)
         fun look() { DesktopAppearanceSettings.saving.value = power?.isPowerSaveMode == true }
@@ -96,6 +110,7 @@ object BrioLooks {
         DesktopHardwareMode.setBoombox(read("hardware_boombox") == "on")
         DesktopLyricsLooks.set(LyricsLooks.load(read))
         DesktopNowPlayingStyle.set(savedPlayerStyle(read), PosterEdge.load(read))
+        pickedMachine.value = HardwareDevice.entries.firstOrNull { it.name == read(KEY_MACHINE) }
         val scene = Atmosphere.read(read("atmosphere_scene").orEmpty()) ?: AtmosphereScene()
         AtmospherePresets.choose(read("atmosphere_preset").orEmpty())
         Atmosphere.change { scene }
@@ -115,12 +130,25 @@ fun brioLayout(own: NowPlayingLayout): NowPlayingLayout {
     return if (style == DesktopPlayerStyle.CLASSIC) own else style.layoutWith(record)
 }
 
-/** The app's player in Brio's looks, or what fills the screen in its stead. */
+/**
+ * The app's player in Brio's looks, or what fills the screen in its stead; over either, the quick controls. [links] are where
+ * the names on a machine lead, and [onStudio] opens all of Brio Studio.
+ */
 @Composable
-fun BrioPlayer(playback: BrioPlayback, player: @Composable () -> Unit) {
+fun BrioPlayer(playback: BrioPlayback, links: PlayerLinks, onStudio: () -> Unit, player: @Composable () -> Unit) {
     val shown by stage.collectAsState()
-    DisposableEffect(Unit) { onDispose { stage.value = Stage.OFF } }
-    BrioDressed { if (shown == Stage.OFF) player() else BrioStage(playback, shown) { stage.value = Stage.OFF } }
+    DisposableEffect(links) { playerLinks.value = links; onDispose { playerLinks.value = null } }
+    DisposableEffect(Unit) { onDispose { stage.value = Stage.OFF; quick.value = false } }
+    BrioDressed {
+        Box(Modifier.fillMaxSize()) {
+            if (shown == Stage.OFF) {
+                player()
+                // Beside the grip at the top, where no player has anything of its own.
+                QuickMark(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start)).padding(start = 8.dp))
+            } else BrioStage(playback, shown) { stage.value = Stage.OFF }
+            QuickControls(playback, onStudio)
+        }
+    }
 }
 
 /**
@@ -139,16 +167,26 @@ internal fun BrioDressed(content: @Composable () -> Unit) {
     val still by PlayerPlatform.host.settings.reduceAnimation.collectAsState()
     val style by DesktopNowPlayingStyle.style.collectAsState()
     val record by DesktopAnalogSkins.record.collectAsState()
-    val words = DesktopLyricsLooks.looks.collectAsState().value.everywhere
+    val spot = chosenPlayer().name
+    val words = DesktopLyricsLooks.looks.collectAsState().value.withAppEffect().of(spot)
     CompositionLocalProvider(
         LocalMotionPace provides brioPace(),
         LocalReduceMotion provides still,
-        // Not asked for, the app shows its lyrics as it always has.
-        LocalLyricPresentation provides remember(words) { if (words.lyrical) words.presentation() else null },
+        LocalLyricPresentation provides remember(words) { words.presentation() },
         LocalPlayerLookOverride provides remember(style, record) { if (style == DesktopPlayerStyle.CLASSIC) null else style.lookFor(null, record = record) },
         content = content,
     )
 }
 
-/** The machine of the chosen player; the turntable where none is chosen. */
-internal fun machineOnStage() = DesktopHardwareMode.machineFor(DesktopNowPlayingStyle.style.value, DesktopHardwareMode.boombox.value) ?: HardwareDevice.TURNTABLE
+private const val KEY_MACHINE = "machine_on_stage"
+private val pickedMachine by lazy { MutableStateFlow(HardwareDevice.entries.firstOrNull { it.name == DesktopPersistence().saved(KEY_MACHINE) }) }
+
+/** The machine that was picked, or else the one of the chosen player; the turntable where it has none. */
+@Composable
+internal fun machineOnStage(): HardwareDevice {
+    val picked by pickedMachine.collectAsState()
+    val boombox by DesktopHardwareMode.boombox.collectAsState()
+    return picked ?: DesktopHardwareMode.machineFor(chosenPlayer(), boombox) ?: HardwareDevice.TURNTABLE
+}
+
+internal fun chooseMachine(device: HardwareDevice) { DesktopPersistence().saveString(KEY_MACHINE, device.name); pickedMachine.value = device }

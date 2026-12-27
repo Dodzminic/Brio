@@ -6,24 +6,12 @@
     <string name="brio_previous">Anterior</string>
     <string name="brio_next">Siguiente</string>
     <string name="brio_scene">Escena</string>
-    <string name="brio_middle">En el centro</string>
-    <string name="brio_colors">Colores</string>
     <string name="brio_lyrics">Letra</string>
     <string name="brio_words_looking">Buscando la letra</string>
     <string name="brio_words_none">No hay letra para esta canción</string>
-    <string name="brio_player">Reproductor</string>
-    <string name="brio_standard">Estándar</string>
-    <string name="brio_machine">Equipos</string>
     <string name="brio_machine_open">Abrir el reproductor de equipo</string>
-    <string name="brio_boombox">Reproducir casetes en un radiocasete</string>
     <string name="brio_machine_sounds">Sonidos mecánicos</string>
     <string name="brio_atmosphere_open">Abrir Atmosphere</string>
-    <string name="brio_lyrical_about">Letras que se mueven con la canción</string>
-    <string name="brio_words_style">Estilo</string>
-    <string name="brio_words_motion">Movimiento</string>
-    <string name="brio_words_font">Fuente</string>
-    <string name="brio_words_size">Tamaño</string>
-    <string name="brio_words_height">Altura</string>
     <string name="brio_sound">Sonido</string>
     <string name="brio_tone_simple">Sencillo</string>
     <string name="brio_tone_bass">Graves</string>
@@ -38,4 +26,9 @@
     <string name="brio_tone_quiet">Escucha a bajo volumen</string>
     <string name="brio_tone_less_boom">Menos retumbo</string>
     <string name="brio_tone_about">Suena en lugar de las otras pestañas, nunca encima de ellas. Un realce baja antes toda la canción en la misma medida, para que nada distorsione.</string>
+    <string name="brio_cancel">Cancelar</string>
+    <string name="brio_save">Guardar</string>
+    <string name="brio_players">Reproductores</string>
+    <string name="brio_machines">Aparatos</string>
+    <string name="brio_quick">Controles rápidos</string>
 </resources>

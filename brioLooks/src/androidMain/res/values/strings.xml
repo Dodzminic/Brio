@@ -6,24 +6,12 @@
     <string name="brio_previous">Previous</string>
     <string name="brio_next">Next</string>
     <string name="brio_scene">Scene</string>
-    <string name="brio_middle">In the middle</string>
-    <string name="brio_colors">Colors</string>
     <string name="brio_lyrics">Lyrics</string>
     <string name="brio_words_looking">Looking for the lyrics</string>
     <string name="brio_words_none">No lyrics for this song</string>
-    <string name="brio_player">Player</string>
-    <string name="brio_standard">Standard</string>
-    <string name="brio_machine">Hardware</string>
     <string name="brio_machine_open">Open the hardware player</string>
-    <string name="brio_boombox">Play cassettes in a boombox</string>
     <string name="brio_machine_sounds">Mechanical sounds</string>
     <string name="brio_atmosphere_open">Open Atmosphere</string>
-    <string name="brio_lyrical_about">Lyrics that move with the song</string>
-    <string name="brio_words_style">Style</string>
-    <string name="brio_words_motion">Movement</string>
-    <string name="brio_words_font">Font</string>
-    <string name="brio_words_size">Size</string>
-    <string name="brio_words_height">Height</string>
     <string name="brio_sound">Sound</string>
     <string name="brio_tone_simple">Simple</string>
     <string name="brio_tone_bass">Bass</string>
@@ -38,4 +26,9 @@
     <string name="brio_tone_quiet">Quiet listening</string>
     <string name="brio_tone_less_boom">Less boom</string>
     <string name="brio_tone_about">Plays instead of the other tabs, never on top of them. A boost first turns the whole song down by as much, so nothing distorts.</string>
+    <string name="brio_cancel">Cancel</string>
+    <string name="brio_save">Save</string>
+    <string name="brio_players">Players</string>
+    <string name="brio_machines">Machines</string>
+    <string name="brio_quick">Quick controls</string>
 </resources>

@@ -30,4 +30,20 @@ class LooksTest {
         assertEquals("PCM", formatLine("pcm_", null, null))
         assertEquals("", formatLine(null, 0, null))
     }
+
+    @Test
+    fun `only what is a font is taken for one`() {
+        fun file(vararg head: Int) = ByteArray(64).also { all -> head.forEachIndexed { i, b -> all[i] = b.toByte() } }
+        assertEquals("ttf", com.music.bitchord.desktop.atmosphere.endingOf(file(0, 1, 0, 0)))
+        assertEquals("otf", com.music.bitchord.desktop.atmosphere.endingOf("OTTO".toByteArray() + ByteArray(60)))
+        assertEquals(null, com.music.bitchord.desktop.atmosphere.endingOf("PK".toByteArray() + ByteArray(60)))
+        assertEquals(null, com.music.bitchord.desktop.atmosphere.endingOf(byteArrayOf(0, 1, 0, 0)))
+    }
+
+    @Test
+    fun `the app keeps its own three layouts and Brio the rest`() {
+        assertEquals(DesktopPlayerStyle.VINYL, com.music.bitchord.looks.playerOf(DesktopPlayerStyle.CLASSIC, com.music.bitchord.data.settings.NowPlayingLayout.VINYL))
+        assertEquals(DesktopPlayerStyle.CLASSIC, com.music.bitchord.looks.playerOf(DesktopPlayerStyle.CLASSIC, com.music.bitchord.data.settings.NowPlayingLayout.DEFAULT))
+        assertEquals(DesktopPlayerStyle.CASSETTE, com.music.bitchord.looks.playerOf(DesktopPlayerStyle.CASSETTE, com.music.bitchord.data.settings.NowPlayingLayout.POSTER))
+    }
 }

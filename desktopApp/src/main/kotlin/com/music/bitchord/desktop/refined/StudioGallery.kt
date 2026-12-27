@@ -359,14 +359,6 @@ private fun PreviewWindow(song: Song?) {
 // ── One look's settings ─────────────────────────────────────────────────────
 
 @Composable
-internal fun StudioGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    val tokens = LocalBrioTokens.current
-    Text(title, Modifier.padding(start = 4.dp, bottom = 9.dp), color = tokens.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-    Column(Modifier.fillMaxWidth().brioCard(tokens.shapeLarge).padding(horizontal = 16.dp, vertical = 10.dp), content = content)
-    Spacer(Modifier.height(18.dp))
-}
-
-@Composable
 private fun StudioControls(draft: StudioDraft) {
     val scope = rememberCoroutineScope()
     val look = draft.look
@@ -449,57 +441,6 @@ private fun StudioControls(draft: StudioDraft) {
     }
 }
 
-@Composable
-internal fun StudioCaption(text: String) = Text(text, Modifier.padding(top = 10.dp, bottom = 2.dp), color = LocalBrioTokens.current.textDim, style = MaterialTheme.typography.labelMedium)
-
-@Composable
-internal fun StudioNote(text: String) = Text(text, Modifier.padding(vertical = 5.dp), color = LocalBrioTokens.current.textDim, style = MaterialTheme.typography.bodySmall)
-
-@Composable
-internal fun StudioLevel(title: String, value: Float, shown: String = "${(value * 100).roundToInt()}%", onDone: (() -> Unit)? = null, onChange: (Float) -> Unit) {
-    val tokens = LocalBrioTokens.current
-    Row(Modifier.fillMaxWidth().height(42.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.width(138.dp), color = tokens.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        RefinedSlider(value, onChange, Modifier.weight(1f), 0f..1f, 0, onDone)
-        Text(shown, Modifier.width(46.dp).padding(start = 8.dp), color = tokens.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-    }
-}
-
-@Composable
-internal fun StudioSwitch(title: String, about: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    val tokens = LocalBrioTokens.current
-    // One thing to a screen reader: the name, what it does, and whether it is on.
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) { toggleableState = ToggleableState(on) }, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = tokens.text, style = MaterialTheme.typography.bodyMedium)
-            Text(about, color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
-        }
-        BrioSwitch(on, onChange)
-    }
-}
-
-/** Choices with names of any length: they wrap, where tabs would run off the side. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun <T> StudioChoices(options: List<T>, chosen: T, label: (T) -> String, onChoose: (T) -> Unit) {
-    val tokens = LocalBrioTokens.current
-    FlowRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-        options.forEach { option ->
-            val on = option == chosen
-            Text(
-                label(option),
-                Modifier.semantics { selected = on }.brioClick(CircleShape) { onChoose(option) }
-                    .background(if (on) tokens.accent else Color.Transparent, CircleShape)
-                    .border(1.dp, if (on) Color.Transparent else tokens.edge, CircleShape)
-                    .padding(horizontal = 13.dp, vertical = 7.dp),
-                color = if (on) tokens.onAccent else tokens.textSoft,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
 private val DARK_SOLIDS = listOf(0xFF111214, 0xFF15181E, 0xFF1A2230, 0xFF14282B, 0xFF1D2A1F, 0xFF2B2118, 0xFF2E191C, 0xFF271C2E).map { it.toInt() }.zip(listOf("Black", "Ink", "Navy", "Teal", "Green", "Brown", "Wine", "Plum"))
 private val LIGHT_SOLIDS = listOf(0xFFF5F3EF, 0xFFFFFFFF, 0xFFECE5D8, 0xFFE4EAEC, 0xFFE6ECE2, 0xFFF1E3DE).map { it.toInt() }.zip(listOf("Ivory", "White", "Sand", "Mist", "Sage", "Rose"))
 
@@ -578,15 +519,3 @@ private fun PictureChoice(style: StudioStyle, change: (StudioStyle) -> Unit) {
     }
 }
 
-/** A colour by its hue alone; how deep and how bright it may be is the look's business. */
-@Composable
-internal fun StudioHue(title: String, color: Int, saturation: Float, value: Float, onChange: (Int) -> Unit) {
-    val hue = java.awt.Color.RGBtoHSB(color shr 16 and 0xFF, color shr 8 and 0xFF, color and 0xFF, null)[0]
-    // Kept as it was moved: rounding to a colour and back would make the handle tremble.
-    var at by remember { mutableStateOf(hue) }
-    val shown = if (Color.hsv(at.coerceIn(0f, 0.999f) * 360f, saturation, value).toArgb() == color) at else hue
-    StudioLevel(title, shown, "${(shown * 360).roundToInt()}°") {
-        at = it
-        onChange(Color.hsv(it.coerceIn(0f, 0.999f) * 360f, saturation, value).toArgb())
-    }
-}

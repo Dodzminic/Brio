@@ -6,24 +6,12 @@
     <string name="brio_previous">Предыдущий</string>
     <string name="brio_next">Следующий</string>
     <string name="brio_scene">Сцена</string>
-    <string name="brio_middle">В центре</string>
-    <string name="brio_colors">Цвета</string>
     <string name="brio_lyrics">Текст</string>
     <string name="brio_words_looking">Поиск текста</string>
     <string name="brio_words_none">Для этой песни нет текста</string>
-    <string name="brio_player">Плеер</string>
-    <string name="brio_standard">Стандартный</string>
-    <string name="brio_machine">Техника</string>
     <string name="brio_machine_open">Открыть плеер-аппарат</string>
-    <string name="brio_boombox">Слушать кассеты на бумбоксе</string>
     <string name="brio_machine_sounds">Механические звуки</string>
     <string name="brio_atmosphere_open">Открыть Atmosphere</string>
-    <string name="brio_lyrical_about">Текст, который движется вместе с песней</string>
-    <string name="brio_words_style">Стиль</string>
-    <string name="brio_words_motion">Движение</string>
-    <string name="brio_words_font">Шрифт</string>
-    <string name="brio_words_size">Размер</string>
-    <string name="brio_words_height">Высота</string>
     <string name="brio_sound">Звук</string>
     <string name="brio_tone_simple">Простой</string>
     <string name="brio_tone_bass">Низкие</string>
@@ -38,4 +26,9 @@
     <string name="brio_tone_quiet">Тихое прослушивание</string>
     <string name="brio_tone_less_boom">Меньше гула</string>
     <string name="brio_tone_about">Работает вместо других вкладок, а не вместе с ними. Перед подъёмом вся песня становится тише на столько же, чтобы не было искажений.</string>
+    <string name="brio_cancel">Отмена</string>
+    <string name="brio_save">Сохранить</string>
+    <string name="brio_players">Плееры</string>
+    <string name="brio_machines">Аппараты</string>
+    <string name="brio_quick">Быстрые настройки</string>
 </resources>

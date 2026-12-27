@@ -2955,7 +2955,7 @@ private fun ThemeMode.localizedLabel(): String = if (this == ThemeMode.AMOLED) {
 )
 
 @Composable
-private fun PlayerTheme.localizedLabel(): String = stringResource(
+internal fun PlayerTheme.localizedLabel(): String = stringResource(
     when (this) {
         PlayerTheme.DEFAULT -> R.string.player_theme_default
         PlayerTheme.LEGACY -> R.string.player_theme_legacy
@@ -4215,7 +4215,7 @@ fun SettingsChoicePage(
             }
 
             SettingsChoiceKind.HOME -> HomeSectionSettings()
-            SettingsChoiceKind.BRIO_LOOKS -> com.music.bitchord.looks.BrioLooksPage()
+            SettingsChoiceKind.BRIO_LOOKS -> com.music.bitchord.ui.player.BrioStudioDialog(currentArtwork, onDone = onChosen)
             SettingsChoiceKind.NOW_PLAYING_LAYOUT,
             SettingsChoiceKind.DEFAULT_LAYOUT_SETTINGS,
             SettingsChoiceKind.VINYL_LAYOUT_SETTINGS,
@@ -4249,6 +4249,7 @@ fun SettingsChoicePage(
                         else -> layout
                     },
                     onApply = {
+                        com.music.bitchord.looks.BrioLooks.standard()
                         AppSettings.applyNowPlayingLayoutSettings(
                             it, defaultHide, vinylHide, posterHide, fullBleed, theme, cellular, autoHide,
                         )

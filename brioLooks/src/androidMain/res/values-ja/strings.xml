@@ -6,24 +6,12 @@
     <string name="brio_previous">前へ</string>
     <string name="brio_next">次へ</string>
     <string name="brio_scene">シーン</string>
-    <string name="brio_middle">中央</string>
-    <string name="brio_colors">色</string>
     <string name="brio_lyrics">歌詞</string>
     <string name="brio_words_looking">歌詞を探しています</string>
     <string name="brio_words_none">この曲の歌詞はありません</string>
-    <string name="brio_player">プレーヤー</string>
-    <string name="brio_standard">標準</string>
-    <string name="brio_machine">機器</string>
     <string name="brio_machine_open">機器プレーヤーを開く</string>
-    <string name="brio_boombox">カセットをラジカセで再生</string>
     <string name="brio_machine_sounds">機械音</string>
     <string name="brio_atmosphere_open">Atmosphereを開く</string>
-    <string name="brio_lyrical_about">曲に合わせて動く歌詞</string>
-    <string name="brio_words_style">スタイル</string>
-    <string name="brio_words_motion">動き</string>
-    <string name="brio_words_font">フォント</string>
-    <string name="brio_words_size">サイズ</string>
-    <string name="brio_words_height">高さ</string>
     <string name="brio_sound">サウンド</string>
     <string name="brio_tone_simple">シンプル</string>
     <string name="brio_tone_bass">低音</string>
@@ -38,4 +26,9 @@
     <string name="brio_tone_quiet">小音量で聴く</string>
     <string name="brio_tone_less_boom">こもりを抑える</string>
     <string name="brio_tone_about">ほかのタブの代わりに働き、重ねてかかることはありません。上げるときは先に曲全体を同じだけ下げるので、音が割れません。</string>
+    <string name="brio_cancel">キャンセル</string>
+    <string name="brio_save">保存</string>
+    <string name="brio_players">プレーヤー</string>
+    <string name="brio_machines">マシン</string>
+    <string name="brio_quick">クイックコントロール</string>
 </resources>

@@ -1347,7 +1347,7 @@ private fun rememberNowPlayingPrefs(args: NowPlayingArgs): NowPlayingPrefs {
         transportBottomGap = if (compactPortrait) 6.dp else 12.dp,
         volumeBottomGap = if (compactPortrait) 3.dp else 6.dp,
         portraitHeaderHeight = portraitHeaderHeight,
-        fullBleedArt = args.previewFullBleedArtwork ?: savedFullBleed,
+        fullBleedArt = args.previewFullBleedArtwork ?: (savedFullBleed || LocalPlayerLookOverride.current?.landscapeHeroArt == true),
         playerTheme = args.previewPlayerTheme ?: savedPlayerTheme,
     )
 }

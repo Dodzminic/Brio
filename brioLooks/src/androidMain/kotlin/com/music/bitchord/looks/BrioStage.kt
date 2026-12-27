@@ -9,6 +9,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -24,6 +25,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.draw.clipToBounds
+import com.music.bitchord.desktop.atmosphere.AtmospherePanel
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -149,9 +156,12 @@ private fun MachineStage(args: HardwarePlayerArgs, onClose: () -> Unit) {
     // A machine is two and a half times as wide as it is tall: on a phone it lies down.
     if (narrow) Lying()
     Box(Modifier.fillMaxSize()) {
-        DesktopHardwarePlayer(args, remember { machineOnStage() })
+        DesktopHardwarePlayer(args, machineOnStage())
         // An open panel stands in this corner, with a cross of its own.
-        if (!panelOpen) Glyph(Icons.Rounded.Close, stringResource(R.string.brio_close), Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.displayCutout).padding(4.dp), onClick = onClose)
+        if (!panelOpen) Row(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.displayCutout).padding(4.dp)) {
+            QuickMark()
+            Glyph(Icons.Rounded.Close, stringResource(R.string.brio_close), onClick = onClose)
+        }
     }
 }
 
@@ -179,10 +189,39 @@ private fun Nothing(looking: Boolean) = Box(Modifier.fillMaxSize().padding(24.dp
 
 // ── Atmosphere
 
-/** The same light, centerpieces and words as on the PC. What differs is the room: words stand under the picture on an upright screen, and a tap brings the controls. */
+/** The scene, and what a tap brings over it. The settings stand under it on an upright screen and beside it on a wide one, so it is always in sight. */
 @Composable
 private fun AtmosphereStage(args: HardwarePlayerArgs, onClose: () -> Unit) {
     val scene by Atmosphere.scene.collectAsState()
+    val still = LocalReduceMotion.current
+    var touched by remember { mutableStateOf(0) }
+    var awake by remember { mutableStateOf(true) }
+    val choosing by Atmosphere.customizing.collectAsState()
+    DisposableEffect(Unit) { onDispose { Atmosphere.customizing.value = false } }
+    BackHandler(choosing) { Atmosphere.customizing.value = false }
+    LaunchedEffect(touched, choosing) { if (awake && !choosing) { delay(4_000); awake = false } }
+    val cover by produceState<List<Int>?>(null, args.song.thumbnailUrl) { value = AtmosphereColors.of(args.song.thumbnailUrl) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val upright = maxHeight > maxWidth
+        val panel = if (upright) maxHeight * 0.56f else minOf(420.dp, maxWidth * 0.48f)
+        val open by animateDpAsState(if (choosing) panel else 0.dp, tween(if (still) 0 else 320, easing = FastOutSlowInEasing), label = "settings")
+        Box(Modifier.fillMaxSize().padding(end = if (upright) 0.dp else open, bottom = if (upright) open else 0.dp).pointerInput(Unit) { detectTapGestures { awake = !awake; touched++ } }) {
+            AtmosphereView(args, scene, Modifier.fillMaxSize())
+            AnimatedVisibility(awake && !choosing, Modifier.align(Alignment.BottomCenter), enter = fadeIn(tween(if (still) 0 else 220)), exit = fadeOut(tween(if (still) 0 else 700))) {
+                Controls(args, titled = scene.words == WordsPlace.LINE || scene.center == Centerpiece.LYRICS || scene.center == Centerpiece.NONE, { Atmosphere.customizing.value = true }, { touched++ }, onClose)
+            }
+        }
+        if (open > 0.dp) Box(Modifier.align(Alignment.BottomEnd).then(if (upright) Modifier.fillMaxWidth().height(open) else Modifier.fillMaxHeight().width(open)).clipToBounds()) {
+            Box(Modifier.align(Alignment.TopStart).then(if (upright) Modifier.fillMaxWidth().requiredHeight(panel) else Modifier.fillMaxHeight().requiredWidth(panel)).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))) {
+                BrioDress(light = false) { AtmospherePanel(scene, AtmosphereColors.chosen(scene, cover)) }
+            }
+        }
+    }
+}
+
+/** The same light, centerpieces and words as on the PC. What differs is the room: words stand under the picture on an upright screen. */
+@Composable
+internal fun AtmosphereView(args: HardwarePlayerArgs, scene: AtmosphereScene, modifier: Modifier) {
     val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
     val still = LocalReduceMotion.current
     val foreground = rememberIsForeground()
@@ -208,13 +247,9 @@ private fun AtmosphereStage(args: HardwarePlayerArgs, onClose: () -> Unit) {
     val colors = AtmosphereColors.chosen(scene, cover)
     LaunchedEffect(colors) { engine.paint(colors, if (still || !scene.chroma) 0 else 1_800, max(pace.machineNanos, 16_666_667L)) }
 
-    var touched by remember { mutableStateOf(0) }
-    var awake by remember { mutableStateOf(true) }
-    var choosing by remember { mutableStateOf(false) }
-    LaunchedEffect(touched, choosing) { if (awake && !choosing) { delay(4_000); awake = false } }
     val pose = rememberPose(drawn, still, wide = drawn.center.device != null) { Offset.Zero to engine.tick }
 
-    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { awake = !awake; if (!awake) choosing = false; touched++ } }) {
+    BoxWithConstraints(modifier) {
         val across = maxWidth; val tall = maxHeight
         val upright = tall > across
         val worded = !words.lines.isNullOrEmpty() && !immersed
@@ -250,20 +285,16 @@ private fun AtmosphereStage(args: HardwarePlayerArgs, onClose: () -> Unit) {
                 Modifier.width(across).then(seen).padding(start = if (beside) across * 0.55f else across * 0.09f, end = across * (if (beside) 0.05f else 0.09f)), 0.08f * fit, alone = false, scene.chroma, mood, ring,
             )
         }
-        AnimatedVisibility(awake, Modifier.align(Alignment.BottomCenter), enter = fadeIn(tween(if (still) 0 else 220)), exit = fadeOut(tween(if (still) 0 else 700))) {
-            Controls(args, scene, choosing, titled = line || immersed || drawn.center == Centerpiece.NONE, { choosing = !choosing }, { touched++ }, onClose)
-        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Controls(args: HardwarePlayerArgs, scene: AtmosphereScene, choosing: Boolean, titled: Boolean, onChoose: () -> Unit, onTouched: () -> Unit, onClose: () -> Unit) = Box(
+private fun Controls(args: HardwarePlayerArgs, titled: Boolean, onChoose: () -> Unit, onTouched: () -> Unit, onClose: () -> Unit) = Box(
     Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC080707)))).windowInsetsPadding(WindowInsets.displayCutout).padding(start = 14.dp, end = 14.dp, top = 36.dp, bottom = 14.dp),
     Alignment.Center,
 ) {
     Column(Modifier.widthIn(max = 840.dp)) {
-        if (choosing) SceneChoices(scene, Modifier.padding(bottom = 8.dp).background(Color(0xE6121113), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp).heightIn(max = 260.dp))
         // Most centerpieces say it themselves.
         if (titled) {
             Text(args.song.title, color = INK, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

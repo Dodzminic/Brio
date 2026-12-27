@@ -6,24 +6,12 @@
     <string name="brio_previous">Trước</string>
     <string name="brio_next">Tiếp</string>
     <string name="brio_scene">Cảnh</string>
-    <string name="brio_middle">Ở giữa</string>
-    <string name="brio_colors">Màu sắc</string>
     <string name="brio_lyrics">Lời bài hát</string>
     <string name="brio_words_looking">Đang tìm lời bài hát</string>
     <string name="brio_words_none">Không có lời cho bài hát này</string>
-    <string name="brio_player">Trình phát</string>
-    <string name="brio_standard">Tiêu chuẩn</string>
-    <string name="brio_machine">Thiết bị</string>
     <string name="brio_machine_open">Mở trình phát thiết bị</string>
-    <string name="brio_boombox">Phát băng cassette trong boombox</string>
     <string name="brio_machine_sounds">Âm thanh cơ học</string>
     <string name="brio_atmosphere_open">Mở Atmosphere</string>
-    <string name="brio_lyrical_about">Lời bài hát chuyển động theo nhạc</string>
-    <string name="brio_words_style">Kiểu</string>
-    <string name="brio_words_motion">Chuyển động</string>
-    <string name="brio_words_font">Phông chữ</string>
-    <string name="brio_words_size">Cỡ chữ</string>
-    <string name="brio_words_height">Chiều cao</string>
     <string name="brio_sound">Âm thanh</string>
     <string name="brio_tone_simple">Đơn giản</string>
     <string name="brio_tone_bass">Trầm</string>
@@ -38,4 +26,9 @@
     <string name="brio_tone_quiet">Nghe nhỏ tiếng</string>
     <string name="brio_tone_less_boom">Bớt ù</string>
     <string name="brio_tone_about">Dùng thay cho các thẻ khác, không bao giờ chồng lên. Trước khi tăng, cả bài được giảm đúng bằng mức đó nên tiếng không bị méo.</string>
+    <string name="brio_cancel">Hủy</string>
+    <string name="brio_save">Lưu</string>
+    <string name="brio_players">Trình phát</string>
+    <string name="brio_machines">Máy</string>
+    <string name="brio_quick">Điều khiển nhanh</string>
 </resources>

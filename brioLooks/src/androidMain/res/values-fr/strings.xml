@@ -6,24 +6,12 @@
     <string name="brio_previous">Précédent</string>
     <string name="brio_next">Suivant</string>
     <string name="brio_scene">Scène</string>
-    <string name="brio_middle">Au centre</string>
-    <string name="brio_colors">Couleurs</string>
     <string name="brio_lyrics">Paroles</string>
     <string name="brio_words_looking">Recherche des paroles</string>
     <string name="brio_words_none">Pas de paroles pour ce titre</string>
-    <string name="brio_player">Lecteur</string>
-    <string name="brio_standard">Standard</string>
-    <string name="brio_machine">Appareils</string>
     <string name="brio_machine_open">Ouvrir le lecteur appareil</string>
-    <string name="brio_boombox">Lire les cassettes dans un ghetto-blaster</string>
     <string name="brio_machine_sounds">Sons mécaniques</string>
     <string name="brio_atmosphere_open">Ouvrir Atmosphere</string>
-    <string name="brio_lyrical_about">Des paroles qui bougent avec la chanson</string>
-    <string name="brio_words_style">Style</string>
-    <string name="brio_words_motion">Mouvement</string>
-    <string name="brio_words_font">Police</string>
-    <string name="brio_words_size">Taille</string>
-    <string name="brio_words_height">Hauteur</string>
     <string name="brio_sound">Son</string>
     <string name="brio_tone_simple">Simple</string>
     <string name="brio_tone_bass">Graves</string>
@@ -38,4 +26,9 @@
     <string name="brio_tone_quiet">Écoute à faible volume</string>
     <string name="brio_tone_less_boom">Moins de grondement</string>
     <string name="brio_tone_about">Remplace les autres onglets, sans jamais s’y ajouter. Un renforcement baisse d’abord tout le morceau d’autant, pour que rien ne sature.</string>
+    <string name="brio_cancel">Annuler</string>
+    <string name="brio_save">Enregistrer</string>
+    <string name="brio_players">Lecteurs</string>
+    <string name="brio_machines">Appareils</string>
+    <string name="brio_quick">Commandes rapides</string>
 </resources>

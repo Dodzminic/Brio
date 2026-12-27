@@ -6,24 +6,12 @@
     <string name="brio_previous">Sebelumnya</string>
     <string name="brio_next">Berikutnya</string>
     <string name="brio_scene">Suasana</string>
-    <string name="brio_middle">Di tengah</string>
-    <string name="brio_colors">Warna</string>
     <string name="brio_lyrics">Lirik</string>
     <string name="brio_words_looking">Mencari lirik</string>
     <string name="brio_words_none">Tidak ada lirik untuk lagu ini</string>
-    <string name="brio_player">Pemutar</string>
-    <string name="brio_standard">Standar</string>
-    <string name="brio_machine">Perangkat</string>
     <string name="brio_machine_open">Buka pemutar perangkat</string>
-    <string name="brio_boombox">Putar kaset di boombox</string>
     <string name="brio_machine_sounds">Suara mekanis</string>
     <string name="brio_atmosphere_open">Buka Atmosphere</string>
-    <string name="brio_lyrical_about">Lirik yang bergerak bersama lagu</string>
-    <string name="brio_words_style">Gaya</string>
-    <string name="brio_words_motion">Gerakan</string>
-    <string name="brio_words_font">Font</string>
-    <string name="brio_words_size">Ukuran</string>
-    <string name="brio_words_height">Tinggi</string>
     <string name="brio_sound">Suara</string>
     <string name="brio_tone_simple">Sederhana</string>
     <string name="brio_tone_bass">Bas</string>
@@ -38,4 +26,9 @@
     <string name="brio_tone_quiet">Mendengar pelan</string>
     <string name="brio_tone_less_boom">Kurangi dengung</string>
     <string name="brio_tone_about">Dipakai sebagai ganti tab lain, tidak pernah ditumpuk. Sebelum dinaikkan, seluruh lagu dikecilkan sebesar itu agar tidak pecah.</string>
+    <string name="brio_cancel">Batal</string>
+    <string name="brio_save">Simpan</string>
+    <string name="brio_players">Pemutar</string>
+    <string name="brio_machines">Mesin</string>
+    <string name="brio_quick">Kontrol cepat</string>
 </resources>

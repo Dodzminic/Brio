@@ -2774,71 +2774,8 @@ private fun BitChordApp(
                 // rather than on one of its spring's.
                 if (!AppSettings.reduceDynamicBlur.value && !playerLiveCanvas) playerBackdrop.capture()
             },
-            // Pushed over whatever page is under the player, so back from it
-            // returns there.
-            onOpenAlbum = { id ->
-                dismissPlayer()
-                val targetId = if (displayedSong.isLocalDeviceFile()) {
-                    LocalGroups.albumPageId("local:all", displayedSong.albumName ?: displayedSong.title)
-                } else {
-                    id
-                }
-                viewModel.openDetail(
-                    targetId,
-                    displayedSong.albumName ?: displayedSong.title,
-                    displayedSong.artist,
-                    displayedSong.thumbnailUrl,
-                    BrowseType.ALBUM,
-                )
-            },
-            // A credit with a channel id opens that channel straight away.
-            // YouTube does not give one to every credited artist - on a two-artist
-            // track it linked only the first, and neither the byline nor the
-            // album header had the second - so the rest go by name, through a
-            // lookup that opens a page only when the answer is that name
-            // exactly. Otherwise nothing opens, which beats opening a stranger.
-            //
-            // No artwork: this track's cover isn't the artist's
-            // picture, and the page fills its own in once loaded.
-            onOpenArtist = { id, name ->
-                dismissPlayer()
-                if (displayedSong.isLocalDeviceFile()) {
-                    viewModel.openDetail(
-                        LocalGroups.artistPageId("local:all", name),
-                        name,
-                        context.getString(R.string.artist),
-                        null,
-                        BrowseType.ARTIST,
-                    )
-                } else if (id != null) {
-                    viewModel.openDetail(
-                        id,
-                        name,
-                        context.getString(R.string.artist),
-                        null,
-                        BrowseType.ARTIST,
-                    )
-                } else {
-                    scope.launch {
-                        val found = YtMusicRepository.findArtistPageId(name).getOrNull()
-                        if (found != null) {
-                            viewModel.openDetail(
-                                found,
-                                name,
-                                context.getString(R.string.artist),
-                                null,
-                                BrowseType.ARTIST,
-                            )
-                        } else {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.couldnt_find, name),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }
-                }
-            },
+            onOpenAlbum = { id -> com.music.bitchord.ui.player.PlayerPages(viewModel, context, scope, dismissPlayer).album(displayedSong, id) },
+            onOpenArtist = { id, name -> com.music.bitchord.ui.player.PlayerPages(viewModel, context, scope, dismissPlayer).artist(displayedSong, id, name) },
             onOpenPlaybackSource = openSource@{
                 val sourceType = displayedSong.playbackSourceType ?: PlaybackSourceType.QUEUE
                 val sourceTitle = displayedSong.playbackSource
@@ -4959,28 +4896,7 @@ private fun BitChordApp(
                 }
             }
             if (showPlayerLayouts) {
-                Dialog(
-                    onDismissRequest = { showPlayerLayouts = false },
-                    properties = DialogProperties(usePlatformDefaultWidth = false),
-                ) {
-                    val dialogMaxWidth = if (windowWidth > windowHeight) 740.dp else 460.dp
-                    val dialogMaxHeight = (windowHeight - 24.dp).coerceAtLeast(240.dp)
-                    Surface(
-                        modifier = Modifier
-                            .windowInsetsPadding(com.music.bitchord.ui.components.horizontalSafeInsets)
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .widthIn(max = dialogMaxWidth)
-                            .heightIn(max = dialogMaxHeight),
-                        shape = MaterialTheme.shapes.extraLarge,
-                    ) {
-                        com.music.bitchord.ui.player.PlayerLooksPicker(
-                            selected = nowPlayingLayout,
-                            artwork = player.song?.thumbnailUrl,
-                            availableHeight = dialogMaxHeight,
-                            onDone = { showPlayerLayouts = false },
-                        )
-                    }
-                }
+                com.music.bitchord.ui.player.BrioStudioDialog(player.song?.thumbnailUrl, onDone = { showPlayerLayouts = false }, onOpen = { showPlayerLayouts = false })
             }
             ModalBottomSheet(
                 onDismissRequest = { showNowPlaying = false },
@@ -5145,6 +5061,8 @@ private fun BitChordApp(
                                     songActions = playerSong
                                 },
                                 onHostOnly = showHostOnlyNotice,
+                                links = remember(viewModel, context, scope, dismissPlayer) { com.music.bitchord.ui.player.PlayerPages(viewModel, context, scope, dismissPlayer).links() },
+                                onStudio = { showPlayerLayouts = true },
                             ) { nowPlaying(playerSong) }
                         }
                     }
@@ -7715,7 +7633,7 @@ private fun LocalDetailSyncEffects(
     }
 }
 
-private fun Song.isLocalDeviceFile(): Boolean =
+internal fun Song.isLocalDeviceFile(): Boolean =
     localUri != null && (videoId.startsWith("content://") || videoId.startsWith("file://"))
 
 private fun Song.withLocalAlbumIdIfNeeded(): Song {

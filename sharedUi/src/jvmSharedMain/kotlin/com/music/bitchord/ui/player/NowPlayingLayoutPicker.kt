@@ -302,12 +302,13 @@ fun NowPlayingStylePreview(
     stageHeight: androidx.compose.ui.unit.Dp = STAGE_SHORT_SIDE,
     /** The name the preview's player shows; the layout's own name when null. */
     title: String? = null,
+    landscape: Boolean = true,
 ) {
     androidx.compose.runtime.CompositionLocalProvider(LocalPlayerLookOverride provides look) {
         LayoutPreview(
             layout = layout, artwork = artwork, hideVolume = null, fullBleed = null, playerTheme = null,
-            modifier = modifier, landscape = true, highlighted = highlighted,
-            stageLong = stageWidth, stageShort = stageHeight, title = title,
+            modifier = modifier, landscape = landscape, highlighted = highlighted,
+            stageLong = if (landscape) stageWidth else stageHeight, stageShort = if (landscape) stageHeight else stageWidth, title = title,
         )
     }
 }

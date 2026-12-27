@@ -6,24 +6,12 @@
     <string name="brio_previous">Precedente</string>
     <string name="brio_next">Successivo</string>
     <string name="brio_scene">Scena</string>
-    <string name="brio_middle">Al centro</string>
-    <string name="brio_colors">Colori</string>
     <string name="brio_lyrics">Testo</string>
     <string name="brio_words_looking">Ricerca del testo</string>
     <string name="brio_words_none">Nessun testo per questo brano</string>
-    <string name="brio_player">Lettore</string>
-    <string name="brio_standard">Standard</string>
-    <string name="brio_machine">Apparecchi</string>
     <string name="brio_machine_open">Apri il lettore apparecchio</string>
-    <string name="brio_boombox">Riproduci le cassette in uno stereo portatile</string>
     <string name="brio_machine_sounds">Suoni meccanici</string>
     <string name="brio_atmosphere_open">Apri Atmosphere</string>
-    <string name="brio_lyrical_about">Testi che si muovono con la canzone</string>
-    <string name="brio_words_style">Stile</string>
-    <string name="brio_words_motion">Movimento</string>
-    <string name="brio_words_font">Carattere</string>
-    <string name="brio_words_size">Dimensione</string>
-    <string name="brio_words_height">Altezza</string>
     <string name="brio_sound">Suono</string>
     <string name="brio_tone_simple">Semplice</string>
     <string name="brio_tone_bass">Bassi</string>
@@ -38,4 +26,9 @@
     <string name="brio_tone_quiet">Ascolto a basso volume</string>
     <string name="brio_tone_less_boom">Meno rimbombo</string>
     <string name="brio_tone_about">Suona al posto delle altre schede, mai in aggiunta. Un aumento abbassa prima tutto il brano di altrettanto, così nulla distorce.</string>
+    <string name="brio_cancel">Annulla</string>
+    <string name="brio_save">Salva</string>
+    <string name="brio_players">Lettori</string>
+    <string name="brio_machines">Apparecchi</string>
+    <string name="brio_quick">Controlli rapidi</string>
 </resources>
