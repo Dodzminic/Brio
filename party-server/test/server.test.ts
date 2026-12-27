@@ -239,6 +239,7 @@ test('a full server refuses politely, a restart keeps the party, and an abandone
     const { code, token } = (await new Api(small.base).create()).body;
     const full = await new Api(small.base).create();
     assert.deepEqual([full.status, full.body.error], [429, 'server_full'], 'not a 5xx, which would send the apps to another server');
+    assert.ok(!full.body.message.includes('network'));
     const phone = await Phone.connect(small.base, code, token);
     phone.control('setTrack', { track: tracks('a')[0], positionMs: 7000 });
     phone.control('setQueue', { queue: tracks('a', 'b'), queueIndex: 0 });
@@ -258,6 +259,23 @@ test('a full server refuses politely, a restart keeps the party, and an abandone
     for (let i = 0; i < 12 && (await new Api(small.base).call('GET', `/api/parties/${code}/preview`)).status !== 404; i++) await wait(1000);
     assert.equal((await new Api(small.base).join(code, 'x')).body.error, 'no_such_party');
     assert.equal((await new Api(small.base).create()).status, 201, 'its place is free again');
+  } finally {
+    await small.stop();
+    await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  }
+});
+
+test('one network cannot take all the rooms', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'brio-party-'));
+  const small = await start({ MAX_ROOMS: '9', MAX_ROOMS_EACH: '2', GRACE_MS: '2000' }, folder);
+  const create = async (ip: string) => (await new Api(small.base, ip).create()).body;
+  try {
+    // One home with IPv6 owns the whole /64.
+    for (const n of [1, 2]) assert.ok((await create(`2001:db8:1:1::${n}`)).code);
+    assert.match((await create('2001:db8:1:1:9::1')).message, /open on this network/);
+    assert.ok((await create('10.9.9.9')).code, 'others still get one');
+    await wait(5000);
+    assert.ok((await create('2001:db8:1:1::4')).code, 'and so do they, once theirs have ended');
   } finally {
     await small.stop();
     await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });

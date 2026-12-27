@@ -2,7 +2,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { invitePage } from './invite.ts';
 import { Budget, IDLE_MS, MAX_AGE_MS, type Member, Party, Refusal, type RoomState, control, errorFrame, newRoom } from './party.ts';
-import { type Identity, type Track, identity, isCode, isObject, newCode, normaliseCode, whole } from './safe.ts';
+import { type Identity, type Track, identity, isCode, isObject, newCode, normaliseCode, randomHex, sha256, whole } from './safe.ts';
 
 interface Env {
   ROOMS: DurableObjectNamespace<PartyRoom>;
@@ -11,6 +11,8 @@ interface Env {
   JOIN_LIMIT: RateLimit;
   SOCKET_LIMIT: RateLimit;
   MAX_ROOMS: string;
+  /** Per network, or one person could take them all. */
+  MAX_ROOMS_EACH: string;
   GRACE_MS: string;
 }
 
@@ -289,22 +291,27 @@ export class PartyRoom extends DurableObject<Env> {
   }
 }
 
-/** Counts the open rooms and hands out codes nobody is using. Knows nothing else about a room. */
+/** Counts the open rooms and hands out codes nobody is using. Of who opened one it keeps a salted hash, as long as the room lives. */
 export class Lobby extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, until INTEGER NOT NULL) WITHOUT ROWID');
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, until INTEGER NOT NULL, who TEXT NOT NULL) WITHOUT ROWID');
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS salt (value TEXT NOT NULL)');
+    ctx.storage.sql.exec('INSERT INTO salt SELECT ? WHERE NOT EXISTS (SELECT 1 FROM salt)', randomHex(16));
   }
 
-  async reserve(): Promise<string | null> {
+  async reserve(address: string): Promise<{ code: string } | { full: 'server' | 'address' }> {
     const { sql } = this.ctx.storage;
     const now = Date.now();
     // Every room ends by itself; this line only matters when it could not say so.
     sql.exec('DELETE FROM rooms WHERE until < ?', now);
-    if ((sql.exec('SELECT count(*) AS n FROM rooms').one().n as number) >= Number(this.env.MAX_ROOMS)) return null;
+    const who = sha256(`${sql.exec('SELECT value FROM salt').one().value} ${address}`);
+    const { n, own } = sql.exec<{ n: number; own: number }>('SELECT count(*) AS n, count(CASE WHEN who = ? THEN 1 END) AS own FROM rooms', who).one();
+    if (own >= Number(this.env.MAX_ROOMS_EACH)) return { full: 'address' };
+    if (n >= Number(this.env.MAX_ROOMS)) return { full: 'server' };
     for (;;) {
       const code = newCode();
-      if (sql.exec('INSERT OR IGNORE INTO rooms VALUES (?, ?)', code, now + MAX_AGE_MS + IDLE_MS).rowsWritten) return code;
+      if (sql.exec('INSERT OR IGNORE INTO rooms VALUES (?, ?, ?)', code, now + MAX_AGE_MS + IDLE_MS, who).rowsWritten) return { code };
     }
   }
 
@@ -391,9 +398,14 @@ async function route(request: Request, env: Env): Promise<Response> {
     const who = await body(request);
     if ('status' in who) return json(who);
     const lobby = env.LOBBY.getByName('lobby');
-    const code = await lobby.reserve();
+    const place = await lobby.reserve(where);
     // 429 and not 503: a 5xx answer makes the apps try another server, where this code means nothing.
-    if (!code) return json(refuse(429, 'server_full', 'The party server is busy. Please try again later.'));
+    if ('full' in place) {
+      return json(place.full === 'server'
+        ? refuse(429, 'server_full', 'The party server is busy. Please try again later.')
+        : refuse(429, 'create_rate_limited', 'Too many parties are open on this network. Please try again in a few minutes.'));
+    }
+    const { code } = place;
     try {
       return json(await env.ROOMS.getByName(code).create(code, who));
     } catch (e) {

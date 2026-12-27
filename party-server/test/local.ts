@@ -11,21 +11,26 @@ export async function start(vars: Record<string, string> = {}, persistTo?: strin
   return { base: `http://127.0.0.1:${worker.port}`, port: worker.port, stop: () => worker.stop() };
 }
 
+/** Against the real server every caller has its own true address; Cloudflare does not let anybody choose one. */
+const online = Boolean(process.env.PARTY_SERVER);
+
 let people = 0;
 /** Each caller gets an address of its own, or the limits would stop the tests. */
 export const newAddress = () => `10.0.${Math.floor(++people / 250)}.${people % 250}`;
 
+const from = (ip: string): Record<string, string> => (ip ? { 'cf-connecting-ip': ip } : {});
+
 export class Api {
   readonly base: string;
   readonly ip: string;
-  constructor(base: string, ip = newAddress()) {
+  constructor(base: string, ip = online ? '' : newAddress()) {
     this.base = base;
     this.ip = ip;
   }
   async call(method: string, path: string, body?: unknown, token?: string, headers: Record<string, string> = {}): Promise<{ status: number; body: Frame }> {
     const response = await fetch(this.base + path, {
       method,
-      headers: { 'cf-connecting-ip': this.ip, 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
+      headers: { ...from(this.ip), 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
       body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
     });
     const text = await response.text();
@@ -48,8 +53,8 @@ export class Phone {
     ws.addEventListener('message', (e) => (this.raw.push(String(e.data)), this.frames.push(JSON.parse(String(e.data))), wake()));
     ws.addEventListener('close', wake);
   }
-  static async connect(base: string, code: string, token: string, ip = newAddress(), protocols?: string[]) {
-    const options = { headers: { 'cf-connecting-ip': ip, ...(protocols ? {} : { authorization: `Bearer ${token}` }) }, protocols };
+  static async connect(base: string, code: string, token: string, ip = online ? '' : newAddress(), protocols?: string[]) {
+    const options = { headers: { ...from(ip), ...(protocols ? {} : { authorization: `Bearer ${token}` }) }, protocols };
     const ws = new WebSocket(`${base.replace('http', 'ws')}/ws/parties/${code}`, options as never);
     const phone = new Phone(ws);
     await new Promise<void>((ok, bad) => {

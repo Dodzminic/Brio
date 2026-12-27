@@ -47,13 +47,16 @@ class App {
 let server: Awaited<ReturnType<typeof start>>;
 let folder: string;
 const vars = { MAX_ROOMS: '50', GRACE_MS: '20000' };
+/** PARTY_SERVER=https://... runs the parties on the server that is online; restarting it is only possible here. */
+const online = process.env.PARTY_SERVER;
 before(async () => {
+  if (online) return void (server = { base: online, port: 443, stop: async () => {} });
   folder = await mkdtemp(join(tmpdir(), 'brio-party-apps-'));
   server = await start(vars, folder);
 });
 after(async () => {
   await server.stop();
-  await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  if (folder) await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 });
 
 const queue = (s: Frame) => s.queue.items.map((t: Frame) => t.videoId).join(' ');
@@ -144,7 +147,7 @@ describe('parties', { concurrency: true }, () => {
  }
 });
 
-test('the server restarts: both apps come back by themselves to the same song; when the room is gone they leave', async () => {
+test('the server restarts: both apps come back by themselves to the same song; when the room is gone they leave', { skip: online }, async () => {
   const { host, guest, code } = await party('phone', 'brio');
   try {
     await guest.do(`join ${code}`);

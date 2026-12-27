@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "brio-party",
+  // The test copy, and the only one online. A public one gets its own name and limit numbers, and needs the owner's yes.
+  "name": "brio-party-staging",
   "main": "src/server.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -22,5 +23,5 @@
     { "name": "SOCKET_LIMIT", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } }
   ],
   // MAX_ROOMS stays low until the free daily limit has been measured online.
-  "vars": { "MAX_ROOMS": "25", "GRACE_MS": "120000" }
+  "vars": { "MAX_ROOMS": "25", "MAX_ROOMS_EACH": "5", "GRACE_MS": "120000" }
 }

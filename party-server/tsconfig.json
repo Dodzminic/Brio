@@ -12,5 +12,5 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "compat/*.ts"]
+  "include": ["src", "test", "compat/*.ts", "online"]
 }
