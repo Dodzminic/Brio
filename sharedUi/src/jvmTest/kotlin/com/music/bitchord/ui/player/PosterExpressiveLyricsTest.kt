@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.lyrics.LyricAlignment
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricWord
@@ -145,5 +147,15 @@ class PosterExpressiveLyricsTest {
         )
         val syncedWords = posterTimedWords(synced, nextStartMs = 3_000L)
         assertEquals(listOf("First", "Second"), syncedWords.map { it.text })
+    }
+
+    @Test
+    fun aSizeThatCannotBeLaidOutNeverReachesTheTextStyle() {
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, 0f, -8f)) {
+            val style = posterExpressiveType(bad.sp, fontFamily = null)
+            assertEquals(12.sp, style.fontSize)
+            assertEquals(TextUnit.Unspecified, style.lineHeight)
+        }
+        assertEquals(63.4.sp, posterExpressiveType(63.4.sp, fontFamily = null).fontSize)
     }
 }

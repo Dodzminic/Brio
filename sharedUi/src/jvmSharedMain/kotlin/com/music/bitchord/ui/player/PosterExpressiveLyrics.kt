@@ -93,6 +93,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val POSTER_MIN_LINE = 12.sp
+
+/** Compose throws on a negative or NaN size. */
+private val TextUnit.usable get() = isSp && value.isFinite() && value > 0f
+
 /**
  * Tight poster display typography with vertical glyph padding trimmed so stacked
  * rows sit close together like a concert poster.
@@ -103,8 +108,8 @@ internal fun posterExpressiveType(
     weight: FontWeight = FontWeight.Bold,
 ): TextStyle = TextStyle(
     fontFamily = fontFamily,
-    fontSize = size,
-    lineHeight = size * 0.96f,
+    fontSize = if (size.usable) size else POSTER_MIN_LINE,
+    lineHeight = if (size.usable) size * 0.96f else TextUnit.Unspecified,
     fontWeight = weight,
     letterSpacing = (-0.035).em,
     platformStyle = posterPlatformTextStyle(),
@@ -769,6 +774,8 @@ private fun measurePosterLine(
     fontFamily: FontFamily?,
     side: PosterLineSide,
 ): PosterLineCells {
+    // A page squeezed to nothing, as in a split screen being dragged, asks for a size no text can be laid out at.
+    @Suppress("NAME_SHADOWING") val basePx = basePx.takeIf { it.isFinite() && it > 0f } ?: with(density) { POSTER_MIN_LINE.toPx() }
     val words = posterTimedWords(entry.line, nextStartMs)
     val subGap = with(density) { 6.dp.toPx() }
     if (words.isEmpty()) return PosterLineCells(emptyList(), 0f, maxWidth, side, emptyList(), subGap)
@@ -809,7 +816,7 @@ private fun measurePosterLine(
     fun style(i: Int, base: Float) =
         posterExpressiveType(with(density) { (base * scales[i]).toSp() }, fontFamily, FontWeight.Bold).copy(color = color)
 
-    val minBasePx = minOf(basePx, with(density) { 12.sp.toPx() })
+    val minBasePx = minOf(basePx, with(density) { POSTER_MIN_LINE.toPx() })
     var base = basePx
     var attempt = 0
     while (true) {
