@@ -35,38 +35,18 @@ The app parties covered: the custom server box, the button on the invite page, c
 - At most 25 rooms for now. An empty room goes after 2 minutes, any room after 12 hours, silent connections after about 15 minutes. Everything in it is deleted.
 - No log. Pages of other websites are refused.
 
-## 4. Your phone test (step 2)
+## 4. Your tablet or phone test (step 2)
 
-You need an Android phone with **ReChord 1.32.1 or newer**, signed in, on the same Wi-Fi as this PC. Nothing goes on the internet, and no security setting of the phone changes.
+Follow [the tablet guide](brio-tablet-party-guide.md), step by step. It needs ReChord 1.32.1 or newer and the same Wi-Fi as this PC. Nothing goes on the internet, and no
+security setting of the tablet changes.
 
-1. In PowerShell, start the server and leave the window open:
+Three things were found while it was written (27 Dec 2026):
 
-   ```powershell
-   cd "$HOME\Documents\Projects\Brio\party-server"; npm.cmd run phone
-   ```
+- **The Wi-Fi of this PC is set to Public.** Allowing "private networks only", as this page said before, would have kept the tablet out. The guide sets the home Wi-Fi to Private first.
+- **The local server opened Cloudflare's own inspection pages**, which can list its rooms. A request that named another address was already refused; they are switched off now all the same (`local.env`).
+- **A slow flood was never disconnected**, only refused message by message, because every accepted message forgave all the refused ones. Fixed, with a test.
 
-2. If Windows asks about the firewall, allow **private networks** only.
-3. Find this PC's address. It is the IPv4 address of your Wi-Fi, such as `192.168.1.20`:
-
-   ```powershell
-   ipconfig
-   ```
-
-4. On the phone: Listen Together, custom server address, `http://192.168.1.20:8787` with your own number. It has to say that the server is online.
-5. In Brio: the same address in the custom server box.
-
-| Try | Should happen |
-|---|---|
-| Phone creates, Brio joins with the code; then the other way round | Both see each other |
-| Play, pause, jump, next on each side | The other follows; the songs line up by ear |
-| Add, move and remove songs | Same list on both |
-| "Only the host controls" on | The guest cannot change the music |
-| Remove the guest | The guest leaves and cannot come back in |
-| Flight mode for 30 seconds, then off | The phone comes back by itself |
-| Phone locked for 10 minutes while playing | Still in the party |
-| Leave it running for 30 minutes | No dropouts, still in step |
-
-Afterwards press Ctrl+C in the window and empty the custom server box in both apps.
+The server's own tests: 35, all pass.
 
 ## 5. Trusted HTTPS for older phones
 
