@@ -385,6 +385,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   const slowDown = (message: string) => json(refuse(429, 'rate_limited', message));
   const at = `${request.method} ${url.pathname}`;
 
+  // The free address answers unencrypted too. Only a home network, where the address is a number, may be used that way.
+  if (url.protocol === 'http:' && !/^([\d.]+|localhost)$/.test(url.hostname)) return json(refuse(403, 'https_required', 'Use the https:// address of this server.'));
+
   if (at === 'GET /healthz') return json({ status: 200, body: { ok: true, serverMs: Date.now() } });
   if (at === 'GET /api/time') return json({ status: 200, body: { serverMs: Date.now() } });
   if (at === 'GET /') return json({ status: 200, body: { service: 'brio-party-server', serverMs: Date.now() } });

@@ -47,7 +47,7 @@ class App {
 let server: Awaited<ReturnType<typeof start>>;
 let folder: string;
 const vars = { MAX_ROOMS: '50', GRACE_MS: '20000' };
-/** PARTY_SERVER=https://... runs the parties on the server that is online; restarting it is only possible here. */
+/** PARTY_SERVER=https://... runs the parties on the server that is online. Stopping it is only possible here: a deployment did not cut anybody off. */
 const online = process.env.PARTY_SERVER;
 before(async () => {
   if (online) return void (server = { base: online, port: 443, stop: async () => {} });
@@ -64,11 +64,17 @@ const queue = (s: Frame) => s.queue.items.map((t: Frame) => t.videoId).join(' ')
 async function party(hostKind: 'phone' | 'brio', guestKind: 'phone' | 'brio') {
   const [host, guest] = [new App(hostKind, 'Hanna'), new App(guestKind, 'Gil')];
   const online = { phone: 'CustomOnline', brio: 'ONLINE' };
-  assert.equal((await host.do(`server ${server.base}`)).result, online[hostKind], 'the custom server box accepts the address');
-  assert.equal((await guest.do(`server ${server.base}`)).result, online[guestKind]);
-  const code = (await host.do('create')).result as string;
-  assert.match(code, /^[0-9A-HJKMNP-Z]{6}$/);
-  return { host, guest, code };
+  try {
+    assert.equal((await host.do(`server ${server.base}`)).result, online[hostKind], 'the custom server box accepts the address');
+    assert.equal((await guest.do(`server ${server.base}`)).result, online[guestKind]);
+    const code = (await host.do('create')).result as string;
+    assert.match(code, /^[0-9A-HJKMNP-Z]{6}$/);
+    return { host, guest, code };
+  } catch (e) {
+    host.stop();
+    guest.stop();
+    throw e;
+  }
 }
 
 describe('parties', { concurrency: true }, () => {

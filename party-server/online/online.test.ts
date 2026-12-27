@@ -24,7 +24,7 @@ async function pair() {
 test('plain requests, encryption and refusals', async () => {
   assert.ok((await (await fetch(base + '/healthz')).text()).includes('"ok":true'));
   const plain = await fetch(base.replace('https:', 'http:') + '/healthz', { redirect: 'manual' });
-  assert.ok([301, 308].includes(plain.status) && plain.headers.get('location')!.startsWith('https://'), `http is sent to https (${plain.status})`);
+  assert.equal(plain.status, 403, 'nothing works unencrypted');
   for (const path of ['/cdn-cgi/local/explorer/api', '/admin', '/api/parties', '/.env']) assert.equal((await fetch(base + path)).status, 404, path);
   const foreign = await fetch(base + '/api/parties', { method: 'POST', headers: { origin: 'https://example.com' }, body: '{}' });
   assert.equal(foreign.status, 403);
@@ -104,4 +104,24 @@ test('a party online: in step, private, awake again after sleep, limited, and go
   assert.equal((await api.call('GET', `/api/parties/${code}/preview`)).status, 404, 'the room is deleted');
   const late = await Phone.connect(base, code, token);
   assert.equal((await late.next('error')).error, 'no_such_party');
+});
+
+test('the limits per minute work online, and one network cannot take all the rooms', async (t) => {
+  await wait(61_000); // the tests above used some of this minute
+  const api = new Api(base);
+  const made = [];
+  for (let i = 0; i < 8; i++) made.push(await api.create('Hanna'));
+  const rooms = made.filter((r) => r.status === 201);
+  try {
+    assert.ok(rooms.length <= 5, `${rooms.length} rooms from one network`);
+    assert.ok(made.every((r) => r.status === 201 || (r.status === 429 && r.body.error === 'create_rate_limited')));
+    t.diagnostic(`parties: ${made.map((r) => (r.status === 201 ? 'yes' : r.body.message.includes('open on this network') ? 'too many open' : 'too fast')).join(', ')}`);
+    // Guessing codes. The count is Cloudflare's own and lags a little, so not exactly 30.
+    const guesses = [];
+    for (let i = 0; i < 60; i++) guesses.push((await api.call('GET', '/api/parties/ZZZZZZ/preview')).status);
+    t.diagnostic(`guesses let through before the first refusal: ${guesses.indexOf(429)} of ${guesses.length}`);
+    assert.ok(guesses.includes(429), 'guessing codes is slowed down');
+  } finally {
+    for (const { body } of rooms) await api.call('POST', `/api/parties/${body.code}/leave`, undefined, body.token);
+  }
 });
