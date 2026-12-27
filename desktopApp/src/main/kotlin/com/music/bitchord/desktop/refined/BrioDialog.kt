@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -172,6 +173,7 @@ internal fun DialogShell(
     var closing by remember { mutableStateOf(false) }
     val dismiss by rememberUpdatedState(onDismiss)
     val focus = remember { FocusRequester() }
+    var inside by remember { mutableStateOf(false) }
     val close: () -> Unit = {
         if (!closing) {
             closing = true
@@ -191,7 +193,8 @@ internal fun DialogShell(
         onDispose { DesktopKeys.menus.decrementAndGet() }
     }
     LaunchedEffect(Unit) {
-        runCatching { focus.requestFocus() }
+        // A text box that already took the cursor keeps it.
+        if (!inside) runCatching { focus.requestFocus() }
         shown.animateTo(1f, BrioMotion.spec(BrioMotion.DIALOG, still))
     }
     Popup(popupPositionProvider = WholeWindow, onDismissRequest = wave, properties = PopupProperties(focusable = true)) {
@@ -201,6 +204,7 @@ internal fun DialogShell(
                 .onPreviewKeyEvent { event ->
                     (event.type == KeyEventType.KeyDown && event.key == Key.Escape).also { if (it) wave() }
                 }
+                .onFocusChanged { inside = it.hasFocus }
                 .focusRequester(focus)
                 .focusable()
                 .drawBehind { drawRect(Color.Black, alpha = 0.58f * shown.value) }

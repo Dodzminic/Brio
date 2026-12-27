@@ -77,4 +77,14 @@ class AtmosphereSoundTest {
         }
         assertEquals(33_333_333L, AtmosphereScene(frames = 30).period(0L, false))
     }
+
+    @Test
+    fun `a window whose screen was unplugged comes back to one that is there`() {
+        val first = java.awt.Rectangle(0, 0, 1920, 1080)
+        val second = java.awt.Rectangle(1920, 0, 1920, 1080)
+        assertEquals(null, rescued(second, listOf(first, second)))
+        val back = rescued(second, listOf(first))!!
+        assertTrue(first.contains(back), "$back is not on the first screen")
+        assertEquals(null, rescued(second, emptyList()), "no screen at all: wait for one")
+    }
 }
