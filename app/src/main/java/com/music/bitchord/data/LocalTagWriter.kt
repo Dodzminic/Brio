@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -490,10 +491,7 @@ object LocalTagWriter {
                 else -> false
             }
             if (!ok) return false
-            context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                FileInputStream(tmpOut).use { input -> input.copyTo(out) }
-            } ?: return false
-            true
+            overwrite(context, uri, made = tmpOut, original = tmpIn)
         } finally {
             runCatching { tmpIn.delete() }
             runCatching { tmpOut.delete() }
@@ -721,10 +719,7 @@ object LocalTagWriter {
                 else -> false
             }
             if (!ok) return false
-            context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                FileInputStream(tmpOut).use { input -> input.copyTo(out) }
-            } ?: return false
-            true
+            overwrite(context, uri, made = tmpOut, original = tmpIn)
         } finally {
             runCatching { tmpIn.delete() }
             runCatching { tmpOut.delete() }
@@ -1014,17 +1009,49 @@ object LocalTagWriter {
 
     // ── Helpers ───────────────────────────────────────────────────────────
 
-    private fun replaceAtomically(tmp: File, target: File): Boolean {
+    /**
+     * Puts the finished [tmp] in [target]'s place. The song is never emptied while another way is left: when the storage
+     * refuses to replace a file, the original steps aside first. Only where nothing can be renamed is it written over,
+     * and if that stops half way the complete copy is kept beside it.
+     */
+    internal fun replaceAtomically(tmp: File, target: File): Boolean {
         if (tmp.renameTo(target)) return true
-        // Cross-filesystem or Android FUSE fallback: copy bytes in place then delete temp.
+        val aside = File(target.parentFile, ".${target.name}.brio.old")
+        if (target.renameTo(aside)) {
+            if (tmp.renameTo(target)) {
+                aside.delete()
+                return true
+            }
+            if (!aside.renameTo(target)) return false
+        }
         return try {
             FileInputStream(tmp).use { input ->
-                FileOutputStream(target, false).use { output -> input.copyTo(output, 64 * 1024) }
+                FileOutputStream(target, false).use { output ->
+                    input.copyTo(output, 64 * 1024)
+                    output.fd.sync()
+                }
             }
             tmp.delete()
             true
         } catch (_: Exception) {
-            runCatching { tmp.delete() }
+            tmp.renameTo(File(target.parentFile, "${target.nameWithoutExtension} (recovered).${target.extension}"))
+            false
+        }
+    }
+
+    /** Writes [made] over the song at [uri]; when that stops half way, the [original] goes back. A refusal to open changes nothing. */
+    private fun overwrite(context: Context, uri: Uri, made: File, original: File): Boolean {
+        fun open() = context.contentResolver.openOutputStream(uri, "wt")
+        fun OutputStream.put(file: File) = use { out -> FileInputStream(file).use { it.copyTo(out) } }
+        val out = open() ?: return false
+        return try {
+            out.put(made)
+            true
+        } catch (_: IOException) {
+            // Nor does it go back? Then it stays in the app's own folder rather than nowhere.
+            runCatching { open()!!.put(original) }.onFailure {
+                original.copyTo(File(context.getExternalFilesDir("rescued") ?: context.filesDir, original.name), overwrite = true)
+            }
             false
         }
     }

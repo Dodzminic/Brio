@@ -19,6 +19,7 @@ data class LocalPlaylist(
 object LocalPlaylistStore {
     private const val PREF_NAME = "bitchord_local_playlists"
     private const val KEY_PLAYLISTS = "playlists_json"
+    private const val KEY_UNREAD = "playlists_json_unread"
 
     private lateinit var prefs: SharedPreferences
 
@@ -43,37 +44,41 @@ object LocalPlaylistStore {
     fun isImportedPlaylist(browseId: String): Boolean =
         browseId.startsWith(LOCAL_IMPORTED_PREFIX) || getPlaylist(browseId) != null
 
+    /** True while saved playlists could not be read and could not be put aside either: nothing may be written over them. */
+    private var locked = false
+
     private fun load() {
         if (!this::prefs.isInitialized) return
+        locked = false
         val raw = prefs.getString(KEY_PLAYLISTS, null) ?: return
-        runCatching {
-            val list = mutableListOf<LocalPlaylist>()
+        val list = mutableListOf<LocalPlaylist>()
+        val whole = runCatching {
             val jsonArray = JSONArray(raw)
-            for (i in 0 until jsonArray.length()) {
-                val obj = jsonArray.getJSONObject(i)
-                val id = obj.getString("id")
-                val title = obj.getString("title")
-                val songsArray = obj.getJSONArray("songs")
-                val songs = mutableListOf<Song>()
-                for (j in 0 until songsArray.length()) {
-                    val sObj = songsArray.getJSONObject(j)
-                    val song = Song(
-                        videoId = sObj.optString("videoId", ""),
-                        title = sObj.optString("title", ""),
-                        artist = sObj.optString("artist", ""),
-                        thumbnailUrl = sObj.optString("thumbnailUrl", null).takeIf { !it.isNullOrBlank() && it != "null" },
-                        durationText = sObj.optString("durationText", null).takeIf { !it.isNullOrBlank() && it != "null" },
-                        artistId = sObj.optString("artistId", null).takeIf { !it.isNullOrBlank() && it != "null" },
-                        albumId = sObj.optString("albumId", null).takeIf { !it.isNullOrBlank() && it != "null" },
-                        albumName = sObj.optString("albumName", null).takeIf { !it.isNullOrBlank() && it != "null" },
-                        isVideo = sObj.optBoolean("isVideo", false),
-                    )
-                    songs.add(song)
-                }
-                list.add(LocalPlaylist(id, title, songs))
-            }
-            _playlists.value = list
+            // One damaged playlist does not take the others with it.
+            (0 until jsonArray.length()).count { i -> runCatching { list.add(read(jsonArray.getJSONObject(i))) }.isFailure } == 0
+        }.getOrDefault(false)
+        // The next save writes only what was read, so what was not is kept as it stood.
+        if (!whole) locked = !prefs.edit().putString(KEY_UNREAD, raw).commit()
+        _playlists.value = list
+    }
+
+    private fun read(obj: JSONObject): LocalPlaylist {
+        val songsArray = obj.getJSONArray("songs")
+        val songs = (0 until songsArray.length()).map { j ->
+            val sObj = songsArray.getJSONObject(j)
+            Song(
+                videoId = sObj.optString("videoId", ""),
+                title = sObj.optString("title", ""),
+                artist = sObj.optString("artist", ""),
+                thumbnailUrl = sObj.optString("thumbnailUrl", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                durationText = sObj.optString("durationText", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                artistId = sObj.optString("artistId", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                albumId = sObj.optString("albumId", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                albumName = sObj.optString("albumName", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                isVideo = sObj.optBoolean("isVideo", false),
+            )
         }
+        return LocalPlaylist(obj.getString("id"), obj.getString("title"), songs)
     }
 
     @Synchronized
@@ -161,7 +166,7 @@ object LocalPlaylistStore {
     }
 
     private fun persist(list: List<LocalPlaylist>) {
-        if (!this::prefs.isInitialized) return
+        if (!this::prefs.isInitialized || locked) return
         runCatching {
             val jsonArray = JSONArray()
             for (playlist in list) {
