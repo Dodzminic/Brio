@@ -1,10 +1,15 @@
 package com.music.bitchord.desktop.refined
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,14 +48,15 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -71,6 +77,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.desktop.DesktopDownloadItem
 import com.music.bitchord.desktop.DesktopDownloadManager
@@ -104,22 +115,23 @@ internal class FilesView(private val key: String, private val store: DesktopPers
     var query by mutableStateOf("")
     var opened by mutableStateOf<String?>(null)
     var state by mutableStateOf<String?>(null)
-    val selected = mutableStateListOf<String>()
-    var selecting by mutableStateOf(false)
+    val selection = LibrarySelection()
+    val table = LibraryTable(key, store)
     var showSkipped by mutableStateOf(false)
 
     // The keys the Original pages use, so a choice made in either look holds in both.
     var sort by mutableStateOf(runCatching { DesktopLibrarySort.valueOf(store.string("${key}_sort", "TITLE_ASC")) }.getOrDefault(DesktopLibrarySort.TITLE_ASC))
         private set
-    var grid by mutableStateOf(store.string("${key}_view", "LIST") == "GRID")
+    var layout by mutableStateOf(FilesLayout.entries.firstOrNull { it.name == store.string("${key}_view") } ?: FilesLayout.LIST)
         private set
+    val grid get() = layout == FilesLayout.GRID
     var compact by mutableStateOf(store.string("${key}_density") == "COMPACT")
         private set
     var dropOpen by mutableStateOf(store.string("${key}_drop") != "CLOSED")
         private set
 
     fun sortBy(value: DesktopLibrarySort) { sort = value; store.saveString("${key}_sort", value.name) }
-    fun showGrid(value: Boolean) { grid = value; store.saveString("${key}_view", if (value) "GRID" else "LIST") }
+    fun show(value: FilesLayout) { layout = value; store.saveString("${key}_view", value.name) }
     fun makeCompact(value: Boolean) { compact = value; store.saveString("${key}_density", if (value) "COMPACT" else "COMFORTABLE") }
     fun openDrop(value: Boolean) { dropOpen = value; store.saveString("${key}_drop", if (value) "OPEN" else "CLOSED") }
 
@@ -144,9 +156,10 @@ internal class FilesView(private val key: String, private val store: DesktopPers
         open(name)
         asked = if (refined) null else tab to name
     }
-
-    fun stopSelecting() { selecting = false; selected.clear() }
 }
+
+/** Rows, cards, or a table with a column for every detail. The Original look knows the first two and shows rows for the third. */
+internal enum class FilesLayout { LIST, GRID, TABLE }
 
 internal enum class FilesTab(val key: String, val label: String) {
     SONGS("songs", "Songs"), ARTISTS("artists", "Artists"), ALBUMS("albums", "Albums"), FOLDERS("d_folders", "Folders")
@@ -170,19 +183,20 @@ internal class FilesIndex(val songs: List<Song>, val artists: List<FilesGroup>, 
     fun count(tab: FilesTab) = if (tab == FilesTab.SONGS) songs.size else of(tab).size
 }
 
-internal fun filesIndex(songs: List<Song>, query: String, sort: DesktopLibrarySort): FilesIndex {
+internal fun filesIndex(songs: List<Song>, query: String, sort: DesktopLibrarySort, order: TableOrder? = null): FilesIndex {
     val wanted = query.trim()
-    val shown = songs.sortedForDesktopLibrary(sort).filter { song ->
+    val found = songs.filter { song ->
         // The path too, so a folder or file name finds its songs.
         wanted.isEmpty() || song.title.contains(wanted, true) || song.artist.contains(wanted, true) ||
             song.albumName.orEmpty().contains(wanted, true) || song.localPath.orEmpty().contains(wanted, true)
     }
+    val shown = order?.of(found) ?: found.sortedForDesktopLibrary(sort)
     fun groups(name: (Song) -> String?) = shown.filter { name(it) != null }.groupBy { name(it)!! }
         .map { (key, list) -> FilesGroup(key, list) }.sortedBy { it.name.lowercase() }
     return FilesIndex(
         shown,
         groups { it.artist.ifBlank { DesktopStrings["d_unknown_artist", "Unknown artist"] } },
-        shown.groupedByLocalAlbum().map { FilesGroup(it.key, it.value.sortedForDesktopLibrary(DesktopLibrarySort.TRACK_NUMBER)) },
+        shown.groupedByLocalAlbum().map { FilesGroup(it.key, if (order != null) it.value else it.value.sortedForDesktopLibrary(DesktopLibrarySort.TRACK_NUMBER)) },
         groups { song -> song.localFolder()?.let(::folderDisplayName) },
     )
 }
@@ -192,8 +206,9 @@ internal fun filesIndex(songs: List<Song>, query: String, sort: DesktopLibrarySo
 private fun rememberIndex(songs: List<Song>, view: FilesView): FilesIndex? {
     val sort = view.sort
     val query = view.query
-    return produceState<FilesIndex?>(if (songs.size <= SMALL) filesIndex(songs, query, sort) else view.lastIndex, songs, query, sort) {
-        value = (if (songs.size <= SMALL) filesIndex(songs, query, sort) else withContext(Dispatchers.Default) { filesIndex(songs, query, sort) }).also { view.lastIndex = it }
+    val order = view.table.order.takeIf { view.layout == FilesLayout.TABLE }
+    return produceState<FilesIndex?>(if (songs.size <= SMALL) filesIndex(songs, query, sort, order) else view.lastIndex, songs, query, sort, order) {
+        value = (if (songs.size <= SMALL) filesIndex(songs, query, sort, order) else withContext(Dispatchers.Default) { filesIndex(songs, query, sort, order) }).also { view.lastIndex = it }
     }.value
 }
 
@@ -214,7 +229,11 @@ private fun FilesBar(view: FilesView, index: FilesIndex?, width: Dp, filter: @Co
     val tools: @Composable RowScope.() -> Unit = {
         BrioSearchField(view.query, { view.query = it }, DesktopStrings["d_search_your_music", "Search your music"], if (narrow) Modifier.weight(1f) else Modifier.width(240.dp))
         filter()
-        BrioDropdown(view.sort.menuLabel(), brioChoices(DesktopLibrarySort.entries, view.sort, DesktopLibrarySort::menuLabel, view::sortBy), icon = Icons.AutoMirrored.Rounded.Sort)
+        if (view.tab == FilesTab.SONGS || view.opened != null) {
+            BrioIconButton(Icons.Rounded.Checklist, DesktopStrings["d_select", "Select"], view.selection::toggleMode, active = view.selection.on)
+        }
+        // A table is ordered by its headings.
+        if (view.layout != FilesLayout.TABLE) BrioDropdown(view.sort.menuLabel(), brioChoices(DesktopLibrarySort.entries, view.sort, DesktopLibrarySort::menuLabel, view::sortBy), icon = Icons.AutoMirrored.Rounded.Sort)
         ViewMenu(view)
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = tokens.gutter).padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
@@ -235,13 +254,14 @@ private fun FilesBar(view: FilesView, index: FilesIndex?, width: Dp, filter: @Co
 private fun ViewMenu(view: FilesView) {
     var open by remember { mutableStateOf(false) }
     Box {
-        BrioIconButton(if (view.grid) BitChordIcons.GridView else BitChordIcons.ListView, DesktopStrings["d_view", "View"], { open = true }, active = open)
+        BrioIconButton(view.layout.icon, DesktopStrings["d_view", "View"], { open = true }, active = open)
         BrioMenu(
             open, { open = false },
             listOf(
                 BrioMenuEntry.Header(DesktopStrings["d_view", "View"]),
-                BrioMenuEntry.Item(DesktopStrings["d_view_list", "List"], BitChordIcons.ListView, selected = !view.grid) { view.showGrid(false) },
-                BrioMenuEntry.Item(DesktopStrings["d_view_grid", "Grid"], BitChordIcons.GridView, selected = view.grid) { view.showGrid(true) },
+                BrioMenuEntry.Item(DesktopStrings["d_view_list", "List"], FilesLayout.LIST.icon, selected = view.layout == FilesLayout.LIST) { view.show(FilesLayout.LIST) },
+                BrioMenuEntry.Item(DesktopStrings["d_view_grid", "Grid"], FilesLayout.GRID.icon, selected = view.grid) { view.show(FilesLayout.GRID) },
+                BrioMenuEntry.Item(DesktopStrings["d_view_table", "Table"], FilesLayout.TABLE.icon, selected = view.layout == FilesLayout.TABLE, about = DesktopStrings["d_view_table_about", "Choose the columns, sort by any of them"]) { view.show(FilesLayout.TABLE) },
                 BrioMenuEntry.Divider,
                 BrioMenuEntry.Header(DesktopStrings["d_row_height", "Row height"]),
                 BrioMenuEntry.Item(DesktopStrings["d_comfortable", "Comfortable"], selected = !view.compact, enabled = !view.grid) { view.makeCompact(false) },
@@ -252,6 +272,36 @@ private fun ViewMenu(view: FilesView) {
     }
 }
 
+private val FilesLayout.icon get() = when (this) {
+    FilesLayout.LIST -> BitChordIcons.ListView
+    FilesLayout.GRID -> BitChordIcons.GridView
+    FilesLayout.TABLE -> Icons.Rounded.TableRows
+}
+
+/** The songs now listed: all of them, or those of the artist, album or folder that is open. */
+private fun FilesIndex.listed(view: FilesView): List<Song> = view.opened?.let { name -> of(view.tab).firstOrNull { it.name == name } }?.songs ?: songs
+
+/** Room under the list for the bar over it, so the last songs can still be reached. */
+private val PICKING = 128.dp
+
+/** Picking over a list of files: its keys, and the bar with what is picked while any is. */
+@Composable
+private fun BoxScope.Picking(view: FilesView, all: List<Song>, index: FilesIndex?, bottom: Dp, batch: BatchActions, more: @Composable RowScope.(List<Song>) -> Unit = {}) {
+    val selection = view.selection
+    val listed = index?.listed(view).orEmpty()
+    // Only what is listed is acted on: a song a search hides is not played, copied or removed unseen.
+    val chosen = remember(listed, selection.ids) { if (selection.ids.isEmpty()) emptyList() else listed.filter { it.videoId in selection.ids } }
+    SelectionKeys(selection, remember(listed) { { if (view.tab == FilesTab.SONGS || view.opened != null) listed.map(Song::videoId) else emptyList() } })
+    LaunchedEffect(all) { withContext(Dispatchers.Default) { all.mapTo(HashSet(all.size * 2)) { it.videoId } }.let(selection::keep) }
+    val done = batch.run { BatchActions({ onPlay(it); selection.close() }, { onQueue(it); selection.close() }, onPlaylist, onSend) }
+    AnimatedVisibility(
+        selection.on, Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp).padding(bottom = bottom + 12.dp),
+        enter = fadeIn(brioSpec(BrioMotion.NOTICE)), exit = fadeOut(brioSpec(BrioMotion.MENU_OUT)),
+    ) {
+        SelectionBar(chosen, selection.ids.size - chosen.distinctBy { it.videoId }.size, done, { selection.all(listed.map(Song::videoId)) }, selection::close) { more(chosen) }
+    }
+}
+
 /** The tab's own content: songs in rows or cards, or the groups, or one group opened. */
 private fun LazyListScope.filesContent(
     index: FilesIndex,
@@ -259,6 +309,8 @@ private fun LazyListScope.filesContent(
     width: Dp,
     gutter: Dp,
     actionsFor: (List<Song>) -> TrackActions,
+    /** Ctrl and Shift as they are held at a click. */
+    held: () -> PointerKeyboardModifiers,
     matcher: (Song) -> Boolean,
     missing: Set<String> = emptySet(),
 ) {
@@ -279,7 +331,13 @@ private fun LazyListScope.filesContent(
                 }
             }
         }
-        val actions = actionsFor(songs)
+        val selection = view.selection
+        val usual = actionsFor(songs)
+        val actions = usual.playing { song ->
+            val keys = held()
+            if (!selection.click(song.videoId, keys.isCtrlPressed || keys.isMetaPressed, keys.isShiftPressed) { songs.map(Song::videoId) }) usual.onPlay(song)
+        }
+        fun ticked(song: Song) = if (selection.on) song.videoId in selection.ids else null
         val keys = uniqueKeys(songs) { it.videoId }
         if (view.grid) {
             val columns = columnsFor(width, 156.dp, 6.dp, 2..9)
@@ -287,9 +345,16 @@ private fun LazyListScope.filesContent(
             items(rows.size, { "cards:$it" }, { "cards" }) { row ->
                 CardRow(columns, 6.dp, inset = 8.dp) { at, modifier ->
                     val song = rows[row].getOrNull(at)
-                    if (song != null) CoverCard(song.title, song.artist, song.thumbnailUrl, { actions.onPlay(song) }, modifier, { actions.onMenu(song) }, plays = true, playing = matcher(song))
+                    if (song != null) CoverCard(song.title, song.artist, song.thumbnailUrl, { actions.onPlay(song) }, modifier.then(if (ticked(song) == true) Modifier.border(2.dp, LocalBrioTokens.current.accent, LocalBrioTokens.current.shapeLarge) else Modifier), { actions.onMenu(song) }, plays = true, playing = matcher(song))
                     else Spacer(modifier)
                 }
+            }
+            return
+        }
+        if (view.layout == FilesLayout.TABLE) {
+            stickyHeader("columns") { TableHeader(view.table, Modifier.padding(horizontal = gutter - 10.dp)) }
+            itemsIndexed(songs, { at, _ -> keys[at] }, { _, _ -> "table" }) { at, song ->
+                TableRow(song, at + 1, view.table, actions, matcher(song), Modifier.padding(horizontal = gutter - 10.dp), ticked(song), song.videoId in missing, view.compact)
             }
             return
         }
@@ -304,7 +369,7 @@ private fun LazyListScope.filesContent(
                 song, columns, actions, matcher(song), Modifier.padding(horizontal = gutter - 10.dp),
                 number = if (discs) (song.trackNumber ?: 0) % 1000 else at + 1,
                 compact = view.compact,
-                selected = if (view.selecting) song.videoId in view.selected else null,
+                selected = ticked(song),
                 dimmed = song.videoId in missing,
             )
             }
@@ -376,6 +441,7 @@ internal class RefinedDownloadsArgs(
     val batches: List<DownloadBatch> = emptyList(),
     val arrived: List<DownloadArrival> = emptyList(),
     val work: DownloadWork? = null,
+    val batch: BatchActions = BatchActions(),
 )
 
 private const val MISSING = "missing"
@@ -398,9 +464,10 @@ internal fun RefinedDownloads(args: RefinedDownloadsArgs) {
     }
     val index = rememberIndex(songs, view)
     var removing by remember { mutableStateOf<List<Song>?>(null) }
+    val window = LocalWindowInfo.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = maxWidth - tokens.gutter * 2
-        BrowseList(view.list, args.bottom) {
+        BrowseList(view.list, args.bottom + if (view.selection.on) PICKING else 0.dp) {
             item("heading") {
                 PageHeading(DesktopStrings["downloads", "Downloads"], subtitle = downloadsLine(args.files)) {
                     MetadataStudioHost.studio?.let { studio ->
@@ -437,20 +504,6 @@ internal fun RefinedDownloads(args: RefinedDownloadsArgs) {
                     if (formats.size > 1 || missing.isNotEmpty()) {
                         BrioDropdown(name(filter), brioChoices(listOf(null) + formats + listOfNotNull(MISSING.takeIf { missing.isNotEmpty() }), filter, name) { view.state = it })
                     }
-                    if (!view.grid && view.tab == FilesTab.SONGS) {
-                        BrioIconButton(Icons.Rounded.Checklist, DesktopStrings["d_select", "Select"], { if (view.selecting) view.stopSelecting() else view.selecting = true }, active = view.selecting)
-                    }
-                }
-            }
-            if (view.selecting) item("selected") {
-                val chosen = index?.songs.orEmpty().filter { it.videoId in view.selected }
-                Row(Modifier.fillMaxWidth().padding(horizontal = tokens.gutter).padding(bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Text(DesktopStrings["d_n_selected", "%d selected"].format(chosen.size), Modifier.weight(1f), color = tokens.textSoft, style = MaterialTheme.typography.bodyMedium)
-                    QuietAction(DesktopStrings["d_select_all", "Select all"]) { view.selected.clear(); view.selected.addAll(index?.songs.orEmpty().map { it.videoId }) }
-                    BrioButton(DesktopStrings["play", "Play"], { args.onPlay(chosen, chosen.first()); view.stopSelecting() }, icon = BitChordIcons.Play, enabled = chosen.isNotEmpty())
-                    BrioButton(DesktopStrings["md_repair_short", "Repair"], { MetadataStudioHost.studio?.showSongs(chosen, DesktopStrings["downloads", "Downloads"], repair = true) }, icon = Icons.Rounded.AutoFixHigh, enabled = chosen.isNotEmpty())
-                    BrioButton(DesktopStrings["d_remove", "Remove"], { removing = chosen }, icon = Icons.Rounded.DeleteOutline, enabled = chosen.isNotEmpty())
-                    BrioButton(DesktopStrings["done", "Done"], view::stopSelecting, primary = true)
                 }
             }
             if (index == null) items(6) { RowSkeleton() }
@@ -459,7 +512,6 @@ internal fun RefinedDownloads(args: RefinedDownloadsArgs) {
                 TrackActions(
                     onPlay = { song ->
                         when {
-                            view.selecting -> if (song.videoId in view.selected) view.selected -= song.videoId else view.selected += song.videoId
                             song.videoId in missing -> BrioNotices.say(DesktopStrings["d_file_gone", "This file is no longer in its folder. Download it again, or remove it from the list."], Icons.Rounded.ErrorOutline)
                             else -> args.onPlay(list, song)
                         }
@@ -468,15 +520,20 @@ internal fun RefinedDownloads(args: RefinedDownloadsArgs) {
                     likedIds = args.likedIds,
                     onToggleLike = args.onToggleLike,
                 )
-            }, args.matcher, missing)
+            }, { window.keyboardModifiers }, args.matcher, missing)
         }
+        Picking(view, all, index, args.bottom, args.batch) { chosen ->
+            BrioButton(DesktopStrings["md_repair_short", "Repair"], { MetadataStudioHost.studio?.showSongs(chosen, DesktopStrings["downloads", "Downloads"], repair = true) }, icon = Icons.Rounded.AutoFixHigh, enabled = chosen.isNotEmpty())
+            BrioButton(DesktopStrings["d_remove", "Remove"], { removing = chosen }, icon = Icons.Rounded.DeleteOutline, enabled = chosen.isNotEmpty())
+        }
+        if (view.layout == FilesLayout.TABLE) TableAcross(view.table, Modifier.align(Alignment.BottomCenter).padding(horizontal = tokens.gutter).padding(bottom = args.bottom))
     }
     removing?.let { chosen ->
         BrioConfirm(
             if (chosen.size == 1) DesktopStrings["d_remove_download_one", "Remove this download?"] else DesktopStrings["d_remove_downloads", "Remove %d downloads?"].format(chosen.size),
             DesktopStrings["d_remove_downloads_detail", "The downloaded files are deleted from this computer. You can download them again."],
             DesktopStrings["d_remove", "Remove"],
-            { args.onRemove(chosen); view.stopSelecting() },
+            { args.onRemove(chosen); view.selection.close() },
             { removing = null },
         )
     }
@@ -588,6 +645,7 @@ internal class RefinedLocalArgs(
     val onRescan: (full: Boolean) -> Unit,
     val onStopScan: () -> Unit,
     val onFindCovers: () -> Unit,
+    val batch: BatchActions = BatchActions(),
 )
 
 @Composable
@@ -595,9 +653,10 @@ internal fun RefinedLocalMusic(args: RefinedLocalArgs) {
     val tokens = LocalBrioTokens.current
     val view = args.view
     val index = rememberIndex(args.songs, view)
+    val window = LocalWindowInfo.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = maxWidth - tokens.gutter * 2
-        BrowseList(view.list, args.bottom) {
+        BrowseList(view.list, args.bottom + if (view.selection.on) PICKING else 0.dp) {
             item("heading") {
                 PageHeading(
                     DesktopStrings["local_music", "Local Music"],
@@ -626,8 +685,12 @@ internal fun RefinedLocalMusic(args: RefinedLocalArgs) {
             else if (index.songs.isEmpty()) item("no-match") { BrioMessage(BitChordIcons.Search, DesktopStrings["d_no_matches", "Nothing here matches that"]) }
             else filesContent(index, view, width, tokens.gutter, { list ->
                 TrackActions({ args.onPlay(list, it) }, args.onMenu, args.likedIds, args.onToggleLike)
-            }, args.matcher)
+            }, { window.keyboardModifiers }, args.matcher)
         }
+        Picking(view, args.songs, index, args.bottom, args.batch) { chosen ->
+            BrioButton(DesktopStrings["md_repair_short", "Repair"], { MetadataStudioHost.studio?.showSongs(chosen, DesktopStrings["local_music", "Local Music"], repair = true) }, icon = Icons.Rounded.AutoFixHigh, enabled = chosen.isNotEmpty())
+        }
+        if (view.layout == FilesLayout.TABLE) TableAcross(view.table, Modifier.align(Alignment.BottomCenter).padding(horizontal = tokens.gutter).padding(bottom = args.bottom))
     }
 }
 

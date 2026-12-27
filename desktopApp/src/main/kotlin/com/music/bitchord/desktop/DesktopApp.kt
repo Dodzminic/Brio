@@ -36,6 +36,7 @@ import java.nio.file.Path
 import com.music.bitchord.desktop.refined.brioChoices
 import com.music.bitchord.desktop.refined.BrioMenu
 import com.music.bitchord.desktop.refined.BrioMenuEntry
+import com.music.bitchord.desktop.refined.BatchActions
 import com.music.bitchord.ui.components.LocalPlayingBarsMotion
 import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.desktop.refined.BrioSearchField
@@ -966,7 +967,7 @@ fun BitChordDesktopApp() {
     val replayHolder = remember { DesktopAccounts.active()?.name.orEmpty() }
     var replaySummary by remember { mutableStateOf(DesktopListeningStats.summary()) }
     var statsCountedSongs by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var playlistTarget by remember { mutableStateOf<Song?>(null) }
+    var playlistTargets by remember { mutableStateOf<List<Song>>(emptyList()) }
     // One busy flag and one message for every playlist edit: only one of them can be in flight,
     // because each is driven by a dialog that is modal.
     var playlistBusy by remember { mutableStateOf(false) }
@@ -1381,6 +1382,29 @@ fun BitChordDesktopApp() {
 
     /** Puts a track at the end of what the listener queued — not the end of the queue. */
     fun addToQueue(song: Song) = enqueue(song, next = false)
+
+    /** Several songs into the listener's own section at once, as far as a party has room. */
+    fun enqueueAll(songs: List<Song>) {
+        val party = DesktopListenTogether.state.value
+        if (party.controlsLocked || songs.isEmpty()) return
+        val room = if (party.inParty) DesktopPartySync.MAX_PARTY_UPCOMING_QUEUE - liveQueue.upcoming.size else songs.size
+        val taken = songs.take(room.coerceAtLeast(0))
+        if (taken.size < songs.size) DesktopPlayerHost.showMessage("Queue is full (maximum ${DesktopPartySync.MAX_PARTY_UPCOMING_QUEUE} songs in party)")
+        if (taken.isEmpty()) return
+        val source = currentQueueSource()
+        val radio = liveQueue.current?.radioName
+        liveQueue = liveQueue.enqueueAll(taken.map { canonicalSong(it).copy(radioName = radio).withSource(source) })
+        saveQueue()
+        partySyncHolder[0]?.onLocalIntent()
+        BrioNotices.say(DesktopStrings["d_added_to_queue", "Added %s to the queue"].format(songCount(taken.size)), BitChordIcons.Queue)
+    }
+
+    /** What the bar over a picked lot of songs does. */
+    fun batchActions(from: String) = BatchActions(
+        onPlay = { playSongs(it, 0, DesktopQueueSource(from, PlaybackSourceType.BROWSE)) },
+        onQueue = ::enqueueAll,
+        onPlaylist = { playlistTargets = it },
+    )
 
     /** Starts the station YouTube Music builds around one track. */
     fun startRadio(song: Song) {
@@ -1822,7 +1846,7 @@ fun BitChordDesktopApp() {
 
     fun closePlaylistDialogs() {
         overlays.playlistDialog = false
-        playlistTarget = null
+        playlistTargets = emptyList()
         overlays.rename = false
         overlays.delete = false
         overlays.reorder = false
@@ -1834,11 +1858,11 @@ fun BitChordDesktopApp() {
     fun createPlaylist(title: String, privacy: PlaylistPrivacy) {
         val name = title.trim()
         if (name.isBlank()) return
-        val seed = playlistTarget
+        val seeds = playlistTargets
         // A track from another source cannot go in an account playlist, so the playlist made to
         // hold it is one kept here.
-        if (!DesktopYouTubeAuth.isSignedIn || (seed != null && !DesktopSearchClient.isVideoId(seed.videoId))) {
-            playlists = playlists + DesktopPlaylist(title = name, songs = listOfNotNull(seed))
+        if (!DesktopYouTubeAuth.isSignedIn || seeds.any { !DesktopSearchClient.isVideoId(it.videoId) }) {
+            playlists = playlists + DesktopPlaylist(title = name, songs = seeds.distinctBy { it.videoId })
             persistence.savePlaylists(playlists)
             closePlaylistDialogs()
             return
@@ -1846,7 +1870,7 @@ fun BitChordDesktopApp() {
         playlistBusy = true
         playlistError = null
         scope.launch {
-            DesktopSearchClient.createPlaylist(name, privacy, listOfNotNull(seed?.videoId))
+            DesktopSearchClient.createPlaylist(name, privacy, seeds.map(Song::videoId))
                 .onSuccess { playlistId ->
                     closePlaylistDialogs()
                     editPlaylistShelf { items ->
@@ -1855,8 +1879,8 @@ fun BitChordDesktopApp() {
                             // Only what this request itself establishes: an unseeded playlist gets
                             // a card of just its name rather than a guess at what the feed will
                             // call it.
-                            subtitle = if (seed != null) "1 song" else "",
-                            thumbnailUrl = seed?.thumbnailUrl,
+                            subtitle = if (seeds.isNotEmpty()) songCount(seeds.size) else "",
+                            thumbnailUrl = seeds.firstOrNull()?.thumbnailUrl,
                             videoId = null,
                             browseId = "VL$playlistId",
                         )
@@ -1933,22 +1957,22 @@ fun BitChordDesktopApp() {
     }
 
     fun addToPlaylist(playlist: DesktopPlaylist) {
-        val song = playlistTarget ?: return
         val current = playlists.firstOrNull { it.id == playlist.id } ?: return
-        val updated = if (current.songs.any { it.videoId == song.videoId }) current
-            else current.copy(songs = current.songs + song)
+        val there = current.songs.mapTo(HashSet()) { it.videoId }
+        val new = playlistTargets.filter { there.add(it.videoId) }
+        val updated = if (new.isEmpty()) current else current.copy(songs = current.songs + new)
         if (replaceLocalPlaylist(current.id, updated)) closePlaylistDialogs()
     }
 
     fun addToAccountPlaylist(playlist: UserPlaylist) {
-        val song = playlistTarget ?: return
+        val ids = playlistTargets.map(Song::videoId).ifEmpty { return }
         playlistBusy = true
         playlistError = null
         scope.launch {
-            DesktopSearchClient.addToPlaylist(playlist.playlistId, listOf(song.videoId))
+            DesktopSearchClient.addToPlaylist(playlist.playlistId, ids)
                 .onSuccess { closePlaylistDialogs() }
                 .onFailure {
-                    DesktopTrackLog.log("playlist: could not add ${song.videoId}: ${it.message}")
+                    DesktopTrackLog.log("playlist: could not add ${ids.size} song(s): ${it.message}")
                     playlistBusy = false
                     playlistError = it.message ?: "Could not add to ${playlist.title}"
                 }
@@ -2539,7 +2563,7 @@ fun BitChordDesktopApp() {
         sleepTimerMinutes = sleepTimerMinutes,
         sleepAfterTrack = sleepAfterTrack,
         onToggleDislike = ::toggleDislike,
-        onAddToPlaylist = { playlistTarget = it },
+        onAddToPlaylist = { playlistTargets = listOf(it) },
         onDownload = ::downloadSong,
         onRemoveDownload = ::removeDownload,
         onStartRadio = ::startRadio,
@@ -3767,7 +3791,7 @@ fun BitChordDesktopApp() {
         sleepTimerMinutes = sleepTimerMinutes,
         sleepAfterTrack = sleepAfterTrack,
         onToggleDislike = ::toggleDislike,
-        onAddToPlaylist = { playlistTarget = it },
+        onAddToPlaylist = { playlistTargets = listOf(it) },
         onDownload = ::downloadSong,
         onRemoveDownload = ::removeDownload,
         onStartRadio = ::startRadio,
@@ -3991,6 +4015,7 @@ fun BitChordDesktopApp() {
                 overlays.sidePanel = null
                 true
             }
+            DesktopKeys.clearSelection?.invoke() == true -> true
             // A page of Settings steps back the way the back button does, unless
             // one of its prompts is up over it.
             overlays.settingsPage != null &&
@@ -4018,6 +4043,7 @@ fun BitChordDesktopApp() {
                 searchFocusRequested = true
                 true
             }
+            shortcut && event.key == Key.A && !overlays.nowPlaying -> DesktopKeys.selectAll?.invoke() ?: false
             shortcut && event.key == Key.L -> {
                 selectedSong?.let(::toggleLike)
                 true
@@ -4818,14 +4844,13 @@ fun BitChordDesktopApp() {
                             },
                         )
                     }
-                    if (overlays.playlistDialog || playlistTarget != null) {
+                    if (overlays.playlistDialog || playlistTargets.isNotEmpty()) {
                         DesktopPlaylistDialog(
-                            song = playlistTarget,
+                            songs = playlistTargets,
                             accountPlaylists = accountPlaylists,
                             localPlaylists = playlists,
                             signedIn = youtubeSignedIn,
-                            canUseAccount = playlistTarget
-                                ?.let { DesktopSearchClient.isVideoId(it.videoId) } ?: true,
+                            canUseAccount = playlistTargets.all { DesktopSearchClient.isVideoId(it.videoId) },
                             busy = playlistBusy,
                             error = playlistError,
                             onPickAccount = ::addToAccountPlaylist,
@@ -5391,7 +5416,7 @@ fun BitChordDesktopApp() {
                             onToggleLike = { song ->
                                 toggleLike(song)
                             },
-                            onAddToPlaylist = { playlistTarget = it },
+                            onAddToPlaylist = { playlistTargets = listOf(it) },
                             onDownload = ::downloadSong,
                             downloadedIds = downloads.map(Song::videoId).toSet(),
                             downloadInProgress = downloadInProgress,
@@ -5466,7 +5491,7 @@ fun BitChordDesktopApp() {
                                 },
                                 onAddToPlaylist = { song ->
                                     recordSongSearch(song)
-                                    playlistTarget = song
+                                    playlistTargets = listOf(song)
                                 },
                                 onSuggestion = ::runSearch,
                                 onHistory = ::openRecentSearch,
@@ -5584,6 +5609,7 @@ fun BitChordDesktopApp() {
                                 downloads = found + downloads
                                 persistence.saveDownloads(downloads)
                             },
+                            batch = batchActions(DesktopStrings["downloads", "Downloads"]),
                         )
                         refined && destination == DesktopDestination.LOCAL_MUSIC -> RefinedLocalRoute(
                             files, localSongs, localUnavailable, localScanProgress, localSkipped, localMusicRevision,
@@ -5594,6 +5620,7 @@ fun BitChordDesktopApp() {
                             onStopScan = { localScanStop.set(true) },
                             onFoldersChanged = { localMusicRevision++ },
                             takesDrops = !overlays.nowPlaying,
+                            batch = batchActions(DesktopStrings["local_music", "Local Music"]),
                         )
                         destination == DesktopDestination.LISTEN_NOW -> HomeScreen(
                             state = homeState,
@@ -5684,7 +5711,7 @@ fun BitChordDesktopApp() {
                             onTopResultPlay = ::playFound,
                             onTopResultPlaylist = { song ->
                                 recordSongSearch(song)
-                                playlistTarget = song
+                                playlistTargets = listOf(song)
                             },
                             onBrowseClick = { item ->
                                 recordBrowseSearch(item)
@@ -5799,7 +5826,7 @@ fun BitChordDesktopApp() {
                             history = remoteHistory.ifEmpty { history },
                             onSongClick = { playSong(it, source = DesktopQueueSource(DesktopStrings["history", "History"], PlaybackSourceType.HISTORY)) },
                             onDownload = ::downloadSong,
-                            onAddToPlaylist = { playlistTarget = it },
+                            onAddToPlaylist = { playlistTargets = listOf(it) },
                             downloadedIds = downloads.map(Song::videoId).toSet(),
                             downloadInProgress = downloadInProgress,
                             contentPadding = contentPadding,
