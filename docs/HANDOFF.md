@@ -127,6 +127,7 @@ gh auth login
 - **Lyrical 2.0** (27 Dec 2026, on the same branch, in the private 1.23.1): read `docs/brio-lyrical-2-report.md`. `LyricMotion.kt` answers where a word is at a time and
   nothing else, `LyricStage.kt` sets and draws, `WordInk.kt` holds one shaped word, `LyricFaces.kt` the fonts. Old scenes carry `wordsLook.style`; it is read, never written.
 - **Party server** (same branch, own commits): `docs/brio-party-server-report.md`; the tablet test is `docs/brio-tablet-party-guide.md`. A **test copy** is online since 27 Dec 2026 (`brio-party-staging`, the owner's free account): `docs/brio-party-server-online.md`. Never write its address into this public project; the owner has it. Brio's default address is unchanged, and changing it or a public copy needs the owner's yes. `npm run deploy` in `party-server` updates the test copy; live tests: `PARTY_SERVER=<address> npm run test:online`.
+- **Mobile** (27 Dec 2026): audit and plan only, `docs/brio-mobile-audit.md`. No code yet; each step needs the owner's yes.
 
 ## Local work not released yet (22 Dec 2026)
 
