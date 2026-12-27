@@ -108,4 +108,14 @@ class OutputTriggerPolicyTest {
         guard.onBecomingNoisy { false }
         assertEquals(2, pauses)
     }
+
+    @Test
+    fun pullingTheHeadphoneCablePausesAndMovingToAnotherOutputDoesNot() {
+        guard.onRoute(isBluetooth = false, isWired = true)
+        guard.onBecomingNoisy { false }
+        assertEquals(1, pauses)
+        guard.onRoute(isBluetooth = false)
+        guard.onBecomingNoisy { false }
+        assertEquals(1, pauses)
+    }
 }

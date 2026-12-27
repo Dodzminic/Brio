@@ -70,7 +70,7 @@ internal class OutputTriggers(
             listener.forgetOutputFailures()
             // Also drops a pick whose device has gone.
             router.syncArrivals()
-            bluetoothLoss.onRoute(router.routeKind(router.activeDevice()) == AudioRouting.Kind.BLUETOOTH)
+            router.routeKind(router.activeDevice()).let { bluetoothLoss.onRoute(it == AudioRouting.Kind.BLUETOOTH, it == AudioRouting.Kind.WIRED) }
             val modeBefore = BitPerfectOutput.currentMode
             // Only fold USB removal if the physical USB device is still attached (kernel driver handoff),
             // never when the user physically unplugged the USB DAC.

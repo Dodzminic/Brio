@@ -260,7 +260,7 @@ class PlaybackService : MediaLibraryService() {
                 val measured = format.measure()
                 MeasuredStream(measured.sampleRateHz, measured.channels, measured.bitDepth)
             },
-            onRouteKind = { bluetoothLoss.onRoute(it == AudioRouting.Kind.BLUETOOTH) },
+            onRouteKind = { bluetoothLoss.onRoute(it == AudioRouting.Kind.BLUETOOTH, it == AudioRouting.Kind.WIRED) },
         )
     }
     @Volatile private var measuredOutputSource: Pair<String, Format>? = null
