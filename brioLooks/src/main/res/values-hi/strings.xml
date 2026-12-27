@@ -24,4 +24,18 @@
     <string name="brio_words_font">फ़ॉन्ट</string>
     <string name="brio_words_size">आकार</string>
     <string name="brio_words_height">ऊंचाई</string>
+    <string name="brio_sound">ध्वनि</string>
+    <string name="brio_tone_simple">सरल</string>
+    <string name="brio_tone_bass">बास</string>
+    <string name="brio_tone_mid">मिड</string>
+    <string name="brio_tone_treble">ट्रेबल</string>
+    <string name="brio_tone_less">%1$s कम करें</string>
+    <string name="brio_tone_more">%1$s बढ़ाएँ</string>
+    <string name="brio_tone_neutral">न्यूट्रल</string>
+    <string name="brio_tone_warm">गर्म</string>
+    <string name="brio_tone_bright">चमकीला</string>
+    <string name="brio_tone_voice">आवाज़ें आगे</string>
+    <string name="brio_tone_quiet">धीमी आवाज़ में सुनना</string>
+    <string name="brio_tone_less_boom">कम गूँज</string>
+    <string name="brio_tone_about">यह दूसरे टैब की जगह चलता है, उनके ऊपर कभी नहीं। बढ़ाने से पहले पूरा गाना उतना ही धीमा होता है, ताकि कुछ न बिगड़े।</string>
 </resources>

@@ -24,4 +24,18 @@
     <string name="brio_words_font">Font</string>
     <string name="brio_words_size">Ukuran</string>
     <string name="brio_words_height">Tinggi</string>
+    <string name="brio_sound">Suara</string>
+    <string name="brio_tone_simple">Sederhana</string>
+    <string name="brio_tone_bass">Bas</string>
+    <string name="brio_tone_mid">Tengah</string>
+    <string name="brio_tone_treble">Trebel</string>
+    <string name="brio_tone_less">Turunkan %1$s</string>
+    <string name="brio_tone_more">Naikkan %1$s</string>
+    <string name="brio_tone_neutral">Netral</string>
+    <string name="brio_tone_warm">Hangat</string>
+    <string name="brio_tone_bright">Cerah</string>
+    <string name="brio_tone_voice">Vokal di depan</string>
+    <string name="brio_tone_quiet">Mendengar pelan</string>
+    <string name="brio_tone_less_boom">Kurangi dengung</string>
+    <string name="brio_tone_about">Dipakai sebagai ganti tab lain, tidak pernah ditumpuk. Sebelum dinaikkan, seluruh lagu dikecilkan sebesar itu agar tidak pecah.</string>
 </resources>

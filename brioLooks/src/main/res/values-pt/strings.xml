@@ -24,4 +24,18 @@
     <string name="brio_words_font">Fonte</string>
     <string name="brio_words_size">Tamanho</string>
     <string name="brio_words_height">Altura</string>
+    <string name="brio_sound">Som</string>
+    <string name="brio_tone_simple">Simples</string>
+    <string name="brio_tone_bass">Graves</string>
+    <string name="brio_tone_mid">Médios</string>
+    <string name="brio_tone_treble">Agudos</string>
+    <string name="brio_tone_less">Diminuir %1$s</string>
+    <string name="brio_tone_more">Aumentar %1$s</string>
+    <string name="brio_tone_neutral">Neutro</string>
+    <string name="brio_tone_warm">Quente</string>
+    <string name="brio_tone_bright">Brilhante</string>
+    <string name="brio_tone_voice">Vozes à frente</string>
+    <string name="brio_tone_quiet">Escuta em volume baixo</string>
+    <string name="brio_tone_less_boom">Menos ressonância</string>
+    <string name="brio_tone_about">Toca no lugar das outras abas, nunca somado a elas. Antes de um reforço, a música toda baixa na mesma medida, para nada distorcer.</string>
 </resources>

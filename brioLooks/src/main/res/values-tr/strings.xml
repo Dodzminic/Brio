@@ -24,4 +24,18 @@
     <string name="brio_words_font">Yazı tipi</string>
     <string name="brio_words_size">Boyut</string>
     <string name="brio_words_height">Yükseklik</string>
+    <string name="brio_sound">Ses</string>
+    <string name="brio_tone_simple">Basit</string>
+    <string name="brio_tone_bass">Bas</string>
+    <string name="brio_tone_mid">Orta</string>
+    <string name="brio_tone_treble">Tiz</string>
+    <string name="brio_tone_less">%1$s azalt</string>
+    <string name="brio_tone_more">%1$s artır</string>
+    <string name="brio_tone_neutral">Nötr</string>
+    <string name="brio_tone_warm">Sıcak</string>
+    <string name="brio_tone_bright">Parlak</string>
+    <string name="brio_tone_voice">Vokaller önde</string>
+    <string name="brio_tone_quiet">Kısık sesle dinleme</string>
+    <string name="brio_tone_less_boom">Daha az uğultu</string>
+    <string name="brio_tone_about">Diğer sekmelerin yerine çalışır, asla üstüne eklenmez. Yükseltmeden önce tüm şarkı aynı oranda kısılır, böylece ses bozulmaz.</string>
 </resources>

@@ -184,6 +184,8 @@ fun EqualizerScreen(
             )
 
             when (mode) {
+                EqualizerMode.TONE -> SimpleTone(enabled)
+
                 EqualizerMode.DYNAMIC -> {
                     SettingsGroup(
                         header = stringResource(R.string.equalizer_tone),
@@ -1136,9 +1138,17 @@ private fun SaveEqualizerPresetDialog(
     )
 }
 
+/** Read here, not in the page: that one is close to what a phone's compiler takes in one function. */
+@Composable
+private fun SimpleTone(enabled: Boolean) {
+    val levels by AppSettings.equalizerTone.collectAsStateWithLifecycle()
+    com.music.bitchord.looks.BrioTone(levels, enabled, AppSettings::setEqualizerTone, Modifier.padding(horizontal = GROUP_INSET, vertical = 18.dp))
+}
+
 @Composable
 private fun EqualizerMode.localizedLabel(): String = stringResource(
     when (this) {
+        EqualizerMode.TONE -> com.music.bitchord.looks.R.string.brio_tone_simple
         EqualizerMode.DYNAMIC -> R.string.equalizer_dynamic
         EqualizerMode.MANUAL -> R.string.equalizer_manual
     },

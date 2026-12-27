@@ -24,4 +24,18 @@
     <string name="brio_words_font">แบบอักษร</string>
     <string name="brio_words_size">ขนาด</string>
     <string name="brio_words_height">ความสูง</string>
+    <string name="brio_sound">เสียง</string>
+    <string name="brio_tone_simple">แบบง่าย</string>
+    <string name="brio_tone_bass">เบส</string>
+    <string name="brio_tone_mid">กลาง</string>
+    <string name="brio_tone_treble">แหลม</string>
+    <string name="brio_tone_less">ลด%1$s</string>
+    <string name="brio_tone_more">เพิ่ม%1$s</string>
+    <string name="brio_tone_neutral">เป็นกลาง</string>
+    <string name="brio_tone_warm">อบอุ่น</string>
+    <string name="brio_tone_bright">สดใส</string>
+    <string name="brio_tone_voice">เสียงร้องเด่น</string>
+    <string name="brio_tone_quiet">ฟังเบา ๆ</string>
+    <string name="brio_tone_less_boom">ลดเสียงก้อง</string>
+    <string name="brio_tone_about">ใช้แทนแท็บอื่น ไม่ซ้อนทับกัน ก่อนเพิ่มเสียง เพลงทั้งเพลงจะเบาลงเท่ากัน เสียงจึงไม่แตก</string>
 </resources>

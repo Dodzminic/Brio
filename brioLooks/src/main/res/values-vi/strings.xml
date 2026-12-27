@@ -24,4 +24,18 @@
     <string name="brio_words_font">Phông chữ</string>
     <string name="brio_words_size">Cỡ chữ</string>
     <string name="brio_words_height">Chiều cao</string>
+    <string name="brio_sound">Âm thanh</string>
+    <string name="brio_tone_simple">Đơn giản</string>
+    <string name="brio_tone_bass">Trầm</string>
+    <string name="brio_tone_mid">Trung</string>
+    <string name="brio_tone_treble">Cao</string>
+    <string name="brio_tone_less">Giảm %1$s</string>
+    <string name="brio_tone_more">Tăng %1$s</string>
+    <string name="brio_tone_neutral">Trung tính</string>
+    <string name="brio_tone_warm">Ấm</string>
+    <string name="brio_tone_bright">Sáng</string>
+    <string name="brio_tone_voice">Nổi giọng hát</string>
+    <string name="brio_tone_quiet">Nghe nhỏ tiếng</string>
+    <string name="brio_tone_less_boom">Bớt ù</string>
+    <string name="brio_tone_about">Dùng thay cho các thẻ khác, không bao giờ chồng lên. Trước khi tăng, cả bài được giảm đúng bằng mức đó nên tiếng không bị méo.</string>
 </resources>

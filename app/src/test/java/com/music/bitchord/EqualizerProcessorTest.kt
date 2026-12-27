@@ -6,6 +6,8 @@ import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
 import com.music.bitchord.playback.EqualizerProcessor
 import com.music.bitchord.playback.PeakLimiter
+import com.music.bitchord.playback.ToneControl
+import com.music.bitchord.playback.ToneLevels
 import com.music.bitchord.playback.manualCurve
 import com.music.bitchord.playback.toneCurve
 import java.nio.ByteBuffer
@@ -283,6 +285,24 @@ class EqualizerProcessorTest {
         val processor = EqualizerProcessor()
         processor.setTuning(enabled = true, curve = curve, balance = 0f)
         return measure(processor, atHz) - curve.preampDb
+    }
+
+    @Test
+    fun `the bass, mid and treble knobs do on a phone what they say`() {
+        // Hz to what each knob at +6 dB gives there: whole at its end, half at a shelf's corner, nothing far away.
+        val told = listOf(
+            ToneLevels(bass = 6f) to listOf(30.0 to 5.8, 110.0 to 3.0, 7_000.0 to 0.0),
+            ToneLevels(mid = 6f) to listOf(1_000.0 to 6.0, 60.0 to 0.1),
+            ToneLevels(treble = 6f) to listOf(110.0 to 0.0, 7_000.0 to 3.0, 15_000.0 to 5.6),
+        )
+        for ((knobs, points) in told) for (up in listOf(1f, -1f)) for ((hz, db) in points) {
+            val levels = ToneLevels(knobs.bass * up, knobs.mid * up, knobs.treble * up)
+            val curve = ToneControl.curve(levels)
+            val processor = EqualizerProcessor().apply { setTuning(true, curve, 0f) }
+            assertEquals("$levels at $hz Hz", db * up, measure(processor, hz) - curve.preampDb, TOLERANCE_DB)
+            // The boost is taken off first, so the loudest song still fits.
+            assertTrue(measure(processor, hz) < 0.05)
+        }
     }
 
     /** Gain in decibels at [hz], measured rather than predicted. */

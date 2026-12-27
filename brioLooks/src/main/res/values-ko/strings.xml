@@ -24,4 +24,18 @@
     <string name="brio_words_font">글꼴</string>
     <string name="brio_words_size">크기</string>
     <string name="brio_words_height">높이</string>
+    <string name="brio_sound">사운드</string>
+    <string name="brio_tone_simple">간단히</string>
+    <string name="brio_tone_bass">저음</string>
+    <string name="brio_tone_mid">중음</string>
+    <string name="brio_tone_treble">고음</string>
+    <string name="brio_tone_less">%1$s 낮추기</string>
+    <string name="brio_tone_more">%1$s 높이기</string>
+    <string name="brio_tone_neutral">중립</string>
+    <string name="brio_tone_warm">따뜻하게</string>
+    <string name="brio_tone_bright">밝게</string>
+    <string name="brio_tone_voice">보컬 앞으로</string>
+    <string name="brio_tone_quiet">작은 소리로 듣기</string>
+    <string name="brio_tone_less_boom">울림 줄이기</string>
+    <string name="brio_tone_about">다른 탭 대신 적용되며 겹쳐 적용되지 않습니다. 높일 때는 먼저 곡 전체를 그만큼 낮추므로 소리가 찌그러지지 않습니다.</string>
 </resources>

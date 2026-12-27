@@ -457,7 +457,7 @@ fun AudioPipelineDialog(
             val dspRate = comparableAudioTrackRate ?: pcmRateHz
             val dspRateText = dspRate?.let(::rateText) ?: "—"
             val eqPresetText = if (eqEnabled) {
-                eqPreset.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+                equalizerText(eqPreset)
             } else {
                 "Flat"
             }
@@ -1313,4 +1313,16 @@ internal fun formatUsbCapability(raw: String): String {
         rateText(hz)
     }
     return formatted
+}
+
+/** What the equalizer is doing, by the tab that drives it: a preset's name is only true of the manual one. */
+@Composable
+private fun equalizerText(preset: com.music.bitchord.playback.EqualizerPreset): String {
+    val mode by AppSettings.equalizerMode.collectAsStateWithLifecycle()
+    val tone by AppSettings.equalizerTone.collectAsStateWithLifecycle()
+    return when (mode) {
+        com.music.bitchord.data.settings.EqualizerMode.TONE -> if (tone.neutral) "Flat" else "Bass %+.1f, mid %+.1f, treble %+.1f dB".format(java.util.Locale.ROOT, tone.bass, tone.mid, tone.treble)
+        com.music.bitchord.data.settings.EqualizerMode.DYNAMIC -> "Tone pad"
+        com.music.bitchord.data.settings.EqualizerMode.MANUAL -> preset.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
 }

@@ -24,4 +24,18 @@
     <string name="brio_words_font">גופן</string>
     <string name="brio_words_size">גודל</string>
     <string name="brio_words_height">גובה</string>
+    <string name="brio_sound">צליל</string>
+    <string name="brio_tone_simple">פשוט</string>
+    <string name="brio_tone_bass">באס</string>
+    <string name="brio_tone_mid">אמצע</string>
+    <string name="brio_tone_treble">טרבל</string>
+    <string name="brio_tone_less">הנמכת %1$s</string>
+    <string name="brio_tone_more">הגברת %1$s</string>
+    <string name="brio_tone_neutral">ניטרלי</string>
+    <string name="brio_tone_warm">חם</string>
+    <string name="brio_tone_bright">בהיר</string>
+    <string name="brio_tone_voice">קולות בחזית</string>
+    <string name="brio_tone_quiet">האזנה שקטה</string>
+    <string name="brio_tone_less_boom">פחות הדהוד</string>
+    <string name="brio_tone_about">פועל במקום הלשוניות האחרות, אף פעם לא בנוסף להן. לפני הגברה כל השיר מונמך באותה מידה, כדי ששום דבר לא יתעוות.</string>
 </resources>

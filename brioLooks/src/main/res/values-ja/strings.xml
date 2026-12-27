@@ -24,4 +24,18 @@
     <string name="brio_words_font">フォント</string>
     <string name="brio_words_size">サイズ</string>
     <string name="brio_words_height">高さ</string>
+    <string name="brio_sound">サウンド</string>
+    <string name="brio_tone_simple">シンプル</string>
+    <string name="brio_tone_bass">低音</string>
+    <string name="brio_tone_mid">中音</string>
+    <string name="brio_tone_treble">高音</string>
+    <string name="brio_tone_less">%1$sを下げる</string>
+    <string name="brio_tone_more">%1$sを上げる</string>
+    <string name="brio_tone_neutral">ニュートラル</string>
+    <string name="brio_tone_warm">ウォーム</string>
+    <string name="brio_tone_bright">ブライト</string>
+    <string name="brio_tone_voice">ボーカルを前へ</string>
+    <string name="brio_tone_quiet">小音量で聴く</string>
+    <string name="brio_tone_less_boom">こもりを抑える</string>
+    <string name="brio_tone_about">ほかのタブの代わりに働き、重ねてかかることはありません。上げるときは先に曲全体を同じだけ下げるので、音が割れません。</string>
 </resources>

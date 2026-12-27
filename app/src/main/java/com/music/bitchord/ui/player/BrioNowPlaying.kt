@@ -1,6 +1,8 @@
 package com.music.bitchord.ui.player
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -9,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -33,6 +36,8 @@ import com.music.bitchord.playback.PlayerReads
 import com.music.bitchord.playback.replayFromHistory
 import com.music.bitchord.playback.toggleShuffle
 import com.music.bitchord.ui.components.PillSegmentedControl
+import com.music.bitchord.ui.screens.EqualizerPresetPage
+import com.music.bitchord.ui.screens.EqualizerScreen
 import kotlinx.coroutines.launch
 
 /** The player in Brio's looks. Everything a machine or Atmosphere does goes through the same controller, and a party's host-only rule holds there too. */
@@ -91,7 +96,10 @@ fun PlayerLooksPicker(selected: NowPlayingLayout, artwork: Any?, availableHeight
     var page by remember { mutableIntStateOf(if (brio) 1 else 0) }
     Column {
         PillSegmentedControl(
-            listOf(stringResource(R.string.now_playing_layout), stringResource(com.music.bitchord.looks.R.string.brio_looks)),
+            listOf(
+                stringResource(R.string.now_playing_layout), stringResource(com.music.bitchord.looks.R.string.brio_looks),
+                stringResource(com.music.bitchord.looks.R.string.brio_sound),
+            ),
             page, { page = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
         )
         if (page == 0) {
@@ -102,8 +110,14 @@ fun PlayerLooksPicker(selected: NowPlayingLayout, artwork: Any?, availableHeight
                 artwork = artwork,
                 availableHeight = availableHeight - 64.dp,
             )
-        } else {
+        } else if (page == 1) {
             BrioLooksPage(Modifier.verticalScroll(rememberScrollState()), onOpen = onDone)
+        } else {
+            // The settings page itself, so there is one equalizer however it is reached.
+            var presets by remember { mutableStateOf(false) }
+            BackHandler(presets) { presets = false }
+            if (presets) EqualizerPresetPage({ presets = false }, PaddingValues(vertical = 12.dp))
+            else EqualizerScreen(PaddingValues(vertical = 12.dp)) { presets = true }
         }
     }
 }

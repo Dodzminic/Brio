@@ -176,6 +176,9 @@ enum class AppFont { DEFAULT, LEGACY }
  * still quietly altering whatever the sliders said.
  */
 enum class EqualizerMode {
+    /** Bass, mid and treble knobs; see [com.music.bitchord.playback.ToneControl]. */
+    TONE,
+
     /** The tone pad: tilt, contour, and how wide each is. */
     DYNAMIC,
 
@@ -564,6 +567,9 @@ object AppSettings {
 
     /** Which tab is driving it. */
     val equalizerMode = MutableStateFlow(EqualizerMode.DYNAMIC)
+
+    /** The three knobs of [EqualizerMode.TONE]. */
+    val equalizerTone = MutableStateFlow(com.music.bitchord.playback.ToneLevels.NEUTRAL)
 
     /** Tone pad, horizontal: warm at -5, bright at +5. */
     val equalizerToneX = MutableStateFlow(0)
@@ -1353,6 +1359,7 @@ object AppSettings {
         equalizerMode.value = runCatching {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
         }.getOrDefault(EqualizerMode.DYNAMIC)
+        equalizerTone.value = com.music.bitchord.playback.ToneLevels.decode(prefs.getString(KEY_EQ_TONE, null).orEmpty())
         equalizerToneX.value = prefs.getInt(KEY_EQ_TONE_X, 0).coerceIn(-EqLayout.TONE_STEPS, EqLayout.TONE_STEPS)
         equalizerToneY.value = prefs.getInt(KEY_EQ_TONE_Y, 0).coerceIn(-EqLayout.TONE_STEPS, EqLayout.TONE_STEPS)
         equalizerFocused.value = prefs.getBoolean(KEY_EQ_FOCUSED, false)
@@ -1846,6 +1853,12 @@ object AppSettings {
     fun setEqualizerMode(value: EqualizerMode) {
         equalizerMode.value = value
         prefs.edit().putString(KEY_EQ_MODE, value.name).apply()
+    }
+
+    fun setEqualizerTone(levels: com.music.bitchord.playback.ToneLevels) {
+        val clean = levels.clean()
+        equalizerTone.value = clean
+        prefs.edit().putString(KEY_EQ_TONE, clean.encode()).apply()
     }
 
     fun setEqualizerTone(x: Int, y: Int) {
@@ -3406,6 +3419,7 @@ object AppSettings {
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"
+    private const val KEY_EQ_TONE = "equalizer_tone"
     private const val KEY_EQ_TONE_X = "equalizer_tone_x"
     private const val KEY_EQ_TONE_Y = "equalizer_tone_y"
     private const val KEY_EQ_FOCUSED = "equalizer_focused"

@@ -24,4 +24,18 @@
     <string name="brio_words_font">Font</string>
     <string name="brio_words_size">Size</string>
     <string name="brio_words_height">Height</string>
+    <string name="brio_sound">Sound</string>
+    <string name="brio_tone_simple">Simple</string>
+    <string name="brio_tone_bass">Bass</string>
+    <string name="brio_tone_mid">Mid</string>
+    <string name="brio_tone_treble">Treble</string>
+    <string name="brio_tone_less">%1$s down</string>
+    <string name="brio_tone_more">%1$s up</string>
+    <string name="brio_tone_neutral">Neutral</string>
+    <string name="brio_tone_warm">Warm</string>
+    <string name="brio_tone_bright">Bright</string>
+    <string name="brio_tone_voice">Voices forward</string>
+    <string name="brio_tone_quiet">Quiet listening</string>
+    <string name="brio_tone_less_boom">Less boom</string>
+    <string name="brio_tone_about">Plays instead of the other tabs, never on top of them. A boost first turns the whole song down by as much, so nothing distorts.</string>
 </resources>

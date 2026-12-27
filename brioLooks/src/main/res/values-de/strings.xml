@@ -24,4 +24,18 @@
     <string name="brio_words_font">Schriftart</string>
     <string name="brio_words_size">Größe</string>
     <string name="brio_words_height">Höhe</string>
+    <string name="brio_sound">Klang</string>
+    <string name="brio_tone_simple">Einfach</string>
+    <string name="brio_tone_bass">Bass</string>
+    <string name="brio_tone_mid">Mitten</string>
+    <string name="brio_tone_treble">Höhen</string>
+    <string name="brio_tone_less">%1$s verringern</string>
+    <string name="brio_tone_more">%1$s erhöhen</string>
+    <string name="brio_tone_neutral">Neutral</string>
+    <string name="brio_tone_warm">Warm</string>
+    <string name="brio_tone_bright">Hell</string>
+    <string name="brio_tone_voice">Stimmen vorn</string>
+    <string name="brio_tone_quiet">Leises Hören</string>
+    <string name="brio_tone_less_boom">Weniger Dröhnen</string>
+    <string name="brio_tone_about">Wirkt anstelle der anderen Reiter, nie zusätzlich. Vor einer Anhebung wird der ganze Titel um ebenso viel leiser, damit nichts verzerrt.</string>
 </resources>

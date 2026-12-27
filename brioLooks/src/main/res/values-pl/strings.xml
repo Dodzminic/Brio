@@ -24,4 +24,18 @@
     <string name="brio_words_font">Czcionka</string>
     <string name="brio_words_size">Rozmiar</string>
     <string name="brio_words_height">Wysokość</string>
+    <string name="brio_sound">Dźwięk</string>
+    <string name="brio_tone_simple">Prosty</string>
+    <string name="brio_tone_bass">Basy</string>
+    <string name="brio_tone_mid">Średnie</string>
+    <string name="brio_tone_treble">Wysokie</string>
+    <string name="brio_tone_less">%1$s: ciszej</string>
+    <string name="brio_tone_more">%1$s: głośniej</string>
+    <string name="brio_tone_neutral">Neutralnie</string>
+    <string name="brio_tone_warm">Ciepło</string>
+    <string name="brio_tone_bright">Jasno</string>
+    <string name="brio_tone_voice">Głosy z przodu</string>
+    <string name="brio_tone_quiet">Ciche słuchanie</string>
+    <string name="brio_tone_less_boom">Mniej dudnienia</string>
+    <string name="brio_tone_about">Działa zamiast innych kart, nigdy razem z nimi. Przed wzmocnieniem cały utwór jest ściszany o tyle samo, więc nic nie zniekształca.</string>
 </resources>

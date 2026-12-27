@@ -24,4 +24,18 @@
     <string name="brio_words_font">Police</string>
     <string name="brio_words_size">Taille</string>
     <string name="brio_words_height">Hauteur</string>
+    <string name="brio_sound">Son</string>
+    <string name="brio_tone_simple">Simple</string>
+    <string name="brio_tone_bass">Graves</string>
+    <string name="brio_tone_mid">Médiums</string>
+    <string name="brio_tone_treble">Aigus</string>
+    <string name="brio_tone_less">Diminuer %1$s</string>
+    <string name="brio_tone_more">Augmenter %1$s</string>
+    <string name="brio_tone_neutral">Neutre</string>
+    <string name="brio_tone_warm">Chaud</string>
+    <string name="brio_tone_bright">Brillant</string>
+    <string name="brio_tone_voice">Voix en avant</string>
+    <string name="brio_tone_quiet">Écoute à faible volume</string>
+    <string name="brio_tone_less_boom">Moins de grondement</string>
+    <string name="brio_tone_about">Remplace les autres onglets, sans jamais s’y ajouter. Un renforcement baisse d’abord tout le morceau d’autant, pour que rien ne sature.</string>
 </resources>

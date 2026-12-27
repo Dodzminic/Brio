@@ -24,4 +24,18 @@
     <string name="brio_words_font">字体</string>
     <string name="brio_words_size">大小</string>
     <string name="brio_words_height">高度</string>
+    <string name="brio_sound">声音</string>
+    <string name="brio_tone_simple">简单</string>
+    <string name="brio_tone_bass">低音</string>
+    <string name="brio_tone_mid">中音</string>
+    <string name="brio_tone_treble">高音</string>
+    <string name="brio_tone_less">降低%1$s</string>
+    <string name="brio_tone_more">提高%1$s</string>
+    <string name="brio_tone_neutral">中性</string>
+    <string name="brio_tone_warm">温暖</string>
+    <string name="brio_tone_bright">明亮</string>
+    <string name="brio_tone_voice">突出人声</string>
+    <string name="brio_tone_quiet">低音量聆听</string>
+    <string name="brio_tone_less_boom">减少轰鸣</string>
+    <string name="brio_tone_about">代替其他标签页生效，绝不叠加。提升之前会先把整首歌降低同样的幅度，因此不会失真。</string>
 </resources>

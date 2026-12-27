@@ -2,6 +2,7 @@ package com.music.bitchord.looks
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,11 +11,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -28,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +52,7 @@ import com.music.bitchord.desktop.MachineFinish
 import com.music.bitchord.desktop.MachineLook
 import com.music.bitchord.desktop.RecordSkin
 import com.music.bitchord.desktop.ReelSkin
+import com.music.bitchord.desktop.TonePlate
 import com.music.bitchord.desktop.atmosphere.Atmosphere
 import com.music.bitchord.desktop.atmosphere.AtmospherePresets
 import com.music.bitchord.desktop.atmosphere.AtmosphereScene
@@ -55,6 +63,8 @@ import com.music.bitchord.desktop.atmosphere.FactoryScene
 import com.music.bitchord.desktop.atmosphere.WordMotion
 import com.music.bitchord.desktop.atmosphere.WordsMode
 import com.music.bitchord.desktop.atmosphere.WordsPlace
+import com.music.bitchord.playback.ToneLevels
+import com.music.bitchord.playback.TonePreset
 
 /** The players of Brio's own that a phone or tablet offers beside the app's layouts. */
 private val PLAYERS = listOf(DesktopPlayerStyle.CASSETTE, DesktopPlayerStyle.REEL_TO_REEL, DesktopPlayerStyle.TURNTABLE)
@@ -165,4 +175,29 @@ private fun Toggle(name: String, on: Boolean, about: String?, onSet: (Boolean) -
 @Composable
 private fun Open(name: String, onClick: () -> Unit) = Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().clip(CircleShape).background(MaterialTheme.colorScheme.onSurface).selectable(false, role = Role.Button, onClick = onClick).defaultMinSize(minHeight = 48.dp), Alignment.Center) {
     Text(name, color = MaterialTheme.colorScheme.surface, style = MaterialTheme.typography.labelLarge)
+}
+
+/** Bass, mid and treble, with ready-made settings; "Neutral" among them is the way back. */
+@Composable
+fun BrioTone(levels: ToneLevels, enabled: Boolean, onChange: (ToneLevels) -> Unit, modifier: Modifier = Modifier) = Column(modifier, Arrangement.spacedBy(10.dp)) {
+    val set: (ToneLevels) -> Unit = { if (enabled) onChange(it) }
+    TonePlate(levels, listOf(stringResource(R.string.brio_tone_bass), stringResource(R.string.brio_tone_mid), stringResource(R.string.brio_tone_treble)), set) { name, up, can, onClick ->
+        val label = stringResource(if (up) R.string.brio_tone_more else R.string.brio_tone_less, name)
+        Box(Modifier.size(40.dp, 48.dp).clip(CircleShape).clickable(enabled && can, onClickLabel = label, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, Alignment.Center) {
+            Icon(if (up) Icons.Rounded.Add else Icons.Rounded.Remove, null, Modifier.size(20.dp), Color.White.copy(alpha = if (can) 0.85f else 0.3f))
+        }
+    }
+    Choices(TonePreset.entries, TonePreset.entries.firstOrNull { it.levels == levels }, { preset ->
+        stringResource(
+            when (preset) {
+                TonePreset.NEUTRAL -> R.string.brio_tone_neutral
+                TonePreset.WARM -> R.string.brio_tone_warm
+                TonePreset.BRIGHT -> R.string.brio_tone_bright
+                TonePreset.VOICE -> R.string.brio_tone_voice
+                TonePreset.QUIET -> R.string.brio_tone_quiet
+                TonePreset.LESS_BOOM -> R.string.brio_tone_less_boom
+            },
+        )
+    }) { set(it.levels) }
+    Text(stringResource(R.string.brio_tone_about), Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall)
 }

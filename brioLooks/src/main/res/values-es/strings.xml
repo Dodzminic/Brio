@@ -24,4 +24,18 @@
     <string name="brio_words_font">Fuente</string>
     <string name="brio_words_size">Tamaño</string>
     <string name="brio_words_height">Altura</string>
+    <string name="brio_sound">Sonido</string>
+    <string name="brio_tone_simple">Sencillo</string>
+    <string name="brio_tone_bass">Graves</string>
+    <string name="brio_tone_mid">Medios</string>
+    <string name="brio_tone_treble">Agudos</string>
+    <string name="brio_tone_less">Bajar %1$s</string>
+    <string name="brio_tone_more">Subir %1$s</string>
+    <string name="brio_tone_neutral">Neutro</string>
+    <string name="brio_tone_warm">Cálido</string>
+    <string name="brio_tone_bright">Brillante</string>
+    <string name="brio_tone_voice">Voces al frente</string>
+    <string name="brio_tone_quiet">Escucha a bajo volumen</string>
+    <string name="brio_tone_less_boom">Menos retumbo</string>
+    <string name="brio_tone_about">Suena en lugar de las otras pestañas, nunca encima de ellas. Un realce baja antes toda la canción en la misma medida, para que nada distorsione.</string>
 </resources>

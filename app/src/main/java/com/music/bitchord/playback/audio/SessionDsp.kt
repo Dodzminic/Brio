@@ -5,6 +5,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.EqualizerMode
+import com.music.bitchord.playback.ToneControl
 import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.playback.AudioRouting
 import com.music.bitchord.playback.CrossfadeController
@@ -164,6 +165,7 @@ internal class SessionDsp(
             combine<Any, Unit>(
                 AppSettings.equalizerEnabled,
                 AppSettings.equalizerMode,
+                AppSettings.equalizerTone,
                 AppSettings.equalizerToneX,
                 AppSettings.equalizerToneY,
                 AppSettings.equalizerFocused,
@@ -177,8 +179,13 @@ internal class SessionDsp(
     }
 
     fun applyEqualizer() {
-        val enabled = AppSettings.equalizerEnabled.value
+        val balance = AppSettings.equalizerBalance.value
+        val knobs = AppSettings.equalizerTone.value
+        // Three knobs in the middle change nothing, so nothing is put in the way of the samples either.
+        val idle = AppSettings.equalizerMode.value == EqualizerMode.TONE && knobs.neutral && balance == 0f
+        val enabled = AppSettings.equalizerEnabled.value && !idle
         val curve = when (AppSettings.equalizerMode.value) {
+            EqualizerMode.TONE -> ToneControl.curve(knobs)
             EqualizerMode.DYNAMIC -> toneCurve(
                 x = AppSettings.equalizerToneX.value,
                 y = AppSettings.equalizerToneY.value,
@@ -190,7 +197,6 @@ internal class SessionDsp(
                 autoPreamp = AppSettings.equalizerAutoPreamp.value,
             )
         }
-        val balance = AppSettings.equalizerBalance.value
         val limiter = AppSettings.equalizerLimiter.value
         first.equalizer.limiterEnabled = limiter
         second.equalizer.limiterEnabled = limiter
