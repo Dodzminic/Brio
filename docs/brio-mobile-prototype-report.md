@@ -1,5 +1,7 @@
 # Brio on Android: first trial
 
+> The trial app described here has since been replaced by the real app: see [brio-android-phase-2-report.md](brio-android-phase-2-report.md). Its folder `mobileLab` is no longer part of the project.
+
 27 December 2026. Steps 0 and 1 of the [audit](brio-mobile-audit.md). Branch `brio-mobile`, in its own folder. Nothing is published, and the Windows version is untouched.
 
 ## 1. The answer in short
