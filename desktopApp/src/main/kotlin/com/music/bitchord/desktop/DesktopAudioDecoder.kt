@@ -353,7 +353,10 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         val read = object : Read_packet_Pointer_BytePointer_int() {
             override fun call(opaque: Pointer?, buffer: BytePointer?, size: Int): Int {
                 if (buffer == null) return AVERROR_EOF
-                val taken = source.read(scratch, minOf(size, scratch.size))
+                // An error that left through FFmpeg's own code would take the whole program down.
+                val taken = runCatching { source.read(scratch, minOf(size, scratch.size)) }
+                    .onFailure { DesktopTrackLog.log("range read failed, ending there: $it") }
+                    .getOrDefault(-1)
                 if (taken <= 0) return AVERROR_EOF
                 buffer.put(scratch, 0, taken)
                 return taken

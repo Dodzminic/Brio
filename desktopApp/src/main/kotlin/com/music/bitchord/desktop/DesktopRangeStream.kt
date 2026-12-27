@@ -38,7 +38,8 @@ internal class DesktopRangeStream(
     fun read(into: ByteArray, count: Int): Int {
         if (count <= 0) return 0
         if (length >= 0 && position >= length) return -1
-        if (!holds(position) && !fetchWindowFor(position)) return -1
+        // Asked again after fetching: a server may answer with another part of the file than the one asked for.
+        if (!holds(position) && !(fetchWindowFor(position) && holds(position))) return -1
         val offset = (position - windowStart).toInt()
         val available = window.size - offset
         if (available <= 0) return -1
