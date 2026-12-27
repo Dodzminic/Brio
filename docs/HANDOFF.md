@@ -116,11 +116,22 @@ gh auth login
   fills an 8-second buffer within 8 seconds, otherwise the playing copy stays and the player says
   the connection is too slow.
 
+## Newest work: community requests, 1.23.3 (28 Dec 2026, not released)
+
+- **Read `docs/brio-community-report.md` first**, then `docs/brio-maintenance.md` (building, versions, tests, signing, going back). Branch `brio-community`, on top of `brio-atmosphere`; `brio-mobile` contains it all plus Android.
+  Local commits only: every push, merge, tag and release needs a new yes from the owner.
+- The private installer is in `desktopApp/build/installer-1.23.3/`; the next build needs 1.23.4 (Android: `versionCode` 3).
+- Library table: `refined/LibraryTable.kt`, picking: `LibrarySelection.kt`. Send to device: `transfer/` on top of `downloads/SafeCopy.kt`; only the listener's own files, never over anything unasked, "the same" only after reading back.
+- Tone control: numbers in `shared/.../playback/ToneControl.kt`, knobs in `DesktopTonePlate.kt` (`brioLooks/common` on `brio-mobile`, `DesktopToneControl.kt` elsewhere). One of off, tone, tone pad, equalizer plays, never two.
+- Quick controls: `DesktopQuickControls.kt`. It shows existing settings; never give it its own.
+- ReChord news up to v1.32.7: `docs/brio-upstream-v1.32.7-audit.md`. iPhone and iPad: `docs/brio-ios-feasibility.md`, nothing built.
+- Open: real drives and players, listening, DAC, real Android device, players without a drive letter (MTP), the blank window below.
+
 ## Next version: 1.23.0 Atmosphere (27 Dec 2026, not released)
 
 - Branch `brio-atmosphere`, on top of `v1.22.24`, local commits only. Read `docs/brio-atmosphere-report.md` first: what was built, measured and not tested;
   baseline and decisions are in `docs/brio-atmosphere-plan.md`, draft notes in `docs/releases/brio-v1.23.2.md`.
-- `build.gradle.kts` says 1.23 and 2. The private installer is in `desktopApp/build/installer-1.23.2/`; the next build needs 1.23.3. The owner's test list is section 8 of `docs/brio-desktop-refinement-report.md`, and `docs/brio-1.23.1-checklist.md` for the rest. Every push, merge, tag and release needs the owner's yes.
+- Older private installers are in `desktopApp/build/installer-1.23.0/` to `-1.23.2/`. The owner's test list is section 8 of `docs/brio-desktop-refinement-report.md`, and `docs/brio-1.23.1-checklist.md` for the rest. Every push, merge, tag and release needs the owner's yes.
 - Code: `desktopApp/.../desktop/atmosphere`. Anything that moves in a scene asks `AtmosphereScene.period`, so light, words and machine share one beat;
   a loop with its own clock makes the window draw twice.
 - The Studio look `ATMOSPHERE` is shown as "Cover Color". Keep the saved name.
