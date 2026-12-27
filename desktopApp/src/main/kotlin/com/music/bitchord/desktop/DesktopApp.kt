@@ -2269,8 +2269,9 @@ fun BitChordDesktopApp() {
         ) { state, visible, iconified, _ -> state.takeIf { (visible && !iconified) || Atmosphere.apart } }.filterNotNull().collect {
             // The audio thread's own timestamp, not this collector's: it runs on the UI thread and
             // gets to a reading as late as the UI is busy.
-            playerPosition.report(it.positionMs, it.positionSampledAtNanos)
+            // The jump first: a report carries it along, and while paused no second one follows.
             playerPosition.seeks = it.seeks
+            playerPosition.report(it.positionMs, it.positionSampledAtNanos)
             playerPosition.advancing = !it.awaitingAudio && !it.buffering
         }
     }
