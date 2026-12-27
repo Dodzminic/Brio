@@ -181,11 +181,16 @@ class NewLyricsSourceTest {
             "Dracula (JENNIE Remix)",
             "Everlong (Acoustic)",
             "Song 2 (Live)",
-            "Bohemian Rhapsody (Remastered 2011)",
-            "Nights (Sped Up)",
         )) {
             assertEquals(title, title.forLyricsSearch())
         }
+    }
+
+    @Test
+    fun `finds the words of the original for an edit of the same recording`() {
+        assertEquals("Bohemian Rhapsody", "Bohemian Rhapsody (Remastered 2011)".forLyricsSearch())
+        assertEquals("Nights", "Nights (Sped Up)".forLyricsSearch())
+        assertEquals("Nights", "Nights [Slowed + Reverb]".forLyricsSearch())
     }
 
     @Test

@@ -20,8 +20,9 @@ fun Song.lyricsArtist(): String =
  * Only credits and packaging: who else is on the record, and how the upload was
  * labelled. Those are not part of the recording's name anywhere.
  *
- * Anything that names a *different recording* stays — "(Remix)", "(Acoustic)",
- * "(Live)", "(Remastered 2011)", "(Sped Up)". Those look like the same kind of
+ * Anything that names a *different recording* stays — "(Remix)", "(Acoustic)" or
+ * "(Live)". An edit of the same recording — "(Remastered 2011)", "(Sped Up)" — has
+ * the words of the original, so its bracket goes. The others look like the same kind of
  * bracket and are the opposite: stripping them turns a search for one recording
  * into a search for another, and the lyrics that come back are confidently
  * wrong rather than merely missing. A miss is recoverable; the wrong words

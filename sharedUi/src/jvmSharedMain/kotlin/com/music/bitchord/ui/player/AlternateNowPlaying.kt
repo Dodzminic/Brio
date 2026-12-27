@@ -770,7 +770,7 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                     val stageMaxHeight = maxHeight
                     var posterSidewaysSeekExpand by remember { mutableStateOf(0f) }
                     CompositionLocalProvider(LocalPosterTitleTarget provides { creditsTitleCoords }) {
-                        if (landscape) {
+                        if (landscape) OwnMethod {
                             Row(Modifier.fillMaxSize()) {
                                 val narrowLandscape = stageMaxWidth < 680.dp
                                 val shortLandscape = stageMaxHeight < 420.dp
@@ -1051,7 +1051,7 @@ private fun AlternateNowPlayingBody(args: AlternateNowPlayingArgs): Unit = with(
                                     }
                                 }
                             }
-                        } else {
+                        } else OwnMethod {
                             val vinylMain = vinyl && pane == PlayerPane.Main && !videoActive
                             val vinylAlpha by animateFloatAsState(
                                 if (vinylMain) 1f else 0f,
@@ -1611,6 +1611,10 @@ private fun PlayerLayoutCredits(
         )
     }
 }
+
+/** [content] compiled as a method of its own: a debug build on Android cannot load one that needs too many registers. */
+@Composable
+private fun OwnMethod(content: @Composable () -> Unit) = content()
 
 /** Keep the transport in a fixed slot even when the track title, origin or lyric changes. */
 @Composable
