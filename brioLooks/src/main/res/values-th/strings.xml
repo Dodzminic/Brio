@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brio_looks">รูปแบบของ Brio</string>
+    <string name="brio_looks_about">เครื่องเล่น อุปกรณ์ Atmosphere และเนื้อเพลง</string>
+    <string name="brio_close">ปิด</string>
+    <string name="brio_previous">ก่อนหน้า</string>
+    <string name="brio_next">ถัดไป</string>
+    <string name="brio_scene">ฉาก</string>
+    <string name="brio_middle">ตรงกลาง</string>
+    <string name="brio_colors">สี</string>
+    <string name="brio_lyrics">เนื้อเพลง</string>
+    <string name="brio_words_looking">กำลังค้นหาเนื้อเพลง</string>
+    <string name="brio_words_none">ไม่มีเนื้อเพลงสำหรับเพลงนี้</string>
+    <string name="brio_player">เครื่องเล่น</string>
+    <string name="brio_standard">มาตรฐาน</string>
+    <string name="brio_machine">อุปกรณ์</string>
+    <string name="brio_machine_open">เปิดเครื่องเล่นแบบอุปกรณ์</string>
+    <string name="brio_boombox">เล่นเทปในบูมบ็อกซ์</string>
+    <string name="brio_machine_sounds">เสียงกลไก</string>
+    <string name="brio_atmosphere_open">เปิด Atmosphere</string>
+    <string name="brio_lyrical_about">เนื้อเพลงที่เคลื่อนไหวไปกับเพลง</string>
+    <string name="brio_words_style">สไตล์</string>
+    <string name="brio_words_motion">การเคลื่อนไหว</string>
+    <string name="brio_words_font">แบบอักษร</string>
+    <string name="brio_words_size">ขนาด</string>
+    <string name="brio_words_height">ความสูง</string>
+</resources>

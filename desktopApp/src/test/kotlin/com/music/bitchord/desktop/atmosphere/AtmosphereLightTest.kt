@@ -11,7 +11,7 @@ import org.jetbrains.skia.Surface
 /** The lights drawn for real, only by the processor. Set ATMOSPHERE_PICTURES to a folder to look at them. */
 class AtmosphereLightTest {
     private val frame = LightFrame().apply {
-        AtmosphereScene.DEFAULT_PALETTE.forEachIndexed { index, color -> AtmosphereLight.lightOf(color, colors, index * 3) }
+        AtmosphereScene.DEFAULT_PALETTE.forEachIndexed { index, color -> lightOf(color, colors, index * 3) }
         time = 40f
     }
 

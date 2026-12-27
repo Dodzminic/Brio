@@ -429,10 +429,3 @@ private fun Extras(
         }
     }
 }
-
-internal fun playerBarTime(ms: Long): String {
-    val seconds = (ms / 1_000L).coerceAtLeast(0L)
-    val hours = seconds / 3600
-    return if (hours > 0) "%d:%02d:%02d".format(hours, seconds % 3600 / 60, seconds % 60)
-    else "%d:%02d".format(seconds / 60, seconds % 60)
-}

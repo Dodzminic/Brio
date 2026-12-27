@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brio_looks">Brio 外觀</string>
+    <string name="brio_looks_about">播放器、機器、Atmosphere 和歌詞</string>
+    <string name="brio_close">關閉</string>
+    <string name="brio_previous">上一首</string>
+    <string name="brio_next">下一首</string>
+    <string name="brio_scene">場景</string>
+    <string name="brio_middle">中間</string>
+    <string name="brio_colors">顏色</string>
+    <string name="brio_lyrics">歌詞</string>
+    <string name="brio_words_looking">正在尋找歌詞</string>
+    <string name="brio_words_none">這首歌沒有歌詞</string>
+    <string name="brio_player">播放器</string>
+    <string name="brio_standard">標準</string>
+    <string name="brio_machine">機器</string>
+    <string name="brio_machine_open">開啟機器播放器</string>
+    <string name="brio_boombox">用手提收錄音機播放錄音帶</string>
+    <string name="brio_machine_sounds">機械音</string>
+    <string name="brio_atmosphere_open">開啟 Atmosphere</string>
+    <string name="brio_lyrical_about">隨歌曲舞動的歌詞</string>
+    <string name="brio_words_style">樣式</string>
+    <string name="brio_words_motion">動態</string>
+    <string name="brio_words_font">字型</string>
+    <string name="brio_words_size">大小</string>
+    <string name="brio_words_height">高度</string>
+</resources>

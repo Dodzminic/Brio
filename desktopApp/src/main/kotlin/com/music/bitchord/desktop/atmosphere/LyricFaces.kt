@@ -14,14 +14,6 @@ import org.jetbrains.skia.FontStyle
 import org.jetbrains.skia.FontVariation
 import org.jetbrains.skia.Typeface
 
-internal enum class FaceKind(val label: String) {
-    SANS("Modern sans"), SERIF("Elegant serif"), GOTHIC("Gothic and blackletter"), METAL("Heavy metal"), CONDENSED("Condensed"), HAND("Handwritten"),
-    VINTAGE("Vintage"), MONO("Digital and monospace"), PUNK("Punk and grunge"), OWN("My fonts"),
-}
-
-/** One font the lyrics can wear. [id] is what a preset remembers. */
-internal class LyricFace(val id: String, val label: String, val kind: FaceKind)
-
 /**
  * The fonts for lyrics: Brio's own, which come with it under free licences (see resources/lyricfonts), and any the
  * listener added. Added ones are copies in Brio's own folder, so the file they came from can go.
@@ -33,20 +25,7 @@ internal object LyricFaces {
     private const val MOST_BYTES = 30L * 1024 * 1024
     private val WEIGHTS = mapOf(400 to "regular", 500 to "medium", 600 to "semibold", 700 to "bold", 800 to "extrabold")
 
-    val brio = listOf(
-        LyricFace(SANS, "Inter", FaceKind.SANS),
-        LyricFace("playfair-display", "Playfair Display", FaceKind.SERIF),
-        LyricFace(GOTHIC, "Manufacturing Consent", FaceKind.GOTHIC),
-        LyricFace("grenze-gotisch", "Grenze Gotisch", FaceKind.GOTHIC),
-        LyricFace("pirata-one", "Pirata One", FaceKind.GOTHIC),
-        LyricFace("metal-mania", "Metal Mania", FaceKind.METAL),
-        LyricFace("anton", "Anton", FaceKind.CONDENSED),
-        LyricFace("caveat", "Caveat", FaceKind.HAND),
-        LyricFace("limelight", "Limelight", FaceKind.VINTAGE),
-        LyricFace("righteous", "Righteous", FaceKind.VINTAGE),
-        LyricFace("share-tech-mono", "Share Tech Mono", FaceKind.MONO),
-        LyricFace("permanent-marker", "Permanent Marker", FaceKind.PUNK),
-    )
+    val brio get() = BRIO_FACES
 
     private val added by lazy { MutableStateFlow(list(home())) }
     val own: StateFlow<List<LyricFace>> get() = added

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brio_looks">Brio-Designs</string>
+    <string name="brio_looks_about">Player, Geräte, Atmosphere und Songtexte</string>
+    <string name="brio_close">Schließen</string>
+    <string name="brio_previous">Zurück</string>
+    <string name="brio_next">Weiter</string>
+    <string name="brio_scene">Szene</string>
+    <string name="brio_middle">In der Mitte</string>
+    <string name="brio_colors">Farben</string>
+    <string name="brio_lyrics">Songtext</string>
+    <string name="brio_words_looking">Songtext wird gesucht</string>
+    <string name="brio_words_none">Kein Songtext zu diesem Titel</string>
+    <string name="brio_player">Player</string>
+    <string name="brio_standard">Standard</string>
+    <string name="brio_machine">Geräte</string>
+    <string name="brio_machine_open">Geräte-Player öffnen</string>
+    <string name="brio_boombox">Kassetten im Ghettoblaster abspielen</string>
+    <string name="brio_machine_sounds">Mechanische Geräusche</string>
+    <string name="brio_atmosphere_open">Atmosphere öffnen</string>
+    <string name="brio_lyrical_about">Songtexte, die sich mit dem Lied bewegen</string>
+    <string name="brio_words_style">Stil</string>
+    <string name="brio_words_motion">Bewegung</string>
+    <string name="brio_words_font">Schriftart</string>
+    <string name="brio_words_size">Größe</string>
+    <string name="brio_words_height">Höhe</string>
+</resources>

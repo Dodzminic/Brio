@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brio_looks">Brio görünümleri</string>
+    <string name="brio_looks_about">Oynatıcılar, cihazlar, Atmosphere ve şarkı sözleri</string>
+    <string name="brio_close">Kapat</string>
+    <string name="brio_previous">Önceki</string>
+    <string name="brio_next">Sonraki</string>
+    <string name="brio_scene">Sahne</string>
+    <string name="brio_middle">Ortada</string>
+    <string name="brio_colors">Renkler</string>
+    <string name="brio_lyrics">Şarkı sözleri</string>
+    <string name="brio_words_looking">Şarkı sözleri aranıyor</string>
+    <string name="brio_words_none">Bu şarkının sözleri yok</string>
+    <string name="brio_player">Oynatıcı</string>
+    <string name="brio_standard">Standart</string>
+    <string name="brio_machine">Cihazlar</string>
+    <string name="brio_machine_open">Cihaz oynatıcısını aç</string>
+    <string name="brio_boombox">Kasetleri boombox ile çal</string>
+    <string name="brio_machine_sounds">Mekanik sesler</string>
+    <string name="brio_atmosphere_open">Atmosphere\'i aç</string>
+    <string name="brio_lyrical_about">Şarkıyla birlikte hareket eden sözler</string>
+    <string name="brio_words_style">Stil</string>
+    <string name="brio_words_motion">Hareket</string>
+    <string name="brio_words_font">Yazı tipi</string>
+    <string name="brio_words_size">Boyut</string>
+    <string name="brio_words_height">Yükseklik</string>
+</resources>

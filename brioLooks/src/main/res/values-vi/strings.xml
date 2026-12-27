@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brio_looks">Giao diện Brio</string>
+    <string name="brio_looks_about">Trình phát, thiết bị, Atmosphere và lời bài hát</string>
+    <string name="brio_close">Đóng</string>
+    <string name="brio_previous">Trước</string>
+    <string name="brio_next">Tiếp</string>
+    <string name="brio_scene">Cảnh</string>
+    <string name="brio_middle">Ở giữa</string>
+    <string name="brio_colors">Màu sắc</string>
+    <string name="brio_lyrics">Lời bài hát</string>
+    <string name="brio_words_looking">Đang tìm lời bài hát</string>
+    <string name="brio_words_none">Không có lời cho bài hát này</string>
+    <string name="brio_player">Trình phát</string>
+    <string name="brio_standard">Tiêu chuẩn</string>
+    <string name="brio_machine">Thiết bị</string>
+    <string name="brio_machine_open">Mở trình phát thiết bị</string>
+    <string name="brio_boombox">Phát băng cassette trong boombox</string>
+    <string name="brio_machine_sounds">Âm thanh cơ học</string>
+    <string name="brio_atmosphere_open">Mở Atmosphere</string>
+    <string name="brio_lyrical_about">Lời bài hát chuyển động theo nhạc</string>
+    <string name="brio_words_style">Kiểu</string>
+    <string name="brio_words_motion">Chuyển động</string>
+    <string name="brio_words_font">Phông chữ</string>
+    <string name="brio_words_size">Cỡ chữ</string>
+    <string name="brio_words_height">Chiều cao</string>
+</resources>

@@ -37,9 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** What the column beside the page is showing. */
-internal enum class DesktopSidePanel { LYRICS, QUEUE }
-
 /**
  * Apple Music's right-hand sidebar: the lyrics or the queue in a column beside the page, while the
  * player itself stays closed. The page narrows to make room rather than being covered, so whatever

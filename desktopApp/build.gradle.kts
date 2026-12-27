@@ -150,6 +150,8 @@ tasks.withType<Test> {
 }
 
 kotlin {
+    // The looks Brio shares with Android: one copy, compiled into each. Android builds them as :brioLooks.
+    sourceSets["main"].kotlin.srcDir("../brioLooks/common")
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_21)
     }

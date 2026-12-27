@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brio_looks">Brio के रूप</string>
+    <string name="brio_looks_about">प्लेयर, उपकरण, Atmosphere और बोल</string>
+    <string name="brio_close">बंद करें</string>
+    <string name="brio_previous">पिछला</string>
+    <string name="brio_next">अगला</string>
+    <string name="brio_scene">दृश्य</string>
+    <string name="brio_middle">बीच में</string>
+    <string name="brio_colors">रंग</string>
+    <string name="brio_lyrics">बोल</string>
+    <string name="brio_words_looking">बोल खोजे जा रहे हैं</string>
+    <string name="brio_words_none">इस गाने के बोल नहीं हैं</string>
+    <string name="brio_player">प्लेयर</string>
+    <string name="brio_standard">सामान्य</string>
+    <string name="brio_machine">उपकरण</string>
+    <string name="brio_machine_open">उपकरण प्लेयर खोलें</string>
+    <string name="brio_boombox">कैसेट बूमबॉक्स में चलाएं</string>
+    <string name="brio_machine_sounds">मशीनी आवाज़ें</string>
+    <string name="brio_atmosphere_open">Atmosphere खोलें</string>
+    <string name="brio_lyrical_about">गाने के साथ चलने वाले बोल</string>
+    <string name="brio_words_style">शैली</string>
+    <string name="brio_words_motion">गति</string>
+    <string name="brio_words_font">फ़ॉन्ट</string>
+    <string name="brio_words_size">आकार</string>
+    <string name="brio_words_height">ऊंचाई</string>
+</resources>

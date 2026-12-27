@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brio_looks">Brio looks</string>
+    <string name="brio_looks_about">Players, hardware, Atmosphere and lyrics</string>
+    <string name="brio_close">Close</string>
+    <string name="brio_previous">Previous</string>
+    <string name="brio_next">Next</string>
+    <string name="brio_scene">Scene</string>
+    <string name="brio_middle">In the middle</string>
+    <string name="brio_colors">Colors</string>
+    <string name="brio_lyrics">Lyrics</string>
+    <string name="brio_words_looking">Looking for the lyrics</string>
+    <string name="brio_words_none">No lyrics for this song</string>
+    <string name="brio_player">Player</string>
+    <string name="brio_standard">Standard</string>
+    <string name="brio_machine">Hardware</string>
+    <string name="brio_machine_open">Open the hardware player</string>
+    <string name="brio_boombox">Play cassettes in a boombox</string>
+    <string name="brio_machine_sounds">Mechanical sounds</string>
+    <string name="brio_atmosphere_open">Open Atmosphere</string>
+    <string name="brio_lyrical_about">Lyrics that move with the song</string>
+    <string name="brio_words_style">Style</string>
+    <string name="brio_words_motion">Movement</string>
+    <string name="brio_words_font">Font</string>
+    <string name="brio_words_size">Size</string>
+    <string name="brio_words_height">Height</string>
+</resources>

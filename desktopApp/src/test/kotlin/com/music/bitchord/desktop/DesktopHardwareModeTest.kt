@@ -103,8 +103,8 @@ class DesktopHardwareModeTest {
     @Test
     fun mechanicalSoundsPeakAtAQuarterOfFullScale() {
         HardwareSound.entries.forEach { sound ->
-            val peak = DesktopHardwareSounds.synthesize(sound).maxOf { kotlin.math.abs(it.toInt()) }
-            assertEquals((Short.MAX_VALUE * DesktopHardwareSounds.LEVEL).toInt(), peak, sound.name)
+            val peak = HardwareNoises.synthesize(sound).maxOf { kotlin.math.abs(it.toInt()) }
+            assertEquals((Short.MAX_VALUE * HardwareNoises.LEVEL).toInt(), peak, sound.name)
         }
     }
 

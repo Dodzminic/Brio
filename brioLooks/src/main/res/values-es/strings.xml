@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brio_looks">Estilos de Brio</string>
+    <string name="brio_looks_about">Reproductores, equipos, Atmosphere y letras</string>
+    <string name="brio_close">Cerrar</string>
+    <string name="brio_previous">Anterior</string>
+    <string name="brio_next">Siguiente</string>
+    <string name="brio_scene">Escena</string>
+    <string name="brio_middle">En el centro</string>
+    <string name="brio_colors">Colores</string>
+    <string name="brio_lyrics">Letra</string>
+    <string name="brio_words_looking">Buscando la letra</string>
+    <string name="brio_words_none">No hay letra para esta canción</string>
+    <string name="brio_player">Reproductor</string>
+    <string name="brio_standard">Estándar</string>
+    <string name="brio_machine">Equipos</string>
+    <string name="brio_machine_open">Abrir el reproductor de equipo</string>
+    <string name="brio_boombox">Reproducir casetes en un radiocasete</string>
+    <string name="brio_machine_sounds">Sonidos mecánicos</string>
+    <string name="brio_atmosphere_open">Abrir Atmosphere</string>
+    <string name="brio_lyrical_about">Letras que se mueven con la canción</string>
+    <string name="brio_words_style">Estilo</string>
+    <string name="brio_words_motion">Movimiento</string>
+    <string name="brio_words_font">Fuente</string>
+    <string name="brio_words_size">Tamaño</string>
+    <string name="brio_words_height">Altura</string>
+</resources>

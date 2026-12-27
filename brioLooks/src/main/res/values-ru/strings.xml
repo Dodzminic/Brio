@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brio_looks">Стили Brio</string>
+    <string name="brio_looks_about">Плееры, техника, Atmosphere и тексты</string>
+    <string name="brio_close">Закрыть</string>
+    <string name="brio_previous">Предыдущий</string>
+    <string name="brio_next">Следующий</string>
+    <string name="brio_scene">Сцена</string>
+    <string name="brio_middle">В центре</string>
+    <string name="brio_colors">Цвета</string>
+    <string name="brio_lyrics">Текст</string>
+    <string name="brio_words_looking">Поиск текста</string>
+    <string name="brio_words_none">Для этой песни нет текста</string>
+    <string name="brio_player">Плеер</string>
+    <string name="brio_standard">Стандартный</string>
+    <string name="brio_machine">Техника</string>
+    <string name="brio_machine_open">Открыть плеер-аппарат</string>
+    <string name="brio_boombox">Слушать кассеты на бумбоксе</string>
+    <string name="brio_machine_sounds">Механические звуки</string>
+    <string name="brio_atmosphere_open">Открыть Atmosphere</string>
+    <string name="brio_lyrical_about">Текст, который движется вместе с песней</string>
+    <string name="brio_words_style">Стиль</string>
+    <string name="brio_words_motion">Движение</string>
+    <string name="brio_words_font">Шрифт</string>
+    <string name="brio_words_size">Размер</string>
+    <string name="brio_words_height">Высота</string>
+</resources>

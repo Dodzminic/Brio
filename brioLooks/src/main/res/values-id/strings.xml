@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brio_looks">Tampilan Brio</string>
+    <string name="brio_looks_about">Pemutar, perangkat, Atmosphere, dan lirik</string>
+    <string name="brio_close">Tutup</string>
+    <string name="brio_previous">Sebelumnya</string>
+    <string name="brio_next">Berikutnya</string>
+    <string name="brio_scene">Suasana</string>
+    <string name="brio_middle">Di tengah</string>
+    <string name="brio_colors">Warna</string>
+    <string name="brio_lyrics">Lirik</string>
+    <string name="brio_words_looking">Mencari lirik</string>
+    <string name="brio_words_none">Tidak ada lirik untuk lagu ini</string>
+    <string name="brio_player">Pemutar</string>
+    <string name="brio_standard">Standar</string>
+    <string name="brio_machine">Perangkat</string>
+    <string name="brio_machine_open">Buka pemutar perangkat</string>
+    <string name="brio_boombox">Putar kaset di boombox</string>
+    <string name="brio_machine_sounds">Suara mekanis</string>
+    <string name="brio_atmosphere_open">Buka Atmosphere</string>
+    <string name="brio_lyrical_about">Lirik yang bergerak bersama lagu</string>
+    <string name="brio_words_style">Gaya</string>
+    <string name="brio_words_motion">Gerakan</string>
+    <string name="brio_words_font">Font</string>
+    <string name="brio_words_size">Ukuran</string>
+    <string name="brio_words_height">Tinggi</string>
+</resources>

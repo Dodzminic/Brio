@@ -700,25 +700,6 @@ internal enum class DesktopDestination(val id: String, val label: String, val wo
     REFERENCE_DEVICE("reference-device", "Device information", BrioWorkspace.REFERENCE),
 }
 
-internal enum class DesktopRepeatMode {
-    OFF,
-    ALL,
-    ONE,
-    ;
-
-    fun next(): DesktopRepeatMode = when (this) {
-        OFF -> ALL
-        ALL -> ONE
-        ONE -> OFF
-    }
-
-    fun label(): String = when (this) {
-        OFF -> "Off"
-        ALL -> "All"
-        ONE -> "One"
-    }
-}
-
 @Composable
 fun BitChordDesktopApp() {
     val scope = rememberCoroutineScope()
