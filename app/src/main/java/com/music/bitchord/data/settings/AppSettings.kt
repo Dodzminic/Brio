@@ -3292,6 +3292,7 @@ object AppSettings {
             }
             runCatching { reload() }
         }
+        com.music.bitchord.looks.BrioLooks.reload()
     }
 
     /**

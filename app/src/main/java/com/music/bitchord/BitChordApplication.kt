@@ -171,6 +171,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        com.music.bitchord.looks.BrioLooks.start(this, getSharedPreferences("bitchord_settings", MODE_PRIVATE)) {
+            com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput.status.value.active
+        }
         if (!AppSettings.reduceDynamicBlur.value) {
             com.music.bitchord.ui.components.backdrop.GlassShaderWarmup.warmUp()
         }
@@ -279,6 +282,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         } else if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             artworkMemoryCache.trimToSize(artworkMemoryCache.maxSize / 2)
             com.music.bitchord.ui.player.trimSharedUiPlayerCaches()
+            com.music.bitchord.looks.BrioLooks.trim()
         }
     }
 

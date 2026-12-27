@@ -43,6 +43,11 @@ internal suspend fun smallCover(url: String?, px: Int): ImageBitmap? = DesktopAr
 /** The pointer over a reel that can be turned. */
 internal fun reelPointer(held: Boolean) = PointerIcon(Cursor(if (held) Cursor.MOVE_CURSOR else Cursor.HAND_CURSOR))
 
+/** A phone has a Back that closes the panel; on the PC its own cross does. */
+@Suppress("UNUSED_PARAMETER")
+@Composable
+internal fun PanelCloses(open: Boolean, close: () -> Unit) = Unit
+
 /** A key's own explanation, for a pointer that rests on it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

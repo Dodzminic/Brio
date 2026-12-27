@@ -354,7 +354,6 @@ import com.music.bitchord.data.model.HomeSections
 import com.music.bitchord.data.model.TopPickKind
 import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.ui.screens.MoodGridPage
-import com.music.bitchord.ui.player.NowPlayingLayoutPicker
 import com.music.bitchord.ui.player.NowPlayingScreen
 import com.music.bitchord.ui.player.rememberMiniAutoMixArtwork
 import com.music.bitchord.ui.player.QueueBulkAction
@@ -1201,7 +1200,7 @@ private fun BitChordApp(
     PlayerWindowEffects(
         showNowPlaying = showNowPlaying,
         hasCurrentSong = player.song != null,
-        nowPlayingLayout = nowPlayingLayout,
+        nowPlayingLayout = com.music.bitchord.looks.brioLayout(nowPlayingLayout),
         hostActivity = hostActivity,
         showPlayerLayouts = showPlayerLayoutsState,
         fullVideoMode = fullVideoModeState,
@@ -4971,15 +4970,11 @@ private fun BitChordApp(
                             .heightIn(max = dialogMaxHeight),
                         shape = MaterialTheme.shapes.extraLarge,
                     ) {
-                        NowPlayingLayoutPicker(
+                        com.music.bitchord.ui.player.PlayerLooksPicker(
                             selected = nowPlayingLayout,
-                            onApply = {
-                                AppSettings.setNowPlayingLayout(it)
-                                showPlayerLayouts = false
-                            },
-                            onDismiss = { showPlayerLayouts = false },
                             artwork = player.song?.thumbnailUrl,
                             availableHeight = dialogMaxHeight,
+                            onDone = { showPlayerLayouts = false },
                         )
                     }
                 }
@@ -5128,7 +5123,26 @@ private fun BitChordApp(
                         ),
                     ) {
                         CompositionLocalProvider(LocalPlayerDock provides activeDock) {
-                            nowPlaying(playerSong)
+                            com.music.bitchord.ui.player.BrioNowPlaying(
+                                song = playerSong,
+                                player = player,
+                                controller = controller,
+                                isLoading = playPauseBusy,
+                                shuffle = shuffleEnabled,
+                                liked = likeStatusOf(playerSong) == LikeStatus.LIKE,
+                                lyrics = lyrics?.takeIf { it == viewModel.lyricsForVideoAlignment(playerSong.videoId) },
+                                lyricsUnavailable = lyricsChecked && lyrics.isNullOrEmpty(),
+                                onPlayPause = togglePlayPause,
+                                onToggleLike = { toggleLikeOf(playerSong) },
+                                onOpenMenu = {
+                                    menuFromQueue = false
+                                    menuFromPlayer = true
+                                    songMenuOrigin = null
+                                    songMenuAnchor = MenuAnchor.consume()
+                                    songActions = playerSong
+                                },
+                                onHostOnly = showHostOnlyNotice,
+                            ) { nowPlaying(playerSong) }
                         }
                     }
                     IosMenuPopover(
@@ -6557,7 +6571,9 @@ private fun SettingsAndIntegrationRoute(
 ) {
     val context = LocalContext.current
     val navigator = viewModel.navigator
-    with(chromeModals) {
+    // Rows of words: past this they are too long for the eye. The layout chooser shows its preview beside them.
+    val widest = if ((pageRoute as? AppRoute.SettingsChoice)?.choice?.title == R.string.now_playing_layout) Dp.Unspecified else 840.dp
+    Box(Modifier.fillMaxSize(), Alignment.TopCenter) { Box(Modifier.widthIn(max = widest)) { with(chromeModals) {
         when (pageRoute) {
             AppRoute.Spotify -> SpotifyLibraryScreen(
                 onOpenPlaylist = { playlist ->
@@ -6677,7 +6693,7 @@ private fun SettingsAndIntegrationRoute(
             )
             else -> Unit
         }
-    }
+    } } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -8147,7 +8163,7 @@ private fun effectiveNowPlayingLayout(
     return if (companionVideoId != null || fullVideoMode || directVideo) {
         NowPlayingLayout.DEFAULT
     } else {
-        savedLayout
+        com.music.bitchord.looks.brioLayout(savedLayout)
     }
 }
 

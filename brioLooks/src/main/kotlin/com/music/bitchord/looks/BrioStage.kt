@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -89,6 +92,7 @@ import com.music.bitchord.desktop.DesktopRepeatMode
 import com.music.bitchord.desktop.DesktopSidePanel
 import com.music.bitchord.desktop.HardwarePlayerArgs
 import com.music.bitchord.desktop.PlayerByline
+import com.music.bitchord.desktop.panelOpen
 import com.music.bitchord.desktop.atmosphere.Atmosphere
 import com.music.bitchord.desktop.atmosphere.AtmosphereCenter
 import com.music.bitchord.desktop.atmosphere.AtmosphereColors
@@ -148,7 +152,8 @@ private fun MachineStage(args: HardwarePlayerArgs, onClose: () -> Unit) {
     if (narrow) Lying()
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
         DesktopHardwarePlayer(args, remember { machineOnStage() })
-        Glyph(Icons.Rounded.Close, stringResource(R.string.brio_close), Modifier.align(Alignment.TopEnd).padding(4.dp), onClick = onClose)
+        // An open panel stands in this corner, with a cross of its own.
+        if (!panelOpen) Glyph(Icons.Rounded.Close, stringResource(R.string.brio_close), Modifier.align(Alignment.TopEnd).padding(4.dp), onClick = onClose)
     }
 }
 
@@ -264,26 +269,31 @@ private fun AtmosphereStage(args: HardwarePlayerArgs, onClose: () -> Unit) {
             )
         }
         AnimatedVisibility(awake, Modifier.align(Alignment.BottomCenter), enter = fadeIn(tween(if (still) 0 else 220)), exit = fadeOut(tween(if (still) 0 else 700))) {
-            Controls(args, scene, choosing, { choosing = !choosing }, { touched++ }, onClose)
+            Controls(args, scene, choosing, titled = line || immersed || drawn.center == Centerpiece.NONE, { choosing = !choosing }, { touched++ }, onClose)
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Controls(args: HardwarePlayerArgs, scene: AtmosphereScene, choosing: Boolean, onChoose: () -> Unit, onTouched: () -> Unit, onClose: () -> Unit) = Box(
+private fun Controls(args: HardwarePlayerArgs, scene: AtmosphereScene, choosing: Boolean, titled: Boolean, onChoose: () -> Unit, onTouched: () -> Unit, onClose: () -> Unit) = Box(
     Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC080707)))).windowInsetsPadding(WindowInsets.displayCutout).padding(start = 14.dp, end = 14.dp, top = 36.dp, bottom = 14.dp),
     Alignment.Center,
 ) {
     Column(Modifier.widthIn(max = 840.dp)) {
-        if (choosing) SceneChoices(scene, Modifier.heightIn(max = 260.dp))
-        Text(args.song.title, color = INK, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        PlayerByline(args.song, MaterialTheme.typography.bodySmall, INK_DIM)
+        if (choosing) SceneChoices(scene, Modifier.padding(bottom = 8.dp).background(Color(0xE6121113), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp).heightIn(max = 260.dp))
+        // Most centerpieces say it themselves.
+        if (titled) {
+            Text(args.song.title, color = INK, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            PlayerByline(args.song, MaterialTheme.typography.bodySmall, INK_DIM)
+        }
         if (args.durationMs > 0) {
             var scrub by remember(args.song.videoId) { mutableStateOf<Float?>(null) }
             Slider(
                 scrub ?: (args.position.positionMs.toFloat() / args.durationMs).coerceIn(0f, 1f), { scrub = it; onTouched() },
                 onValueChangeFinished = { scrub?.let { args.onSeek((it * args.durationMs).toLong()) }; scrub = null },
-                colors = SliderDefaults.colors(thumbColor = INK, activeTrackColor = INK, inactiveTrackColor = Color(0x40F3EFE9)),
+                thumb = { Box(Modifier.size(16.dp).background(INK, CircleShape)) },
+                track = { SliderDefaults.Track(it, Modifier.height(4.dp), colors = SliderDefaults.colors(activeTrackColor = INK, inactiveTrackColor = Color(0x40F3EFE9)), drawStopIndicator = null, thumbTrackGapSize = 0.dp) },
             )
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {

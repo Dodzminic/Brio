@@ -68,6 +68,7 @@ object PosterSpectrumTap {
 
     /** Observes [block] read-only on the audio thread. Returns immediately when neither visualizer nor auto-sync is active. */
     fun observe(block: AudioBlock, sampleRate: Int) {
+        com.music.bitchord.looks.BrioLooks.hear(block.samples, block.frameCount * block.channelCount, block.channelCount, sampleRate)
         if (!observing || block.frameCount <= 0 || sampleRate <= 0) return
         val samples = block.samples
         val ch = block.channelCount.coerceAtLeast(1)

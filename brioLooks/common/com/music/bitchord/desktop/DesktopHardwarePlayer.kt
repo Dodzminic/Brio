@@ -172,6 +172,7 @@ internal fun DesktopHardwarePlayer(
     // Pictures that cannot be read leave the drawn machine in their place.
     val signature = rememberMachineSettings(device).look == MachineLook.SIGNATURE && !SignatureMachines.failed.collectAsState().value
     var panel by remember { mutableStateOf<DesktopSidePanel?>(null) }
+    if (!args.preview) PanelCloses(panel != null) { panel = null }
     Box(modifier.fillMaxSize().then(if (room) Modifier.background(Color(0xFF0C0C0E)) else Modifier)) {
         // The room the machine sits in: the cover's own colours, dimmed well down and darkened toward
         // the edges like a spotlight on a shelf. Performance mode keeps the plain gradient.

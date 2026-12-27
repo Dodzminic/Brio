@@ -5,12 +5,16 @@ import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -76,6 +80,17 @@ private suspend fun cover(artwork: Any?, size: Int) =
     ((artwork as? ImageRequest)?.newBuilder(Android.app) ?: artwork?.let { ImageRequest.Builder(Android.app).data(it) })?.let { request ->
         (SingletonImageLoader.get(Android.app).execute(request.size(size).allowHardware(false).build()) as? SuccessResult)?.image?.toBitmap()
     }
+
+/** True while the machine's own panel stands open. */
+internal var panelOpen by mutableStateOf(false)
+    private set
+
+/** Back puts the panel away first, and only then the machine. */
+@Composable
+internal fun PanelCloses(open: Boolean, close: () -> Unit) {
+    BackHandler(open, close)
+    DisposableEffect(open) { panelOpen = open; onDispose { panelOpen = false } }
+}
 
 @Suppress("UNUSED_PARAMETER")
 internal fun reelPointer(held: Boolean) = PointerIcon.Hand

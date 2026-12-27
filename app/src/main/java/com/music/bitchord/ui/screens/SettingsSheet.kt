@@ -1476,6 +1476,15 @@ fun SettingsScreen(
                         onClick = { onOpenChoice(SettingsChoiceKind.NOW_PLAYING_LAYOUT) },
                     )
                 }
+                val brioTitle = stringResource(com.music.bitchord.looks.R.string.brio_looks)
+                row(brioTitle, "cassette", "turntable", "reel", "atmosphere", "lyrical", "hardware", "player") {
+                    SettingsRow(
+                        icon = SfIcons.AutoAwesome,
+                        title = brioTitle,
+                        subtitle = stringResource(com.music.bitchord.looks.R.string.brio_looks_about),
+                        onClick = { onOpenChoice(SettingsChoiceKind.BRIO_LOOKS) },
+                    )
+                }
                 if (searching) {
                     val defaultOptions = buildList {
                         add(R.string.full_screen_cover_art to listOf("artwork", "cover", "player", "default"))
@@ -3809,6 +3818,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     POSTER_LAYOUT_SETTINGS(R.string.now_playing_layout),
     VINYL_APPEARANCE(R.string.vinyl_appearance),
     LYRICS_STYLE(R.string.lyrics_style),
+    BRIO_LOOKS(com.music.bitchord.looks.R.string.brio_looks),
 }
 
 @Composable
@@ -4205,6 +4215,7 @@ fun SettingsChoicePage(
             }
 
             SettingsChoiceKind.HOME -> HomeSectionSettings()
+            SettingsChoiceKind.BRIO_LOOKS -> com.music.bitchord.looks.BrioLooksPage()
             SettingsChoiceKind.NOW_PLAYING_LAYOUT,
             SettingsChoiceKind.DEFAULT_LAYOUT_SETTINGS,
             SettingsChoiceKind.VINYL_LAYOUT_SETTINGS,
