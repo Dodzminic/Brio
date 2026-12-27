@@ -65,6 +65,9 @@ internal class AtmosphereSound {
         spread = max(0.03f, sqrt(spread * spread + ((raw - slowBass) * (raw - slowBass) - spread * spread) * ease))
     }
 
+    /** 0..1, how hard the last measured beat still rings. */
+    val ring: Float get() { var most = 0f; for (i in waveAge.indices) if (waveAge[i] < WAVE_LIFE) most = max(most, waveForce[i] * exp(-waveAge[i] * 6.5f)); return most }
+
     /** Whether anything is still settling after the music stopped. */
     val moving: Boolean get() = energy > 0.004f || bands.any { it > 0.01f } || waveAge.any { it < WAVE_LIFE }
 

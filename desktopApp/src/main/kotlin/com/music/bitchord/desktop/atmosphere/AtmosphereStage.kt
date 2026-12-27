@@ -198,18 +198,21 @@ internal fun AtmosphereStage(modifier: Modifier = Modifier) {
                     named = !line,
                 )
                 val calm = still || drawn.calm
-                val mood = { engine.sound.mood }
+                val mood = remember { { engine.sound.mood } }
+                val ring = remember { { engine.sound.ring } }
+                // The words stand before the same camera where that is wished for.
+                val seen = if (drawn.wordsLook.camera && !still) pose.layer else Modifier
                 if (args != null) when {
                     immersed -> if (words.lines.isNullOrEmpty()) NoWords(looking = words.lines == null, Modifier.width(across * room)) else SceneWords(
-                        args, words, drawn.wordsLook, colors, calm, Modifier.width(across * room).padding(horizontal = across * room * 0.09f), letters = 0.092f, alone = false, mood,
+                        args, words, drawn.wordsLook, colors, calm, Modifier.width(across * room).then(seen).padding(horizontal = across * room * 0.09f), letters = 0.092f, alone = false, scene.chroma, mood, ring,
                     )
                     line -> SceneWords(
                         args, words, drawn.wordsLook, colors, calm,
-                        Modifier.align(Alignment.BottomStart).width(across * room).fillMaxHeight(0.24f).padding(horizontal = across * room * 0.1f).offset(y = -tall * 0.115f), letters = 0.21f, alone = true, mood,
+                        Modifier.align(Alignment.BottomStart).width(across * room).fillMaxHeight(0.18f).padding(horizontal = across * room * 0.1f).offset(y = -tall * 0.11f), letters = 0.28f, alone = true, scene.chroma, mood, ring,
                     )
                     worded -> SceneWords(
                         args, words, drawn.wordsLook, colors, calm,
-                        Modifier.width(across * room).padding(start = if (beside) across * room * 0.55f else across * room * 0.09f, end = across * room * (if (beside) 0.05f else 0.09f)), letters = 0.066f, alone = false, mood,
+                        Modifier.width(across * room).then(seen).padding(start = if (beside) across * room * 0.55f else across * room * 0.09f, end = across * room * (if (beside) 0.05f else 0.09f)), letters = 0.066f, alone = false, scene.chroma, mood, ring,
                     )
                 }
             }

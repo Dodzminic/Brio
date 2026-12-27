@@ -179,6 +179,12 @@ Fonts, Lyrics Animation & Community Providers
 ================================================================================
   - Vazirmatn Font — SIL Open Font License 1.1
     (sharedUi/src/commonMain/composeResources/files/OFL-Vazirmatn.txt)
+  - Lyrics fonts of the desktop app — SIL Open Font License 1.1:
+    Manufacturing Consent, Grenze Gotisch, Pirata One, Metal Mania, Anton,
+    Playfair Display, Caveat, Limelight, Righteous, Share Tech Mono
+  - Permanent Marker (lyrics font of the desktop app) — Apache License 2.0
+    Each font stands beside its own licence, unchanged, in
+    desktopApp/src/main/resources/lyricfonts/
   - Lyrics animation reference: binimum/am-lyrics
     https://github.com/binimum/am-lyrics
   - Community lyrics providers supported by BitChord / ReChord:

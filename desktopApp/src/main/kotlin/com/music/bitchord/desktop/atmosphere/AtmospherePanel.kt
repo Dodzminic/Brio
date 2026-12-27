@@ -45,7 +45,6 @@ import com.music.bitchord.desktop.refined.BrioButton
 import com.music.bitchord.desktop.refined.BrioConfirm
 import com.music.bitchord.desktop.refined.BrioMenu
 import com.music.bitchord.desktop.refined.BrioMenuEntry
-import com.music.bitchord.desktop.refined.StudioCaption
 import com.music.bitchord.desktop.refined.brioClick
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.desktop.refined.BrioIconButton
@@ -74,13 +73,12 @@ internal fun AtmospherePanel(scene: AtmosphereScene, colors: List<Int>) {
             BrioIconButton(Icons.Rounded.Close, "Close the settings", { Atmosphere.customizing.value = false })
         }
         BrioTabs(TABS, tab, { tab = it }, Modifier.padding(end = 12.dp, bottom = 14.dp))
-        androidx.compose.runtime.key(tab) {
+        if (TABS[tab] == "Lyrics") LyricSettings(scene, colors, set) else androidx.compose.runtime.key(tab) {
             Column(Modifier.fillMaxWidth().weight(1f).brioVerticalScroll().padding(end = 12.dp)) {
                 when (TABS[tab]) {
                     "Presets" -> PresetSettings(scene)
                     "Light" -> LightSettings(scene, colors, set)
                     "Motion" -> MotionSettings(scene, set)
-                    "Lyrics" -> WordSettings(scene, set)
                     else -> ViewSettings(scene, set)
                 }
                 Spacer(Modifier.height(24.dp))
@@ -91,7 +89,7 @@ internal fun AtmospherePanel(scene: AtmosphereScene, colors: List<Int>) {
 
 /** A slider that a double click on its row puts back to [standard]. */
 @Composable
-private fun Level(title: String, value: Float, standard: Float, shown: String = "${(value * 100).roundToInt()}%", onChange: (Float) -> Unit) {
+internal fun Level(title: String, value: Float, standard: Float, shown: String = "${(value * 100).roundToInt()}%", onChange: (Float) -> Unit) {
     val back by rememberUpdatedState { onChange(standard) }
     Box(Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { back() }) }.semantics { customActions = listOf(CustomAccessibilityAction("Reset $title") { back(); true }) }) {
         StudioLevel(title, value, shown, onChange = onChange)
@@ -118,12 +116,33 @@ private fun LightSettings(scene: AtmosphereScene, colors: List<Int>, set: ((Atmo
         Level("Grain", scene.grain, FIRST.grain) { v -> set { it.copy(grain = v) } }
         StudioSwitch("Midnight mode", "Dimmer and slower, for a dark room", scene.midnight) { on -> set { it.copy(midnight = on) } }
     }
-    StudioGroup("Colors") {
-        StudioChoices(Coloring.entries, scene.coloring, { it.label }) { v -> set { it.copy(coloring = v) } }
-        if (scene.coloring == Coloring.CUSTOM) scene.palette.forEachIndexed { index, color ->
-            StudioHue("Color ${index + 1}", color, 0.5f, 0.85f) { new -> set { it.copy(palette = it.palette.mapIndexed { at, old -> if (at == index) new else old }) } }
-        } else Row(Modifier.padding(vertical = 8.dp)) { colors.forEach { Box(Modifier.padding(end = 10.dp).size(22.dp).background(Color(it), CircleShape)) } }
-        StudioSwitch("Melt between songs", "Colors flow from one cover to the next", scene.chroma) { on -> set { it.copy(chroma = on) } }
+    StudioGroup("Colors") { SceneColors(scene, colors, set) }
+}
+
+@Composable
+internal fun SceneColors(scene: AtmosphereScene, colors: List<Int>, set: ((AtmosphereScene) -> AtmosphereScene) -> Unit) {
+    StudioChoices(Coloring.entries, scene.coloring, { it.label }) { v -> set { it.copy(coloring = v) } }
+    if (scene.coloring == Coloring.CUSTOM) scene.palette.forEachIndexed { index, color ->
+        StudioHue("Color ${index + 1}", color, 0.5f, 0.85f) { new -> set { it.copy(palette = it.palette.mapIndexed { at, old -> if (at == index) new else old }) } }
+    } else Row(Modifier.padding(vertical = 8.dp)) { colors.forEach { Box(Modifier.padding(end = 10.dp).size(22.dp).background(Color(it), CircleShape)) } }
+    StudioSwitch("Melt between songs", "Colors flow from one cover to the next", scene.chroma) { on -> set { it.copy(chroma = on) } }
+}
+
+/** The lights as small keys, for where their strengths are not wanted. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun LightChips(scene: AtmosphereScene, set: ((AtmosphereScene) -> AtmosphereScene) -> Unit) {
+    val tokens = LocalBrioTokens.current
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        Light.entries.forEach { light ->
+            val on = light in scene.lights
+            Text(
+                light.label,
+                Modifier.semantics { selected = on }.brioClick(CircleShape) { set { it.toggled(light) } }.background(if (on) tokens.accent else Color.Transparent, CircleShape)
+                    .border(1.dp, if (on) Color.Transparent else tokens.edge, CircleShape).padding(horizontal = 13.dp, vertical = 7.dp),
+                color = if (on) tokens.onAccent else tokens.textSoft, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+            )
+        }
     }
 }
 
@@ -177,52 +196,6 @@ private fun ViewSettings(scene: AtmosphereScene, set: ((AtmosphereScene) -> Atmo
     StudioGroup("Controls") { StudioSwitch("Hide when idle", "The mouse or a key brings them back", scene.hideControls) { on -> set { it.copy(hideControls = on) } } }
 }
 
-/** The layouts as one choice; full screen is the words standing in the middle themselves. */
-private enum class WordsLayout(val label: String) { OFF("Off"), BESIDE("Beside the middle"), LINE("One line below"), FULL("Lyrics only") }
-
-@Composable
-private fun WordSettings(scene: AtmosphereScene, set: ((AtmosphereScene) -> AtmosphereScene) -> Unit) {
-    val look = scene.wordsLook
-    fun words(change: (WordsLook) -> WordsLook) = set { it.copy(wordsLook = change(it.wordsLook)) }
-    val first = FIRST.wordsLook
-    StudioGroup("Layout") {
-        val now = if (scene.center == Centerpiece.LYRICS) WordsLayout.FULL else when (scene.words) { WordsPlace.OFF -> WordsLayout.OFF; WordsPlace.BESIDE -> WordsLayout.BESIDE; WordsPlace.LINE -> WordsLayout.LINE }
-        StudioChoices(WordsLayout.entries, now, { it.label }) { to ->
-            set {
-                if (to == WordsLayout.FULL) it.copy(center = Centerpiece.LYRICS) else it.copy(
-                    center = if (it.center == Centerpiece.LYRICS) Centerpiece.ARTWORK else it.center,
-                    words = when (to) { WordsLayout.BESIDE -> WordsPlace.BESIDE; WordsLayout.LINE -> WordsPlace.LINE; else -> WordsPlace.OFF },
-                )
-            }
-        }
-        StudioCaption("Under each line")
-        StudioChoices(WordsUnder.entries, scene.under, { it.label }) { v -> set { it.copy(under = v) } }
-    }
-    StudioGroup("Style") {
-        StudioChoices(WordStyle.entries, look.style, { it.label }) { v -> words { it.copy(style = v, symbols = it.symbols || v == WordStyle.EXPRESSION) } }
-        StudioNote(look.style.about + "." + if (traitsOf(look.style).hides) " Words to come stay hidden." else "")
-    }
-    StudioGroup("Movement") {
-        Level("How much", look.motion, first.motion) { v -> words { it.copy(motion = v) } }
-        Level("Bounce", look.bounce, first.bounce) { v -> words { it.copy(bounce = v) } }
-        Level("Rotation", look.rotation, first.rotation) { v -> words { it.copy(rotation = v) } }
-        Level("Motion blur", look.blur, first.blur) { v -> words { it.copy(blur = v) } }
-        Level("Perspective", look.depth, first.depth) { v -> words { it.copy(depth = v) } }
-        StudioSwitch("Small symbols", "A heart, a star or a moon beside those words", look.symbols) { on -> words { it.copy(symbols = on) } }
-        StudioSwitch("Reduced motion", "Words only light up", look.calm) { on -> words { it.copy(calm = on) } }
-    }
-    StudioGroup("Letters") {
-        Level("Size", look.size, first.size) { v -> words { it.copy(size = v) } }
-        Level("Weight", look.weight, first.weight) { v -> words { it.copy(weight = v) } }
-        Level("Line spacing", look.spacing, first.spacing) { v -> words { it.copy(spacing = v) } }
-        Level("Lines before", look.before, first.before) { v -> words { it.copy(before = v) } }
-        Level("Lines to come", look.after, first.after) { v -> words { it.copy(after = v) } }
-        StudioChoices(WordsAlign.entries, look.align, { it.label }) { v -> words { it.copy(align = v) } }
-        StudioSwitch("My own color", "Otherwise a touch of the scene's", look.highlight != 0) { on -> words { it.copy(highlight = if (on) 0xFFF2B45E.toInt() else 0) } }
-        if (look.highlight != 0) StudioHue("Color", look.highlight, 0.5f, 0.98f) { new -> words { it.copy(highlight = new) } }
-    }
-}
-
 @Composable
 private fun PresetSettings(scene: AtmosphereScene) {
     val tokens = LocalBrioTokens.current
@@ -254,7 +227,7 @@ private fun PresetSettings(scene: AtmosphereScene) {
             PresetRow(one.label, one.about, one.label == chosen, one.scene, { AtmospherePresets.choose(one.label) }, listOf(BrioMenuEntry.Item("Duplicate", Icons.Rounded.ContentCopy) { AtmospherePresets.duplicate(one.label) }))
         }
     }
-    Text("A preset holds the lights, colors, movement, middle, camera and lyrics. What plays never changes with it.", color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
+    Text("A preset holds the lights, colors, movement, middle, camera and everything about the lyrics. What plays never changes with it.", color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
     naming?.let { from -> NameDialog(if (from.isEmpty()) "Save this scene" else "Rename scene", from, { naming = null }) { if (from.isEmpty()) AtmospherePresets.save(it, scene) else AtmospherePresets.rename(from, it) } }
     removing?.let { name -> BrioConfirm("Delete \"$name\"?", "The scene on screen stays as it is.", "Delete", { AtmospherePresets.delete(name) }) { removing = null } }
 }

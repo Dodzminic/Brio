@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop.atmosphere
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -63,11 +65,15 @@ internal fun rememberSongWords(args: HardwarePlayerArgs?, wanted: Boolean, benea
 
 /** The words on the scene's own clock. */
 @Composable
-internal fun SceneWords(args: HardwarePlayerArgs, words: SongWords, look: WordsLook, colors: List<Int>, calm: Boolean, modifier: Modifier, letters: Float, alone: Boolean, energy: () -> Float) {
+internal fun SceneWords(args: HardwarePlayerArgs, words: SongWords, look: WordsLook, colors: List<Int>, calm: Boolean, modifier: Modifier, letters: Float, alone: Boolean, melt: Boolean, energy: () -> Float, beat: () -> Float) {
     val lines = words.lines
     val playing = args.isPlaying && !args.isLoading
     val clock = rememberLyricsPosition(args.song.videoId, args.position, playing, active = !lines.isNullOrEmpty())
-    if (!lines.isNullOrEmpty()) LyricStage(lines, words.under, clock, playing, look, wordsColor(look, colors), calm, modifier, letters, alone, energy)
+    // From one song's color to the next as slowly as the light behind them.
+    val spec = tween<Color>(if (melt && !calm) 1_800 else 0)
+    val highlight by animateColorAsState(wordsColor(look, colors), spec, label = "highlight")
+    val second by animateColorAsState(secondColor(colors), spec, label = "second")
+    if (!lines.isNullOrEmpty()) LyricStage(lines, words.under, clock, playing, look, highlight, calm, modifier, letters, alone, energy, second, beat)
 }
 
 /** Said only where the words are all there is to see. */
@@ -83,6 +89,9 @@ internal fun wordsColor(look: WordsLook, colors: List<Int>): Color =
         val top = maxOf(lead.red, lead.green, lead.blue, 0.05f)
         lerp(Color(0xFFFFFBF5), Color(lead.red / top, lead.green / top, lead.blue / top), 0.34f)
     }
+
+/** The scene's second color, strong enough for a thin line. */
+internal fun secondColor(colors: List<Int>): Color = Color(colors.getOrNull(1) ?: 0xFF7D776F.toInt()).let { val top = maxOf(it.red, it.green, it.blue, 0.05f); if (top >= 0.55f) it else Color(it.red / top * 0.55f, it.green / top * 0.55f, it.blue / top * 0.55f) }
 
 /** Whether somebody is singing at [now], as far as the lyrics know. */
 internal fun singingAt(lines: List<LyricLine>?, now: Long): Boolean {
