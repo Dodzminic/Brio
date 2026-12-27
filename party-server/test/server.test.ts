@@ -196,6 +196,12 @@ test('odd messages do no harm, and floods are stopped', async () => {
   await guest.phone.until('close', () => guest.phone.closed);
   assert.ok(!host.closed, 'the others stay');
   host.close();
+
+  // Slower, so that some messages get through in between: that must not save it.
+  const { host: other, guests: [slow] } = await room('Slow');
+  const flood = setInterval(() => { for (let i = 0; i < 10; i++) slow.phone.send({ type: 'sync' }); }, 50);
+  try { await slow.phone.until('close', () => slow.phone.closed, 8000); } finally { clearInterval(flood); }
+  other.close();
 });
 
 test('too many tries from one address have to wait', async () => {

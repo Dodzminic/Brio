@@ -19,7 +19,9 @@ const MAX_BODY = 16 * 1024;
 const MAX_MESSAGE = 256 * 1024;
 /** The old server repeated the state every 5 s on a timer. This one adds it to answers, so a quiet room can sleep. */
 const RESTATE_MS = 4000;
-const MAX_REFUSED_IN_A_ROW = 100;
+const MAX_REFUSED = 100;
+/** What one accepted message makes good again. Forgiving everything let a steady flood stay connected for ever. */
+const FORGIVEN = 10;
 const PROTOCOL = 'bitchord.v1';
 const TOKEN_PROTOCOL = 'bitchord.token.';
 
@@ -189,10 +191,10 @@ export class PartyRoom extends DurableObject<Env> {
     if (!budget) this.budgets.set(memberId, (budget = { frames: new Budget(30, 5, now), controls: new Budget(25, 3, now), refused: 0 }));
     if (!budget.frames.spend(now)) {
       this.send(ws, errorFrame('rate_limited', 'Too many messages at once.'));
-      if (++budget.refused >= MAX_REFUSED_IN_A_ROW) ws.close(1008, 'too many messages');
+      if (++budget.refused >= MAX_REFUSED) ws.close(1008, 'too many messages');
       return;
     }
-    budget.refused = 0;
+    budget.refused = Math.max(0, budget.refused - FORGIVEN);
 
     if (typeof message !== 'string' || message.length > MAX_MESSAGE) return this.send(ws, errorFrame('too_large', 'This message is too large.'));
     let frame: unknown;
