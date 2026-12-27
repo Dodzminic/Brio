@@ -23,7 +23,8 @@ fun welcomeLayout(width: Float, height: Float, shape: Float): WelcomeLayout = wh
     width > height && height >= 560f -> beside(width, height, shape, pane = 0.54f, tall = 0.80f, BrioTokens.SIZE_GUTTER, BrioTokens.TYPE_TITLE)
     // A phone lying down: the deck fills the height.
     width > height -> beside(width, height, shape, pane = 0.50f, tall = 0.98f, BrioTokens.SIZE_GUTTER, BrioTokens.TYPE_TITLE_SHORT)
-    width >= 600f -> below(width, shape, wide = 1.2f, top = 28f, BrioTokens.SIZE_GUTTER_WIDE, BrioTokens.TYPE_TITLE_WIDE)
+    width >= 720f -> below(width, shape, wide = 1.2f, top = 28f, BrioTokens.SIZE_GUTTER_WIDE, BrioTokens.TYPE_TITLE_WIDE)
+    width >= 600f -> below(width, shape, wide = 1.2f, top = 28f, BrioTokens.SIZE_GUTTER, BrioTokens.TYPE_TITLE)
     else -> below(width, shape, wide = 1.42f, top = 44f, BrioTokens.SIZE_GUTTER, if (width < 360f) BrioTokens.TYPE_TITLE_SHORT else BrioTokens.TYPE_TITLE)
 }
 
@@ -36,5 +37,5 @@ private fun beside(width: Float, height: Float, shape: Float, pane: Float, tall:
 
 private fun below(width: Float, shape: Float, wide: Float, top: Float, gutter: Int, title: Int): WelcomeLayout {
     val deckWidth = width * wide
-    return WelcomeLayout(width * 0.96f - deckWidth, top, deckWidth, deckWidth / shape, false, width >= 600f, gutter.toFloat(), gutter, title)
+    return WelcomeLayout(width * 0.96f - deckWidth, top, deckWidth, deckWidth / shape, false, width >= 720f, gutter.toFloat(), gutter, title)
 }
