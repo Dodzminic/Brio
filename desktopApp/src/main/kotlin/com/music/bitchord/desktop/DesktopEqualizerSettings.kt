@@ -78,7 +78,11 @@ internal object DesktopEqualizerSettings {
         persistence.saveBoolean(KEY_ENABLED, value)
     }
 
+    private const val KEY_BEFORE_TONE = "equalizer_before_tone"
+
     fun setMode(value: DesktopEqualizerMode) {
+        // The equalizer's own tab is what comes back when the three knobs are left again.
+        if (value == DesktopEqualizerMode.TONE && _mode.value != value) persistence.saveString(KEY_BEFORE_TONE, _mode.value.name)
         _mode.value = value
         persistence.saveString(KEY_MODE, value.name)
     }
@@ -156,10 +160,20 @@ internal object DesktopEqualizerSettings {
         if (save) persistence.saveString(KEY_TONE, _tone.value.encode())
     }
 
-    /** Turns the three knobs on in place of whichever tab was playing, whose settings are kept, or everything off. */
-    fun setToneOn(on: Boolean) {
-        if (on) setMode(DesktopEqualizerMode.TONE)
-        setEnabled(on)
+    /** Which of the two shapes the sound: never both. Either keeps its settings while the other plays. */
+    enum class Shaper { OFF, TONE, EQUALIZER }
+
+    fun shaper(enabled: Boolean, mode: DesktopEqualizerMode) = if (!enabled) Shaper.OFF else if (mode == DesktopEqualizerMode.TONE) Shaper.TONE else Shaper.EQUALIZER
+
+    fun use(shaper: Shaper) {
+        when (shaper) {
+            Shaper.OFF -> Unit
+            Shaper.TONE -> setMode(DesktopEqualizerMode.TONE)
+            Shaper.EQUALIZER -> if (_mode.value == DesktopEqualizerMode.TONE) {
+                setMode(DesktopEqualizerMode.entries.firstOrNull { it.name == persistence.string(KEY_BEFORE_TONE, "") && it != DesktopEqualizerMode.TONE } ?: DesktopEqualizerMode.DYNAMIC)
+            }
+        }
+        setEnabled(shaper != Shaper.OFF)
     }
 
     /** Whether there is anything to do to the sound: three knobs at 0 leave every sample alone. */

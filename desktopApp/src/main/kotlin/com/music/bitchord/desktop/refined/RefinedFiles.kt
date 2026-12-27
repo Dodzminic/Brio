@@ -92,6 +92,8 @@ import com.music.bitchord.desktop.DesktopLibrarySort
 import com.music.bitchord.desktop.DesktopLocalMusic
 import com.music.bitchord.desktop.DesktopPersistence
 import com.music.bitchord.desktop.DesktopStrings
+import com.music.bitchord.desktop.PLAYER_BAR_HEIGHT
+import com.music.bitchord.desktop.LocalNowPlaying
 import com.music.bitchord.desktop.DownloadArrival
 import com.music.bitchord.desktop.DownloadBatch
 import com.music.bitchord.desktop.folderDisplayName
@@ -282,6 +284,10 @@ private val FilesLayout.icon get() = when (this) {
 /** The songs now listed: all of them, or those of the artist, album or folder that is open. */
 private fun FilesIndex.listed(view: FilesView): List<Song> = view.opened?.let { name -> of(view.tab).firstOrNull { it.name == name } }?.songs ?: songs
 
+/** The foot of the page as it is now: with no song there is no player bar over it to keep clear of. In a small window the page bar is always there. */
+@Composable
+private fun foot(bottom: Dp): Dp = if (LocalNowPlaying.current == null && bottom == PLAYER_BAR_HEIGHT + 32.dp) 8.dp else bottom
+
 /** Room under the list for the bar over it, so the last songs can still be reached. */
 private val PICKING = 128.dp
 
@@ -296,7 +302,7 @@ private fun BoxScope.Picking(view: FilesView, all: List<Song>, index: FilesIndex
     LaunchedEffect(all) { withContext(Dispatchers.Default) { all.mapTo(HashSet(all.size * 2)) { it.videoId } }.let(selection::keep) }
     val done = batch.run { BatchActions({ onPlay(it); selection.close() }, { onQueue(it); selection.close() }, onPlaylist, onSend) }
     AnimatedVisibility(
-        selection.on, Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp).padding(bottom = bottom + 12.dp),
+        selection.on, Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp).padding(bottom = foot(bottom) + 12.dp),
         enter = fadeIn(brioSpec(BrioMotion.NOTICE)), exit = fadeOut(brioSpec(BrioMotion.MENU_OUT)),
     ) {
         SelectionBar(chosen, selection.ids.size - chosen.distinctBy { it.videoId }.size, done, { selection.all(listed.map(Song::videoId)) }, selection::close) { more(chosen) }
@@ -532,7 +538,7 @@ internal fun RefinedDownloads(args: RefinedDownloadsArgs) {
             BrioButton(DesktopStrings["md_repair_short", "Repair"], { MetadataStudioHost.studio?.showSongs(chosen, DesktopStrings["downloads", "Downloads"], repair = true) }, icon = Icons.Rounded.AutoFixHigh, enabled = chosen.isNotEmpty())
             BrioButton(DesktopStrings["d_remove", "Remove"], { removing = chosen }, icon = Icons.Rounded.DeleteOutline, enabled = chosen.isNotEmpty())
         }
-        if (view.layout == FilesLayout.TABLE) TableAcross(view.table, Modifier.align(Alignment.BottomCenter).padding(horizontal = tokens.gutter).padding(bottom = args.bottom))
+        if (view.layout == FilesLayout.TABLE) TableAcross(view.table, Modifier.align(Alignment.BottomCenter).padding(horizontal = tokens.gutter).padding(bottom = foot(args.bottom)))
     }
     removing?.let { chosen ->
         BrioConfirm(
@@ -696,7 +702,7 @@ internal fun RefinedLocalMusic(args: RefinedLocalArgs) {
         Picking(view, args.songs, index, args.bottom, args.batch) { chosen ->
             BrioButton(DesktopStrings["md_repair_short", "Repair"], { MetadataStudioHost.studio?.showSongs(chosen, DesktopStrings["local_music", "Local Music"], repair = true) }, icon = Icons.Rounded.AutoFixHigh, enabled = chosen.isNotEmpty())
         }
-        if (view.layout == FilesLayout.TABLE) TableAcross(view.table, Modifier.align(Alignment.BottomCenter).padding(horizontal = tokens.gutter).padding(bottom = args.bottom))
+        if (view.layout == FilesLayout.TABLE) TableAcross(view.table, Modifier.align(Alignment.BottomCenter).padding(horizontal = tokens.gutter).padding(bottom = foot(args.bottom)))
     }
 }
 

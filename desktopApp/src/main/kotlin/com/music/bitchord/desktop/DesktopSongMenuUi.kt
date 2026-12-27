@@ -444,6 +444,15 @@ internal fun DesktopSongMenu(
                 onClick = onToggleDislike,
             )
         }
+        if (onSwitchLyricsQueue != null) {
+            // First, because this menu is longer than a window is high.
+            // The player stays in view beside them, so what is changed is seen and heard at once.
+            DesktopMenuRow(Icons.Rounded.Tune, DesktopStrings["d_quick_controls", "Quick controls"]) {
+                onDismiss()
+                DesktopQuickControls.open.value = true
+            }
+            DesktopMenuDivider()
+        }
         DesktopMenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, DesktopStrings["add_to_playlist", "Add to playlist"], onClick = onAddToPlaylist)
         DesktopMenuDivider()
 
@@ -979,7 +988,7 @@ internal fun DesktopMoreButton(onClick: () -> Unit, modifier: Modifier = Modifie
 
 /** What the Equalizer row says is on now: Off, Dynamic, or the preset's name. */
 @Composable
-private fun DesktopEqualizerState(): String {
+internal fun DesktopEqualizerState(): String {
     val enabled by DesktopEqualizerSettings.enabled.collectAsState()
     val mode by DesktopEqualizerSettings.mode.collectAsState()
     val preset by DesktopEqualizerSettings.preset.collectAsState()

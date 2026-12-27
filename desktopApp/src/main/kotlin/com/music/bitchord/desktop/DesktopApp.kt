@@ -4019,6 +4019,7 @@ fun BitChordDesktopApp() {
             overlays.audioOutput -> { overlays.audioOutput = false; true }
             // The player's own layers first — the lyrics, the queue, a
             // drawer — in the order Android's back reaches them.
+            overlays.nowPlaying && DesktopQuickControls.close() -> true
             overlays.nowPlaying && PlayerBack.dispatch() -> true
             overlays.nowPlaying -> {
                 overlays.nowPlaying = false
@@ -4746,6 +4747,12 @@ fun BitChordDesktopApp() {
                                 )
                             }
                         }
+                        QuickControls(
+                            playerSong.thumbnailUrl,
+                            onOutput = { overlays.audioOutput = true },
+                            onPipeline = { overlays.pipeline = true },
+                            Modifier.align(Alignment.CenterEnd),
+                        )
                         val message by DesktopPlayerHost.messages.collectAsState()
                         LaunchedEffect(message) {
                             if (message != null) {

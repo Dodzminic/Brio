@@ -103,16 +103,17 @@ private data class StyleDraft(
     val mode get() = modes[style] ?: DisplayMode.STANDARD
     val hardware get() = device?.takeIf { mode == DisplayMode.HARDWARE }
 
-    fun apply() {
-        DesktopAnalogSkins.setRecord(record)
-        DesktopNowPlayingStyle.set(style, edge)
+    /** Saves what differs from [was], what is saved now: a slider moved live must not write every other setting along. */
+    fun apply(was: StyleDraft = saved()) {
+        if (record != was.record) DesktopAnalogSkins.setRecord(record)
+        if (style != was.style || edge != was.edge || record != was.record) DesktopNowPlayingStyle.set(style, edge)
         DesktopLyricsLooks.set(lyrics)
-        DesktopAnalogSkins.setCassette(cassetteSkin)
-        DesktopAnalogSkins.setFinish(finish)
-        DesktopAnalogSkins.setReel(reelSkin)
-        DesktopHardwareMode.setBoombox(boombox)
-        DesktopPlayerStyle.entries.forEach { DesktopHardwareMode.setMode(it, modes[it] ?: DisplayMode.STANDARD) }
-        machines.forEach { (device, settings) -> DesktopHardwareMode.setMachine(device, settings) }
+        if (cassetteSkin != was.cassetteSkin) DesktopAnalogSkins.setCassette(cassetteSkin)
+        if (finish != was.finish) DesktopAnalogSkins.setFinish(finish)
+        if (reelSkin != was.reelSkin) DesktopAnalogSkins.setReel(reelSkin)
+        if (boombox != was.boombox) DesktopHardwareMode.setBoombox(boombox)
+        DesktopPlayerStyle.entries.forEach { if (modes[it] != was.modes[it]) DesktopHardwareMode.setMode(it, modes[it] ?: DisplayMode.STANDARD) }
+        machines.forEach { (device, settings) -> if (settings != was.machines[device]) DesktopHardwareMode.setMachine(device, settings) }
     }
 
     companion object {
@@ -375,8 +376,47 @@ private fun ColumnScope.SettingsColumn(draft: StyleDraft, accent: Color, lyrics:
     BrioTabs(TABS, if (lyrics == null) 0 else 1, { onLyrics(if (it == 0) null else lyrics ?: LyricsScope.ALL) }, Modifier.padding(bottom = 14.dp))
     if (lyrics != null) {
         LyricsSettings(draft.lyrics, lyrics, draft.style, draft.hardware != null, onLyrics) { onChange(draft.copy(lyrics = it)) }
-        return
+    } else PlayerSettings(draft, accent, onChange)
+}
+
+/** The saved choices, followed: what the player shows now. */
+@Composable
+private fun savedDraft(): StyleDraft {
+    val state = listOf(
+        DesktopNowPlayingStyle.style.collectAsState().value, DesktopLyricsLooks.looks.collectAsState().value, DesktopNowPlayingStyle.posterEdge.collectAsState().value,
+        DesktopAnalogSkins.cassette.collectAsState().value, DesktopAnalogSkins.finish.collectAsState().value, DesktopAnalogSkins.reel.collectAsState().value, DesktopAnalogSkins.record.collectAsState().value,
+        DesktopHardwareMode.boombox.collectAsState().value, DesktopHardwareMode.modes.collectAsState().value, DesktopHardwareMode.machines.collectAsState().value,
+    )
+    return remember(state) { StyleDraft.saved() }
+}
+
+/** The dialog's own player settings without its Apply: each change is on the player behind them at once. */
+@Composable
+internal fun LivePlayerSettings(artwork: String?) {
+    val draft = savedDraft()
+    val accent = rememberArtworkPalette(artwork).accent
+    LabelledColumn(Modifier, scrolls = false) {
+        Column(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+            DesktopPlayerStyle.entries.chunked(4).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { option -> StyleTile(option, option == draft.style, accent, Modifier.weight(1f)) { draft.copy(style = option).apply() } }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        PlayerSettings(draft, accent) { it.apply() }
     }
+}
+
+/** The same for the lyrics. */
+@Composable
+internal fun LiveLyricsSettings(scope: LyricsScope, onScope: (LyricsScope) -> Unit) {
+    val draft = savedDraft()
+    LabelledColumn(Modifier, scrolls = false) { LyricsSettings(draft.lyrics, scope, draft.style, draft.hardware != null, onScope, DesktopLyricsLooks::set) }
+}
+
+@Composable
+private fun ColumnScope.PlayerSettings(draft: StyleDraft, accent: Color, onChange: (StyleDraft) -> Unit) {
     val hardware = draft.hardware
     if (draft.device != null) {
         SettingRow("Display mode") {
