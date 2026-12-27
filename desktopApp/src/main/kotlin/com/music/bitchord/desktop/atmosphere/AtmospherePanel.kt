@@ -3,6 +3,7 @@ package com.music.bitchord.desktop.atmosphere
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +40,13 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import com.music.bitchord.desktop.NameDialog
+import com.music.bitchord.desktop.refined.BrioButton
+import com.music.bitchord.desktop.refined.BrioConfirm
+import com.music.bitchord.desktop.refined.BrioMenu
+import com.music.bitchord.desktop.refined.BrioMenuEntry
 import com.music.bitchord.desktop.refined.StudioCaption
+import com.music.bitchord.desktop.refined.brioClick
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.desktop.refined.BrioIconButton
 import com.music.bitchord.desktop.refined.BrioTabs
@@ -49,7 +60,7 @@ import com.music.bitchord.desktop.refined.StudioSwitch
 import com.music.bitchord.ui.components.brioVerticalScroll
 import kotlin.math.roundToInt
 
-private val TABS = listOf("Light", "Motion", "Lyrics", "View")
+private val TABS = listOf("Presets", "Light", "Motion", "Lyrics", "View")
 
 /** Every setting of the scene, beside the scene itself: what is moved here is seen at once. */
 @Composable
@@ -66,6 +77,7 @@ internal fun AtmospherePanel(scene: AtmosphereScene, colors: List<Int>) {
         androidx.compose.runtime.key(tab) {
             Column(Modifier.fillMaxWidth().weight(1f).brioVerticalScroll().padding(end = 12.dp)) {
                 when (TABS[tab]) {
+                    "Presets" -> PresetSettings(scene)
                     "Light" -> LightSettings(scene, colors, set)
                     "Motion" -> MotionSettings(scene, set)
                     "Lyrics" -> WordSettings(scene, set)
@@ -208,5 +220,60 @@ private fun WordSettings(scene: AtmosphereScene, set: ((AtmosphereScene) -> Atmo
         StudioChoices(WordsAlign.entries, look.align, { it.label }) { v -> words { it.copy(align = v) } }
         StudioSwitch("My own color", "Otherwise a touch of the scene's", look.highlight != 0) { on -> words { it.copy(highlight = if (on) 0xFFF2B45E.toInt() else 0) } }
         if (look.highlight != 0) StudioHue("Color", look.highlight, 0.5f, 0.98f) { new -> words { it.copy(highlight = new) } }
+    }
+}
+
+@Composable
+private fun PresetSettings(scene: AtmosphereScene) {
+    val tokens = LocalBrioTokens.current
+    val own by AtmospherePresets.own.collectAsState()
+    val chosen by AtmospherePresets.chosen.collectAsState()
+    val before by AtmospherePresets.before.collectAsState()
+    var naming by remember { mutableStateOf<String?>(null) }
+    var removing by remember { mutableStateOf<String?>(null) }
+    val kept = remember(chosen, own) { AtmospherePresets.sceneOf(chosen)?.sound() }
+    val changed = kept != null && kept != scene
+    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(8.dp)) {
+        BrioButton("Save as new", { naming = "" }, primary = true)
+        if (changed && AtmospherePresets.factory(chosen) == null) BrioButton("Save changes", { AtmospherePresets.update(chosen, scene) })
+        if (changed) BrioButton("Reset", { AtmospherePresets.choose(chosen) })
+        else if (before != null) BrioButton("Go back", AtmospherePresets::undo)
+    }
+    if (own.isNotEmpty()) StudioGroup("Mine") {
+        own.forEach { one ->
+            PresetRow(one.name, one.scene.center.label, one.name == chosen, one.scene, { AtmospherePresets.choose(one.name) }, listOf(
+                BrioMenuEntry.Item("Rename", Icons.Rounded.Edit) { naming = one.name },
+                BrioMenuEntry.Item("Duplicate", Icons.Rounded.ContentCopy) { AtmospherePresets.duplicate(one.name) },
+                BrioMenuEntry.Divider,
+                BrioMenuEntry.Item("Delete", Icons.Rounded.Delete) { removing = one.name },
+            ))
+        }
+    }
+    StudioGroup("From Brio") {
+        FactoryScene.entries.forEach { one ->
+            PresetRow(one.label, one.about, one.label == chosen, one.scene, { AtmospherePresets.choose(one.label) }, listOf(BrioMenuEntry.Item("Duplicate", Icons.Rounded.ContentCopy) { AtmospherePresets.duplicate(one.label) }))
+        }
+    }
+    Text("A preset holds the lights, colors, movement, middle, camera and lyrics. What plays never changes with it.", color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
+    naming?.let { from -> NameDialog(if (from.isEmpty()) "Save this scene" else "Rename scene", from, { naming = null }) { if (from.isEmpty()) AtmospherePresets.save(it, scene) else AtmospherePresets.rename(from, it) } }
+    removing?.let { name -> BrioConfirm("Delete \"$name\"?", "The scene on screen stays as it is.", "Delete", { AtmospherePresets.delete(name) }) { removing = null } }
+}
+
+@Composable
+private fun PresetRow(name: String, about: String, on: Boolean, scene: AtmosphereScene, onChoose: () -> Unit, menu: List<BrioMenuEntry>) {
+    val tokens = LocalBrioTokens.current
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().semantics { selected = on }.brioClick(tokens.shape, onClick = onChoose).padding(vertical = 9.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Its own colors; the cover's, where it follows the cover, are the song's to bring.
+        val inks = when (scene.coloring) { Coloring.CUSTOM -> scene.palette.map { Color(it) }; Coloring.MONO -> listOf(Color(0xFFD9D6D1), Color(0xFF6F6D6A)); Coloring.ALBUM -> listOf(Color(0xFF55524E), Color(0xFF26241F)) }
+        Box(Modifier.size(34.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(inks), CircleShape).border(if (on) 2.dp else 1.dp, if (on) tokens.text else Color(0x24FFFFFF), CircleShape))
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
+            Text(name, color = tokens.text, style = MaterialTheme.typography.bodyMedium, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(about, color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
+        }
+        Box {
+            BrioIconButton(Icons.Rounded.MoreHoriz, "Options for $name", { open = true }, size = 34.dp, iconSize = 18.dp)
+            BrioMenu(open, { open = false }, menu, alignEnd = true)
+        }
     }
 }

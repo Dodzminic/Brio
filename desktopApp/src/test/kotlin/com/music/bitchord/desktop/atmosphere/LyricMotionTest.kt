@@ -102,6 +102,19 @@ class LyricMotionTest {
         listOf("glove", "starve", "sunk", "", "...", "loveless").forEach { assertNull(symbolOf(it), it) }
     }
 
+    @Test
+    fun `scenes that come with Brio are whole, and own ones survive a damaged neighbour`() {
+        FactoryScene.entries.forEach { assertEquals(it.scene.sound(), it.scene, it.label); assertTrue(it.scene.lights.size <= AtmosphereScene.MAX_LIGHTS) }
+        assertEquals(FactoryScene.entries.size, FactoryScene.entries.map { it.scene }.toSet().size)
+        val mine = listOf(OwnScene("Mine", FactoryScene.PURE_BLACK.scene), OwnScene("Two", AtmosphereScene()))
+        assertEquals(mine, AtmospherePresets.read(AtmospherePresets.text(mine)))
+        assertEquals(listOf(mine[1]), AtmospherePresets.read(AtmospherePresets.text(mine).replaceFirst("{\"name\":\"Mine\"", "{\"title\":7")))
+        assertEquals(emptyList(), AtmospherePresets.read("not json"))
+        assertEquals("Mine 2", AtmospherePresets.free(" mine ", mine).replaceFirstChar { it.uppercase() })
+        assertEquals("Golden Hour 2", AtmospherePresets.free("Golden Hour", mine))
+        assertEquals("My scene", AtmospherePresets.free("  ", emptyList()))
+    }
+
     /** Set ATMOSPHERE_PICTURES to a folder to look at them. */
     @Test
     fun `every style draws the words, and a seek leaves the same page as playing there`() {
