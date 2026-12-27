@@ -62,6 +62,9 @@ class LocaleStringsTest(private val tag: String) {
         internal fun tagToQualifier(tag: String): String = when (tag) {
             "zh-CN" -> "zh"
             "zh-TW" -> "zh-rTW"
+            // Android looks these two up under their old codes; under the new ones the words are packed but never shown.
+            "he" -> "iw"
+            "id" -> "in"
             else -> tag
         }
     }

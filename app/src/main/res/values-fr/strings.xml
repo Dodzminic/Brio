@@ -1390,7 +1390,7 @@
     <string name="onboarding_skip">Passer</string>
     <string name="onboarding_ready_title">Tout est prêt</string>
     <string name="onboarding_ready_account">Connecté en tant que %1$s. Votre bibliothèque, vos playlists et vos mix sont là.</string>
-    <string name="onboarding_ready_local">Écoutez la musique de cet appareil, ou connectez un compte plus tard dans les Paramètres.</string>
+    <string name="onboarding_ready_local">Écoutez la musique de cet appareil, ou connectez un compte plus tard dans les Réglages.</string>
     <string name="onboarding_play">Commencer l\'écoute</string>
     <string name="sign_in_loading">Ouverture de la page de connexion Google</string>
     <string name="sign_in_checking">Vérification de votre compte</string>
