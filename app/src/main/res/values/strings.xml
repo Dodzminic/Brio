@@ -1340,7 +1340,6 @@
     <string name="spotify_import_language_preference" translatable="false">Language preference</string>
     <string name="spotify_import_language_hint" translatable="false">e.g. Punjabi, Marathi, Korean…</string>
     <string name="spotify_library_subtitle">Your Spotify playlists</string>
-    <string name="onboarding_title">Millions of songs, stream on Brio</string>
     <string name="onboarding_name_prompt">What should we call you?</string>
     <string name="onboarding_name_hint">Your name</string>
     <string name="onboarding_name_footer">Friends see this when you Listen Together. You can change it later in Settings.</string>
@@ -1350,6 +1349,23 @@
     <string name="onboarding_sign_in_google">Sign in with Google</string>
     <string name="onboarding_skip_sign_in">Skip sign in</string>
     <string name="onboarding_back">Back</string>
+    <string name="brio_tagline" translatable="false">Beyond listening.</string>
+    <string name="onboarding_subheading">Your music. Your atmosphere.</string>
+    <string name="onboarding_start">Get started</string>
+    <string name="onboarding_connect_note">You sign in on Google\'s own page. Brio never reads your password.</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_ready_title">You\'re all set</string>
+    <string name="onboarding_ready_account">Signed in as %1$s. Your library, playlists and mixes are here.</string>
+    <string name="onboarding_ready_local">Play the music on this device, or connect an account later in Settings.</string>
+    <string name="onboarding_play">Start listening</string>
+    <string name="sign_in_loading">Opening Google\'s sign-in page</string>
+    <string name="sign_in_checking">Checking your account</string>
+    <string name="sign_in_no_page">The page didn\'t load</string>
+    <string name="sign_in_no_page_help">Check your internet connection, then try again.</string>
+    <string name="sign_in_no_profile_help">Finish signing in on the page, then try again.</string>
+    <string name="sign_in_to_page">Back to the page</string>
+    <string name="sign_in_no_account">That account couldn\'t be connected</string>
+    <string name="sign_in_no_account_help">Nothing in Brio has changed. Check your connection, or choose another profile.</string>
     <string name="song_info">Song Info</string>
     <string name="song_info_album">Album</string>
     <string name="song_info_release_date">Release date</string>

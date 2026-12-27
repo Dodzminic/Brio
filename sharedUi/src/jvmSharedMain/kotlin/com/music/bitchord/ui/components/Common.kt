@@ -49,6 +49,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -869,6 +870,9 @@ fun PullToRefresh(
     }
 }
 
+/** An app's own card in place of [SignInBanner]; null keeps the banner, as on Windows. */
+val LocalSignInCard = staticCompositionLocalOf<(@Composable (onSignIn: () -> Unit, modifier: Modifier) -> Unit)?> { null }
+
 /**
  * The prompt atop Home while signed out: a card in the welcome pages' living
  * mesh, so the one thing Home asks of a signed-out listener looks like an
@@ -888,6 +892,7 @@ fun SignInBanner(
      */
     motion: Boolean = true,
 ) {
+    LocalSignInCard.current?.let { card -> card(onSignIn, modifier); return }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.98f else 1f, spring(stiffness = 900f), label = "signInScale")

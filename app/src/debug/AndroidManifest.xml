@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Test builds only, and only for adb: DUMP is a permission no app can ask for. -->
+        <activity
+            android:name="com.music.bitchord.ui.preview.WelcomePreviewActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+</manifest>

@@ -1,7 +1,11 @@
 package com.music.bitchord.auth
 
 import android.annotation.SuppressLint
+import android.net.http.SslError
 import android.webkit.CookieManager
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,6 +75,12 @@ fun YtMusicLoginScreen(
     onCaptureUnavailable: () -> Unit = {},
     /** True once a signed-in YouTube Music page is available for confirmation. */
     onPageReady: (Boolean) -> Unit = {},
+    /** Any page has finished loading, a failed one too. */
+    onPageShown: () -> Unit = {},
+    /** The page itself, not some part of it, could not be loaded. */
+    onPageFailed: () -> Unit = {},
+    /** Raise to load the first page again, after it failed. */
+    reloadRequest: Int = 0,
     /** For a host that needs the WebView set up differently — the TV app, for its remote. */
     configureWebView: (WebView) -> Unit = {},
 ) {
@@ -78,6 +88,11 @@ fun YtMusicLoginScreen(
     val currentOnCaptured by rememberUpdatedState(onCaptured)
     val currentOnUnavailable by rememberUpdatedState(onCaptureUnavailable)
     val currentOnPageReady by rememberUpdatedState(onPageReady)
+    val currentOnPageShown by rememberUpdatedState(onPageShown)
+    val currentOnPageFailed by rememberUpdatedState(onPageFailed)
+    val start = if (mode == WebSessionMode.SIGN_IN) LOGIN_URL else "$MUSIC_ORIGIN/"
+
+    LaunchedEffect(reloadRequest) { if (reloadRequest > 0) webView?.loadUrl(start) }
 
     LaunchedEffect(captureRequest) {
         if (captureRequest == 0) return@LaunchedEffect
@@ -111,11 +126,22 @@ fun YtMusicLoginScreen(
                         // Capturing automatically here is the race that used to
                         // create a fake "Personal" profile and close too soon.
                         currentOnPageReady(url?.startsWith(MUSIC_ORIGIN) == true)
+                        currentOnPageShown()
+                    }
+
+                    override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                        if (request?.isForMainFrame == true) currentOnPageFailed()
+                    }
+
+                    // Still refused, as by default; a network that answers for Google is told apart from a blank page.
+                    override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
+                        handler?.cancel()
+                        currentOnPageFailed()
                     }
                 }
 
                 webView = this
-                loadUrl(if (mode == WebSessionMode.SIGN_IN) LOGIN_URL else "$MUSIC_ORIGIN/")
+                loadUrl(start)
             }
         },
     )
