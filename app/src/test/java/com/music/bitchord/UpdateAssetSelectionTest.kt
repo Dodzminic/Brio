@@ -2,6 +2,7 @@ package com.music.bitchord
 
 import com.music.bitchord.data.AppUpdateChecker
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -40,6 +41,22 @@ class UpdateAssetSelectionTest {
         val asset = AppUpdateChecker.selectUpdateApk(release, listOf("arm64-v8a"), "BitChord-")
         assertEquals("BitChord-v1.9.1_arm64-v8a.apk", asset?.name)
         assertNull(AppUpdateChecker.selectUpdateApk(release, emptyList(), "NoSuchPrefix-"))
+    }
+
+    @Test
+    fun `only a newer release with an APK of our own is an update`() {
+        fun release(tag: String, vararg files: String, draft: Boolean = false) =
+            """{"tag_name":"$tag","html_url":"https://x/$tag","draft":$draft,"assets":[""" +
+                files.joinToString(",") { """{"name":"$it","browser_download_url":"https://x/$it","state":"uploaded"}""" } + "]}"
+        fun newest(vararg releases: String) = AppUpdateChecker.newestWithApk(
+            Json.parseToJsonElement("[${releases.joinToString(",")}]").jsonArray, listOf("arm64-v8a"), "Brio-", "1.23.2",
+        )?.version
+
+        val windows = release("v1.25.0", "Brio-1.25.0-windows-x64-setup.exe")
+        assertNull(newest(windows))
+        assertNull(newest(windows, release("v1.23.2", "Brio-1.23.2.apk"), release("v1.26.0", "ReChord-1.26.0.apk")))
+        assertNull(newest(release("v1.27.0", "Brio-1.27.0.apk", draft = true)))
+        assertEquals("1.24.1", newest(windows, release("v1.24.0", "Brio-1.24.0.apk"), release("v1.24.1", "Brio-1.24.1.apk")))
     }
 
     @Test

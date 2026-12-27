@@ -757,7 +757,7 @@ object LocalTagWriter {
         if (String(magic, Charsets.ISO_8859_1) != "fLaC") return false
 
         val blocks = ArrayList<Pair<Int, ByteArray>>()
-        var vendor = "ReChord"
+        var vendor = "Brio"
         val existingComments = LinkedHashMap<String, String>()
         var totalBlockBytes = 0
 

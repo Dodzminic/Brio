@@ -250,7 +250,7 @@ internal object AppDiagnostics {
     // Preview builds carry the CI run number; release builds leave it empty.
     internal fun header(buildNumber: String, sdk: Int): String {
         val build = if (buildNumber.isNotEmpty()) " build $buildNumber" else ""
-        return "ReChord ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})$build\n" +
+        return "Brio ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})$build\n" +
             "Android SDK $sdk"
     }
 

@@ -35,7 +35,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.music.rechord"
+        applicationId = "io.github.dodzminic.brio"
         // Wear OS 3, the oldest a Galaxy Watch 4 ever shipped with.
         minSdk = 30
         targetSdk = 36
@@ -53,8 +53,8 @@ android {
     productFlavors {
         create("dev") {
             dimension = "env"
-            applicationId = "com.rechord.preview"
-            resValue("string", "app_name", "ReChord Preview")
+            applicationId = "io.github.dodzminic.brio.preview"
+            resValue("string", "app_name", "Brio Preview")
         }
         create("prod") {
             dimension = "env"

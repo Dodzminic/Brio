@@ -106,7 +106,7 @@ object LocalMediaRepository {
     }
 
     /**
-     * Retrieves all songs in the `Music/ReChord` directory, combining app downloads
+     * Retrieves all songs in the `Music/Brio` directory, combining app downloads
      * with any local audio files present in that folder.
      *
      * The download record is the better source for a title and a credit — it
@@ -214,7 +214,7 @@ object LocalMediaRepository {
                     }
                 }
             }
-        }.onFailure { Log.w(TAG, "Failed scanning Music/ReChord directory: ${it.message}") }
+        }.onFailure { Log.w(TAG, "Failed scanning Music/Brio directory: ${it.message}") }
 
         val filled = appDownloads.map { song ->
             val uri = song.localUri ?: return@map song

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -21,10 +22,10 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * BitChord ships as a sideloaded APK off GitHub Releases rather than through
+ * Brio ships as a sideloaded APK off GitHub Releases rather than through
  * a store, so there's nothing to push an update notice on its own — this
- * polls the repo's "latest release" once per launch and compares its tag
- * against the running build.
+ * reads the repo's releases once per launch and compares the newest one that
+ * has an APK against the running build. With no such release it says nothing.
  *
  * The update itself is also handled here: the release's `.apk` asset is
  * downloaded into the app's cache and handed to the system package installer,
@@ -53,8 +54,9 @@ object AppUpdateChecker {
 
     private const val CACHE_SUBDIR = "updates"
 
-    private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/dabestakoh/ReChord/releases/latest"
+    // Brio's own releases and nobody else's: an APK of ReChord is another app, signed by someone else.
+    private const val RELEASES_URL =
+        "https://api.github.com/repos/Dodzminic/Brio/releases?per_page=30"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -78,28 +80,35 @@ object AppUpdateChecker {
 
     suspend fun check() = withContext(Dispatchers.IO) {
         runCatching {
-            val request = Request.Builder().url(LATEST_RELEASE_URL).build()
+            val request = Request.Builder().url(RELEASES_URL).build()
             val body = Http.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) null else response.body?.string()
             } ?: return@runCatching
-            val release = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching
-            val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val asset = selectUpdateApk(release, Build.SUPPORTED_ABIS.toList(), BuildConfig.UPDATE_APK_PREFIX)
-            val notes = release["body"]?.jsonPrimitive?.contentOrNull
-            val latest = tag.removePrefix("v")
-            if (isNewer(latest, BuildConfig.VERSION_NAME)) {
-                _available.value = UpdateInfo(
-                    version = latest,
-                    releaseUrl = url,
-                    apkUrl = asset?.url,
-                    apkSha256 = asset?.sha256,
-                    apkSize = asset?.size,
-                    notes = notes,
-                )
-            }
+            val releases = json.parseToJsonElement(body) as? JsonArray ?: return@runCatching
+            _available.value = newestWithApk(
+                releases, Build.SUPPORTED_ABIS.toList(), BuildConfig.UPDATE_APK_PREFIX, BuildConfig.VERSION_NAME,
+            )
         }
     }
+
+    /**
+     * The newest published release newer than [current] that holds an APK for this device. Brio's releases are mostly
+     * for Windows: one without an APK is no update for a phone, however new it is.
+     */
+    internal fun newestWithApk(releases: JsonArray, abis: List<String>, prefix: String, current: String): UpdateInfo? =
+        releases.mapNotNull { it as? JsonObject }.mapNotNull { release ->
+            fun text(key: String) = release[key]?.jsonPrimitive?.contentOrNull
+            if (text("draft") == "true") return@mapNotNull null
+            val asset = selectUpdateApk(release, abis, prefix) ?: return@mapNotNull null
+            UpdateInfo(
+                version = text("tag_name")?.removePrefix("v") ?: return@mapNotNull null,
+                releaseUrl = text("html_url") ?: return@mapNotNull null,
+                apkUrl = asset.url,
+                apkSha256 = asset.sha256,
+                apkSize = asset.size,
+                notes = text("body"),
+            )
+        }.filter { isNewer(it.version, current) }.reduceOrNull { best, next -> if (isNewer(next.version, best.version)) next else best }
 
     /**
      * Wipes any APK left over from a previous run. Called once at cold start
@@ -178,7 +187,7 @@ object AppUpdateChecker {
             val dir = File(context.cacheDir, CACHE_SUBDIR).apply { mkdirs() }
             // Drop anything left over from an earlier attempt.
             dir.listFiles()?.forEach { it.delete() }
-            val target = File(dir, "rechord-${info.version}.apk")
+            val target = File(dir, "brio-${info.version}.apk")
 
             val request = Request.Builder().url(url).build()
             val digest = MessageDigest.getInstance("SHA-256")

@@ -345,7 +345,7 @@ class AddonSource(
         if (answer.isEncrypted) {
             TrackLog.w(
                 TAG,
-                "${config.displayName}: $trackId came back encrypted, which ReChord never asked for — passing",
+                "${config.displayName}: $trackId came back encrypted, which Brio never asked for — passing",
             )
             return null
         }

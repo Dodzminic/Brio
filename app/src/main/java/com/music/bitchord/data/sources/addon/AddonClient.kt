@@ -93,7 +93,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
             }
             if (!manifest.isPlayable) {
                 val declared = manifest.resources.joinToString(", ")
-                throw AddonException("This addon declares $declared — ReChord needs search")
+                throw AddonException("This addon declares $declared — Brio needs search")
             }
             manifest
         }.recoverCatching { failure ->
@@ -381,7 +381,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                         throw AddonException("Addon server denied access (HTTP ${response.code})")
                     response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
                     response.code != 429 -> throw AddonException("HTTP ${response.code}")
-                    attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting ReChord")
+                    attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting Brio")
                     else -> retryAfterMs(response.header("Retry-After"), attempt)
                 }
             }

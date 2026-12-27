@@ -365,7 +365,7 @@ object Downloads {
             uri.startsWith("file:") && (uri.contains("/downloads/") || uri.contains("/offline-hls/"))
         com.music.bitchord.data.settings.DownloadSaveMode.MUSIC ->
             uri.startsWith("content://media/") ||
-                (uri.startsWith("file:") && (uri.contains("/Music/ReChord") || uri.contains("/Music/BitChord")))
+                (uri.startsWith("file:") && (uri.contains("/Music/Brio") || uri.contains("/Music/ReChord") || uri.contains("/Music/BitChord")))
         com.music.bitchord.data.settings.DownloadSaveMode.CUSTOM -> {
             val treePrefix = customTreeUri?.trimEnd('/')
             if (treePrefix.isNullOrBlank() || !uri.startsWith("content://") || uri.startsWith("content://media/")) {

@@ -242,7 +242,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
                     chain.request().newBuilder()
                         .header(
                             "User-Agent",
-                            "ReChord/${BuildConfig.VERSION_NAME} (Android; +https://github.com/dabestakoh/ReChord)",
+                            "Brio/${BuildConfig.VERSION_NAME} (Android; +https://github.com/Dodzminic/Brio)",
                         )
                         .build(),
                 )

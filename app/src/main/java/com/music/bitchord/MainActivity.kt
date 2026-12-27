@@ -4018,7 +4018,7 @@ private fun BitChordApp(
                         {
                             Icon(
                                 painter = androidx.compose.ui.res.painterResource(R.drawable.ic_logo),
-                                contentDescription = "ReChord",
+                                contentDescription = "Brio",
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(36.dp),
                             )

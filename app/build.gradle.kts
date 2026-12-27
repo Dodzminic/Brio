@@ -52,13 +52,14 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.music.rechord"
+        applicationId = "io.github.dodzminic.brio"
         // 26 keeps reach wide; real-time blur (RenderEffect) kicks in on API 31+,
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = rootProject.extra["bitchordVersionCode"] as Int
-        versionName = rootProject.extra["bitchordVersionName"] as String
+        versionCode = 1
+        // The Windows version these looks come from. Counted by Brio, not by ReChord.
+        versionName = "1.23.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -76,7 +77,7 @@ android {
         // Which release assets are this app's: the phone and TV APKs ship in
         // the same GitHub release, told apart by file name. See
         // AppUpdateChecker.apkAssetUrl.
-        buildConfigField("String", "UPDATE_APK_PREFIX", "\"ReChord-\"")
+        buildConfigField("String", "UPDATE_APK_PREFIX", "\"Brio-\"")
         // Set by the Preview CI to the run number so a tester can tell builds
         // apart; empty for every other build. Not part of versionName.
         buildConfigField("String", "BUILD_NUMBER", "\"${providers.gradleProperty("bitchord.buildNumber").orNull.orEmpty().filter { it.isDigit() }}\"")
@@ -116,8 +117,8 @@ android {
     productFlavors {
         create("dev") {
             dimension = "env"
-            applicationId = "com.rechord.preview"
-            resValue("string", "app_name", "ReChord Preview")
+            applicationId = "io.github.dodzminic.brio.preview"
+            resValue("string", "app_name", "Brio Preview")
         }
         create("prod") {
             dimension = "env"
@@ -499,10 +500,10 @@ val verifyDevInstall = tasks.register("verifyDevInstall") {
             .drop(1)
             .mapNotNull { line -> line.split('\t').takeIf { it.size == 2 && it[1] == "device" }?.get(0) }
         serials.forEach { serial ->
-            logger.lifecycle("verifyDevInstall: compiling com.rechord.preview on $serial")
+            logger.lifecycle("verifyDevInstall: compiling io.github.dodzminic.brio.preview on $serial")
             ProcessBuilder(
                 adbPath, "-s", serial, "shell", "cmd", "package", "compile",
-                "-m", "verify", "-f", "com.rechord.preview",
+                "-m", "verify", "-f", "io.github.dodzminic.brio.preview",
             ).inheritIO().start().waitFor()
         }
     }

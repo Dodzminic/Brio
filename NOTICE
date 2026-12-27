@@ -1,3 +1,8 @@
+Brio is a modified version of ReChord (https://github.com/dabestakoh/ReChord),
+by @dabestakoh and contributors. Brio's modifications, for Windows and for
+Android, are maintained since 2026 by Dodzminic and are distributed under the
+same license. Where this file says ReChord, it is about the code Brio took over.
+
 ReChord is licensed under the GNU General Public License v3.0 (GPL-3.0).
 See LICENSE for the full license text.
 

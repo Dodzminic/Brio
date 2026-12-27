@@ -2120,7 +2120,7 @@ fun SettingsScreen(
                         icon = SfIcons.Download,
                         title = exportTitle,
                         onClick = {
-                            runCatching { export.launch("rechord-diagnostics.txt") }
+                            runCatching { export.launch("brio-diagnostics.txt") }
                                 .onFailure { Toast.makeText(context, reportError, Toast.LENGTH_SHORT).show() }
                         },
                     )
@@ -3893,8 +3893,8 @@ private fun SettingsCategoryList(localOnly: Boolean = false, onOpen: (SettingsCa
     }
 }
 
-private const val SUPPORT_DEVELOPER_URL = "https://buymeacoffee.com/dabestakoh"
-private const val REPO_URL = "https://github.com/dabestakoh/ReChord"
+private const val SUPPORT_DEVELOPER_URL = "https://buymeacoffee.com/arcangelesk"
+private const val REPO_URL = "https://github.com/Dodzminic/Brio"
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
 private const val NOTICE_URL = "$REPO_URL/blob/main/NOTICE"
 
@@ -3916,7 +3916,7 @@ private fun SettingsColophon(version: String, onOpenCredits: () -> Unit) {
     Text(
         text = buildAnnotatedString {
             val build = com.music.bitchord.BuildConfig.BUILD_NUMBER
-            append("ReChord $version${if (build.isEmpty()) "" else " (b$build)"}  ·  ")
+            append("Brio $version${if (build.isEmpty()) "" else " (b$build)"}  ·  ")
             withLink(LinkAnnotation.Url(REPO_URL, linkStyles, safeOpen)) { append("GitHub") }
             append("  ·  ")
             withLink(LinkAnnotation.Url(LICENSE_URL, linkStyles, safeOpen)) { append("GPL-3.0") }

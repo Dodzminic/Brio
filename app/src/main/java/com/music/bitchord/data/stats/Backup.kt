@@ -51,7 +51,7 @@ object Backup {
 
     /** A suggested filename, dated so successive exports don't collide. */
     fun suggestedName(): String =
-        "rechord-backup-${DateTimeFormatter.ofPattern("yyyy-MM-dd").format(
+        "brio-backup-${DateTimeFormatter.ofPattern("yyyy-MM-dd").format(
             Instant.now().atZone(ZoneId.systemDefault()),
         )}.json"
 
@@ -93,11 +93,11 @@ object Backup {
 
     internal fun decodeBackup(text: String): BackupFile {
         val root = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-            ?: error("That doesn't look like a ReChord backup")
+            ?: error("That doesn't look like a Brio backup")
         val rawApp = (root["app"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: error("That doesn't look like a ReChord backup")
+            ?: error("That doesn't look like a Brio backup")
         val file = runCatching { json.decodeFromJsonElement(BackupFile.serializer(), root) }
-            .getOrElse { error("That doesn't look like a ReChord backup") }
+            .getOrElse { error("That doesn't look like a Brio backup") }
         val knownApp = rawApp.equals(APP_TAG, ignoreCase = true) ||
             rawApp.equals("bitchord", ignoreCase = true)
         val hasPayload = file.settings.isNotEmpty() ||
@@ -108,9 +108,9 @@ object Backup {
         }
         require(file.version in 1..SCHEMA_VERSION) {
             if (file.version > SCHEMA_VERSION) {
-                "That backup was written by a newer version of ReChord"
+                "That backup was written by a newer version of Brio"
             } else {
-                "That doesn't look like a ReChord backup"
+                "That doesn't look like a Brio backup"
             }
         }
         return file
