@@ -154,7 +154,7 @@ object DesktopLocalMusic {
      * Whether [file] is a cloud folder's stand-in for a file that is not on this PC. Reading its tags
      * would make OneDrive and the like download all of it.
      */
-    private fun isOnlyInCloud(file: Path): Boolean = DesktopPlatform.isWindows &&
+    internal fun isOnlyInCloud(file: Path): Boolean = DesktopPlatform.isWindows &&
         ((runCatching { Files.getAttribute(file, "dos:attributes") }.getOrNull() as? Int ?: 0) and NOT_ON_THIS_PC) != 0
 
     /** FILE_ATTRIBUTE_OFFLINE, RECALL_ON_OPEN and RECALL_ON_DATA_ACCESS. */

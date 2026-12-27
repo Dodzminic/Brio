@@ -37,6 +37,9 @@ import com.music.bitchord.desktop.refined.brioChoices
 import com.music.bitchord.desktop.refined.BrioMenu
 import com.music.bitchord.desktop.refined.BrioMenuEntry
 import com.music.bitchord.desktop.refined.BatchActions
+import com.music.bitchord.desktop.transfer.DeviceTransfer
+import com.music.bitchord.desktop.transfer.TransferDesk
+import com.music.bitchord.desktop.transfer.TransferDialog
 import com.music.bitchord.ui.components.LocalPlayingBarsMotion
 import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.desktop.refined.BrioSearchField
@@ -914,6 +917,12 @@ fun BitChordDesktopApp() {
     // A paused or failed one is not under way: its row offers to go on with it.
     val downloadsUnderWay = remember(downloadQueue) { downloadQueue.filterValues { it.isUnderWay }.keys }
     val files = remember { RefinedFilesState(persistence, scope) }
+    val downloadedPaths by remember { derivedStateOf { downloads.mapNotNullTo(HashSet()) { it.localPath?.lowercase() } } }
+    fun isFetched(song: Song): Boolean = DesktopSearchClient.isVideoId(song.videoId) ||
+        song.localPath?.let { path -> path.lowercase() in downloadedPaths || runCatching { Downloads.library.at(Path.of(path)) }.getOrNull() != null } == true
+    val transfers = remember { TransferDesk(scope, persistence, DeviceTransfer(fetched = ::isFetched)) }
+    /** Copying to a device, offered where at least one of [songs] is a file that may go. */
+    fun sendingOf(songs: List<Song>): (() -> Unit)? = { transfers.send(songs) }.takeIf { songs.any { it.localPath != null && !isFetched(it) } }
     var playlists by remember { mutableStateOf(persistence.playlists()) }
     var localMusicRevision by remember { mutableStateOf(0) }
     val identifyDesk = remember { IdentifyDesk(scope) }
@@ -1400,10 +1409,11 @@ fun BitChordDesktopApp() {
     }
 
     /** What the bar over a picked lot of songs does. */
-    fun batchActions(from: String) = BatchActions(
+    fun batchActions(from: String, send: ((List<Song>) -> Unit)? = null) = BatchActions(
         onPlay = { playSongs(it, 0, DesktopQueueSource(from, PlaybackSourceType.BROWSE)) },
         onQueue = ::enqueueAll,
         onPlaylist = { playlistTargets = it },
+        onSend = send,
     )
 
     /** Starts the station YouTube Music builds around one track. */
@@ -2576,6 +2586,7 @@ fun BitChordDesktopApp() {
         },
         onSleepAfterTrack = { DesktopSleepTimer.startAfterTrack() },
         onShare = ::shareSong,
+        onSend = sendingOf(listOf(song)),
     )
 
     /** The "…" a song row hangs off, built the same way on every page that offers one. */
@@ -3811,6 +3822,7 @@ fun BitChordDesktopApp() {
         },
         onSleepAfterTrack = { DesktopSleepTimer.startAfterTrack() },
         onShare = ::shareSong,
+        onSend = sendingOf(listOf(song))?.let { send -> { overlays.nowPlaying = false; send() } },
     )
 
     // What the shared player reads as settings, kept in step with the window's own.
@@ -4844,6 +4856,7 @@ fun BitChordDesktopApp() {
                             },
                         )
                     }
+                    TransferDialog(transfers)
                     if (overlays.playlistDialog || playlistTargets.isNotEmpty()) {
                         DesktopPlaylistDialog(
                             songs = playlistTargets,
@@ -5359,6 +5372,7 @@ fun BitChordDesktopApp() {
                                     onDelete = { overlays.delete = true }.takeIf { open.owned == true },
                                     onRemove = ::removeFromOpenPlaylist.takeIf { open.owned == true },
                                     foldered = files.work?.organises(open.type == BrowseType.ALBUM) == true,
+                                    onSend = remember(open.songs, downloads) { sendingOf(open.songs) },
                                     onOpenFolder = downloadLists.firstOrNull { it.id == open.browseId }?.let { list -> { openFolderOrSay(Path.of(list.folder)) } },
                                 ),
                             )
@@ -5620,7 +5634,7 @@ fun BitChordDesktopApp() {
                             onStopScan = { localScanStop.set(true) },
                             onFoldersChanged = { localMusicRevision++ },
                             takesDrops = !overlays.nowPlaying,
-                            batch = batchActions(DesktopStrings["local_music", "Local Music"]),
+                            batch = batchActions(DesktopStrings["local_music", "Local Music"], transfers::send),
                         )
                         destination == DesktopDestination.LISTEN_NOW -> HomeScreen(
                             state = homeState,

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -164,6 +165,7 @@ internal class RefinedCollectionArgs(
     /** Set when "Download all" also keeps the list's own folder up to date, so it means something with every song here. */
     val foldered: Boolean = false,
     val onOpenFolder: (() -> Unit)? = null,
+    val onSend: (() -> Unit)? = null,
 )
 
 @Composable
@@ -325,6 +327,7 @@ private val SORTS = listOf(DesktopLibrarySort.TITLE_ASC, DesktopLibrarySort.TITL
 internal fun collectionMenu(args: RefinedCollectionArgs): List<BrioMenuEntry> = buildList {
     args.onShare?.let { add(BrioMenuEntry.Item(DesktopStrings["share", "Share"], Icons.Rounded.Share, onClick = it)) }
     args.onOpenFolder?.let { add(BrioMenuEntry.Item(DesktopStrings["d_show_in_folder", "Show in folder"], Icons.Rounded.FolderOpen, onClick = it)) }
+    args.onSend?.let { add(BrioMenuEntry.Item(DesktopStrings["d_send_to_device", "Send to device…"], Icons.Rounded.SaveAlt, onClick = it)) }
     args.onRename?.let { add(BrioMenuEntry.Item(DesktopStrings["rename", "Rename"], Icons.Rounded.Edit, onClick = it)) }
     args.onReorder?.let { add(BrioMenuEntry.Item(DesktopStrings["reorder_playlist", "Edit order"], Icons.Rounded.DragHandle, onClick = it)) }
     args.onDelete?.let {

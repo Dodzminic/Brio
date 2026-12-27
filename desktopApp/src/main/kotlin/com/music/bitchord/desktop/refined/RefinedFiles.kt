@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material3.Icon
@@ -313,6 +314,7 @@ private fun LazyListScope.filesContent(
     held: () -> PointerKeyboardModifiers,
     matcher: (Song) -> Boolean,
     missing: Set<String> = emptySet(),
+    onSend: ((List<Song>) -> Unit)? = null,
 ) {
     val group = view.opened?.let { name -> index.of(view.tab).firstOrNull { it.name == name } }
     if (view.tab == FilesTab.SONGS || group != null) {
@@ -323,6 +325,10 @@ private fun LazyListScope.filesContent(
                 Spacer(Modifier.width(8.dp))
                 Text(group.name, Modifier.weight(1f, fill = false), color = LocalBrioTokens.current.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("   " + songCount(songs.size), Modifier.weight(1f), color = LocalBrioTokens.current.textDim, style = MaterialTheme.typography.bodyMedium)
+                onSend?.let { send ->
+                    BrioButton(DesktopStrings["d_send_to_device", "Send to device…"], { send(songs) }, icon = Icons.Rounded.SaveAlt)
+                    Spacer(Modifier.width(8.dp))
+                }
                 MetadataStudioHost.studio?.let { studio ->
                     BrioButton(DesktopStrings["md_repair", "Repair Metadata & Artwork"], { studio.showSongs(songs, group.name, repair = true) }, icon = Icons.Rounded.AutoFixHigh)
                     Spacer(Modifier.width(8.dp))
@@ -685,7 +691,7 @@ internal fun RefinedLocalMusic(args: RefinedLocalArgs) {
             else if (index.songs.isEmpty()) item("no-match") { BrioMessage(BitChordIcons.Search, DesktopStrings["d_no_matches", "Nothing here matches that"]) }
             else filesContent(index, view, width, tokens.gutter, { list ->
                 TrackActions({ args.onPlay(list, it) }, args.onMenu, args.likedIds, args.onToggleLike)
-            }, { window.keyboardModifiers }, args.matcher)
+            }, { window.keyboardModifiers }, args.matcher, onSend = args.batch.onSend)
         }
         Picking(view, args.songs, index, args.bottom, args.batch) { chosen ->
             BrioButton(DesktopStrings["md_repair_short", "Repair"], { MetadataStudioHost.studio?.showSongs(chosen, DesktopStrings["local_music", "Local Music"], repair = true) }, icon = Icons.Rounded.AutoFixHigh, enabled = chosen.isNotEmpty())
