@@ -130,7 +130,7 @@ gh auth login
   `LocalPlayerLinks` (what opens); both are null on Android, which then behaves as before. Settings: `lyrics_looks`, falling back to `lyrics_effect`. Esc goes through `DesktopKeys.back`.
   Open: a test copy moved outside every screen at start can stay blank (also in 1.23.1; cause unknown). Run test copies on the visible screen, and with `skip_silence` off.
 - **Party server** (same branch, own commits): `docs/brio-party-server-report.md`; the tablet test is `docs/brio-tablet-party-guide.md`. A **test copy** is online since 27 Dec 2026 (`brio-party-staging`, the owner's free account): `docs/brio-party-server-online.md`. Never write its address into this public project; the owner has it. Brio's default address is unchanged, and changing it or a public copy needs the owner's yes. `npm run deploy` in `party-server` updates the test copy; live tests: `PARTY_SERVER=<address> npm run test:online`.
-- **Mobile** (27 Dec 2026): audit and plan only, `docs/brio-mobile-audit.md`. No code yet; each step needs the owner's yes.
+- **Mobile** (27 Dec 2026): plan in `docs/brio-mobile-audit.md`, approved. Steps 0 and 1 (Android tools, a small test app) are on branch `brio-mobile`, report `docs/brio-mobile-prototype-report.md` there. Speed on a real tablet is still open. Each later step needs the owner's yes.
 
 ## Local work not released yet (22 Dec 2026)
 
