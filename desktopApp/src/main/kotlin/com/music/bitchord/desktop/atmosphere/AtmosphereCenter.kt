@@ -61,13 +61,13 @@ import org.jetbrains.skia.RRect
 
 /** What stands in the middle, on [pose], the camera's own layer. Brio's own cover and machines; nothing here is a second copy. */
 @Composable
-internal fun AtmosphereCenter(center: Centerpiece, args: HardwarePlayerArgs?, scene: AtmosphereScene, still: Boolean, pose: Modifier, tilt: () -> Offset, modifier: Modifier) {
+internal fun AtmosphereCenter(center: Centerpiece, args: HardwarePlayerArgs?, scene: AtmosphereScene, still: Boolean, pose: Modifier, tilt: () -> Offset, modifier: Modifier, named: Boolean = true) {
     Crossfade(center, modifier, tween(if (still) 0 else 420), label = "center") { shown ->
         Box(Modifier.fillMaxSize(), Alignment.Center) {
             when (shown) {
                 Centerpiece.NONE, Centerpiece.LYRICS -> Unit
                 Centerpiece.CLOCK -> Box(pose) { Clock() }
-                Centerpiece.ARTWORK -> Cover(args?.song, scene, still, pose, tilt)
+                Centerpiece.ARTWORK -> Cover(args?.song, scene, still, pose, tilt, named)
                 Centerpiece.CASSETTE -> if (args != null) Cassette(args, scene, still, pose)
                 else -> if (args != null) Machine(args, shown.device!!, pose)
             }
@@ -76,7 +76,7 @@ internal fun AtmosphereCenter(center: Centerpiece, args: HardwarePlayerArgs?, sc
 }
 
 @Composable
-private fun Cover(song: Song?, scene: AtmosphereScene, still: Boolean, pose: Modifier, tilt: () -> Offset) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+private fun Cover(song: Song?, scene: AtmosphereScene, still: Boolean, pose: Modifier, tilt: () -> Offset, named: Boolean) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
     val side = minOf(maxWidth, maxHeight) * (0.42f + 0.34f * scene.camera.size)
     val corner = side * 0.022f
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(side * 0.075f)) {
@@ -92,7 +92,7 @@ private fun Cover(song: Song?, scene: AtmosphereScene, still: Boolean, pose: Mod
                 drawRect(Brush.linearGradient(0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.075f * (0.4f + scene.camera.depth)), 1f to Color.Transparent, start = Offset(x - size.width * 0.42f, 0f), end = Offset(x + size.width * 0.42f, size.height * 0.62f)))
             }
         }
-        if (song != null) Column(Modifier.widthIn(max = side * 1.3f), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (song != null && named) Column(Modifier.widthIn(max = side * 1.3f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(song.title, color = Color(0xFFF3EFE9), fontSize = (side.value * 0.056f).coerceIn(16f, 34f).sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Text(song.artist, Modifier.padding(top = 5.dp), color = Color(0xB3F3EFE9), fontSize = (side.value * 0.036f).coerceIn(12f, 21f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }

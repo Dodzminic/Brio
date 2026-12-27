@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import com.music.bitchord.desktop.refined.StudioCaption
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.desktop.refined.BrioIconButton
 import com.music.bitchord.desktop.refined.BrioTabs
@@ -45,13 +49,13 @@ import com.music.bitchord.desktop.refined.StudioSwitch
 import com.music.bitchord.ui.components.brioVerticalScroll
 import kotlin.math.roundToInt
 
-private val TABS = listOf("Light", "Motion", "View")
+private val TABS = listOf("Light", "Motion", "Lyrics", "View")
 
 /** Every setting of the scene, beside the scene itself: what is moved here is seen at once. */
 @Composable
 internal fun AtmospherePanel(scene: AtmosphereScene, colors: List<Int>) {
     val tokens = LocalBrioTokens.current
-    var tab by remember { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf(0) }
     val set: ((AtmosphereScene) -> AtmosphereScene) -> Unit = Atmosphere::change
     Column(Modifier.fillMaxSize().background(tokens.ground.copy(alpha = 0.95f)).border(1.dp, Color(0x14FFFFFF)).padding(start = 20.dp, end = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -64,6 +68,7 @@ internal fun AtmospherePanel(scene: AtmosphereScene, colors: List<Int>) {
                 when (TABS[tab]) {
                     "Light" -> LightSettings(scene, colors, set)
                     "Motion" -> MotionSettings(scene, set)
+                    "Lyrics" -> WordSettings(scene, set)
                     else -> ViewSettings(scene, set)
                 }
                 Spacer(Modifier.height(24.dp))
@@ -135,7 +140,7 @@ private fun ViewSettings(scene: AtmosphereScene, set: ((AtmosphereScene) -> Atmo
     val camera = scene.camera
     fun look(change: (CameraLook) -> CameraLook) = set { it.copy(camera = change(it.camera)) }
     fun degrees(v: Float, most: Int) = "${(v * most).roundToInt()}°"
-    StudioGroup("In the middle") { StudioChoices(Centerpiece.entries - Centerpiece.LYRICS, scene.center, { it.label }) { v -> set { it.copy(center = v) } } }
+    StudioGroup("In the middle") { StudioChoices(Centerpiece.entries, scene.center, { it.label }) { v -> set { it.copy(center = v) } } }
     StudioGroup("Camera") {
         Level("From below", camera.low, FIRST.camera.low, degrees(camera.low, 13)) { v -> look { it.copy(low = v) } }
         Level("Turn", (camera.turn + 1) / 2, 0.5f, degrees(camera.turn, 26)) { v -> look { it.copy(turn = v * 2 - 1) } }
@@ -158,4 +163,50 @@ private fun ViewSettings(scene: AtmosphereScene, set: ((AtmosphereScene) -> Atmo
         }) { Atmosphere.pickScreen(it) }
     }
     StudioGroup("Controls") { StudioSwitch("Hide when idle", "The mouse or a key brings them back", scene.hideControls) { on -> set { it.copy(hideControls = on) } } }
+}
+
+/** The layouts as one choice; full screen is the words standing in the middle themselves. */
+private enum class WordsLayout(val label: String) { OFF("Off"), BESIDE("Beside the middle"), LINE("One line below"), FULL("Lyrics only") }
+
+@Composable
+private fun WordSettings(scene: AtmosphereScene, set: ((AtmosphereScene) -> AtmosphereScene) -> Unit) {
+    val look = scene.wordsLook
+    fun words(change: (WordsLook) -> WordsLook) = set { it.copy(wordsLook = change(it.wordsLook)) }
+    val first = FIRST.wordsLook
+    StudioGroup("Layout") {
+        val now = if (scene.center == Centerpiece.LYRICS) WordsLayout.FULL else when (scene.words) { WordsPlace.OFF -> WordsLayout.OFF; WordsPlace.BESIDE -> WordsLayout.BESIDE; WordsPlace.LINE -> WordsLayout.LINE }
+        StudioChoices(WordsLayout.entries, now, { it.label }) { to ->
+            set {
+                if (to == WordsLayout.FULL) it.copy(center = Centerpiece.LYRICS) else it.copy(
+                    center = if (it.center == Centerpiece.LYRICS) Centerpiece.ARTWORK else it.center,
+                    words = when (to) { WordsLayout.BESIDE -> WordsPlace.BESIDE; WordsLayout.LINE -> WordsPlace.LINE; else -> WordsPlace.OFF },
+                )
+            }
+        }
+        StudioCaption("Under each line")
+        StudioChoices(WordsUnder.entries, scene.under, { it.label }) { v -> set { it.copy(under = v) } }
+    }
+    StudioGroup("Style") {
+        StudioChoices(WordStyle.entries, look.style, { it.label }) { v -> words { it.copy(style = v, symbols = it.symbols || v == WordStyle.EXPRESSION) } }
+        StudioNote(look.style.about + "." + if (traitsOf(look.style).hides) " Words to come stay hidden." else "")
+    }
+    StudioGroup("Movement") {
+        Level("How much", look.motion, first.motion) { v -> words { it.copy(motion = v) } }
+        Level("Bounce", look.bounce, first.bounce) { v -> words { it.copy(bounce = v) } }
+        Level("Rotation", look.rotation, first.rotation) { v -> words { it.copy(rotation = v) } }
+        Level("Motion blur", look.blur, first.blur) { v -> words { it.copy(blur = v) } }
+        Level("Perspective", look.depth, first.depth) { v -> words { it.copy(depth = v) } }
+        StudioSwitch("Small symbols", "A heart, a star or a moon beside those words", look.symbols) { on -> words { it.copy(symbols = on) } }
+        StudioSwitch("Reduced motion", "Words only light up", look.calm) { on -> words { it.copy(calm = on) } }
+    }
+    StudioGroup("Letters") {
+        Level("Size", look.size, first.size) { v -> words { it.copy(size = v) } }
+        Level("Weight", look.weight, first.weight) { v -> words { it.copy(weight = v) } }
+        Level("Line spacing", look.spacing, first.spacing) { v -> words { it.copy(spacing = v) } }
+        Level("Lines before", look.before, first.before) { v -> words { it.copy(before = v) } }
+        Level("Lines to come", look.after, first.after) { v -> words { it.copy(after = v) } }
+        StudioChoices(WordsAlign.entries, look.align, { it.label }) { v -> words { it.copy(align = v) } }
+        StudioSwitch("My own color", "Otherwise a touch of the scene's", look.highlight != 0) { on -> words { it.copy(highlight = if (on) 0xFFF2B45E.toInt() else 0) } }
+        if (look.highlight != 0) StudioHue("Color", look.highlight, 0.5f, 0.98f) { new -> words { it.copy(highlight = new) } }
+    }
 }

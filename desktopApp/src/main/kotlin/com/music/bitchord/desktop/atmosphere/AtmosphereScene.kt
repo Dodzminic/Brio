@@ -44,6 +44,9 @@ internal enum class WordStyle(val label: String, val about: String) {
     ADAPTIVE("Adaptive", "Follows the timing and the energy"),
 }
 
+/** Said again under each line, in small letters. */
+internal enum class WordsUnder(val label: String) { NONE("Nothing"), TRANSLATION("Translation"), ROMANIZED("Romanized") }
+
 internal enum class WordsAlign(val label: String) { LEFT("Left"), CENTER("Center"), RIGHT("Right") }
 
 /** Every share here is 0..1 unless its line says otherwise. */
@@ -124,6 +127,7 @@ internal data class AtmosphereScene(
     val frames: Int = 0,
     val center: Centerpiece = Centerpiece.ARTWORK,
     val words: WordsPlace = WordsPlace.OFF,
+    val under: WordsUnder = WordsUnder.NONE,
     val wordsLook: WordsLook = WordsLook(),
     val camera: CameraLook = CameraLook(),
     val hideControls: Boolean = true,

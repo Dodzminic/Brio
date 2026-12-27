@@ -906,6 +906,11 @@ private fun rememberLyricClock(
     return clock
 }
 
+/** The same clock for lyrics drawn outside this module, with the song's own offset. Read it only while drawing. */
+@Composable
+fun rememberLyricsPosition(songId: String, position: PlaybackPosition, isPlaying: Boolean, active: Boolean = true): androidx.compose.runtime.LongState =
+    rememberLyricClock(songId, rememberLyricPlayhead(position, songId), isPlaying, active)
+
 /** A frame time this close to [System.nanoTime] is on the same clock. */
 private const val SAME_CLOCK_NANOS = 250_000_000L
 

@@ -62,11 +62,12 @@ internal class AtmosphereEngine : AutoCloseable {
         }
     }
 
-    fun DrawScope.draw(scene: AtmosphereScene, x: Float, y: Float, span: Float, plain: Boolean, over: Boolean) {
+    fun DrawScope.draw(scene: AtmosphereScene, x: Float, y: Float, span: Float, plain: Boolean) {
         tick; painted
         frame.x = x; frame.y = y; frame.span = max(0.05f, span)
-        frame.strength = say * if (scene.midnight) 0.45f else 1f
-        drawIntoCanvas { light.draw(it.nativeCanvas, size.width, size.height, scene, sound, frame, plain, over) }
+        // Behind words alone the light steps back: they are what is looked at.
+        frame.strength = say * (if (scene.midnight) 0.45f else 1f) * (if (scene.center == Centerpiece.LYRICS) 0.6f else 1f)
+        drawIntoCanvas { light.draw(it.nativeCanvas, size.width, size.height, scene, sound, frame, plain) }
     }
 
     override fun close() = light.close()

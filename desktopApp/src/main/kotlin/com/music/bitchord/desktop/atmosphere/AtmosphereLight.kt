@@ -2,7 +2,6 @@ package com.music.bitchord.desktop.atmosphere
 
 import org.jetbrains.skia.BlendMode
 import org.jetbrains.skia.Canvas
-import org.jetbrains.skia.ColorFilter
 import org.jetbrains.skia.FilterTileMode
 import org.jetbrains.skia.GradientStyle
 import org.jetbrains.skia.Image
@@ -42,16 +41,13 @@ internal class AtmosphereLight : AutoCloseable {
     private val shaders = HashMap<String, RuntimeShaderBuilder>()
     private val paint = Paint()
     private val soft = Paint()
-    private val nudged = Paint().apply { colorFilter = ColorFilter.makeTableARGB(null, null, null, ByteArray(256) { (if (it == 12) 13 else it).toByte() }) }
     private var softScale = 0f
     private val lines = FloatArray(BARS * 4)
     private val grains = grain()
     private var grainShader: Shader? = null
 
-    fun draw(canvas: Canvas, width: Float, height: Float, scene: AtmosphereScene, sound: AtmosphereSound, frame: LightFrame, plain: Boolean = false, over: Boolean = false) {
+    fun draw(canvas: Canvas, width: Float, height: Float, scene: AtmosphereScene, sound: AtmosphereSound, frame: LightFrame, plain: Boolean = false) {
         if (width < 1 || height < 1) return
-        // Windows shows the one shade 0D0B0C as pure black in Brio's own see-through window, which left specks in the dark of a scene. One step of blue avoids it.
-        val whole = if (over) canvas.saveLayer(Rect.makeWH(width, height), nudged) else -1
         val scale = if (plain) 6f else 4f
         if (softScale != scale) {
             soft.imageFilter = ImageFilter.makeMatrixTransform(Matrix33.makeScale(scale), SamplingMode.LINEAR, null)
@@ -73,7 +69,6 @@ internal class AtmosphereLight : AutoCloseable {
         paint.alpha = (10 + 74 * scene.grain).toInt()
         canvas.drawRect(Rect.makeWH(width, height), paint)
         paint.reset()
-        if (whole >= 0) canvas.restoreToCount(whole)
     }
 
     private fun fill(canvas: Canvas, code: String, w: Float, h: Float, scene: AtmosphereScene, sound: AtmosphereSound, frame: LightFrame, amount: Float, mode: BlendMode) {
@@ -147,7 +142,6 @@ internal class AtmosphereLight : AutoCloseable {
         grainShader?.close()
         grains.close()
         soft.close()
-        nudged.close()
         paint.close()
     }
 
@@ -178,14 +172,14 @@ float3 three(float x) { x = fract(x) * 3.0; return x < 1.0 ? mix(a, b, smoothste
 half4 light(float3 v) { v = 1.0 - exp(-max(v, float3(0.0)) * amount); return half4(half3(v), 1.0); }
 """
 
-        /** Charcoal with a breath of the cover in it, lighter where the centerpiece stands. */
+        /** Charcoal with a breath of the cover in it, lighter where the centerpiece stands. All the way down it is black, for screens that can be. */
         private const val GROUND = """
 half4 main(float2 p) {
   float2 q = (p - at.xy) / size.y;
   float room = exp(-dot(q, q) * 1.6);
   float3 warm = float3(0.090, 0.084, 0.080) * (1.25 - dark);
   float3 tint = (a * 0.55 + b * 0.3 + c * 0.15) * 0.075 * (1.2 - dark);
-  float3 v = (warm + tint) * (0.42 + 0.75 * room);
+  float3 v = (warm + tint) * (0.42 + 0.75 * room) * smoothstep(1.0, 0.9, dark);
   v *= 1.0 - 0.35 * smoothstep(0.2, 1.0, p.y / size.y);
   return half4(half3(v), 1.0);
 }"""

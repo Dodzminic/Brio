@@ -99,6 +99,7 @@ import com.music.bitchord.desktop.resolve.ResolveDesk
 import com.music.bitchord.desktop.atmosphere.Atmosphere
 import com.music.bitchord.desktop.atmosphere.AtmospherePlace
 import com.music.bitchord.desktop.atmosphere.AtmosphereStage
+import com.music.bitchord.desktop.atmosphere.atmosphereTouched
 import com.music.bitchord.desktop.atmosphere.Centerpiece
 import com.music.bitchord.desktop.atmosphere.atmosphereKey
 import com.music.bitchord.desktop.workspace.BrioWorkspace
@@ -2279,6 +2280,8 @@ fun BitChordDesktopApp() {
     // opens the player. Run from the player page instead, nothing was fetched until it was opened,
     // and a track half a minute in then showed a skeleton and arrived mid-song.
     var lyrics by remember { mutableStateOf<DesktopLyrics?>(null) }
+    /** The song [lyrics] is about: this window sleeps while it is minimized, and then still holds the last one's. */
+    var lyricsFor by remember { mutableStateOf<String?>(null) }
     // The provider picked for this track in the player's lyrics drawer, if any.
     // The provider picked for this song, remembered across launches (DesktopLyricsMemory).
     var lyricsOnly by remember(selectedSong?.videoId) {
@@ -2330,6 +2333,7 @@ fun BitChordDesktopApp() {
     ) {
         val current = selectedSong
         lyrics = null
+        lyricsFor = current?.videoId
         lyricsError = null
         if (current == null) {
             lyricsLoading = false
@@ -3972,7 +3976,10 @@ fun BitChordDesktopApp() {
         val typing = DesktopKeys.typing.get() > 0
         if (typing && !(shortcut && event.key in TYPING_SAFE_KEYS)) return@handler false
         // Held down, these would flick back and forth many times a second.
-        if (Atmosphere.place.value == AtmospherePlace.HERE && (event.key == Key.Escape || event.key == Key.F11)) return@handler atmosphereKey(event)
+        if (Atmosphere.place.value == AtmospherePlace.HERE) {
+            if (event.key == Key.Escape || event.key == Key.F11) return@handler atmosphereKey(event)
+            if (event.type == KeyEventType.KeyDown) atmosphereTouched.value++
+        }
         if (DesktopKeys.repeating && (event.key == Key.F11 || event.key == Key.Spacebar && !shortcut || event.key == Key.L && shortcut)) return@handler true
         when {
             shortcut && (event.key == Key.F || event.key == Key.K) -> {
@@ -4122,8 +4129,8 @@ fun BitChordDesktopApp() {
                 onOpenOutput = onOpenOutput,
                 onOpenMenu = onOpenMenu,
                 sidePanel = playerSidePanel,
-                lyrics = lyrics?.lines,
-                lyricsUnavailable = !lyricsLoading && lyrics?.lines.isNullOrEmpty(),
+                lyrics = lyrics?.lines.takeIf { lyricsFor == song.videoId },
+                lyricsUnavailable = lyricsFor == song.videoId && !lyricsLoading && lyrics?.lines.isNullOrEmpty(),
                 onStandard = onStandard ?: { DesktopHardwareMode.setMode(DesktopNowPlayingStyle.style.value, DisplayMode.STANDARD) },
                 onQueue = onQueue,
             )

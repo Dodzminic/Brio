@@ -62,6 +62,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -125,8 +127,12 @@ internal fun AtmosphereStage(modifier: Modifier = Modifier) {
     }
     val drawn = remember(scene, plain) { scene.held(plain) }
     val current by rememberUpdatedState(drawn)
-    val period = drawn.period(pace.machineNanos, words = false)
-    if (foreground && !still) LaunchedEffect(playing, period) { engine.run(period, playing, { current }) { true } }
+    val immersed = drawn.center == Centerpiece.LYRICS
+    val words = rememberSongWords(args, wanted = immersed || drawn.words != WordsPlace.OFF, drawn.under)
+    val sung by rememberUpdatedState(words.lines)
+    val heard by rememberUpdatedState(args)
+    val period = drawn.period(pace.machineNanos, words = !words.lines.isNullOrEmpty())
+    if (foreground && !still) LaunchedEffect(playing, period) { engine.run(period, playing, { current }) { singingAt(sung, heard?.position?.positionMs ?: 0L) } }
     val cover by produceState<List<Int>?>(null, args?.song?.thumbnailUrl) { value = AtmosphereColors.of(args?.song?.thumbnailUrl) }
     val colors = AtmosphereColors.chosen(scene, cover)
     LaunchedEffect(colors) { engine.paint(colors, if (still || !scene.chroma) 0 else 1_800, max(pace.machineNanos, 16_666_667L)) }
@@ -148,23 +154,32 @@ internal fun AtmosphereStage(modifier: Modifier = Modifier) {
             modifier.fillMaxSize().background(Color(0xFF0B0A0A))
                 .pointerInput(Unit) {
                     var last = 0L
+                    var was = Offset.Unspecified
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val at = event.changes.firstOrNull()?.position ?: continue
                             pointer = if (event.type == PointerEventType.Exit) Offset.Zero else Offset((at.x / size.width * 2 - 1).coerceIn(-1f, 1f), (at.y / size.height * 2 - 1).coerceIn(-1f, 1f))
+                            // A scene that moves, and controls that go, send the resting pointer's place again: only a new one is somebody.
+                            if (at == was && event.type != PointerEventType.Press && event.type != PointerEventType.Scroll) continue
+                            was = at
                             val now = System.nanoTime()
                             if (now - last > 200_000_000L || event.type == PointerEventType.Press) { last = now; atmosphereTouched.value++ }
                         }
                     }
                 }
-                .then(if (awake) Modifier else Modifier.pointerHoverIcon(NO_POINTER, overrideDescendants = true)),
+                .then(if (awake) Modifier else Modifier.pointerHoverIcon(NO_POINTER, overrideDescendants = true))
+                .then(if (place == AtmospherePlace.HERE) Modifier.drawWithContent { drawIntoCanvas { it.nativeCanvas.saveLayer(null, NUDGED); drawContent(); it.nativeCanvas.restore() } } else Modifier),
         ) {
-            val across = maxWidth
+            val across = maxWidth; val tall = maxHeight
             val panel = if (customizing && across >= 860.dp) PANEL else 0.dp
-            val beside = drawn.words == WordsPlace.BESIDE && drawn.center != Centerpiece.LYRICS && drawn.center != Centerpiece.NONE
+            // The middle makes room only for words there are.
+            val worded = !words.lines.isNullOrEmpty() && !immersed
+            val beside = worded && drawn.words == WordsPlace.BESIDE && drawn.center != Centerpiece.NONE
+            val line = worded && drawn.words == WordsPlace.LINE
+            val lift by animateFloatAsState(if (line) 0.16f else 0f, move(still), label = "lift")
             val room by animateFloatAsState(1f - panel / across, move(still), label = "room")
-            val shift by animateFloatAsState(if (beside) 0.29f else 0.5f, move(still), label = "shift")
+            val share by animateFloatAsState(if (beside) 0.54f else 1f, move(still), label = "share")
             val wide = drawn.center.device != null
             val span = when (drawn.center) { Centerpiece.NONE, Centerpiece.LYRICS -> 0.42f; Centerpiece.CLOCK -> 0.22f; else -> 0.18f + 0.15f * drawn.camera.size }
             Box(
@@ -175,12 +190,28 @@ internal fun AtmosphereStage(modifier: Modifier = Modifier) {
                     drawContent()
                 },
             ) {
-                Spacer(Modifier.fillMaxSize().drawBehind { with(engine) { draw(drawn, shift * room, if (wide) 0.5f else 0.46f, span, plain, over = place == AtmospherePlace.HERE) } })
+                Spacer(Modifier.fillMaxSize().drawBehind { with(engine) { draw(drawn, share / 2 * room, (if (wide) 0.5f else 0.46f) * (1 - lift), span, plain) } })
                 AtmosphereCenter(
                     drawn.center, args, drawn, still, pose.layer, pose.tilt,
-                    Modifier.align(Alignment.TopStart).fillMaxHeight()
-                        .width(across * room * (if (beside) 0.56f else 1f)).padding(horizontal = 26.dp, vertical = if (wide) 40.dp else 26.dp),
+                    Modifier.align(Alignment.TopStart).fillMaxHeight(1f - lift)
+                        .width(across * room * share).padding(horizontal = 26.dp, vertical = if (wide) 40.dp else 26.dp),
+                    named = !line,
                 )
+                val calm = still || drawn.calm
+                val mood = { engine.sound.mood }
+                if (args != null) when {
+                    immersed -> if (words.lines.isNullOrEmpty()) NoWords(looking = words.lines == null, Modifier.width(across * room)) else SceneWords(
+                        args, words, drawn.wordsLook, colors, calm, Modifier.width(across * room).padding(horizontal = across * room * 0.09f), letters = 0.092f, alone = false, mood,
+                    )
+                    line -> SceneWords(
+                        args, words, drawn.wordsLook, colors, calm,
+                        Modifier.align(Alignment.BottomStart).width(across * room).fillMaxHeight(0.24f).padding(horizontal = across * room * 0.1f).offset(y = -tall * 0.115f), letters = 0.21f, alone = true, mood,
+                    )
+                    worded -> SceneWords(
+                        args, words, drawn.wordsLook, colors, calm,
+                        Modifier.width(across * room).padding(start = if (beside) across * room * 0.55f else across * room * 0.09f, end = across * room * (if (beside) 0.05f else 0.09f)), letters = 0.066f, alone = false, mood,
+                    )
+                }
             }
             AnimatedVisibility(awake, Modifier.align(Alignment.BottomStart).width(across - panel), enter = fadeIn(tween(if (still) 0 else 220)), exit = fadeOut(tween(if (still) 0 else 700))) {
                 Controls(args, place, customizing, capture = {
@@ -201,7 +232,9 @@ internal fun AtmosphereStage(modifier: Modifier = Modifier) {
     }
 }
 
-private val PANEL = 392.dp
+private val PANEL = 416.dp
+/** Windows shows the one shade 0D0B0C as pure black in Brio's own see-through window, which left specks in the dark of a scene. One step of blue avoids it. */
+private val NUDGED = org.jetbrains.skia.Paint().apply { colorFilter = org.jetbrains.skia.ColorFilter.makeTableARGB(null, null, null, ByteArray(256) { (if (it == 12) 13 else it).toByte() }) }
 private const val CAPTURE_TIMES = 2f
 private val NO_POINTER = PointerIcon(java.awt.Toolkit.getDefaultToolkit().createCustomCursor(java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB), java.awt.Point(0, 0), "none"))
 private fun <T> move(still: Boolean) = tween<T>(if (still) 0 else 620, easing = FastOutSlowInEasing)
