@@ -142,19 +142,25 @@ internal fun rememberAndroidAudioOutputs(): List<AudioOutputDevice> {
     // has a row for — early in the service's life, before anything has been
     // resolved once, [pipelineActiveId] is null and the list keeps the answer
     // [AudioRouting.outputs] already marked.
+    val tablet = remember(context) { context.tabletName() }
     return remember(outputs, pipelineActiveId) {
         val holdsDac = outputs.any { it.id == AudioRouting.HELD_USB_ID }
         if (!holdsDac && pipelineActiveId != null && outputs.any { it.id == pipelineActiveId }) {
             outputs.map { it.copy(isActive = it.id == pipelineActiveId) }
         } else {
             outputs
-        }.map { it.toOutputDevice() }
+        }.map { it.toOutputDevice(tablet) }
     }
 }
 
-private fun AudioRouting.Device.toOutputDevice() = AudioOutputDevice(
+/** A tablet is not called a phone: its own speaker goes by the name its owner gave it. */
+private fun Context.tabletName(): String? =
+    if (resources.configuration.smallestScreenWidthDp < 600) null
+    else android.provider.Settings.Global.getString(contentResolver, android.provider.Settings.Global.DEVICE_NAME) ?: Build.MODEL
+
+private fun AudioRouting.Device.toOutputDevice(tablet: String?) = AudioOutputDevice(
     id = id,
-    name = name,
+    name = if (kind == AudioRouting.Kind.PHONE) name.ifBlank { tablet.orEmpty() } else name,
     kind = when (kind) {
         AudioRouting.Kind.PHONE -> AudioOutputKind.PHONE
         AudioRouting.Kind.WIRED -> AudioOutputKind.WIRED

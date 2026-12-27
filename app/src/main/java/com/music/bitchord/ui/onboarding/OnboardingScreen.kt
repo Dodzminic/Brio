@@ -196,8 +196,8 @@ private fun OnboardingPage(content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
-                .fillMaxSize()
                 .widthIn(max = 520.dp)
+                .fillMaxSize()
                 .padding(horizontal = 28.dp),
             content = content,
         )
