@@ -24,6 +24,9 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -173,6 +176,8 @@ internal fun DesktopHardwarePlayer(
     val signature = rememberMachineSettings(device).look == MachineLook.SIGNATURE && !SignatureMachines.failed.collectAsState().value
     var panel by remember { mutableStateOf<DesktopSidePanel?>(null) }
     if (!args.preview) PanelCloses(panel != null) { panel = null }
+    // The room fills the screen; the machine and its drawer stay clear of a camera in the screen's edge.
+    val clear = if (room) Modifier.windowInsetsPadding(WindowInsets.displayCutout) else Modifier
     Box(modifier.fillMaxSize().then(if (room) Modifier.background(Color(0xFF0C0C0E)) else Modifier)) {
         // The room the machine sits in: the cover's own colours, dimmed well down and darkened toward
         // the edges like a spotlight on a shelf. Performance mode keeps the plain gradient.
@@ -198,7 +203,7 @@ internal fun DesktopHardwarePlayer(
         )
         // The source switch and the Player style dialog change machines: the new one fades in.
         androidx.compose.animation.Crossfade(device to signature, animationSpec = tween(if (reduced) 0 else 380), label = "machine") { (shown, rendered) ->
-            BoxWithConstraints(Modifier.fillMaxSize().then(pose), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxSize().then(clear).then(pose), contentAlignment = Alignment.Center) {
                 val width = minOf(maxWidth * 0.95f, maxHeight * 0.88f * (MACHINE_W / layoutFor(shown, rendered).height))
                 androidx.compose.runtime.CompositionLocalProvider(LocalMachine provides rememberMachineSettings(shown)) {
                     Machine(args, shown, rendered, plain, reduced, width, panel) { panel = if (panel == it) null else it }
@@ -206,7 +211,7 @@ internal fun DesktopHardwarePlayer(
             }
         }
         if (!args.preview) HardwareDrawer(
-            panel, plain, "${args.song.title} · ${args.song.artist}", Modifier.align(Alignment.CenterEnd), onClose = { panel = null },
+            panel, plain, "${args.song.title} · ${args.song.artist}", Modifier.align(Alignment.CenterEnd).then(clear), onClose = { panel = null },
         ) {
             args.sidePanel(it, args.song)
         }

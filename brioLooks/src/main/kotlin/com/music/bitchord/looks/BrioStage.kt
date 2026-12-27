@@ -150,10 +150,10 @@ private fun MachineStage(args: HardwarePlayerArgs, onClose: () -> Unit) {
     val narrow = LocalContext.current.resources.configuration.smallestScreenWidthDp < 600
     // A machine is two and a half times as wide as it is tall: on a phone it lies down.
     if (narrow) Lying()
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+    Box(Modifier.fillMaxSize()) {
         DesktopHardwarePlayer(args, remember { machineOnStage() })
         // An open panel stands in this corner, with a cross of its own.
-        if (!panelOpen) Glyph(Icons.Rounded.Close, stringResource(R.string.brio_close), Modifier.align(Alignment.TopEnd).padding(4.dp), onClick = onClose)
+        if (!panelOpen) Glyph(Icons.Rounded.Close, stringResource(R.string.brio_close), Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.displayCutout).padding(4.dp), onClick = onClose)
     }
 }
 
@@ -262,7 +262,7 @@ private fun AtmosphereStage(args: HardwarePlayerArgs, onClose: () -> Unit) {
                 args, words, drawn.wordsLook, colors, calm,
                 Modifier.align(Alignment.BottomStart).width(across).fillMaxHeight(0.24f).padding(horizontal = across * 0.07f).padding(bottom = tall * 0.08f), 0.28f * fit, alone = true, scene.chroma, mood, ring,
             )
-            beside && upright -> SceneWords(args, words, drawn.wordsLook, colors, calm, Modifier.align(Alignment.BottomStart).width(across).fillMaxHeight(0.46f).then(seen).padding(horizontal = across * 0.07f), 0.105f, alone = false, scene.chroma, mood, ring)
+            beside && upright -> SceneWords(args, words, drawn.wordsLook, colors, calm, Modifier.align(Alignment.BottomStart).width(across).fillMaxHeight(0.5f).then(seen).padding(horizontal = across * 0.07f).padding(bottom = 64.dp), 0.105f, alone = false, scene.chroma, mood, ring)
             worded && drawn.words != WordsPlace.OFF || worded && drawn.center == Centerpiece.NONE -> SceneWords(
                 args, words, drawn.wordsLook, colors, calm,
                 Modifier.width(across).then(seen).padding(start = if (beside) across * 0.55f else across * 0.09f, end = across * (if (beside) 0.05f else 0.09f)), 0.08f * fit, alone = false, scene.chroma, mood, ring,

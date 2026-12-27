@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +63,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -195,10 +198,12 @@ internal fun HardwareButton(
 /** The small engraved caption under or over a control. */
 @Composable
 internal fun HardwareLabel(text: String, size: Dp, modifier: Modifier = Modifier, color: Color = HardwareColors.label) {
-    Text(
-        // Never below 8 sp, so labels stay readable in a small window.
-        text.uppercase(), color = color, fontSize = (size.value * 0.5f).coerceAtLeast(8f).sp, fontWeight = FontWeight.SemiBold,
-        letterSpacing = (size.value * 0.06f).sp, maxLines = 1, softWrap = false, modifier = modifier,
+    // Not below 8 sp, so labels stay readable in a small window, unless the key itself is narrower than its word.
+    val most = (size.value * 0.5f).coerceAtLeast(8f).sp
+    BasicText(
+        text.uppercase(), modifier,
+        LocalTextStyle.current.merge(TextStyle(color = color, fontSize = most, fontWeight = FontWeight.SemiBold, letterSpacing = (size.value * 0.06f).sp)),
+        maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = most),
     )
 }
 
