@@ -8,7 +8,7 @@ public class PerfPreferences implements PreferencesFactory {
     static final Path FILE = Path.of(System.getProperty("brio.perf.home"), "prefs.properties");
     static final Properties ALL = new Properties();
     static { try (InputStream in = Files.newInputStream(FILE)) { ALL.load(in); } catch (IOException ignored) { } }
-    static synchronized void save() { try (OutputStream out = Files.newOutputStream(FILE)) { ALL.store(out, null); } catch (IOException e) { throw new UncheckedIOException(e); } }
+    static synchronized void save() { Path next = FILE.resolveSibling(FILE.getFileName() + ".new"); try { try (OutputStream out = Files.newOutputStream(next)) { ALL.store(out, null); } Files.move(next, FILE, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE); } catch (IOException e) { throw new UncheckedIOException(e); } }
     private static final Preferences ROOT = new Node(null, "");
     public Preferences systemRoot() { return ROOT; }
     public Preferences userRoot() { return ROOT; }
