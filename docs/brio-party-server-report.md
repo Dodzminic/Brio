@@ -62,7 +62,9 @@ The last two put the server online, so both wait for your approval.
 
 ## 6. Open points
 
-- Whether Cloudflare counts messages 20 to 1 for the free limit. Only an online test can show it; until then 25 rooms are the limit.
+**The online test copy has its own report: [brio-party-server-online.md](brio-party-server-online.md).**
+
+- Whether Cloudflare counts messages 20 to 1 for the free limit. Its price page says so, the dashboard does not show it; so 25 rooms stay the limit.
 - Real delay from phones, mobile networks, and how rooms behave when Cloudflare moves them.
 - The local copy does not count Cloudflare's daily limits, so the answer "over the free limit" is built but was not seen for real.
 - Somebody determined can still use up the free day. The cost is a pause until 8:00 AM, not money.

@@ -59,7 +59,7 @@ The owner uses the private installer 1.22.23, which has all of these. The fixes 
 | Listen Together: says why its server does not answer | Completed; parties cannot be tested while the server is suspended |
 | Brio Studio Atmosphere: lights, middle, camera, window, full screen, presets | Built, tested and measured 27 Dec 2026 (`brio-atmosphere-report.md`); waits for the owner's look |
 | Lyrical 2.0: eight presentations, 21 effects, fonts, eight more presets | Built, tested and measured 27 Dec 2026 (`brio-lyrical-2-report.md`); waits for the owner's look |
-| Party server for Listen Together | Works on this PC, tested with the published phone client (`brio-party-server-report.md`); not online, waits for the owner's yes and phone test |
+| Party server for Listen Together | Test copy online, tested with the published phone client (`brio-party-server-online.md`); Brio does not use it by default; waits for the owner's Android test |
 | Private release candidate 1.23.1 | Installer built and checked 27 Dec 2026, with Lyrical 2.0 (`brio-1.23.1-checklist.md`); waits for the owner's test |
 
 After it: Brio Android, then iOS and iPadOS.
