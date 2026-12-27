@@ -116,6 +116,14 @@ gh auth login
   fills an 8-second buffer within 8 seconds, otherwise the playing copy stays and the player says
   the connection is too slow.
 
+## iPhone and iPad trial (28 Dec 2026, not released)
+
+- Branch `brio-ios` (folder `Brio-ios`), on top of `brio-mobile`. **Read `docs/brio-ios-trial-report.md` first**, then `docs/brio-iphone-install.md` for putting it on a phone. Own music files only, no accounts.
+- Everything of Apple's is behind `-Pbrio.ios=true`. Without it Gradle builds Windows and Android as before and fetches nothing new. With it, only the iPhone's part.
+- `brioIos` is the Kotlin under the screens (`BrioApp` is all that Swift sees), `iosApp` the SwiftUI app; its Xcode project is made from `iosApp/project.yml`, never kept in Git.
+- This PC compiles the iPhone's Kotlin (`./gradlew -Pbrio.ios=true :brioIos:compileKotlinIosArm64`), not the Swift. That, the simulator and the IPA need the workflow `ios-trial.yml`, started by hand or by a tag `ios-trial-*`. Never choose a `-large` or `-xlarge` Mac: they cost money.
+- `brioLooks` is now one library for Windows, Android and Apple. Java-only calls do not belong in `brioLooks/common` or any `commonMain`; what differs is answered in `DesktopLooksOnPc.kt`, `OnAndroid.kt` and `OnIphone.kt`. Android's own part moved to `src/androidMain`.
+
 ## Newest work: community requests, 1.23.3 (28 Dec 2026, not released)
 
 - **Read `docs/brio-community-report.md` first**, then `docs/brio-maintenance.md` (building, versions, tests, signing, going back). Branch `brio-community`, on top of `brio-atmosphere`; `brio-mobile` contains it all plus Android.
@@ -124,7 +132,7 @@ gh auth login
 - Library table: `refined/LibraryTable.kt`, picking: `LibrarySelection.kt`. Send to device: `transfer/` on top of `downloads/SafeCopy.kt`; only the listener's own files, never over anything unasked, "the same" only after reading back.
 - Tone control: numbers in `shared/.../playback/ToneControl.kt`, knobs in `DesktopTonePlate.kt` (`brioLooks/common` on `brio-mobile`, `DesktopToneControl.kt` elsewhere). One of off, tone, tone pad, equalizer plays, never two.
 - Quick controls: `DesktopQuickControls.kt`. It shows existing settings; never give it its own.
-- ReChord news up to v1.32.7: `docs/brio-upstream-v1.32.7-audit.md`. iPhone and iPad: `docs/brio-ios-feasibility.md`, nothing built.
+- ReChord news up to v1.32.7: `docs/brio-upstream-v1.32.7-audit.md`. iPhone and iPad: `docs/brio-ios-feasibility.md`; the trial is described above.
 - Open: real drives and players, listening, DAC, real Android device, players without a drive letter (MTP), the blank window below.
 
 ## Next version: 1.23.0 Atmosphere (27 Dec 2026, not released)

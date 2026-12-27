@@ -61,3 +61,9 @@ tools/unlock-codes/
 # Signature: full-quality renders are made again from tools/signature; only the packed pictures ship
 /tools/signature/masters/
 __pycache__/
+
+# The iPhone app: made by XcodeGen from iosApp/project.yml
+iosApp/*.xcodeproj/
+iosApp/Info.plist
+iosApp/build/
+iosApp/out/

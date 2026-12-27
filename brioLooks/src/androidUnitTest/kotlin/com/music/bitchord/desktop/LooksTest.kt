@@ -12,7 +12,7 @@ class LooksTest {
         fun words(folder: File) = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(folder.resolve("strings.xml")).getElementsByTagName("string").let { all ->
             (0 until all.length).associate { all.item(it).attributes.getNamedItem("name").nodeValue to all.item(it).textContent }
         }
-        val here = File("src/main/res")
+        val here = File("src/androidMain/res")
         val app = File("../app/src/main/res").listFiles()!!.filter { it.resolve("strings.xml").exists() }.map { it.name }.toSet()
         assertEquals(app, here.list()!!.toSet())
         val english = words(here.resolve("values")).keys

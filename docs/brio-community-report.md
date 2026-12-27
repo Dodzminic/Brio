@@ -1,6 +1,6 @@
 # Brio 1.23.3, community requests: handover
 
-28 December 2026. Private work, nothing published, pushed, merged or deployed.
+28 December 2026. Private work, nothing published, merged or deployed. Backed up to the fork on 28 December with the owner's approval.
 Installed Brio, its settings, music and playlists were not touched: every test copy had its own profile and volume 0.
 
 ## 1. In short

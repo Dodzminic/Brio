@@ -40,7 +40,7 @@ class Track internal constructor(val id: String, val title: String, val artist: 
 /** All a screen needs to draw the player; a new one for every change. */
 class PlayerView internal constructor(
     val track: Track?, val playing: Boolean, val queue: List<Track>, val index: Int, val hasNext: Boolean, val hasPrevious: Boolean,
-    val shuffle: Boolean, /** 0 off, 1 one song, 2 all. */ val repeat: Int, val liked: Boolean, /** In plain words, or null. */ val problem: String?,
+    val shuffle: Boolean, /** 0 off, 1 one song, 2 all. */ val repeatMode: Int, val liked: Boolean, /** In plain words, or null. */ val problem: String?,
     val bass: Float, val mid: Float, val treble: Float,
 )
 
@@ -69,6 +69,8 @@ object BrioApp {
     private var playing = false
     /** Playing when a call came in, so it may go on by itself afterwards. */
     private var waiting = false
+    /** iOS stopped the engine under a paused song, so it has to be put in line again. */
+    private var stale = false
     private var problem: String? = null
     private var loaded: LocalSong? = null
     private var positionMs = 0L
@@ -93,7 +95,7 @@ object BrioApp {
         this.onPlayer = onPlayer
         this.onLibrary = onLibrary
         session = SoundSession(
-            interrupted = { began, goOn -> main.launch { if (began) { waiting = playing; pause() } else { if (waiting && goOn) play(); waiting = false } } },
+            interrupted = { began, goOn -> main.launch { if (began) { waiting = playing; pause(); stale = true } else { if (waiting && goOn) play(); waiting = false } } },
             unplugged = { main.launch { pause() } },
             stopped = { rebuild -> main.launch { recover(rebuild) } },
         )
@@ -150,15 +152,26 @@ object BrioApp {
         if (loaded == null) return
         playing = true
         problem = null
+        position.report(positionMs, isPlaying = true)
         tell()
-        onDeck { session.ready(); deck.play() }
+        val again = stale
+        val at = positionMs
+        stale = false
+        onDeck { session.ready(); if (again) deck.cue(at); deck.play() }
     }
 
     fun pause() {
         if (!playing) return
         playing = false
         tell()
-        main.launch(sound) { deck.pause() }
+        val seeks = position.seeks
+        main.launch {
+            val at = withContext(sound) { deck.positionMs().also { deck.pause() } }
+            if (playing || seeks != position.seeks) return@launch
+            positionMs = at ?: positionMs
+            position.report(positionMs, isPlaying = false)
+            tell()
+        }
     }
 
     fun next() { if (queue.next()) load(andPlay = playing) }
@@ -171,6 +184,7 @@ object BrioApp {
     fun seek(ms: Long) {
         val song = loaded ?: return
         val to = ms.coerceIn(0, song.durationMs)
+        stale = false
         positionMs = to
         position.seeks++
         position.report(to, isPlaying = playing)
@@ -181,9 +195,9 @@ object BrioApp {
     fun seekSeconds(seconds: Double) = seek((seconds * 1000).toLong())
     fun seconds(): Double = positionMs / 1000.0
 
-    fun shuffle(on: Boolean) { queue.shuffle(on); tell() }
+    fun setShuffle(on: Boolean) { queue.shuffle(on); tell() }
     /** 0 off, 1 one song, 2 all. */
-    fun repeat(mode: Int) { queue.repeat = PlayQueue.Repeat.entries[mode.coerceIn(0, 2)]; tell() }
+    fun setRepeat(mode: Int) { queue.repeat = PlayQueue.Repeat.entries[mode.coerceIn(0, 2)]; tell() }
     fun like() {
         val id = loaded?.song?.videoId ?: return
         liked = if (id in liked) liked - id else liked + id
@@ -193,7 +207,7 @@ object BrioApp {
 
     // ── Tone
 
-    fun tone(bass: Float, mid: Float, treble: Float) {
+    fun setTone(bass: Float, mid: Float, treble: Float) {
         val next = ToneLevels(bass, mid, treble).clean()
         if (next == tone) return
         tone = next
@@ -204,7 +218,7 @@ object BrioApp {
     val toneRange get() = ToneControl.RANGE_DB
     val toneStep get() = ToneControl.STEP_DB
     val tonePresets: List<String> get() = TonePreset.entries.map { it.label }
-    fun tonePreset(at: Int) = TonePreset.entries[at].levels.let { tone(it.bass, it.mid, it.treble) }
+    fun tonePreset(at: Int) = TonePreset.entries[at].levels.let { setTone(it.bass, it.mid, it.treble) }
 
     // ── The cassette deck
 
@@ -228,7 +242,7 @@ object BrioApp {
             position = position, durationMs = now.durationMs, liked = now.song.videoId in liked, shuffle = queue.shuffle, repeatMode = queue.repeat.ordinal,
             hasPrevious = true, hasNext = queue.hasNext, lyrics = null, lyricsUnavailable = true,
             onPlayPause = ::toggle, onPrevious = ::previous, onNext = ::next, onSeek = ::seek, onToggleLike = ::like,
-            onToggleShuffle = { shuffle(!queue.shuffle) }, onSetRepeat = ::repeat, onJumpTo = ::jump, onOpenMenu = onMore,
+            onToggleShuffle = { setShuffle(!queue.shuffle) }, onSetRepeat = ::setRepeat, onJumpTo = ::jump, onOpenMenu = onMore,
         )
     }
 
@@ -244,6 +258,7 @@ object BrioApp {
         loaded = song
         playing = andPlay
         problem = null
+        stale = false
         positionMs = 0
         position.seeks++
         position.report(0, isPlaying = andPlay)

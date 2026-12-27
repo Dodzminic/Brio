@@ -117,7 +117,7 @@ The Android parts ran once more after the last small changes. The TV app still b
 
 | Where | What |
 |---|---|
-| `brioLooks/src/main/.../looks/BrioRoom.kt`, `WelcomeLayout.kt` | Turntable, lamp, grain, and where things stand. Android only, so Windows is not touched |
+| `brioLooks/src/androidMain/.../looks/BrioRoom.kt`, `WelcomeLayout.kt` | Turntable, lamp, grain, and where things stand. Android only, so Windows is not touched |
 | `app/.../ui/onboarding/WelcomeStage.kt` | The room every screen stands in |
 | `app/.../ui/onboarding/OnboardingScreen.kt` | The four steps |
 | `app/.../ui/onboarding/BrioSignIn.kt` | Google's page and the states around it |

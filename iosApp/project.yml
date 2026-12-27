@@ -1,0 +1,85 @@
+# The iPhone and iPad app. XcodeGen makes the Xcode project from this file, so no project file is kept in Git.
+# Run from the repository's root first: ./gradlew -Pbrio.ios=true :brioLooks:takePictures and one of the link tasks below.
+name: Brio
+options:
+  createIntermediateGroups: true
+  developmentLanguage: en
+  deploymentTarget: { iOS: "16.0" }
+settings:
+  base:
+    SWIFT_VERSION: "5"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    # Nobody's team or certificate stands here: the IPA is built unsigned and signed by its owner.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
+    # The Kotlin part is built for Apple's own processors only.
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+targets:
+  Brio:
+    type: application
+    platform: iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.dodzminic.brio.trial
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # :brioIos:linkReleaseFrameworkIosArm64 and :brioIos:linkDebugFrameworkIosSimulatorArm64
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/../brioIos/build/bin/iosArm64/releaseFramework"
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/../brioIos/build/bin/iosSimulatorArm64/debugFramework"
+        OTHER_LDFLAGS: "$(inherited) -framework BrioKit"
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+      - path: ../design/brio-tokens.json
+        buildPhase: resources
+      - path: ../desktopApp/src/main/composeResources/font/inter_regular.ttf
+        buildPhase: resources
+      - path: ../desktopApp/src/main/composeResources/font/inter_medium.ttf
+        buildPhase: resources
+      - path: ../desktopApp/licenses/Inter-OFL.txt
+        buildPhase: resources
+      - path: ../LICENSE
+        buildPhase: resources
+      - path: ../NOTICE
+        buildPhase: resources
+      - path: ../brioLooks/build/pictures/signature
+        type: folder
+        buildPhase: resources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Brio
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSApplicationCategoryType: public.app-category.music
+        UIAppFonts: [inter_regular.ttf, inter_medium.ttf]
+        UIBackgroundModes: [audio]
+        # The app's folder shows in the Files app and on a computer, so music can be put there.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # Compose asks for this one, so that it may draw as often as the screen can.
+        CADisableMinimumFrameDurationOnPhone: true
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        UIRequiredDeviceCapabilities: [arm64]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  BrioUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.dodzminic.brio.trial.uitests
+        GENERATE_INFOPLIST_FILE: YES
+    sources: [UITests]
+    dependencies:
+      - target: Brio
+schemes:
+  Brio:
+    build:
+      targets: { Brio: all, BrioUITests: [test] }
+    run: { config: Debug }
+    test: { config: Debug, targets: [BrioUITests] }
+    archive: { config: Release }

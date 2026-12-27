@@ -9,9 +9,10 @@ First-time setup of a PC is in [HANDOFF.md](HANDOFF.md); this page is the overvi
 | --- | --- | --- |
 | `shared` | Rules without a screen: lyrics services, queue, parties, equalizer and tone curves | Windows, Android |
 | `sharedUi` | The big player screens | Windows, Android |
-| `brioLooks/common` *(branch `brio-mobile` only)* | Brio's machines, Atmosphere, Lyrical 2.0, tone knobs | Windows, Android, later iPhone |
+| `brioLooks/common` *(branches `brio-mobile` and `brio-ios`)* | Brio's machines, Atmosphere, Lyrical 2.0, tone knobs | Windows, Android, iPhone trial |
 | `desktopApp` | Brio for Windows, its sound engine, `native/window` (small C++ bridge) | Windows |
 | `app` | Brio for Android on `brio-mobile`. On the other branches it is still ReChord's app | Android |
+| `brioIos`, `iosApp` *(branch `brio-ios` only)* | The iPhone trial: sound, library and lock screen in Kotlin, screens in SwiftUI | iPhone, iPad |
 | `party-server` | Brio Party Server (Cloudflare Worker) | Parties |
 | `tools` | Measuring kit (`perf`), picture sources for the Signature machines | Development |
 | `tv`, `wearos`, `web`, `backend` | ReChord's. Not part of Brio, never ship them | |
@@ -32,6 +33,7 @@ First-time setup of a PC is in [HANDOFF.md](HANDOFF.md); this page is the overvi
 | `brio-atmosphere` | 1.23.0 to 1.23.2 |
 | `brio-community` | On top of it: library table, Send to device, tone control, Quick controls (1.23.3) |
 | `brio-mobile` | All of the above plus the Android app |
+| `brio-ios` | On top of that: the iPhone and iPad trial, and the shared parts moved so that Apple devices can use them |
 
 `brio-mobile` contains everything. When both platforms are approved, it is the one to bring into `main`; after that keep **one** main line, and short branches from it.
 Never push to `origin` (ReChord's own repository). ReChord's news is read and judged first, see [the last audit](brio-upstream-v1.32.7-audit.md).
