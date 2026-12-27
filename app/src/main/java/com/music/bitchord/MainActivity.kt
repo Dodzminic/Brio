@@ -529,6 +529,8 @@ class MainActivity : AppCompatActivity() {
                     LocalOverscrollFactory provides iosOverscrollFactory,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalAppBackdrop provides appBackdrop,
+                    com.music.bitchord.ui.components.LocalMotionPace provides
+                        if (highPerformance) com.music.bitchord.ui.components.MotionPace() else com.music.bitchord.looks.brioPace(),
                 ) {
                 // The window's width, measured rather than asked for.
                 //

@@ -153,17 +153,25 @@ fun BrioPlayer(playback: BrioPlayback, player: @Composable () -> Unit) {
     BrioDressed { if (shown == Stage.OFF) player() else BrioStage(playback, shown) { stage.value = Stage.OFF } }
 }
 
+/**
+ * How often moving things are drawn: sixty times a second whatever the screen could do, thirty while the battery is
+ * saved, a drifting backdrop half as often. The card on Home that would drift for ever comes to rest after a while.
+ */
+@Composable
+fun brioPace(): MotionPace {
+    val saving by DesktopAppearanceSettings.saving.collectAsState()
+    val view = LocalView.current
+    return remember(saving, view) { MotionPace.of(view.display?.refreshRate?.toInt() ?: 60, if (saving) 30 else 60, decorRestMs = 8_000) }
+}
+
 @Composable
 internal fun BrioDressed(content: @Composable () -> Unit) {
-    val saving by DesktopAppearanceSettings.saving.collectAsState()
     val still by PlayerPlatform.host.settings.reduceAnimation.collectAsState()
     val style by DesktopNowPlayingStyle.style.collectAsState()
     val record by DesktopAnalogSkins.record.collectAsState()
     val words = DesktopLyricsLooks.looks.collectAsState().value.everywhere
-    val view = LocalView.current
     CompositionLocalProvider(
-        // A 120 Hz screen gets sixty of these a second, and thirty while the battery is saved.
-        LocalMotionPace provides remember(saving, view) { MotionPace.of(view.display?.refreshRate?.toInt() ?: 60, if (saving) 30 else 60) },
+        LocalMotionPace provides brioPace(),
         LocalReduceMotion provides still,
         // Not asked for, the app shows its lyrics as it always has.
         LocalLyricPresentation provides remember(words) { if (words.lyrical) words.presentation() else null },

@@ -13,8 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -44,6 +48,17 @@ private val FADE_HEIGHT_WITH_MINI_PLAYER = 254.dp
  * across instead, and the banding goes with them.
  */
 private const val STOPS = 16
+
+/** Beside each other the bars leave room at both sides, so the strip ends short of the screen's edges and its own sides fade too. */
+private val FADED_SIDES = Modifier
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.horizontalGradient(0f to Color.Transparent, 0.08f to Color.Black, 0.92f to Color.Black, 1f to Color.Transparent),
+            blendMode = BlendMode.DstIn,
+        )
+    }
 
 /**
  * The floor the floating bars sit on: the page's own colour, faded in from
@@ -110,6 +125,7 @@ fun BottomFadeScrim(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
+            .then(if (sideBySide) FADED_SIDES else Modifier)
             .background(brush),
     )
 }
