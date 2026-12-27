@@ -988,6 +988,7 @@ private fun DesktopEqualizerState(): String {
         mode == DesktopEqualizerMode.DYNAMIC -> DesktopStrings["equalizer_dynamic", "Dynamic"]
         mode == DesktopEqualizerMode.GRAPHIC -> "Graphic"
         mode == DesktopEqualizerMode.PARAMETRIC -> "Parametric"
+        mode == DesktopEqualizerMode.TONE -> DesktopStrings["d_tone_control", "Tone control"]
         else -> presetLabel(preset)
     }
 }

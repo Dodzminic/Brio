@@ -3,6 +3,8 @@ package com.music.bitchord.desktop
 import com.music.bitchord.playback.EqCurve
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
+import com.music.bitchord.playback.ToneControl
+import com.music.bitchord.playback.ToneLevels
 import com.music.bitchord.playback.manualCurve
 import com.music.bitchord.playback.toneCurve
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +17,21 @@ import kotlinx.coroutines.flow.StateFlow
  * summing them would mean a tone pad sitting at dead centre still quietly altering whatever the
  * sliders said.
  */
-internal enum class DesktopEqualizerMode { DYNAMIC, MANUAL, GRAPHIC, PARAMETRIC }
+internal enum class DesktopEqualizerMode {
+    /** The three knobs of [ToneControl]. */
+    TONE, DYNAMIC, MANUAL, GRAPHIC, PARAMETRIC
+}
+
+/** The three knobs as filters. Their ids are their own, so changing to or from another mode fades. */
+internal fun ToneLevels.tuning() = ParametricTuning(
+    listOf(
+        Triple(ParametricKind.LOW_SHELF, ToneControl.BASS_HZ, bass), Triple(ParametricKind.PEAK, ToneControl.MID_HZ, mid), Triple(ParametricKind.HIGH_SHELF, ToneControl.TREBLE_HZ, treble),
+    ).mapIndexed { at, (kind, hz, db) ->
+        ParametricFilter(TONE_ID + at, kind, hz.toDouble(), db.toDouble(), (if (kind == ParametricKind.PEAK) ToneControl.MID_Q else ToneControl.SHELF_Q).toDouble(), enabled = db != 0f)
+    },
+)
+
+private const val TONE_ID = 2_001
 
 /** The listener's equaliser, kept where the rest of the desktop settings are. */
 internal object DesktopEqualizerSettings {
@@ -129,18 +145,39 @@ internal object DesktopEqualizerSettings {
         persistence.saveString(KEY_SAVED, encodeSaved(list))
     }
 
+    private val _tone = MutableStateFlow(ToneLevels.decode(persistence.string(KEY_TONE, "")))
+
+    /** Bass, mid and treble. */
+    val tone: StateFlow<ToneLevels> = _tone
+
+    /** [save] as for [setTuning]. */
+    fun setTone(value: ToneLevels, save: Boolean = true) {
+        _tone.value = value.clean()
+        if (save) persistence.saveString(KEY_TONE, _tone.value.encode())
+    }
+
+    /** Turns the three knobs on in place of whichever tab was playing, whose settings are kept, or everything off. */
+    fun setToneOn(on: Boolean) {
+        if (on) setMode(DesktopEqualizerMode.TONE)
+        setEnabled(on)
+    }
+
+    /** Whether there is anything to do to the sound: three knobs at 0 leave every sample alone. */
+    fun shaping(): Boolean = _enabled.value && (_mode.value != DesktopEqualizerMode.TONE || !_tone.value.neutral || _balance.value != 0f)
+
     /** The curve the current tab describes, ready for [DesktopEqualizer.setTuning]. */
     fun curve() = when (_mode.value) {
         DesktopEqualizerMode.DYNAMIC -> toneCurve(_toneX.value, _toneY.value, _focused.value)
         DesktopEqualizerMode.MANUAL -> manualCurve(_bands.value)
         // The filters are a stage of their own; only their preamp goes through here.
-        DesktopEqualizerMode.GRAPHIC, DesktopEqualizerMode.PARAMETRIC -> EqCurve(
+        DesktopEqualizerMode.TONE, DesktopEqualizerMode.GRAPHIC, DesktopEqualizerMode.PARAMETRIC -> EqCurve(
             FloatArray(EqLayout.SLOTS), FloatArray(EqLayout.SLOTS) { 0.707f }, playing()!!.effectivePreampDb().toFloat(),
         )
     }
 
     /** The tuning the mode in charge plays; null for the two modes that are a curve instead. Never both. */
     fun playing(): ParametricTuning? = when (_mode.value) {
+        DesktopEqualizerMode.TONE -> _tone.value.tuning()
         DesktopEqualizerMode.GRAPHIC -> _graphic.value
         DesktopEqualizerMode.PARAMETRIC -> _tuning.value
         else -> null
@@ -227,6 +264,7 @@ internal object DesktopEqualizerSettings {
 
     private fun clampStep(value: Int) = value.coerceIn(-EqLayout.TONE_STEPS, EqLayout.TONE_STEPS)
 
+    private const val KEY_TONE = "tone_control"
     private const val KEY_ENABLED = "equalizer_enabled"
     private const val KEY_MODE = "equalizer_mode"
     private const val KEY_TONE_X = "equalizer_tone_x"

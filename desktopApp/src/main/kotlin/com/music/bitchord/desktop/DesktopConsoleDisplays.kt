@@ -137,7 +137,7 @@ private fun BoxScope.MainDisplay(s: ConsoleSettings, cm: Dp, pipeline: DesktopAu
                 ConsoleView.ANALYZER -> Spectrum(cm, meters, large = true)
                 ConsoleView.EQUALIZER -> {
                     Spectrum(cm, meters, large = false)
-                    val tuning = s.live ?: remember(s.mode) { DesktopEqualizerSettings.curve().let { ParametricTuning(curveFilters(it), it.preampDb.toDouble(), preventClipping = false) } }
+                    val tuning = s.live ?: remember(s.mode, DesktopEqualizerSettings.tone.collectAsState().value) { DesktopEqualizerSettings.playing() ?: DesktopEqualizerSettings.curve().let { ParametricTuning(curveFilters(it), it.preampDb.toDouble(), preventClipping = false) } }
                     val graphic = s.mode == DesktopEqualizerMode.GRAPHIC
                     CompositionLocalProvider(LocalDesktopInk provides DesktopInk(ink = ConsoleInk.text, secondary = ConsoleInk.dim)) {
                         ResponseGraph(tuning, rate, s.chosen, { DesktopConsole.chosen.value = it }, Modifier.fillMaxSize().alpha(if (s.enabled && !s.pure) 1f else 0.4f), points = s.turnable) { filter, done ->
@@ -269,7 +269,7 @@ private fun OutputDisplay(s: ConsoleSettings, cm: Dp, pipeline: DesktopAudioPipe
     }
     val live = s.live
     Line("PRESET", when {
-        live == null -> if (s.mode == DesktopEqualizerMode.DYNAMIC) "Dynamic" else "Manual"
+        live == null -> when (s.mode) { DesktopEqualizerMode.DYNAMIC -> "Dynamic"; DesktopEqualizerMode.TONE -> "Tone control"; else -> "Manual" }
         else -> presetTitle(live, saved)
     }, cm, color = HardwareColors.amber)
     Line("PROFILE", profile ?: "None in use", cm)

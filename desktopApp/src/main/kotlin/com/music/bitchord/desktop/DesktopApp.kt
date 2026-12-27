@@ -2186,16 +2186,17 @@ fun BitChordDesktopApp() {
     val eqBands by DesktopEqualizerSettings.bands.collectAsState()
     val eqTuning by DesktopEqualizerSettings.tuning.collectAsState()
     val eqGraphic by DesktopEqualizerSettings.graphic.collectAsState()
+    val eqTone by DesktopEqualizerSettings.tone.collectAsState()
     val crossfeed by DesktopDspSettings.crossfeed.collectAsState()
     val impulseOn by DesktopDspSettings.impulseOn.collectAsState()
     val impulse by DesktopDspSettings.impulse.collectAsState()
     val impulseName by DesktopDspSettings.impulseName.collectAsState()
     LaunchedEffect(impulseOn, impulseName) { if (impulseOn) DesktopDspSettings.load(impulseName) }
-    LaunchedEffect(eqEnabled, eqMode, eqToneX, eqToneY, eqFocused, eqBalance, eqBands, eqTuning, eqGraphic, crossfeed, impulseOn, impulse) {
+    LaunchedEffect(eqEnabled, eqMode, eqToneX, eqToneY, eqFocused, eqBalance, eqBands, eqTuning, eqGraphic, eqTone, crossfeed, impulseOn, impulse) {
         playbackEngine.setSound(
             SoundShape(
-                eqEnabled, DesktopEqualizerSettings.curve(), eqBalance, DesktopEqualizerSettings.filters(),
-                crossfeed, impulse.takeIf { impulseOn },
+                DesktopEqualizerSettings.shaping(), DesktopEqualizerSettings.curve(), eqBalance, DesktopEqualizerSettings.filters(),
+                crossfeed, impulse.takeIf { impulseOn }, eqMode == DesktopEqualizerMode.TONE,
             ),
         )
     }
@@ -8279,7 +8280,7 @@ internal fun DesktopSettingsScreen(
                     val eqOn by DesktopEqualizerSettings.enabled.collectAsState()
                     SettingsNavigationRow(
                         title = DesktopStrings["equalizer", "Equalizer"],
-                        subtitle = if (eqOn) "Tone, seven bands, parametric filters and balance" else DesktopStrings["d_off", "Off"],
+                        subtitle = if (eqOn) "Bass, mid and treble, bands, parametric filters and balance" else DesktopStrings["d_off", "Off"],
                         onClick = onOpenEqualizer,
                     )
                     DspSettings()

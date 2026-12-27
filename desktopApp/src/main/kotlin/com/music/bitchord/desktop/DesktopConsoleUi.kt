@@ -137,6 +137,7 @@ internal class ConsoleSettings(
             DesktopEqualizerMode.PARAMETRIC -> "PARAMETRIC EQ PLAYING"
             DesktopEqualizerMode.DYNAMIC -> "DYNAMIC EQ PLAYING"
             DesktopEqualizerMode.MANUAL -> "MANUAL EQ PLAYING"
+            DesktopEqualizerMode.TONE -> "TONE CONTROL PLAYING"
         }
     }
 }

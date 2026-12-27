@@ -187,8 +187,8 @@ internal fun DesktopAudioPipelineDialog(
                 }
                 if (pipeline.equalizerEnabled) {
                     PipelineRow(
-                        DesktopStrings["equalizer", "Equalizer"],
-                        when (val n = pipeline.parametricFilters) {
+                        if (pipeline.toneControl) DesktopStrings["d_tone_control", "Tone control"] else DesktopStrings["equalizer", "Equalizer"],
+                        if (pipeline.toneControl) toneText(DesktopEqualizerSettings.tone.collectAsState().value) else when (val n = pipeline.parametricFilters) {
                             0 -> DesktopStrings["on", "On"]
                             1 -> "Parametric, 1 filter"
                             else -> "Parametric, $n filters"

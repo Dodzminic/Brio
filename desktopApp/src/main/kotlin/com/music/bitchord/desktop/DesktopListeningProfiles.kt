@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.desktop.refined.DialogAction
+import com.music.bitchord.playback.ToneLevels
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -48,6 +49,8 @@ internal data class SoundSettings(
     val normalize: Boolean = false,
     /** The ten bands, as [ParametricText] keeps them. */
     val graphic: String = "",
+    /** Bass, mid and treble, as [ToneLevels] keeps them. */
+    val tone: String = "",
 )
 
 @Serializable
@@ -93,6 +96,7 @@ internal object DesktopListeningProfiles {
             DesktopDspSettings.crossfeed.value.name, DesktopDspSettings.impulseOn.value, DesktopDspSettings.impulseName.value, spatial(),
             level.replayGain.value.name, level.preampDb.value, level.preventClipping.value, level.untagged.value.name, level.untaggedDb.value, level.normalize.value,
             ParametricText.encode(eq.graphic.value),
+            eq.tone.value.encode(),
         )
     }
 
@@ -163,6 +167,7 @@ internal object DesktopListeningProfiles {
         when (sound.equalizerMode.takeIf { sound.equalizer }) {
             DesktopEqualizerMode.PARAMETRIC.name -> ParametricText.decode(sound.tuning)
             DesktopEqualizerMode.GRAPHIC.name -> ParametricText.decode(sound.graphic)
+            DesktopEqualizerMode.TONE.name -> ToneLevels.decode(sound.tone).tuning()
             else -> null
         }?.effectivePreampDb()?.toFloat() ?: 0f
 
@@ -178,6 +183,7 @@ internal object DesktopListeningProfiles {
         DesktopVolumeLeveling.Mode.entries.firstOrNull { it.name == s.replayGain }?.let(level::setReplayGain)
         ParametricText.decode(s.tuning)?.let { eq.setTuning(it) }
         ParametricText.decode(s.graphic)?.let { eq.setGraphic(it) }
+        if (s.tone.isNotBlank()) eq.setTone(ToneLevels.decode(s.tone))
         eq.setTone(s.toneX, s.toneY)
         eq.setFocused(s.focused)
         if (s.bands.isNotEmpty()) eq.setBands(s.bands)
@@ -203,7 +209,7 @@ internal object DesktopListeningProfiles {
 internal fun soundNow(): SoundSettings {
     val state = listOf(
         DesktopPureMode.active.collectAsState().value, DesktopAudioDevices.exclusive.collectAsState().value, DesktopAudioDevices.buffer.collectAsState().value,
-        DesktopEqualizerSettings.enabled.collectAsState().value, DesktopEqualizerSettings.mode.collectAsState().value, DesktopEqualizerSettings.tuning.collectAsState().value, DesktopEqualizerSettings.graphic.collectAsState().value,
+        DesktopEqualizerSettings.enabled.collectAsState().value, DesktopEqualizerSettings.mode.collectAsState().value, DesktopEqualizerSettings.tuning.collectAsState().value, DesktopEqualizerSettings.graphic.collectAsState().value, DesktopEqualizerSettings.tone.collectAsState().value,
         DesktopEqualizerSettings.balance.collectAsState().value, DesktopEqualizerSettings.bands.collectAsState().value,
         DesktopDspSettings.crossfeed.collectAsState().value, DesktopDspSettings.impulseOn.collectAsState().value,
         DesktopVolumeLeveling.replayGain.collectAsState().value, DesktopVolumeLeveling.normalize.collectAsState().value,
@@ -270,6 +276,7 @@ private fun SoundSettings.heard(): SoundSettings {
         bands = if (mode == DesktopEqualizerMode.MANUAL.name) bands else emptyList(),
         tuning = if (mode == DesktopEqualizerMode.PARAMETRIC.name) tuning.ifBlank { ParametricText.encode(ParametricTuning()) } else "",
         graphic = if (mode == DesktopEqualizerMode.GRAPHIC.name) graphic.ifBlank { ParametricText.encode(GraphicEq.clean(ParametricTuning())) } else "",
+        tone = if (mode == DesktopEqualizerMode.TONE.name) ToneLevels.decode(tone).encode() else "",
         impulse = if (impulseOn) impulse else "",
         replayGainPreamp = if (gain) replayGainPreamp else 0f, preventClipping = !gain || preventClipping,
         untagged = if (gain) untagged else "", untaggedDb = if (lower) untaggedDb else 0f,
@@ -284,6 +291,7 @@ internal fun SoundSettings.summary(): String = listOfNotNull(
         !equalizer -> null
         equalizerMode == DesktopEqualizerMode.PARAMETRIC.name -> "Parametric equalizer"
         equalizerMode == DesktopEqualizerMode.GRAPHIC.name -> "Graphic equalizer"
+        equalizerMode == DesktopEqualizerMode.TONE.name -> "Tone control"
         else -> "Equalizer"
     },
     "Crossfeed".takeIf { crossfeed != DesktopCrossfeed.Level.OFF.name },
