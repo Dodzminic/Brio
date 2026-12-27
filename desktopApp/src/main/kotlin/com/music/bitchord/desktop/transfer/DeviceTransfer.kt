@@ -73,11 +73,13 @@ internal class DeviceTransfer(
     private val fetched: (Song) -> Boolean = { false },
     private val inCloud: (Path) -> Boolean = DesktopLocalMusic::isOnlyInCloud,
     private val connected: (Path) -> Boolean = { it.toAbsolutePath().root?.let(Files::exists) != false },
+    /** FAT32, the usual card in a player, takes no file of 4 GB or more. */
+    private val fat32: (Path) -> Boolean = { Files.getFileStore(it).type().uppercase().startsWith("FAT") },
 ) {
     suspend fun plan(songs: List<Song>, to: Path, layout: TransferLayout): TransferPlan = withContext(Dispatchers.IO) {
         val places = roots()
         val left = mutableListOf<LeftOut>()
-        val fat = runCatching { Files.getFileStore(generateSequence(to.toAbsolutePath()) { it.parent }.first(Files::exists)).type() }.getOrDefault("").uppercase().let { it.startsWith("FAT") }
+        val fat = runCatching { fat32(generateSequence(to.toAbsolutePath()) { it.parent }.first(Files::exists)) }.getOrDefault(false)
         val taken = HashSet<String>()
         // A cue sheet makes many songs of one file; it goes once.
         val files = songs.distinctBy { it.localPath?.lowercase() ?: it.videoId }.mapNotNull { song ->
