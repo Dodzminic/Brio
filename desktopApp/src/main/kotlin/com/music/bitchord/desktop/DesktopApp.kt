@@ -96,6 +96,11 @@ import com.music.bitchord.desktop.refined.rememberPictureFade
 import com.music.bitchord.desktop.resolve.Identified
 import com.music.bitchord.desktop.resolve.IdentifyDesk
 import com.music.bitchord.desktop.resolve.ResolveDesk
+import com.music.bitchord.desktop.atmosphere.Atmosphere
+import com.music.bitchord.desktop.atmosphere.AtmospherePlace
+import com.music.bitchord.desktop.atmosphere.AtmosphereStage
+import com.music.bitchord.desktop.atmosphere.Centerpiece
+import com.music.bitchord.desktop.atmosphere.atmosphereKey
 import com.music.bitchord.desktop.workspace.BrioWorkspace
 import com.music.bitchord.desktop.workspace.Workspaces
 import com.music.bitchord.desktop.refined.StudioArt
@@ -281,6 +286,7 @@ import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Flare
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Groups
@@ -2257,8 +2263,8 @@ fun BitChordDesktopApp() {
     LaunchedEffect(playbackEngine) {
         // Nothing is told the time while the window is away; the first reading after it is the current one.
         combine(
-            playbackEngine.state, DesktopWindowVisibility.visible, DesktopMiniPlayer.mainIconified,
-        ) { state, visible, iconified -> state.takeIf { visible && !iconified } }.filterNotNull().collect {
+            playbackEngine.state, DesktopWindowVisibility.visible, DesktopMiniPlayer.mainIconified, Atmosphere.place,
+        ) { state, visible, iconified, _ -> state.takeIf { (visible && !iconified) || Atmosphere.apart } }.filterNotNull().collect {
             // The audio thread's own timestamp, not this collector's: it runs on the UI thread and
             // gets to a reading as late as the UI is busy.
             playerPosition.report(it.positionMs, it.positionSampledAtNanos)
@@ -3966,6 +3972,7 @@ fun BitChordDesktopApp() {
         val typing = DesktopKeys.typing.get() > 0
         if (typing && !(shortcut && event.key in TYPING_SAFE_KEYS)) return@handler false
         // Held down, these would flick back and forth many times a second.
+        if (Atmosphere.place.value == AtmospherePlace.HERE && (event.key == Key.Escape || event.key == Key.F11)) return@handler atmosphereKey(event)
         if (DesktopKeys.repeating && (event.key == Key.F11 || event.key == Key.Spacebar && !shortcut || event.key == Key.L && shortcut)) return@handler true
         when {
             shortcut && (event.key == Key.F || event.key == Key.K) -> {
@@ -4086,6 +4093,53 @@ fun BitChordDesktopApp() {
                         onClear = ::clearQueue,
                         modifier = Modifier.fillMaxSize(),
                     )
+                }
+            }
+            // One set of keys and readings for every machine, in the full player and in Atmosphere.
+            fun machineArgs(song: Song, onOpenMenu: (androidx.compose.ui.geometry.Rect?) -> Unit, onOpenOutput: () -> Unit = { overlays.audioOutput = true }, onStandard: (() -> Unit)? = null, onQueue: (() -> Unit)? = null) = HardwarePlayerArgs(
+                song = song,
+                queue = liveQueue.songs,
+                queueIndex = liveQueue.index,
+                isPlaying = playback.isPlaying,
+                isLoading = playback.isLoading || playback.buffering,
+                position = playerPosition,
+                durationMs = playback.durationMs,
+                liked = song.videoId in likedIds,
+                shuffle = shuffle,
+                repeat = repeatMode,
+                hasPrevious = liveQueue.hasPrevious,
+                hasNext = liveQueue.hasNext,
+                onPlayPause = ::togglePlayPauseFromUser,
+                onPrevious = ::playPrevious,
+                onNext = ::playNext,
+                onSeek = ::seekPlayer,
+                onToggleLike = { selectedSong?.let(::toggleLike) },
+                onToggleShuffle = { setShuffle(!shuffle) },
+                onSetRepeat = {
+                    repeatMode = it
+                    persistence.saveString("repeat_mode", it.name)
+                },
+                onOpenOutput = onOpenOutput,
+                onOpenMenu = onOpenMenu,
+                sidePanel = playerSidePanel,
+                lyrics = lyrics?.lines,
+                lyricsUnavailable = !lyricsLoading && lyrics?.lines.isNullOrEmpty(),
+                onStandard = onStandard ?: { DesktopHardwareMode.setMode(DesktopNowPlayingStyle.style.value, DisplayMode.STANDARD) },
+                onQueue = onQueue,
+            )
+            SideEffect {
+                // Keys that open one of Brio's own panels bring its window back first when the scene stands apart.
+                fun inBrio(open: () -> Unit) { if (Atmosphere.apart) DesktopWindowVisibility.show(); open() }
+                Atmosphere.feed = {
+                    selectedSong?.let { song ->
+                        machineArgs(
+                            song,
+                            onOpenMenu = { Atmosphere.customizing.value = true },
+                            onOpenOutput = { inBrio { overlays.audioOutput = true } },
+                            onStandard = { Atmosphere.change { it.copy(center = Centerpiece.ARTWORK) } },
+                            onQueue = if (!Atmosphere.apart) null else ({ inBrio { overlays.sidePanel = DesktopSidePanel.QUEUE } }),
+                        )
+                    }
                 }
             }
             DesktopFrame(
@@ -4266,6 +4320,7 @@ fun BitChordDesktopApp() {
                             switch = workspaceSwitch,
                             studioOpen = studioPageOpen,
                             onStudio = ::openStudioPage,
+                            onAtmosphere = { Atmosphere.place.value = AtmospherePlace.HERE },
                             onPlayerStyle = { DesktopNowPlayingStyle.pickerOpen.value = true },
                             valueOf = { if (it == DesktopDestination.METADATA_SONGS) repairShare(metadataStudio) else "" },
                         ),
@@ -4399,38 +4454,10 @@ fun BitChordDesktopApp() {
                             ?.takeIf { DesktopHardwareMode.modes.collectAsState().value[playerStyle] == DisplayMode.HARDWARE }
                         if (hardware != null) {
                             DesktopHardwarePlayer(
-                                HardwarePlayerArgs(
-                                    song = playerSong,
-                                    queue = liveQueue.songs,
-                                    queueIndex = liveQueue.index,
-                                    isPlaying = playback.isPlaying,
-                                    isLoading = playback.isLoading || playback.buffering,
-                                    position = playerPosition,
-                                    durationMs = playback.durationMs,
-                                    liked = current.videoId in likedIds,
-                                    shuffle = shuffle,
-                                    repeat = repeatMode,
-                                    hasPrevious = liveQueue.hasPrevious,
-                                    hasNext = liveQueue.hasNext,
-                                    onPlayPause = ::togglePlayPauseFromUser,
-                                    onPrevious = ::playPrevious,
-                                    onNext = ::playNext,
-                                    onSeek = ::seekPlayer,
-                                    onToggleLike = { toggleLike(current) },
-                                    onToggleShuffle = { setShuffle(!shuffle) },
-                                    onSetRepeat = {
-                                        repeatMode = it
-                                        persistence.saveString("repeat_mode", it.name)
-                                    },
-                                    onOpenOutput = { overlays.audioOutput = true },
-                                    onOpenMenu = { bounds ->
-                                        playerMenuAnchor.value = bounds
-                                        playerMenuOpen = true
-                                    },
-                                    sidePanel = playerSidePanel,
-                                    lyrics = sharedLyrics,
-                                    lyricsUnavailable = sharedLyricsUnavailable,
-                                ),
+                                machineArgs(playerSong, onOpenMenu = { bounds ->
+                                    playerMenuAnchor.value = bounds
+                                    playerMenuOpen = true
+                                }),
                                 hardware,
                             )
                         } else
@@ -4659,6 +4686,9 @@ fun BitChordDesktopApp() {
                             )
                         }
                     }
+                    // Over everything of the page, the player with it; what plays goes on as it was.
+                    val atmosphere by Atmosphere.place.collectAsState()
+                    androidx.compose.animation.AnimatedVisibility(atmosphere == AtmospherePlace.HERE, enter = fadeIn(tween(420)), exit = fadeOut(tween(280))) { AtmosphereStage() }
                     if (overlays.accounts) {
                         DesktopAccountSelector(
                             accounts = accounts,
@@ -6033,6 +6063,7 @@ private fun DesktopSidebar(
             if (switch.current.listens) {
             if (switch.current == BrioWorkspace.STUDIO) {
                 DesktopSidebarItem(Icons.Rounded.Palette, DesktopStrings["ws_appearances", "Appearances"], studioOpen, onClick = onStudio)
+                DesktopSidebarItem(Icons.Rounded.Flare, DesktopStrings["ws_atmosphere", "Atmosphere"], false) { Atmosphere.place.value = AtmospherePlace.HERE }
                 Spacer(Modifier.height(6.dp))
                 HorizontalDivider(color = desktopChromeDivider())
                 Spacer(Modifier.height(12.dp))

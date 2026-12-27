@@ -327,6 +327,7 @@ private fun desktopMain() = application {
     }
     DesktopMiniPlayerWindow(mainVisible = visible)
     DesktopConsoleWindow()
+    com.music.bitchord.desktop.atmosphere.AtmosphereWindow()
     }
 }
 

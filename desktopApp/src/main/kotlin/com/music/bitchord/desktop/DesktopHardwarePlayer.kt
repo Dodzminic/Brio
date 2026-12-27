@@ -141,6 +141,10 @@ internal class HardwarePlayerArgs(
     val sidePanel: @Composable (DesktopSidePanel, Song) -> Unit,
     /** Drawn in the Player style dialog: no tutorial, drawer or handle, and nothing it does reaches the engine. */
     val preview: Boolean = false,
+    /** Leaves the machine for the player that suits the place it stands in. */
+    val onStandard: () -> Unit = { DesktopHardwareMode.setMode(DesktopNowPlayingStyle.style.value, DisplayMode.STANDARD) },
+    /** Shows the queue somewhere else than in the machine's own drawer. */
+    val onQueue: (() -> Unit)? = null,
 )
 
 /** The machine is laid out in these units and scaled to the window, so it never stretches. */
@@ -155,22 +159,29 @@ private const val MACHINE_H = 660f
  * drawings. Each machine's own mechanics come in its later phase.
  */
 @Composable
-internal fun DesktopHardwarePlayer(args: HardwarePlayerArgs, device: HardwareDevice, modifier: Modifier = Modifier) {
+internal fun DesktopHardwarePlayer(
+    args: HardwarePlayerArgs,
+    device: HardwareDevice,
+    modifier: Modifier = Modifier,
+    /** Off when the machine stands in a scene that is drawn already. */
+    room: Boolean = true,
+    pose: Modifier = Modifier,
+) {
     val plain by DesktopAppearanceSettings.performanceMode.collectAsState()
     val reduced = LocalReduceMotion.current
     // Pictures that cannot be read leave the drawn machine in their place.
     val signature = rememberMachineSettings(device).look == MachineLook.SIGNATURE && !SignatureMachines.failed.collectAsState().value
     var panel by remember { mutableStateOf<DesktopSidePanel?>(null) }
-    Box(modifier.fillMaxSize().background(Color(0xFF0C0C0E))) {
+    Box(modifier.fillMaxSize().then(if (room) Modifier.background(Color(0xFF0C0C0E)) else Modifier)) {
         // The room the machine sits in: the cover's own colours, dimmed well down and darkened toward
         // the edges like a spotlight on a shelf. Performance mode keeps the plain gradient.
-        if (!plain) {
+        if (room && !plain) {
             com.music.bitchord.ui.player.ArtworkMeshBackdrop(
                 com.music.bitchord.ui.player.rememberArtworkMesh(args.song.thumbnailUrl),
                 Modifier.fillMaxSize(),
             )
         }
-        Box(
+        if (room) Box(
             Modifier.fillMaxSize().background(
                 if (plain) {
                     Brush.radialGradient(listOf(Color(0xFF242327), Color(0xFF0C0C0E)), radius = 1_800f)
@@ -186,7 +197,7 @@ internal fun DesktopHardwarePlayer(args: HardwarePlayerArgs, device: HardwareDev
         )
         // The source switch and the Player style dialog change machines: the new one fades in.
         androidx.compose.animation.Crossfade(device to signature, animationSpec = tween(if (reduced) 0 else 380), label = "machine") { (shown, rendered) ->
-            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxSize().then(pose), contentAlignment = Alignment.Center) {
                 val width = minOf(maxWidth * 0.95f, maxHeight * 0.88f * (MACHINE_W / layoutFor(shown, rendered).height))
                 androidx.compose.runtime.CompositionLocalProvider(LocalMachine provides rememberMachineSettings(shown)) {
                     Machine(args, shown, rendered, plain, reduced, width, panel) { panel = if (panel == it) null else it }
@@ -199,13 +210,13 @@ internal fun DesktopHardwarePlayer(args: HardwarePlayerArgs, device: HardwareDev
             args.sidePanel(it, args.song)
         }
         val seen by DesktopHardwareMode.tutorialsSeen.collectAsState()
-        if (!args.preview && device !in seen) {
+        if (room && !args.preview && device !in seen) {
             HardwareTutorial(device, signature, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp)) {
                 DesktopHardwareMode.markTutorialSeen(device)
             }
         }
         // Decorative, matching the standard player's sheet handle.
-        if (!args.preview) Box(
+        if (room && !args.preview) Box(
             Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(44.dp, 5.dp)
                 .background(Color.White.copy(alpha = 0.35f), RoundedCornerShape(3.dp)),
         )
@@ -707,10 +718,10 @@ private fun Machine(
         val utilities = listOf(
             Triple(if (args.liked) "Remove from Favorites" else "Add to Favorites", if (args.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite") to args.onToggleLike,
             Triple(if (showLyrics) "Show the track on the display" else "Show lyrics on the display", Icons.Rounded.Lyrics, "Lyrics") to { showLyrics = !showLyrics },
-            Triple("Queue", Icons.AutoMirrored.Rounded.QueueMusic, "Queue") to { onPanel(DesktopSidePanel.QUEUE) },
+            Triple("Queue", Icons.AutoMirrored.Rounded.QueueMusic, "Queue") to { args.onQueue?.invoke() ?: onPanel(DesktopSidePanel.QUEUE) },
             Triple("Audio output", Icons.Rounded.Headphones, "Output") to args.onOpenOutput,
             Triple("More options", Icons.Rounded.MoreHoriz, "More") to { args.onOpenMenu(menuBounds) },
-            Triple("Return to the standard player", Icons.Rounded.ViewAgenda, "Standard") to { DesktopHardwareMode.setMode(DesktopNowPlayingStyle.style.value, DisplayMode.STANDARD) },
+            Triple("Return to the standard player", Icons.Rounded.ViewAgenda, "Standard") to args.onStandard,
         )
         utilities.forEachIndexed { index, (face, action) ->
             val (description, icon, caption) = face

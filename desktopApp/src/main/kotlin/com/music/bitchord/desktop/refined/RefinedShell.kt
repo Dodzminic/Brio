@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MenuOpen
+import androidx.compose.material.icons.rounded.Flare
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
@@ -266,6 +267,7 @@ internal class RefinedSidebarArgs(
     val switch: WorkspaceSwitch = WorkspaceSwitch(BrioWorkspace.BRIO) {},
     /** The Studio's own page is showing. */
     val studioOpen: Boolean = false,
+    val onAtmosphere: () -> Unit = {},
     val onStudio: () -> Unit = {},
     val onPlayerStyle: () -> Unit = {},
     /** What stands at the end of a page's row: how far work there has got. */
@@ -314,6 +316,7 @@ internal fun RefinedSidebar(args: RefinedSidebarArgs) {
                     }
                     if (workspace == BrioWorkspace.STUDIO) {
                         SidebarRow(Icons.Rounded.Palette, DesktopStrings["ws_appearances", "Appearances"], args.studioOpen, size.folded, labels, ownFill = true, onClick = args.onStudio)
+                        SidebarRow(Icons.Rounded.Flare, DesktopStrings["ws_atmosphere", "Atmosphere"], false, size.folded, labels, onClick = args.onAtmosphere)
                         SidebarRow(Icons.Rounded.Style, DesktopStrings["ws_player_style", "Player style"], false, size.folded, labels, onClick = args.onPlayerStyle)
                         SidebarLine()
                     }

@@ -359,7 +359,7 @@ private fun PreviewWindow(song: Song?) {
 // ── One look's settings ─────────────────────────────────────────────────────
 
 @Composable
-private fun ControlGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun StudioGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     val tokens = LocalBrioTokens.current
     Text(title, Modifier.padding(start = 4.dp, bottom = 9.dp), color = tokens.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     Column(Modifier.fillMaxWidth().brioCard(tokens.shapeLarge).padding(horizontal = 16.dp, vertical = 10.dp), content = content)
@@ -375,27 +375,27 @@ private fun StudioControls(draft: StudioDraft) {
     val change: (StudioStyle) -> Unit = { draft.style = it }
     val simple by DesktopAppearanceSettings.performanceMode.collectAsState()
     val solid by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
-    if (!look.studio) ControlGroup(look.label) {
+    if (!look.studio) StudioGroup(look.label) {
         Text("This look has no settings of its own here. Its options are under Settings, Appearance.", Modifier.padding(vertical = 6.dp), color = tokens.textSoft, style = MaterialTheme.typography.bodyMedium)
     } else {
         val picture = style.source != StudioSource.SOLID && !(style.source == StudioSource.DEFAULT && look == DesktopLook.GRAPHITE)
-        ControlGroup(if (look == DesktopLook.ATMOSPHERE) "Atmosphere" else "Background") {
+        StudioGroup(if (look == DesktopLook.ATMOSPHERE) "Color" else "Background") {
             val sources = studioSources(look)
-            if (sources.size > 1) Choices(sources, style.source, { it.label }) { change(style.copy(source = it)) }
+            if (sources.size > 1) StudioChoices(sources, style.source, { it.label }) { change(style.copy(source = it)) }
             when (style.source) {
                 StudioSource.ARTWORK -> {
-                    if (sources.size > 1) Caption("Colors from")
-                    Choices(StudioFollow.entries, style.follow, { it.label }) { change(style.copy(follow = it)) }
-                    if (style.follow == StudioFollow.HYBRID) Note("The cover under the mouse, then the open album, then the song playing.")
+                    if (sources.size > 1) StudioCaption("Colors from")
+                    StudioChoices(StudioFollow.entries, style.follow, { it.label }) { change(style.copy(follow = it)) }
+                    if (style.follow == StudioFollow.HYBRID) StudioNote("The cover under the mouse, then the open album, then the song playing.")
                     if (style.follow == StudioFollow.FIXED) {
                         Palettes(style, change)
                         style.palette.forEachIndexed { index, color ->
-                            Hue("Color ${index + 1}", color, 0.55f, 0.55f) { new -> change(style.copy(palette = style.palette.mapIndexed { at, old -> if (at == index) new else old })) }
+                            StudioHue("Color ${index + 1}", color, 0.55f, 0.55f) { new -> change(style.copy(palette = style.palette.mapIndexed { at, old -> if (at == index) new else old })) }
                         }
                     }
                 }
                 StudioSource.WALLPAPER -> {
-                    Switch("Follow my wallpaper", "Changes when the Windows wallpaper does", style.followWallpaper) { on ->
+                    StudioSwitch("Follow my wallpaper", "Changes when the Windows wallpaper does", style.followWallpaper) { on ->
                         if (on) change(style.copy(followWallpaper = true, kept = ""))
                         else scope.launch {
                             val kept = withContext(Dispatchers.IO) { StudioWallpaper.keep() }
@@ -403,60 +403,60 @@ private fun StudioControls(draft: StudioDraft) {
                         }
                     }
                     val found by produceState(true) { value = withContext(Dispatchers.IO) { StudioWallpaper.current() } != null }
-                    if (!found) Note("Windows gave no wallpaper. You can choose Your picture above instead.")
+                    if (!found) StudioNote("Windows gave no wallpaper. You can choose Your picture above instead.")
                 }
                 StudioSource.IMAGE -> PictureChoice(style, change)
                 StudioSource.SOLID -> {
                     val light = look == DesktopLook.PORCELAIN
                     Swatches(if (light) LIGHT_SOLIDS else DARK_SOLIDS, style.solid) { change(style.copy(solid = it)) }
-                    Hue("Any color", style.solid, if (light) 0.10f else 0.45f, if (light) 0.95f else 0.18f) { change(style.copy(solid = it)) }
+                    StudioHue("Any color", style.solid, if (light) 0.10f else 0.45f, if (light) 0.95f else 0.18f) { change(style.copy(solid = it)) }
                 }
                 StudioSource.DEFAULT -> Unit
             }
             if (picture) {
-                Level("Dimming", 1f - style.presence) { change(style.copy(presence = 1f - it)) }
-                Level("Brightness", style.brightness) { change(style.copy(brightness = it)) }
-                Level("Saturation", style.saturation) { change(style.copy(saturation = it)) }
+                StudioLevel("Dimming", 1f - style.presence) { change(style.copy(presence = 1f - it)) }
+                StudioLevel("Brightness", style.brightness) { change(style.copy(brightness = it)) }
+                StudioLevel("Saturation", style.saturation) { change(style.copy(saturation = it)) }
             }
-            if (simple) Note("Grain is off in the Efficiency profile.") else Level("Grain", style.grain) { change(style.copy(grain = it)) }
+            if (simple) StudioNote("Grain is off in the Efficiency profile.") else StudioLevel("Grain", style.grain) { change(style.copy(grain = it)) }
         }
-        ControlGroup("Surfaces") {
+        StudioGroup("Surfaces") {
             if (look != DesktopLook.GRAPHITE) {
-                if (solid) Note("Panels are solid while Efficiency or Reduce dynamic blur is on.") else Level("Transparency", style.transparency) { change(style.copy(transparency = it)) }
-                Level("Frost", style.frost) { change(style.copy(frost = it)) }
+                if (solid) StudioNote("Panels are solid while Efficiency or Reduce dynamic blur is on.") else StudioLevel("Transparency", style.transparency) { change(style.copy(transparency = it)) }
+                StudioLevel("Frost", style.frost) { change(style.copy(frost = it)) }
             }
-            Level("Color in the panels", style.tint) { change(style.copy(tint = it)) }
-            Level(if (look == DesktopLook.PORCELAIN) "Shadows" else if (look == DesktopLook.GRAPHITE) "Satin highlights" else "Edge light", style.highlight) { change(style.copy(highlight = it)) }
+            StudioLevel("Color in the panels", style.tint) { change(style.copy(tint = it)) }
+            StudioLevel(if (look == DesktopLook.PORCELAIN) "Shadows" else if (look == DesktopLook.GRAPHITE) "Satin highlights" else "Edge light", style.highlight) { change(style.copy(highlight = it)) }
         }
-        ControlGroup("Accent color") { Accents(look, style, change) }
+        StudioGroup("Accent color") { Accents(look, style, change) }
     }
-    ControlGroup("Layout and motion") {
-        Note("These change right away, for every look.")
+    StudioGroup("Layout and motion") {
+        StudioNote("These change right away, for every look.")
         val floating by DesktopAppearanceSettings.liquidGlass.collectAsState()
         val panels by DesktopAppearanceSettings.panels.collectAsState()
         val smooth by StudioAppearance.transitions.collectAsState()
-        if (simple) Note("The player bar stays docked in the Efficiency profile.")
-        else if (look.studio) Switch("Floating player bar", "Over the page instead of under it", floating, DesktopAppearanceSettings::setLiquidGlass)
-        Switch("Separate panels", "The sidebar stands apart from the window's edge", panels, DesktopAppearanceSettings::setPanels)
+        if (simple) StudioNote("The player bar stays docked in the Efficiency profile.")
+        else if (look.studio) StudioSwitch("Floating player bar", "Over the page instead of under it", floating, DesktopAppearanceSettings::setLiquidGlass)
+        StudioSwitch("Separate panels", "The sidebar stands apart from the window's edge", panels, DesktopAppearanceSettings::setPanels)
         if (look.refined) {
             val sidebar = SidebarSize.shared
-            Switch("Sidebar as icons", "Folds the sidebar to a narrow strip", sidebar.folded) { sidebar.toggle() }
-            if (!sidebar.folded) Level("Sidebar width", (sidebar.width - SidebarSize.MIN) / (SidebarSize.MAX - SidebarSize.MIN), "${sidebar.width.roundToInt()}", sidebar::save) { sidebar.drag(SidebarSize.MIN + it * (SidebarSize.MAX - SidebarSize.MIN)) }
+            StudioSwitch("Sidebar as icons", "Folds the sidebar to a narrow strip", sidebar.folded) { sidebar.toggle() }
+            if (!sidebar.folded) StudioLevel("Sidebar width", (sidebar.width - SidebarSize.MIN) / (SidebarSize.MAX - SidebarSize.MIN), "${sidebar.width.roundToInt()}", sidebar::save) { sidebar.drag(SidebarSize.MIN + it * (SidebarSize.MAX - SidebarSize.MIN)) }
         }
         val calm by DesktopAppearanceSettings.reduceAnimation.collectAsState()
-        if (!simple) Switch("Reduce animation", "Things change at once instead of moving", calm, DesktopAppearanceSettings::setReduceAnimation)
-        Switch("Smooth appearance changes", "One look melts into the next", smooth, StudioAppearance::setTransitions)
+        if (!simple) StudioSwitch("Reduce animation", "Things change at once instead of moving", calm, DesktopAppearanceSettings::setReduceAnimation)
+        StudioSwitch("Smooth appearance changes", "One look melts into the next", smooth, StudioAppearance::setTransitions)
     }
 }
 
 @Composable
-private fun Caption(text: String) = Text(text, Modifier.padding(top = 10.dp, bottom = 2.dp), color = LocalBrioTokens.current.textDim, style = MaterialTheme.typography.labelMedium)
+internal fun StudioCaption(text: String) = Text(text, Modifier.padding(top = 10.dp, bottom = 2.dp), color = LocalBrioTokens.current.textDim, style = MaterialTheme.typography.labelMedium)
 
 @Composable
-private fun Note(text: String) = Text(text, Modifier.padding(vertical = 5.dp), color = LocalBrioTokens.current.textDim, style = MaterialTheme.typography.bodySmall)
+internal fun StudioNote(text: String) = Text(text, Modifier.padding(vertical = 5.dp), color = LocalBrioTokens.current.textDim, style = MaterialTheme.typography.bodySmall)
 
 @Composable
-private fun Level(title: String, value: Float, shown: String = "${(value * 100).roundToInt()}%", onDone: (() -> Unit)? = null, onChange: (Float) -> Unit) {
+internal fun StudioLevel(title: String, value: Float, shown: String = "${(value * 100).roundToInt()}%", onDone: (() -> Unit)? = null, onChange: (Float) -> Unit) {
     val tokens = LocalBrioTokens.current
     Row(Modifier.fillMaxWidth().height(42.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.width(138.dp), color = tokens.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -466,7 +466,7 @@ private fun Level(title: String, value: Float, shown: String = "${(value * 100).
 }
 
 @Composable
-private fun Switch(title: String, about: String, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun StudioSwitch(title: String, about: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val tokens = LocalBrioTokens.current
     // One thing to a screen reader: the name, what it does, and whether it is on.
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) { toggleableState = ToggleableState(on) }, verticalAlignment = Alignment.CenterVertically) {
@@ -481,7 +481,7 @@ private fun Switch(title: String, about: String, on: Boolean, onChange: (Boolean
 /** Choices with names of any length: they wrap, where tabs would run off the side. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Choices(options: List<T>, chosen: T, label: (T) -> String, onChoose: (T) -> Unit) {
+internal fun <T> StudioChoices(options: List<T>, chosen: T, label: (T) -> String, onChoose: (T) -> Unit) {
     val tokens = LocalBrioTokens.current
     FlowRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
         options.forEach { option ->
@@ -543,7 +543,7 @@ private fun Palettes(style: StudioStyle, change: (StudioStyle) -> Unit) =
 private fun Accents(look: DesktopLook, style: StudioStyle, change: (StudioStyle) -> Unit) {
     val light = look == DesktopLook.PORCELAIN
     val own = remember(look) { studioTokens(look, StudioStyle.of(look).copy(accent = StudioAccentFrom.LOOK)).ownAccent }
-    Choices(listOf(StudioAccentFrom.LOOK, StudioAccentFrom.ALBUM), style.accent, { it.label }) { change(style.copy(accent = it)) }
+    StudioChoices(listOf(StudioAccentFrom.LOOK, StudioAccentFrom.ALBUM), style.accent, { it.label }) { change(style.copy(accent = it)) }
     FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(10.dp)) {
         StudioAccentFrom.entries.filter { it.color != null }.forEach { from ->
             val color = from.color?.let { accentFor(Color(it), light) } ?: own
@@ -580,12 +580,12 @@ private fun PictureChoice(style: StudioStyle, change: (StudioStyle) -> Unit) {
 
 /** A colour by its hue alone; how deep and how bright it may be is the look's business. */
 @Composable
-private fun Hue(title: String, color: Int, saturation: Float, value: Float, onChange: (Int) -> Unit) {
+internal fun StudioHue(title: String, color: Int, saturation: Float, value: Float, onChange: (Int) -> Unit) {
     val hue = java.awt.Color.RGBtoHSB(color shr 16 and 0xFF, color shr 8 and 0xFF, color and 0xFF, null)[0]
     // Kept as it was moved: rounding to a colour and back would make the handle tremble.
     var at by remember { mutableStateOf(hue) }
     val shown = if (Color.hsv(at.coerceIn(0f, 0.999f) * 360f, saturation, value).toArgb() == color) at else hue
-    Level(title, shown, "${(shown * 360).roundToInt()}°") {
+    StudioLevel(title, shown, "${(shown * 360).roundToInt()}°") {
         at = it
         onChange(Color.hsv(it.coerceIn(0f, 0.999f) * 360f, saturation, value).toArgb())
     }

@@ -16,7 +16,8 @@ internal enum class DesktopLook(val label: String, val about: String) {
     ORIGINAL("Original", "The layout Brio had before"),
     LIQUID_GLASS("Liquid Glass", "Clear panels with lit edges over the album's colors"),
     WALLPAPER("Frosted Wallpaper", "Your Windows wallpaper behind frosted panels"),
-    ATMOSPHERE("Atmosphere", "Deep, sandy color from the music around you"),
+    // Named for what it does since Brio Studio has an Atmosphere of its own; what is saved keeps the old name.
+    ATMOSPHERE("Cover Color", "Deep, sandy color from the music around you"),
     GRAPHITE("Graphite", "Matte charcoal and satin silver, like fine audio gear"),
     PORCELAIN("Porcelain", "Warm ivory with dark lettering"),
     ;
