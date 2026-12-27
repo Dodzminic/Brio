@@ -1,0 +1,37 @@
+{
+  "$description": "Brio's design values for phones and tablets. The Kotlin copy is brioLooks/src/main/kotlin/com/music/bitchord/looks/BrioTokens.kt and a test keeps the two the same. A Swift app reads this file. Sizes are points (dp, pt), letters are scalable points (sp, Dynamic Type), times are milliseconds, effects are percent.",
+  "color": {
+    "room": { "$value": "#0C0A08", "$description": "The dark behind everything" },
+    "panel": { "$value": "#17130F", "$description": "A field or card in the room" },
+    "line": { "$value": "#4A4035", "$description": "Edges of fields and quiet buttons" },
+    "ink": { "$value": "#F1E9DC", "$description": "Titles and the main button" },
+    "ink-quiet": { "$value": "#B5AA9B", "$description": "Everything said in a lower voice" },
+    "brass": { "$value": "#CBA36A", "$description": "Only keyboard focus and the lamp's light" },
+    "alert": { "$value": "#E7A58B", "$description": "Something went wrong" },
+    "label": { "$value": "#D9CBB3", "$description": "The paper label of the record" }
+  },
+  "size": {
+    "gutter": { "$value": 28 },
+    "gutter-wide": { "$value": 56 },
+    "control": { "$value": 56, "$description": "Least height of a button or field" },
+    "corner": { "$value": 6, "$description": "As tight as the machine's own keys" },
+    "column": { "$value": 440, "$description": "Widest column of words" },
+    "ring": { "$value": 2 }
+  },
+  "type": {
+    "title": { "$value": 40 },
+    "title-wide": { "$value": 56 },
+    "title-short": { "$value": 30 },
+    "body": { "$value": 17 },
+    "small": { "$value": 14 }
+  },
+  "time": {
+    "lamp": { "$value": 900, "$description": "The light comes on" },
+    "needle": { "$value": 1600, "$description": "The arm swings to its next place" },
+    "page": { "$value": 420 }
+  },
+  "effect": {
+    "grain": { "$value": 5 },
+    "lamp": { "$value": 16 }
+  }
+}

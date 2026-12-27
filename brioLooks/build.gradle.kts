@@ -22,6 +22,7 @@ val takePictures by tasks.registering(Sync::class) {
 val takeFonts by tasks.registering(Sync::class) {
     from(desktopResources.resolve("lyricfonts"))
     from(rootProject.file("desktopApp/src/main/composeResources/font"))
+    from(rootProject.file("desktopApp/licenses")) { include("Inter-OFL.txt") }
     into(fonts.map { it.dir("fonts") })
 }
 
