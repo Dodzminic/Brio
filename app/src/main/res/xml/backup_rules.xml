@@ -31,4 +31,6 @@
     <!-- Other devices' listening and what this one last uploaded: Drive sync's, and re-fetched from Drive. -->
     <exclude domain="file" path="listening-peers/" />
     <exclude domain="file" path="listening-synced/" />
+    <!-- The sign-in page's own cookies and storage: a session belongs to this phone. -->
+    <exclude domain="root" path="app_webview/" />
 </full-backup-content>
