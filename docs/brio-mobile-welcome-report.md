@@ -77,7 +77,7 @@ With large letters or an open keyboard the words scroll, and they cover the deck
 | Real Google page | Opens, takes the keyboard, can be left again |
 | Android 11 | The whole welcome, Google's page, turning, keyboard: works |
 | New copy over an older one | Settings and the music list were still there. Nobody was signed in, so a kept sign-in is still to be checked |
-| Speed of the optimised app, simulated phone | Starts in about 1.4 seconds. Welcome with the record turning: about 60 pictures a second, 32 % of one processor core, 175 MB |
+| Speed of the optimised app, simulated phone | Starts in about 1.4 seconds (two starts); 3.1 seconds right after the simulated phone itself had booted. Welcome with the record turning: about 60 pictures a second, 32 % of one processor core, 175 MB |
 
 "Reduce animation" in Brio's settings uses the same switch as the two rows above. Android has no "Efficiency mode"; battery saver plays that part.
 
