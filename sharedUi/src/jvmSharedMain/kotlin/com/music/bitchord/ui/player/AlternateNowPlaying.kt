@@ -1600,13 +1600,10 @@ private fun PlayerLayoutCredits(
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = LocalPlayerAccent.current,
             enabled = marqueeEnabled,
-            modifier = Modifier.opensPage(song.albumId, onOpenAlbum),
+            modifier = Modifier.opensAlbum(song, LocalPlayerAccent.current, onOpenAlbum),
         )
-        ArtistCreditsMarquee(
-            text = song.artist,
-            credits = remember(song.artist, song.artists, song.artistId) {
-                artistCredits(song.artist, song.artists, song.artistId)
-            },
+        SongByline(
+            song = song,
             style = MaterialTheme.typography.bodyMedium,
             color = LocalPlayerAccent.current.copy(alpha = 0.74f),
             enabled = marqueeEnabled,

@@ -62,6 +62,8 @@ import com.music.bitchord.desktop.refined.PageMemory
 import com.music.bitchord.desktop.refined.CollectionView
 import com.music.bitchord.desktop.refined.BrioNotices
 import com.music.bitchord.desktop.refined.ArtistView
+import com.music.bitchord.desktop.refined.FilesTab
+import com.music.bitchord.desktop.refined.FilesView
 import com.music.bitchord.desktop.refined.RefinedDownloadsRoute
 import com.music.bitchord.desktop.refined.RefinedFilesState
 import com.music.bitchord.desktop.refined.RefinedHistory
@@ -2446,12 +2448,13 @@ fun BitChordDesktopApp() {
         DesktopSearchClient.historyByDay().onSuccess { remoteDays = it }
     }
     LaunchedEffect(selectedSong?.videoId, overlays.nowPlaying) {
+        val current = selectedSong
+        if (trackLinks?.videoId == current?.videoId) return@LaunchedEffect
         trackLinks = null
-        val current = selectedSong ?: return@LaunchedEffect
-        // Only while the player is up, so playing from the mini player costs
-        // nothing, and only when something is actually missing.
-        if (!overlays.nowPlaying) return@LaunchedEffect
+        if (current == null || current.videoId.startsWith("local:")) return@LaunchedEffect
         if (current.artistId != null && current.albumId != null) return@LaunchedEffect
+        // The bar names the album too, but it can wait until the song has had the line to itself.
+        if (!overlays.nowPlaying) delay(BAR_LINKS_WAIT_MS)
         trackLinks = DesktopSearchClient.trackLinks(current.videoId).getOrNull()
     }
     // Keyed on the same things, plus the rate: Discord counts the bar down on
@@ -3971,6 +3974,33 @@ fun BitChordDesktopApp() {
     }
     DesktopKeys.playPause = { if (selectedSong != null) togglePlayPauseFromUser() }
     // The keyboard shortcuts, at the window, ahead of focus; see [DesktopKeys].
+    // One layer at a time, innermost first: what stands over the player, its own side panel, then the player.
+    DesktopKeys.back = {
+        when {
+            // Opened from the player's own words, these stand over it and close alone.
+            overlays.pipeline -> { overlays.pipeline = false; true }
+            overlays.audioOutput -> { overlays.audioOutput = false; true }
+            // The player's own layers first — the lyrics, the queue, a
+            // drawer — in the order Android's back reaches them.
+            overlays.nowPlaying && PlayerBack.dispatch() -> true
+            overlays.nowPlaying -> {
+                overlays.nowPlaying = false
+                true
+            }
+            overlays.sidePanel != null -> {
+                overlays.sidePanel = null
+                true
+            }
+            // A page of Settings steps back the way the back button does, unless
+            // one of its prompts is up over it.
+            overlays.settingsPage != null &&
+                !overlays.lastfmLogin && !overlays.listenBrainzToken && !overlays.discordToken -> {
+                goBack()
+                true
+            }
+            else -> false
+        }
+    }
     DesktopKeys.handle = handler@{ event ->
         if (event.type != KeyEventType.KeyDown || DesktopKeys.menus.get() > 0) return@handler false
         val shortcut = event.isShortcutPressed()
@@ -4063,6 +4093,40 @@ fun BitChordDesktopApp() {
 
     val look by DesktopAppearanceSettings.look.collectAsState()
     val refined = look.refined
+    // Where the names, the quality and the output of the song playing lead, in every window that shows them.
+    val playerLinks = remember(localSongs, downloads, refined) {
+        // Brio's own window first, when what was clicked stands apart from it.
+        fun inBrio(open: () -> Unit) {
+            if (Atmosphere.apart || DesktopMiniPlayer.mainIconified.value || !DesktopWindowVisibility.visible.value) DesktopWindowVisibility.show()
+            open()
+        }
+        fun page(open: () -> Unit) = inBrio {
+            DesktopWindowMode.exit()
+            overlays.nowPlaying = false
+            if (Atmosphere.place.value != AtmospherePlace.WINDOW) Atmosphere.place.value = AtmospherePlace.OFF
+            open()
+        }
+        val pages = SongPages(
+            localSongs, downloads,
+            openAlbum = { id -> page { openAlbum(id) } },
+            openArtist = { id, name -> page { openArtist(id, name) } },
+            openFiles = { downloaded, tab, group ->
+                page {
+                    (if (downloaded) files.downloads else files.local).show(tab, group, refined)
+                    selectDestination(if (downloaded) DesktopDestination.DOWNLOADS else DesktopDestination.LOCAL_MUSIC)
+                }
+            },
+            findArtist = { name ->
+                scope.launch {
+                    val found = YtMusicRepository.findArtistPageId(name).getOrNull()
+                    if (found != null) page { openArtist(found, name) } else DesktopPlayerHost.showMessage("No artist page found for $name")
+                }
+            },
+        )
+        com.music.bitchord.ui.player.PlayerLinks(pages::album, pages::artist, quality = { inBrio { overlays.pipeline = true } }, output = { inBrio { overlays.audioOutput = true } })
+    }
+    SideEffect { DesktopPlayerLinks.current.value = playerLinks }
+    val linkedSong = selectedSong?.withLinks(trackLinks)
     BrioTheme(playing = selectedSong?.thumbnailUrl) {
         val ambientBackdrop by DesktopAppearanceSettings.ambientBackdrop.collectAsState()
         val hoverEffectsOn by DesktopAppearanceSettings.hoverEffects.collectAsState()
@@ -4082,7 +4146,7 @@ fun BitChordDesktopApp() {
             // The lyrics or queue column, shared by the page's side panel and Hardware Mode.
             val playerSidePanel: @Composable (DesktopSidePanel, Song) -> Unit = { which, current ->
                 when (which) {
-                    DesktopSidePanel.LYRICS -> LyricsSidePanel(
+                    DesktopSidePanel.LYRICS -> WithLyrics(DesktopLyricsLooks.PANEL) { LyricsSidePanel(
                         song = current,
                         isPlaying = playback.isPlaying,
                         position = playerPosition,
@@ -4093,7 +4157,7 @@ fun BitChordDesktopApp() {
                         lyricsUnavailable = sharedLyricsUnavailable,
                         onSeek = ::seekPlayer,
                         modifier = Modifier.fillMaxSize(),
-                    )
+                    ) }
                     DesktopSidePanel.QUEUE -> QueueSidePanel(
                         queue = liveQueue.songs,
                         queueIndex = liveQueue.index,
@@ -4142,7 +4206,7 @@ fun BitChordDesktopApp() {
                 // Keys that open one of Brio's own panels bring its window back first when the scene stands apart.
                 fun inBrio(open: () -> Unit) { if (Atmosphere.apart) DesktopWindowVisibility.show(); open() }
                 Atmosphere.feed = {
-                    selectedSong?.let { song ->
+                    linkedSong?.let { song ->
                         machineArgs(
                             song,
                             onOpenMenu = { Atmosphere.customizing.value = true },
@@ -4218,29 +4282,6 @@ fun BitChordDesktopApp() {
                         DesktopPlatform.isMac && event.isMetaPressed && event.key == Key.M -> {
                             windowActions?.minimize?.invoke()
                             true
-                        }
-                        // One layer at a time, innermost first: the player's own side panel, then
-                        // the player.
-                        event.key == Key.Escape -> when {
-                            // The player's own layers first — the lyrics, the queue, a
-                            // drawer — in the order Android's back reaches them.
-                            overlays.nowPlaying && PlayerBack.dispatch() -> true
-                            overlays.nowPlaying -> {
-                                overlays.nowPlaying = false
-                                true
-                            }
-                            overlays.sidePanel != null -> {
-                                overlays.sidePanel = null
-                                true
-                            }
-                            // A page of Settings steps back the way the back button does, unless
-                            // one of its prompts is up over it.
-                            overlays.settingsPage != null &&
-                                !overlays.lastfmLogin && !overlays.listenBrainzToken && !overlays.discordToken -> {
-                                goBack()
-                                true
-                            }
-                            else -> false
                         }
                         else -> false
                     }
@@ -4366,8 +4407,8 @@ fun BitChordDesktopApp() {
                     // switch of version; cleared when play is pressed or the next track starts.
                     if (refined) BrioNoticeHost(Modifier.align(Alignment.CenterHorizontally))
                     playback.error?.let { DesktopPlaybackNotice(it) }
-                    val current = selectedSong
-                    if (current != null) {
+                    val current = linkedSong
+                    if (current != null) WithPlayerLinks {
                         DesktopPlayerBar(
                             song = current,
                             covered = overlays.nowPlaying,
@@ -4404,17 +4445,17 @@ fun BitChordDesktopApp() {
                     }
                 },
                 bottomBar = { compact ->
-                    DesktopBottomChrome(
+                    WithPlayerLinks { DesktopBottomChrome(
                         compact = compact,
                         workspace = workspaces.current,
                         destination = destination,
-                        song = selectedSong,
+                        song = linkedSong,
                         isPlaying = playback.isPlaying,
                         onDestinationSelected = ::selectDestination,
                         onExpand = { overlays.nowPlaying = true },
                         onPlayPause = { if (selectedSong != null) togglePlayPauseFromUser() },
                         onNext = ::playNext,
-                    )
+                    ) }
                 },
                 trailing = {
                     val current = selectedSong
@@ -4445,38 +4486,27 @@ fun BitChordDesktopApp() {
                         },
                     ) { windowWidth, windowHeight ->
                         val current = selectedSong ?: return@DesktopPlayerSheet
-                        val playerSong = trackLinks?.takeIf { it.videoId == current.videoId }
-                            ?.let { extra ->
-                                current.copy(
-                                    artistId = current.artistId ?: extra.artistId,
-                                    // Same as on the phone: the watch-queue lookup
-                                    // is what carries a channel per credited
-                                    // artist, so it is what makes every name in
-                                    // the credit line openable.
-                                    artists = current.artists.ifEmpty { extra.artists },
-                                    albumId = current.albumId ?: extra.albumId,
-                                    albumName = current.albumName ?: extra.albumName,
-                                )
-                            }
-                            ?: current
+                        val playerSong = linkedSong ?: current
                         // Hardware Mode: the machine is the player, on the same engine and queue.
                         val playerStyle = DesktopNowPlayingStyle.style.collectAsState().value
                         val hardware = DesktopHardwareMode.machineFor(playerStyle, DesktopHardwareMode.boombox.collectAsState().value)
                             ?.takeIf { DesktopHardwareMode.modes.collectAsState().value[playerStyle] == DisplayMode.HARDWARE }
                         if (hardware != null) {
-                            DesktopHardwarePlayer(
+                            WithPlayerLinks { DesktopHardwarePlayer(
                                 machineArgs(playerSong, onOpenMenu = { bounds ->
                                     playerMenuAnchor.value = bounds
                                     playerMenuOpen = true
                                 }),
                                 hardware,
-                            )
+                            ) }
                         } else
                         // The style's own record, rim and bar size; see [DesktopPlayerStyle].
                         CompositionLocalProvider(
                             com.music.bitchord.ui.player.LocalPlayerLookOverride provides
                                 playerStyle.lookFor(playerPosition, edge = DesktopNowPlayingStyle.posterEdge.collectAsState().value),
+                            com.music.bitchord.ui.player.LocalPlayerLinks provides playerLinks,
                         ) {
+                        WithLyrics(playerStyle.name) {
                         NowPlayingScreen(
                             song = playerSong,
                             isPlaying = playback.isPlaying,
@@ -4589,6 +4619,7 @@ fun BitChordDesktopApp() {
                             playerTranslateToggle = playerTranslateToggle,
                             playerShowingTranslation = playerShowingTranslation,
                         )
+                        }
                         }
                         // The sheet's own origin in the window, so the menu below can be
                         // placed on the "…" button the player reports in window terms.
@@ -5776,6 +5807,7 @@ fun BitChordDesktopApp() {
                         )
                         destination in DOWNLOAD_PAGES -> Box(Modifier.fillMaxSize()) {
                             DesktopDownloadsPage(
+                                jump = files.downloads,
                                 downloads = downloads,
                                 onSongClick = { list, song ->
                                     playSongs(list, list.indexOf(song).coerceAtLeast(0), DesktopQueueSource(DesktopStrings["downloads", "Downloads"], PlaybackSourceType.BROWSE))
@@ -5797,6 +5829,7 @@ fun BitChordDesktopApp() {
                         }
                         destination == DesktopDestination.LOCAL_MUSIC -> DesktopLocalMusicPage(
                             songs = localSongs,
+                            jump = files.local,
                             scan = DesktopLocalScanUi(
                                 progress = localScanProgress,
                                 skipped = localSkipped,
@@ -6453,7 +6486,7 @@ private fun DesktopMiniPlayer(
         Column(Modifier.weight(1f)) {
             Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(song.artist, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                PlayerByline(song, MaterialTheme.typography.bodySmall, DesktopSecondary, Modifier.weight(1f, fill = false))
                 PlaybackQualityLabel(song, isLoading = false, Modifier.padding(start = 8.dp), compact = true, showText = false)
             }
         }
@@ -7084,6 +7117,17 @@ private fun repairShare(studio: MetadataStudio): String =
 /** Deep enough for any way back anyone takes; the oldest fall off. */
 private const val NAV_HISTORY_LIMIT = 50
 
+/** How long a song plays before the bar asks which album it is from. */
+private const val BAR_LINKS_WAIT_MS = 2_000L
+
+/** This song with the pages [extra] knows for it; the lookup is also what carries a page per credited artist. */
+private fun Song.withLinks(extra: Song?): Song = if (extra == null || extra.videoId != videoId) this else copy(
+    artistId = artistId ?: extra.artistId,
+    artists = artists.ifEmpty { extra.artists },
+    albumId = albumId ?: extra.albumId,
+    albumName = albumName ?: extra.albumName,
+)
+
 /** The strip at the head of the sidebar that holds the window's buttons and can be dragged by. */
 private val SIDEBAR_CAPTION_HEIGHT = 34.dp
 
@@ -7132,10 +7176,12 @@ private fun DesktopDownloadsPage(
     downloads: List<Song>,
     onSongClick: (List<Song>, Song) -> Unit,
     contentPadding: PaddingValues,
+    jump: FilesView,
     menu: (@Composable (Song) -> Unit)? = null,
 ) {
     DesktopLocalMusicPage(
         songs = downloads,
+        jump = jump,
         onSongClick = onSongClick,
         contentPadding = contentPadding,
         menu = menu,
@@ -7159,6 +7205,8 @@ private fun DesktopLocalMusicPage(
     emptyTitle: String = "No local music",
     emptyDescription: String = "Put audio files in your Music folder and reopen this page.",
     persistenceKey: String = "local",
+    /** Says which artist or album to open, when a name in a player was clicked. */
+    jump: FilesView? = null,
     menu: (@Composable (Song) -> Unit)? = null,
     /** The scan controls; only the Local Music page itself has them. */
     scan: DesktopLocalScanUi? = null,
@@ -7201,6 +7249,14 @@ private fun DesktopLocalMusicPage(
             .entries.sortedBy { it.key.lowercase() }
     }
     val albums = remember(filteredSongs) { filteredSongs.groupedByLocalAlbum() }
+    LaunchedEffect(jump?.asked) {
+        val (tab, name) = jump?.asked ?: return@LaunchedEffect
+        searchQuery = ""
+        selectedTab = tab.ordinal
+        val groups = if (tab == FilesTab.ALBUMS) songs.groupedByLocalAlbum() else songs.groupBy { it.artist }.entries.toList()
+        drillDown = groups.firstOrNull { it.key == name }?.toPair()
+        jump.asked = null
+    }
     DesktopPageScaffold(contentPadding) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = DesktopPageGutter),
@@ -8084,7 +8140,7 @@ internal fun DesktopSettingsScreen(
                     SettingsNavigationRow(
                         title = DesktopStrings["d_player_style", "Player style"],
                         subtitle = DesktopNowPlayingStyle.style.collectAsState().value.label +
-                            " · " + DesktopNowPlayingStyle.lyricsEffect.collectAsState().value.effectLabel(),
+                            " · " + DesktopLyricsLooks.looks.collectAsState().value.of(DesktopNowPlayingStyle.style.collectAsState().value.name).label,
                         onClick = { DesktopNowPlayingStyle.pickerOpen.value = true },
                     )
                     SettingsToggle(

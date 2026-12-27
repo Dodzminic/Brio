@@ -41,6 +41,10 @@ import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricWord
 import com.music.bitchord.desktop.DesktopFolderPicker
+import com.music.bitchord.desktop.LyricsChoice
+import com.music.bitchord.desktop.PlayerLyricStage
+import com.music.bitchord.ui.player.LyricPlace
+import com.music.bitchord.ui.player.LyricStageArgs
 import com.music.bitchord.desktop.refined.BrioButton
 import com.music.bitchord.desktop.refined.BrioConfirm
 import com.music.bitchord.desktop.refined.BrioDropdown
@@ -118,13 +122,14 @@ private fun Layout(scene: AtmosphereScene, set: ((AtmosphereScene) -> Atmosphere
 // ── Typography ──────────────────────────────────────────────────────────────
 
 @Composable
-private fun Letters(look: WordsLook, first: WordsLook, words: ((WordsLook) -> WordsLook) -> Unit) {
+internal fun Letters(look: WordsLook, first: WordsLook, words: ((WordsLook) -> WordsLook) -> Unit) {
     StudioGroup("Font") { Faces(look, words) }
     StudioGroup("Letters") {
         Level("Size", look.size, first.size) { v -> words { it.copy(size = v) } }
         Level("Weight", look.weight, first.weight) { v -> words { it.copy(weight = v) } }
         Level("Letter spacing", look.tracking, first.tracking) { v -> words { it.copy(tracking = v) } }
         Level("Line spacing", look.spacing, first.spacing) { v -> words { it.copy(spacing = v) } }
+        Level("Word spacing", look.gaps, first.gaps) { v -> words { it.copy(gaps = v) } }
         Level("Outline", look.outline, first.outline) { v -> words { it.copy(outline = v) } }
         Level("Shadow", look.shadow, first.shadow) { v -> words { it.copy(shadow = v) } }
         StudioCaption("Alignment")
@@ -181,8 +186,9 @@ private fun FaceRow(label: String, id: String, on: Boolean, onChoose: () -> Unit
 
 // ── Motion ──────────────────────────────────────────────────────────────────
 
+/** [scene] is false in a player, which has no camera and measures no beat for its words. */
 @Composable
-private fun Movement(look: WordsLook, first: WordsLook, words: ((WordsLook) -> WordsLook) -> Unit) {
+internal fun Movement(look: WordsLook, first: WordsLook, words: ((WordsLook) -> WordsLook) -> Unit, scene: Boolean = true) {
     StudioGroup("Presentation") {
         StudioChoices(WordsMode.entries, look.mode, { it.label }) { v -> words { it.copy(mode = v) } }
         StudioNote(look.mode.about + ".")
@@ -206,8 +212,8 @@ private fun Movement(look: WordsLook, first: WordsLook, words: ((WordsLook) -> W
         Level("Rotation", look.rotation, first.rotation) { v -> words { it.copy(rotation = v) } }
         Level("Perspective", look.depth, first.depth) { v -> words { it.copy(depth = v) } }
         Level("Motion blur", look.blur, first.blur) { v -> words { it.copy(blur = v) } }
-        Level("Beat", look.beat, first.beat) { v -> words { it.copy(beat = v) } }
-        StudioSwitch("Follow the camera", "The words lean with the angle set under View", look.camera) { on -> words { it.copy(camera = on) } }
+        if (scene) Level("Beat", look.beat, first.beat) { v -> words { it.copy(beat = v) } }
+        if (scene) StudioSwitch("Follow the camera", "The words lean with the angle set under View", look.camera) { on -> words { it.copy(camera = on) } }
         StudioSwitch("Reduced motion", "Words only light up", look.calm) { on -> words { it.copy(calm = on) } }
     }
 }
@@ -229,20 +235,26 @@ private fun Effect(title: String, now: WordMotion, all: List<WordMotion>, none: 
 
 @Composable
 private fun Appearance(scene: AtmosphereScene, look: WordsLook, first: WordsLook, colors: List<Int>, set: ((AtmosphereScene) -> AtmosphereScene) -> Unit, words: ((WordsLook) -> WordsLook) -> Unit) {
-    StudioGroup("Words") {
-        StudioSwitch("My own color for sung words", "Otherwise a touch of the scene's", look.highlight != 0) { on -> words { it.copy(highlight = if (on) 0xFFF2B45E.toInt() else 0) } }
-        if (look.highlight != 0) StudioHue("Color", look.highlight, 0.5f, 0.98f) { new -> words { it.copy(highlight = new) } }
-        Level("Glow", look.glow, first.glow) { v -> words { it.copy(glow = v) } }
-        Level("Lines before", look.before, first.before) { v -> words { it.copy(before = v) } }
-        Level("Lines to come", look.after, first.after) { v -> words { it.copy(after = v) } }
-        StudioSwitch("Small symbols", "A heart, a star or a moon beside those words", look.symbols) { on -> words { it.copy(symbols = on) } }
-    }
+    Shine(look, first, words, "Otherwise a touch of the scene's")
     StudioGroup("Scene colors") { SceneColors(scene, colors, set) }
     StudioGroup("Behind the words") {
         Level("Background dark", scene.darkness, AtmosphereScene().darkness) { v -> set { it.copy(darkness = v) } }
         StudioCaption("Lights, up to ${AtmosphereScene.MAX_LIGHTS}")
         LightChips(scene, set)
         StudioNote("Reset appearance leaves the scene's colors and lights alone.")
+    }
+}
+
+/** The colors and the light of the words themselves. */
+@Composable
+internal fun Shine(look: WordsLook, first: WordsLook, words: ((WordsLook) -> WordsLook) -> Unit, otherwise: String) {
+    StudioGroup("Words") {
+        StudioSwitch("My own color for sung words", otherwise, look.highlight != 0) { on -> words { it.copy(highlight = if (on) 0xFFF2B45E.toInt() else 0) } }
+        if (look.highlight != 0) StudioHue("Color", look.highlight, 0.5f, 0.98f) { new -> words { it.copy(highlight = new) } }
+        Level("Glow", look.glow, first.glow) { v -> words { it.copy(glow = v) } }
+        Level("Lines before", look.before, first.before) { v -> words { it.copy(before = v) } }
+        Level("Lines to come", look.after, first.after) { v -> words { it.copy(after = v) } }
+        StudioSwitch("Small symbols", "A heart, a star or a moon beside those words", look.symbols) { on -> words { it.copy(symbols = on) } }
     }
 }
 
@@ -260,12 +272,33 @@ internal val SAMPLE: List<LyricLine> = run {
 }
 private const val SAMPLE_MS = 7_600
 
+private fun said(vararg texts: String) = SAMPLE.mapIndexed { i, line -> LyricLine(line.timeMs, texts[i]) }
+private val SAMPLE_TRANSLATED = said("Barcos de papel bajo la lluvia de plata", "Sostén la luz un poco más", "Cada ventana tararea tu nombre")
+private val SAMPLE_JAPANESE = said("銀の雨に紙の舟", "もう少し灯りを抱いて", "窓という窓が君を歌う")
+private val SAMPLE_ROMANIZED = said("gin no ame ni kami no fune", "mō sukoshi akari o daite", "mado to iu mado ga kimi o utau")
+
+/** Turns the sample round and round while somebody can see it; with reduced motion it stands at one word. */
+@Composable
+private fun sampleClock(still: Boolean, going: Boolean): LongState {
+    val phase = rememberPacedLoop(SAMPLE_MS, going)
+    return remember(phase, still) { object : LongState { override val longValue get() = if (still) 1_700L else (phase.value * SAMPLE_MS).toLong() } }
+}
+
+/** The sample as a player would show it. */
+@Composable
+internal fun LyricSample(choice: LyricsChoice, accent: Color, modifier: Modifier) {
+    val still = LocalReduceMotion.current
+    val going = rememberIsForeground() && !still
+    val other = choice.under == WordsUnder.ROMANIZED
+    val under = when (choice.under) { WordsUnder.NONE -> null; WordsUnder.TRANSLATION -> SAMPLE_TRANSLATED; WordsUnder.ROMANIZED -> SAMPLE_ROMANIZED }
+    PlayerLyricStage(LyricStageArgs(LyricPlace.COMPACT, if (other) SAMPLE_JAPANESE else SAMPLE, under, sampleClock(still, going), going, accent), choice, modifier)
+}
+
 @Composable
 private fun LyricPreview(look: WordsLook, colors: List<Int>, calm: Boolean) {
     val still = LocalReduceMotion.current
     val going = rememberIsForeground() && !still
-    val phase = rememberPacedLoop(SAMPLE_MS, going)
-    val clock = remember(phase, still) { object : LongState { override val longValue get() = if (still) 1_700L else (phase.value * SAMPLE_MS).toLong() } }
+    val clock = sampleClock(still, going)
     Box(Modifier.padding(end = 12.dp).fillMaxWidth().height(176.dp).clip(LocalBrioTokens.current.shapeLarge).background(Color(0xFF0B0A0A)).border(1.dp, Color(0x1FFFFFFF), LocalBrioTokens.current.shapeLarge).padding(horizontal = 16.dp)) {
         LyricStage(SAMPLE, null, clock, playing = going, look, wordsColor(look, colors), calm = still || calm, letters = 0.125f, second = secondColor(colors))
     }

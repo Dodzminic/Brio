@@ -134,6 +134,17 @@ internal class FilesView(private val key: String, private val store: DesktopPers
         list.requestScrollToItem(0)
     }
 
+    /** What the Original page is to open once it is drawn; the Refined one reads [opened]. */
+    var asked by mutableStateOf<Pair<FilesTab, String>?>(null)
+
+    /** One artist or album, from the name of it in a player. */
+    fun show(tab: FilesTab, name: String, refined: Boolean) {
+        query = ""
+        choose(tab)
+        open(name)
+        asked = if (refined) null else tab to name
+    }
+
     fun stopSelecting() { selecting = false; selected.clear() }
 }
 

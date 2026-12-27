@@ -91,6 +91,8 @@ internal data class WordsLook(
     val weight: Float = 0.6f,
     val tracking: Float = TRACKING,
     val spacing: Float = 0.4f,
+    /** Between two words. */
+    val gaps: Float = GAPS,
     val align: WordsAlign = WordsAlign.CENTER,
     val outline: Float = 0f,
     val shadow: Float = 0f,
@@ -126,7 +128,7 @@ internal data class WordsLook(
 ) {
     fun sound(): WordsLook = modern().run {
         copy(
-            size = size.share(), weight = weight.share(), tracking = tracking.share(), spacing = spacing.share(), outline = outline.share(), shadow = shadow.share(),
+            size = size.share(), weight = weight.share(), tracking = tracking.share(), spacing = spacing.share(), gaps = gaps.share(), outline = outline.share(), shadow = shadow.share(),
             enter = enter.takeIf { it.enters } ?: WordMotion.NONE, act = act.takeIf { it.acts } ?: WordMotion.NONE, leave = leave.takeIf { it.leaves } ?: WordMotion.NONE,
             together = together.coerceIn(1, 6), motion = motion.share(), length = length.share(), speed = speed.share(), bounce = bounce.share(), rotation = rotation.share(),
             depth = depth.share(), blur = blur.share(), beat = beat.share(), before = before.share(), after = after.share(), glow = glow.share(),
@@ -151,7 +153,7 @@ internal data class WordsLook(
     }
 
     /** One group of settings as [from] has them, the rest left alone. */
-    fun typeOf(from: WordsLook) = copy(face = from.face, size = from.size, weight = from.weight, tracking = from.tracking, spacing = from.spacing, align = from.align, outline = from.outline, shadow = from.shadow, case = from.case)
+    fun typeOf(from: WordsLook) = copy(face = from.face, size = from.size, weight = from.weight, tracking = from.tracking, spacing = from.spacing, gaps = from.gaps, align = from.align, outline = from.outline, shadow = from.shadow, case = from.case)
     fun motionOf(from: WordsLook) = copy(
         mode = from.mode, enter = from.enter, act = from.act, leave = from.leave, hidden = from.hidden, together = from.together, motion = from.motion, length = from.length, speed = from.speed,
         bounce = from.bounce, rotation = from.rotation, depth = from.depth, blur = from.blur, beat = from.beat, camera = from.camera, calm = from.calm,
@@ -161,6 +163,7 @@ internal data class WordsLook(
     companion object {
         /** Where the letters stand as their font has them. */
         const val TRACKING = 0.15f
+        const val GAPS = 0.4f
     }
 }
 

@@ -49,6 +49,9 @@ import com.music.bitchord.desktop.HardwareLook
 import com.music.bitchord.desktop.HardwarePlayerArgs
 import com.music.bitchord.desktop.LocalHardwareLook
 import com.music.bitchord.desktop.MachineLook
+import com.music.bitchord.desktop.PlayerByline
+import com.music.bitchord.desktop.WithPlayerLinks
+import androidx.compose.material3.LocalTextStyle
 import com.music.bitchord.ui.player.PlayerArtworkFrame
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -94,7 +97,7 @@ private fun Cover(song: Song?, scene: AtmosphereScene, still: Boolean, pose: Mod
         }
         if (song != null && named) Column(Modifier.widthIn(max = side * 1.3f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(song.title, color = Color(0xFFF3EFE9), fontSize = (side.value * 0.056f).coerceIn(16f, 34f).sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            Text(song.artist, Modifier.padding(top = 5.dp), color = Color(0xB3F3EFE9), fontSize = (side.value * 0.036f).coerceIn(12f, 21f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            WithPlayerLinks { PlayerByline(song, LocalTextStyle.current.copy(fontSize = (side.value * 0.036f).coerceIn(12f, 21f).sp), Color(0xB3F3EFE9), Modifier.padding(top = 5.dp)) }
         }
     }
 }
@@ -130,7 +133,7 @@ private fun Machine(args: HardwarePlayerArgs, device: HardwareDevice, pose: Modi
     val reel by DesktopAnalogSkins.reel.collectAsState()
     val record by DesktopAnalogSkins.record.collectAsState()
     val look = remember(machines, reel, record, device) { HardwareLook(CassetteSkin.SIGNATURE, reel, record, machines.getValue(device).copy(look = MachineLook.SIGNATURE)) }
-    CompositionLocalProvider(LocalHardwareLook provides look) { DesktopHardwarePlayer(args, device, room = false, pose = pose) }
+    CompositionLocalProvider(LocalHardwareLook provides look) { WithPlayerLinks { DesktopHardwarePlayer(args, device, room = false, pose = pose) } }
 }
 
 /** The song as Brio's artwork drawings take it. */

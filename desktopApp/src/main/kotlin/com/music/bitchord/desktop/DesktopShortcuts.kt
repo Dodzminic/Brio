@@ -64,6 +64,10 @@ internal object DesktopKeys {
     @Volatile
     var handle: (KeyEvent) -> Boolean = { false }
 
+    /** Escape, once no menu, dialog or field had a use for it: closes the innermost layer, false when there is none. */
+    @Volatile
+    var back: () -> Boolean = { false }
+
     val typing = AtomicInteger(0)
 
     /** Brio menus on screen; while there is one, its keys are its own. */

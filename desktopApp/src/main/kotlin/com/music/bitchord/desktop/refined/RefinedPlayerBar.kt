@@ -68,6 +68,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.desktop.DesktopRepeatMode
 import com.music.bitchord.desktop.DesktopSidePanel
 import com.music.bitchord.desktop.DesktopStrings
+import com.music.bitchord.desktop.PlayerByline
 import com.music.bitchord.desktop.DesktopThinSlider
 import com.music.bitchord.desktop.playerBarTime
 import com.music.bitchord.ui.components.LocalReduceMotion
@@ -149,7 +150,7 @@ private fun Playing(args: RefinedPlayerBarArgs, quality: Boolean, modifier: Modi
         ) { song ->
             Column {
                 Text(song.title, color = tokens.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.artist, color = tokens.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                PlayerByline(song, MaterialTheme.typography.bodySmall, tokens.textDim)
                 if (quality) Box(Modifier.height(19.dp).padding(top = 2.dp), contentAlignment = Alignment.CenterStart) {
                     PlaybackQualityLabel(song, args.isLoading, compact = true, onScreen = !args.covered)
                 }
@@ -273,7 +274,8 @@ private fun Extras(args: RefinedPlayerBarArgs, quality: Boolean, modifier: Modif
         BrioIconButton(BitChordIcons.LyricsQuote, DesktopStrings["lyrics", "Lyrics"], args.onOpenLyrics, Modifier.panelMark(args.sidePanel == DesktopSidePanel.LYRICS), active = args.sidePanel == DesktopSidePanel.LYRICS, size = 34.dp, iconSize = 18.dp)
         BrioIconButton(BitChordIcons.Queue, DesktopStrings["queue", "Queue"], args.onOpenQueue, Modifier.panelMark(args.sidePanel == DesktopSidePanel.QUEUE), active = args.sidePanel == DesktopSidePanel.QUEUE, size = 34.dp, iconSize = 18.dp)
         BrioIconButton(Icons.Rounded.Headphones, DesktopStrings["audio_output", "Audio output"], args.onOpenAudioOutput, size = 34.dp, iconSize = 18.dp)
-        Row(
+        // Takes what the buttons leave, so the last of them is never pushed out of a narrow bar.
+        BoxWithConstraints(Modifier.weight(1f, fill = false)) { val slider = (maxWidth - 34.dp).coerceAtMost(92.dp); Row(
             Modifier.onPointerEvent(PointerEventType.Scroll) { event ->
                 val by = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
                 if (by != 0f) change((volume - by * VOLUME_STEP).coerceIn(0f, 1f))
@@ -295,8 +297,8 @@ private fun Extras(args: RefinedPlayerBarArgs, quality: Boolean, modifier: Modif
                 },
                 size = 34.dp, iconSize = 18.dp,
             )
-            DesktopThinSlider(args.volume, args.onVolumeChange, Modifier.width(92.dp), idleHeight = 4.dp, activeHeight = 6.dp, activeColor = tokens.accent, inactiveColor = tokens.text.copy(alpha = 0.18f), thumb = true)
-        }
+            if (slider >= 40.dp) DesktopThinSlider(args.volume, args.onVolumeChange, Modifier.width(slider), idleHeight = 4.dp, activeHeight = 6.dp, activeColor = tokens.accent, inactiveColor = tokens.text.copy(alpha = 0.18f), thumb = true)
+        } }
         Spacer(Modifier.width(4.dp))
         BrioIconButton(Icons.Rounded.OpenInFull, DesktopStrings["d_open_player", "Open the full player"], args.onOpenNowPlaying, size = 34.dp, iconSize = 16.dp)
     }

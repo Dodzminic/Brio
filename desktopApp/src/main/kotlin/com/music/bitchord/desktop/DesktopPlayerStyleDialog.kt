@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.refined.BrioTabs
 import com.music.bitchord.desktop.refined.DialogAction
 import com.music.bitchord.desktop.refined.DesktopAlert
 import com.music.bitchord.desktop.refined.PlayerDress
@@ -78,7 +79,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.settings.LyricsStyle
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.ui.components.brioVerticalScroll
 import com.music.bitchord.ui.player.NowPlayingStylePreview
@@ -88,7 +88,7 @@ import kotlin.math.roundToInt
 /** Every choice the dialog holds before Apply; Cancel throws it away. */
 private data class StyleDraft(
     val style: DesktopPlayerStyle = DesktopPlayerStyle.CLASSIC,
-    val effect: LyricsStyle = LyricsStyle.DEFAULT,
+    val lyrics: LyricsLooks = LyricsLooks(),
     val edge: PosterEdge = PosterEdge(),
     val cassetteSkin: CassetteSkin = CassetteSkin.TRANSPARENT,
     val finish: SignatureFinish = SignatureFinish.PLATINUM,
@@ -106,7 +106,7 @@ private data class StyleDraft(
     fun apply() {
         DesktopAnalogSkins.setRecord(record)
         DesktopNowPlayingStyle.set(style, edge)
-        DesktopNowPlayingStyle.setLyricsEffect(effect)
+        DesktopLyricsLooks.set(lyrics)
         DesktopAnalogSkins.setCassette(cassetteSkin)
         DesktopAnalogSkins.setFinish(finish)
         DesktopAnalogSkins.setReel(reelSkin)
@@ -118,7 +118,7 @@ private data class StyleDraft(
     companion object {
         fun saved() = StyleDraft(
             style = DesktopNowPlayingStyle.style.value,
-            effect = DesktopNowPlayingStyle.lyricsEffect.value,
+            lyrics = DesktopLyricsLooks.looks.value,
             edge = DesktopNowPlayingStyle.posterEdge.value,
             cassetteSkin = DesktopAnalogSkins.cassette.value,
             finish = DesktopAnalogSkins.finish.value,
@@ -161,6 +161,8 @@ internal fun DesktopNowPlayingStylePicker(artwork: String?) {
 private fun StylePicker(artwork: String?) {
     var draft by remember { mutableStateOf(StyleDraft.saved()) }
     var confirmReset by remember { mutableStateOf(false) }
+    // Null on the Player tab; on Lyrics, whose lyrics are being set and shown.
+    var lyrics by remember { mutableStateOf<LyricsScope?>(null) }
     val accent = rememberArtworkPalette(artwork).accent
     val dismiss = { DesktopNowPlayingStyle.pickerOpen.value = false }
     DesktopDialogPanel(onDismiss = dismiss, maxWidth = 1_240, showClose = true) {
@@ -178,20 +180,20 @@ private fun StylePicker(artwork: String?) {
                 if (maxWidth >= 1_100.dp) {
                     Row(Modifier.padding(horizontal = 28.dp, vertical = 18.dp)) {
                         Column(Modifier.weight(1.08f).brioVerticalScroll().padding(end = 24.dp)) {
-                            PreviewAndStyles(draft, artwork, accent) { draft = it }
+                            PreviewAndStyles(draft, artwork, accent, lyrics) { draft = it }
                         }
                         // The divider is drawn on the column, so the row is only as tall as its content.
                         LabelledColumn(
                             Modifier.weight(1f).drawBehind { drawLine(Hairline, Offset.Zero, Offset(0f, size.height), 1f) },
                             startPadding = 24.dp,
-                        ) { SettingsColumn(draft, accent) { draft = it } }
+                        ) { SettingsColumn(draft, accent, lyrics, { lyrics = it }) { draft = it } }
                     }
                 } else {
                     // A narrow window: one column, the same order.
                     Column(Modifier.brioVerticalScroll().padding(horizontal = 24.dp, vertical = 18.dp)) {
-                        PreviewAndStyles(draft, artwork, accent) { draft = it }
+                        PreviewAndStyles(draft, artwork, accent, lyrics) { draft = it }
                         Spacer(Modifier.height(20.dp))
-                        LabelledColumn(Modifier, scrolls = false) { SettingsColumn(draft, accent) { draft = it } }
+                        LabelledColumn(Modifier, scrolls = false) { SettingsColumn(draft, accent, lyrics, { lyrics = it }) { draft = it } }
                     }
                 }
             }
@@ -240,13 +242,14 @@ private fun StylePicker(artwork: String?) {
 }
 
 @Composable
-private fun ColumnScope.PreviewAndStyles(draft: StyleDraft, artwork: String?, accent: Color, onChange: (StyleDraft) -> Unit) {
+private fun ColumnScope.PreviewAndStyles(draft: StyleDraft, artwork: String?, accent: Color, lyrics: LyricsScope?, onChange: (StyleDraft) -> Unit) {
     SectionTitle("Live preview")
     // Bumped by Preview track change: the preview's own pretend queue moves on, the real one never does.
     var previewTrack by remember { mutableIntStateOf(0) }
     val machine = draft.hardware
     val reduced = com.music.bitchord.ui.components.LocalReduceMotion.current
-    Box(
+    if (lyrics != null) LyricsPreview(draft.lyrics.of(lyrics.spot(draft.style)), artwork, accent)
+    else Box(
         Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
@@ -294,7 +297,7 @@ private fun ColumnScope.PreviewAndStyles(draft: StyleDraft, artwork: String?, ac
             }
         }
     }
-    if (machine != null) {
+    if (machine != null && lyrics == null) {
         Row(
             Modifier
                 .padding(top = 10.dp)
@@ -364,10 +367,16 @@ private fun previewArgs(artwork: String?, track: Int): HardwarePlayerArgs {
     )
 }
 
-/** The same order for every player: how it is shown, its machine, how the machine moves, and the lyrics. */
+private val TABS = listOf("Player", "Lyrics")
+
+/** The same order for every player: how it is shown, its machine and how the machine moves. Its lyrics have a tab of their own. */
 @Composable
-private fun ColumnScope.SettingsColumn(draft: StyleDraft, accent: Color, onChange: (StyleDraft) -> Unit) {
-    SectionTitle("Appearance")
+private fun ColumnScope.SettingsColumn(draft: StyleDraft, accent: Color, lyrics: LyricsScope?, onLyrics: (LyricsScope?) -> Unit, onChange: (StyleDraft) -> Unit) {
+    BrioTabs(TABS, if (lyrics == null) 0 else 1, { onLyrics(if (it == 0) null else lyrics ?: LyricsScope.ALL) }, Modifier.padding(bottom = 14.dp))
+    if (lyrics != null) {
+        LyricsSettings(draft.lyrics, lyrics, draft.style, draft.hardware != null, onLyrics) { onChange(draft.copy(lyrics = it)) }
+        return
+    }
     val hardware = draft.hardware
     if (draft.device != null) {
         SettingRow("Display mode") {
@@ -453,16 +462,11 @@ private fun ColumnScope.SettingsColumn(draft: StyleDraft, accent: Color, onChang
         SwitchRow("Mechanical sounds", machine.sounds, accent) { change(machine.copy(sounds = it)) }
         PercentRow("Sound level", machine.soundLevel, accent, enabled = machine.sounds, blurb = "Silent in WASAPI Exclusive") { change(machine.copy(soundLevel = it)) }
     }
-    Divider()
-    SectionTitle("Lyrics")
-    SettingRow("Effect", blurb = draft.effect.effectBlurb()) {
-        Choice(LyricsStyle.entries, draft.effect, { it.effectLabel() }) { onChange(draft.copy(effect = it)) }
-    }
 }
 
 /** One of [options], by name. */
 @Composable
-private fun <T> Choice(options: List<T>, chosen: T, label: (T) -> String, fitted: Boolean = false, onChoose: (T) -> Unit) =
+internal fun <T> Choice(options: List<T>, chosen: T, label: (T) -> String, fitted: Boolean = false, onChoose: (T) -> Unit) =
     Segmented(options.map(label), options.indexOf(chosen).coerceAtLeast(0), fitted) { onChoose(options[it]) }
 
 @Composable
@@ -507,7 +511,7 @@ private fun Divider() {
 
 /** A label on the left and its control filling the rest, the same width for every row. */
 @Composable
-private fun SettingRow(label: String, blurb: String? = null, control: @Composable () -> Unit) {
+internal fun SettingRow(label: String, blurb: String? = null, control: @Composable () -> Unit) {
     Column(Modifier.padding(vertical = 6.dp)) {
         val labelWidth = LocalLabelWidth.current
         if (labelWidth == 0.dp) {
@@ -528,7 +532,7 @@ private fun SettingRow(label: String, blurb: String? = null, control: @Composabl
 
 /** One pill split into options; a lifted highlight slides to the chosen one. */
 @Composable
-private fun Segmented(options: List<String>, selected: Int, fitted: Boolean = false, onSelect: (Int) -> Unit) {
+internal fun Segmented(options: List<String>, selected: Int, fitted: Boolean = false, onSelect: (Int) -> Unit) {
     // Fitted, a longer word gets a wider segment and two words stand on two lines, so five choices fit in the row whole.
     val shares = options.map { if (fitted) it.split(' ').maxOf(String::length) + 5f else 1f }
     val shape = RoundedCornerShape(10.dp)

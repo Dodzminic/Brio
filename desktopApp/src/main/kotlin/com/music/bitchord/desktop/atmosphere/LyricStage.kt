@@ -46,6 +46,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.lyrics.LyricAlignment
 import com.music.bitchord.data.lyrics.LyricLine
@@ -70,7 +72,7 @@ import org.jetbrains.skia.PaintStrokeJoin
 import org.jetbrains.skia.Rect
 
 /** Everything about the lyrics that can change without setting a single letter again. */
-private class Wearing(val look: WordsLook, val highlight: Int, val second: Int, val calm: Boolean, val playing: Boolean, val energy: () -> Float, val beat: () -> Float, val symbols: Map<LyricSymbol, VectorPainter>)
+private class Wearing(val look: WordsLook, val highlight: Int, val second: Int, val calm: Boolean, val playing: Boolean, val energy: () -> Float, val beat: () -> Float, val symbols: Map<LyricSymbol, VectorPainter>, val place: Float)
 
 /**
  * Lyrics that move with the song. It needs only the lines, what to show under them and a clock, so any page can hold
@@ -95,13 +97,19 @@ internal fun LyricStage(
     second: Color = Color(0xFF7D776F),
     /** 0..1, how hard the last beat still rings. */
     beat: () -> Float = { 0f },
+    /** Where the words stand: -1 at the top, 1 at the bottom. */
+    place: Float = 0f,
+    /** Letters of one size whatever the height, or unspecified. */
+    fixed: Dp = Dp.Unspecified,
+    /** A long line is set smaller until all of it shows. */
+    fits: Boolean = false,
 ) {
     val measurer = rememberTextMeasurer(0)
     val base = MaterialTheme.typography.displaySmall
     val painters = if (look.symbols) symbolPainters() else emptyMap()
-    val page = remember(lines, under, LyricPage.setting(look), base, letters, alone) { LyricPage(lines, under, look, base, measurer, letters, alone) }
+    val page = remember(lines, under, LyricPage.setting(look), base, letters, alone, fixed, fits) { LyricPage(lines, under, look, base, measurer, letters, alone, fixed, fits) }
     val still = calm || look.calm
-    val live = rememberUpdatedState(Wearing(look, highlight.toArgb(), second.toArgb(), still, playing, energy, beat, painters))
+    val live = rememberUpdatedState(Wearing(look, highlight.toArgb(), second.toArgb(), still, playing, energy, beat, painters, place))
     // Another song or another way of setting it takes over from the page before; a slider only changes the page.
     val last = remember { arrayOfNulls<LyricPage>(1) }
     val turn = remember(page) { PageTurn(last[0]?.takeIf { !still && !it.sameStory(page) }).also { last[0] = page } }
@@ -158,6 +166,7 @@ private class LaidLine(val main: Block, val back: Block?, val note: TextLayoutRe
 internal class LyricPage(
     private val lines: List<LyricLine>, private val under: List<LyricLine>?, private val set: WordsLook,
     private val base: TextStyle, private val measurer: TextMeasurer, private val letters: Float, private val strip: Boolean,
+    private val fixed: Dp, private val fits: Boolean,
 ) {
     private val mode = set.mode
     private val cardly = mode == WordsMode.WORD || mode == WordsMode.KINETIC
@@ -168,6 +177,7 @@ internal class LyricPage(
     private val face = set.face.ifEmpty { if (mode == WordsMode.GOTHIC) LyricFaces.GOTHIC else LyricFaces.SANS }
     private val weight = (300 + 500 * set.weight).roundToInt()
     private val tracking = (set.tracking - WordsLook.TRACKING) * 0.42f
+    private val gap = 0.10f + 0.50f * set.gaps
 
     private fun <V> kept(most: Int, close: (V) -> Unit) = object : LinkedHashMap<Int, V>(24, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, V>) = (size > most).also { if (it) close(eldest.value) }
@@ -207,7 +217,8 @@ internal class LyricPage(
         if (size.width < 40f || size.height < 40f || lines.isEmpty() || veil <= 0f) return
         if (this@LyricPage.size != size || this@LyricPage.density != density || this@LyricPage.fontScale != fontScale) {
             this@LyricPage.size = size; this@LyricPage.density = density; this@LyricPage.fontScale = fontScale
-            em = max(15f * density, min(size.height * letters * (0.62f + 0.95f * set.size), size.width * 0.13f) * if (strip) min(1.5f, SIZES[mode.ordinal]) else SIZES[mode.ordinal])
+            // In a player's low window a share of the height would leave the words too small to read.
+            em = max(15f * density, min((if (fixed.isSpecified) fixed.toPx() else if (fits) max(size.height * letters, min(size.height * 0.2f, 30f * density)) else size.height * letters) * (0.62f + 0.95f * set.size), size.width * 0.13f) * if (strip) min(1.5f, SIZES[mode.ordinal]) else SIZES[mode.ordinal])
             laid.values.forEach { it.close() }; decks.values.forEach { it.close() }
             laid.clear(); decks.clear(); notes.clear(); focus = Int.MIN_VALUE
         }
@@ -228,7 +239,7 @@ internal class LyricPage(
         lastFrame = nanos
         if (at != focus) {
             // The next line or two is glided to; after a seek the page is simply there.
-            slide = if (solo || leapt || focus == Int.MIN_VALUE || abs(at - focus) > 3 || on.calm || !on.playing) 0f else slide + apart(focus, at, spacing)
+            slide = if (solo || leapt || focus == Int.MIN_VALUE || abs(at - focus) > 3 || on.calm || !on.playing) 0f else slide + apart(focus, at, spacing) + middleOf(line(focus)) - middleOf(line(at))
             focus = at
             // Pictures of words that have been sung are given back; the letters stay.
             laid.forEach { (i, one) -> if (abs(i - at) > 2) one.cool() }
@@ -243,12 +254,12 @@ internal class LyricPage(
                 val one = line(i)
                 val pushed = if (i == at) 0f else pushedOut(now, lines[at].timeMs, mixOf(one, i, now))
                 veil = full * (1 - pushed)
-                paint(one, i, (size.height - one.height) / 2 - if (on.calm) 0f else pushed * em * 1.5f, now)
+                paint(one, i, middleOf(one) - one.height / 2 - if (on.calm) 0f else pushed * em * 1.5f, now)
             }
             veil = full
             frame(line(at), now, spacing)
         } else {
-            val middle = size.height * (if (mode == WordsMode.KARAOKE && !strip) 0.44f else 0.5f) + slide
+            val middle = middleOf(line(at)) + slide
             var y = middle - line(at).height / 2
             for (i in at..min(lines.lastIndex, at + if (strip || mode == WordsMode.KARAOKE) 1 else 6)) {
                 val one = line(i)
@@ -268,6 +279,13 @@ internal class LyricPage(
         // The next line is set, and its pictures made, one a frame and before it is wanted.
         if (at < lines.lastIndex) { if (at + 1 !in laid) line(at + 1) else warm(line(at).main, mixOf(line(at), at, now)) || warm(line(at + 1).main, mixOf(line(at + 1), at + 1, now)) }
     }
+
+    /** Where the middle of [one] stands. Moved from the middle of the page, it still never leaves it. */
+    private fun middleOf(one: LaidLine): Float {
+        val own = size.height * if (mode == WordsMode.KARAOKE && !strip) 0.44f else 0.5f
+        return if (on.place == 0f) own else held(own + size.height * 0.5f * on.place, one.height, size.height)
+    }
+    private fun held(middle: Float, height: Float, floor: Float) = if (height >= floor) floor / 2 else middle.coerceIn(height / 2, floor - height / 2)
 
     /** How far what follows at [nextMs] has pushed the old words out of the place both want. */
     private fun pushedOut(now: Long, nextMs: Long, mix: WordMix) = smooth(((now - nextMs + 170) / (if (mix.leave in SLOW_TO_GO) 380f else 230f)).coerceIn(0f, 1f))
@@ -509,8 +527,10 @@ internal class LyricPage(
         val off = one.height / 2 + spacing * 0.55f + em * 0.12f
         // A tall line has no room for it: it would stand on the controls.
         if (off > size.height * 0.40f) return
+        val middle = middleOf(one)
+        if (middle - off < 0f || middle + off > size.height) return
         for (side in intArrayOf(-1, 1)) {
-            val y = size.height / 2 + side * off
+            val y = middle + side * off
             val gap = if (gothic) em * 0.20f else 0f
             drawLine(color, Offset(size.width / 2 - half, y), Offset(size.width / 2 - gap, y), max(1f, em * 0.014f))
             drawLine(color, Offset(size.width / 2 + gap, y), Offset(size.width / 2 + half, y), max(1f, em * 0.014f))
@@ -552,13 +572,15 @@ internal class LyricPage(
         val line = cards[at].line
         val said = note(line)
         val veil = veil
-        val middle = size.height * if (said != null || lines[line].background != null) 0.43f else 0.5f
+        val more = said != null || lines[line].background != null
+        val own = size.height * if (more) 0.43f else 0.5f
         drawIntoCanvas { compose ->
             val canvas = compose.nativeCanvas
             for (i in max(0, at - 1)..min(cards.lastIndex, at + 1)) {
                 val card = cards[i]
                 if (now < card.startMs - 1_300 || now > card.leaveMs + (leaving * 1000).toLong() + 400) continue
                 val deck = deck(i)
+                val middle = if (on.place == 0f) own else held(own + size.height * 0.5f * on.place, deck.height, size.height * if (more) 0.74f else 1f)
                 val top = middle - deck.height / 2
                 // The next few push these up and out, so two cards never fight for one place.
                 val next = cards.getOrNull(i + 1)?.takeIf { it.startMs - card.leaveMs < 1_200 }
@@ -626,7 +648,7 @@ internal class LyricPage(
     /** How wide the widest word and how high the whole of [units] is in letters of [px], near enough to choose a size. */
     private fun room(units: List<LyricUnit>, px: Float): Pair<Float, Float> {
         var row = 0f; var rows = 1; var widest = 0f
-        for (unit in units) { val w = wide(unit.text, px); widest = max(widest, w); if (row > 0 && row + w > size.width) { rows++; row = 0f }; row += w + px * SPACE }
+        for (unit in units) { val w = wide(unit.text, px); widest = max(widest, w); if (row > 0 && row + w > size.width) { rows++; row = 0f }; row += w + px * gap }
         return widest to rows * px * 1.2f
     }
     private fun wide(text: String, px: Float): Float { val shown = cased(text); return Font(LyricFaces.forWord(voice, weight, shown), 100f).use { it.measureTextWidth(shown) } * px / 100f + tracking * px * shown.length }
@@ -647,7 +669,7 @@ internal class LyricPage(
         val rows = (if (beside) emptyList() else rowsOf(before)) + listOf(listOf(all[lead])) + rowsOf(after)
         val leadRow = if (beside) 0 else rowsOf(before).size
         val broad = min(size.width * 0.88f, em * 8.2f)
-        val space = 0.26f
+        val space = gap * 0.8667f
         fun span(row: List<IntRange>, px: Float) = row.sumOf { wide(text(it), px).toDouble() }.toFloat() + px * space * (row.size - 1)
         // Every row as wide as the block, within reason: that is what makes some words loud and some quiet.
         val sizes = rows.mapIndexed { r, row -> val fit = em * broad / max(1f, span(row, em)); if (r == leadRow) fit.coerceIn(em * 1.1f, em * 2.8f) else (if (seed % 3 == 1) em * 0.85f else fit.coerceIn(em * 0.55f, em * 1.6f)) }.toFloatArray()
@@ -717,11 +739,12 @@ internal class LyricPage(
         val all = unitsAt(index)
         val rtl = rightToLeft(all)
         voice = voiceOf(all)
-        val room = if (alone && !strip) size.height * 0.66f else Float.MAX_VALUE
+        val room = if (alone && !strip) size.height * 0.66f else if (fits) size.height * (if (strip) 0.96f else 0.72f) else Float.MAX_VALUE
         var px = em
         var main = lay(if (mode == WordsMode.GOTHIC) tallFirst(all) else all, px, align, rtl, varied)
         // One line that has the page to itself must fit it.
         if (main.height > room) { px *= max(0.4f, room / main.height).pow(0.6f); main.close(); main = lay(if (mode == WordsMode.GOTHIC) tallFirst(all) else all, px, align, rtl, varied) }
+        if (fits) repeat(4) { if (main.height > room && px > 9f * density) { px *= max(0.6f, room / main.height).pow(0.6f); main.close(); main = lay(if (mode == WordsMode.GOTHIC) tallFirst(all) else all, px, align, rtl, varied) } }
         val back = line.background?.let { val second = unitsOf(it, it.endMs); voice = voiceOf(second); lay(second, min(em * 0.62f, size.height * 0.09f), align, rtl, false) }?.takeIf { it.pieces.isNotEmpty() }
         LaidLine(main, back, if (cardly) null else note(index), align, rtl, line.timeMs, endOf(lines, index), px)
     }
@@ -745,7 +768,7 @@ internal class LyricPage(
             val ink = WordInk(text, voice, weight, own, tracking)
             if (ink.width <= room) ink else { ink.close(); WordInk(text, voice, weight, own * room / ink.width * 0.98f, tracking) }
         }
-        val space = px * SPACE
+        val space = px * gap
         fun after(i: Int) = if (units[i].spaced) space else 0f
         // Where a row may end: at a space, or between characters of a script that has none.
         fun breaks(i: Int) = i > 0 && (units[i - 1].spaced || units[i].text.firstOrNull()?.let(::unspacedScript) == true)
@@ -785,7 +808,6 @@ internal class LyricPage(
     companion object {
         /** The page starts for the next line this much before its first word. */
         private const val LEAD_MS = 220L
-        private const val SPACE = 0.30f
         private const val EDGE = 6
         private const val KINETIC_WORDS = 7
         private const val INK_RGB = 0xEDE8E1
@@ -796,6 +818,6 @@ internal class LyricPage(
         private val SIZES = floatArrayOf(2.1f, 1.45f, 1.22f, 1f, 1.38f, 1.55f, 0.66f, 1f)
 
         /** What of a look decides where the letters stand; everything else can change under a page that is laid. */
-        fun setting(look: WordsLook): Any = listOf(look.mode, look.face, look.size, look.weight, look.tracking, look.spacing, look.align, look.case, look.symbols, look.act == WordMotion.CINEMATIC)
+        fun setting(look: WordsLook): Any = listOf(look.mode, look.face, look.size, look.weight, look.tracking, look.spacing, look.gaps, look.align, look.case, look.symbols, look.act == WordMotion.CINEMATIC)
     }
 }

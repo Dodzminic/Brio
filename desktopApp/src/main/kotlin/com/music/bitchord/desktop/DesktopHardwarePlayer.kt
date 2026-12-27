@@ -829,7 +829,7 @@ private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, cha
                 Spacer(Modifier.width(u * 16f))
                 Column(Modifier.weight(1f)) {
                     Text(args.song.title, color = Color(0xFFF1EEE8), fontSize = (u.value * 26f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(args.song.artist, color = Color(0xFFBDB9B1), fontSize = (u.value * 19f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    PlayerByline(args.song, androidx.compose.material3.LocalTextStyle.current.copy(fontSize = (u.value * 19f).sp), Color(0xFFBDB9B1))
                     Spacer(Modifier.height(u * 8f))
                     Text(
                         // The badge between the clocks says "Loading"; the last song's figures are not this one's.

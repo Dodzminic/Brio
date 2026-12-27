@@ -141,7 +141,6 @@ internal enum class DesktopPlayerStyle(
  */
 internal object DesktopNowPlayingStyle {
     private const val KEY_STYLE = "now_playing_style"
-    private const val KEY_LYRICS_EFFECT = "lyrics_effect"
     private val persistence by lazy { DesktopPersistence() }
 
     private val _style = MutableStateFlow(savedPlayerStyle(persistence::saved))
@@ -154,9 +153,8 @@ internal object DesktopNowPlayingStyle {
     val posterEdge = MutableStateFlow(PosterEdge.load(persistence::saved))
     val posterVisualizer = MutableStateFlow(_style.value == DesktopPlayerStyle.POSTER && posterEdge.value.pulse)
 
-    val lyricsEffect = MutableStateFlow(
-        LyricsStyle.entries.firstOrNull { it.name == persistence.string(KEY_LYRICS_EFFECT) } ?: LyricsStyle.DEFAULT,
-    )
+    /** The effect of every player that has none of its own; [DesktopLyricsLooks] keeps it. */
+    val lyricsEffect = MutableStateFlow(LyricsLooks.load(persistence::saved).everywhere.effect)
 
     val pickerOpen = MutableStateFlow(false)
 
@@ -171,10 +169,6 @@ internal object DesktopNowPlayingStyle {
         posterVisualizer.value = style == DesktopPlayerStyle.POSTER && edge.pulse
     }
 
-    fun setLyricsEffect(effect: LyricsStyle) {
-        persistence.saveString(KEY_LYRICS_EFFECT, effect.name)
-        lyricsEffect.value = effect
-    }
 }
 
 internal fun LyricsStyle.effectLabel(): String = when (this) {

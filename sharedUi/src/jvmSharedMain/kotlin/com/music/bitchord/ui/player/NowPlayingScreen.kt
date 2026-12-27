@@ -1305,7 +1305,7 @@ private fun rememberNowPlayingPrefs(args: NowPlayingArgs): NowPlayingPrefs {
     val syncedLyricsEnabled by PlayerSettings.syncedLyrics.collectAsStateWithLifecycle()
     val hideLyricsPreview by PlayerSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val perSongOffsets by PlayerSettings.perSongLyricsOffsets.collectAsStateWithLifecycle()
-    val lyricsStyle by PlayerSettings.lyricsStyle.collectAsStateWithLifecycle()
+    val lyricsStyle = LocalLyricPresentation.current?.effect ?: PlayerSettings.lyricsStyle.collectAsStateWithLifecycle().value
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val savedHideVolumeBar by PlayerSettings.hideVolumeBarFor(args.layout).collectAsStateWithLifecycle()
     val disableBlendEffects by PlayerSettings.disableBlendEffects.collectAsStateWithLifecycle()
@@ -4951,13 +4951,10 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                                             onOverflowChange = { titleOverflowing = it },
                                             // Only the tracks YouTube hands us a browse id for
                                             // lead anywhere; the rest stay plain text.
-                                            modifier = Modifier.opensPage(song.albumId, onOpenAlbum),
+                                            modifier = Modifier.opensAlbum(song, LocalPlayerAccent.current, onOpenAlbum),
                                         )
-                                        ArtistCreditsMarquee(
-                                            text = song.artist,
-                                            credits = remember(song.artist, song.artists, song.artistId) {
-                                                artistCredits(song.artist, song.artists, song.artistId)
-                                            },
+                                        SongByline(
+                                            song = song,
                                             style = MaterialTheme.typography.titleLarge.copy(
                                                 fontWeight = FontWeight.W500,
                                                 fontSize = 20.sp,
@@ -5519,6 +5516,9 @@ private fun PosterLyricsSlot(
     landscape: Boolean,
 ) {
     val interactiveLyrics by PlayerSettings.posterInteractiveLyrics.collectAsStateWithLifecycle()
+    if (syncedLyricsEnabled && !hideLyricsPreview &&
+        stagedCompactLyrics(LyricPlace.COMPACT, spotlightLines, spotlightSubLines, trackKey, playhead, isPlaying, onOpenLyrics)
+    ) return
     if (interactiveLyrics) {
         PosterLyricSpotlight(
             lines = spotlightLines,

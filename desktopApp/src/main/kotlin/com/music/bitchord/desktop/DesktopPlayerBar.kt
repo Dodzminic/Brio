@@ -191,13 +191,7 @@ private fun NowPlayingInfo(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clickable(onClick = onOpen),
             )
-            Text(
-                song.artist,
-                color = DesktopSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelMedium,
-            )
+            PlayerByline(song, MaterialTheme.typography.labelMedium, DesktopSecondary)
             PlaybackQualityLabel(song, isLoading, Modifier.padding(top = 3.dp), compact = true, onScreen = !covered)
         }
         DesktopToolbarButton(onClick = onToggleLike, size = 32.dp) {

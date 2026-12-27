@@ -324,6 +324,7 @@ internal fun PosterExpressiveTitle(
             }.also { PosterTitleFitCache.put(fitKey, it) }
         }
         val fitted = fit.value ?: return@BoxWithConstraints
+        val place = compactLyricsAlignment
         LaunchedEffect(text, reduceMotion) {
             if (reduceMotion) {
                 enter.snapTo(1f)
@@ -333,6 +334,7 @@ internal fun PosterExpressiveTitle(
         }
         CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             FlowRow(
+                modifier = Modifier.align(place),
                 horizontalArrangement = Arrangement.spacedBy(fitted.value.dp * TITLE_SPACING),
                 itemVerticalAlignment = Alignment.Bottom,
             ) {
@@ -365,6 +367,7 @@ private const val POSTER_ENTER_MS = 560f
 private const val POSTER_ENTER_STAGGER_MS = 65f
 internal const val POSTER_EXIT_MS = 460f
 private const val POSTER_EXIT_STAGGER_MS = 40f
+private const val POSTER_MAKE_ROOM_MS = 380f
 private const val POSTER_RISE_SHARE = 0.55f
 private const val POSTER_RISE_LEAD_CHARS = 0.8f
 private const val POSTER_RISE_SPAN_CHARS = 3.2f
@@ -896,6 +899,9 @@ private class PosterLineCache {
         if (shows) landed.intValue++
     }
 
+    /** The line at [index] if it has been measured. Only for drawing: nothing is told when it is. */
+    fun peek(index: Int): PosterLineCells? = measured.entries.firstOrNull { it.key.index == index }?.value
+
     fun keepOnly(indices: IntRange) {
         measured.keys.retainAll { it.index in indices }
     }
@@ -1020,22 +1026,25 @@ internal fun PosterExpressiveLyrics(
             }
         }
 
+        val place = compactLyricsAlignment
+        // The share of the free height over the words; 0 keeps them at the top.
+        val above = (place.verticalBias + 1f) / 2f
         activeGap?.let { interlude ->
             key(interlude.startMs) {
-                PosterInterludeRow(
+                Box(Modifier.fillMaxSize(), place) { PosterInterludeRow(
                     gap = interlude,
                     clock = clock,
                     color = color,
                     baseSize = baseSize,
                     reduceMotion = reduceMotion,
                     allowGlow = !reduceBlur && renderEffectBlurSupported,
-                )
+                ) }
             }
         }
 
         if (shown in entries.indices) {
-            val above = ArrayList<PosterLineCells>()
-            val aboveExits = ArrayList<Long>()
+            val stacked = ArrayList<PosterLineCells>()
+            val stackedExits = ArrayList<Long>()
             for (index in first.coerceAtLeast(0)..shown) {
                 key(index) {
                     val entry = entries[index]
@@ -1047,8 +1056,10 @@ internal fun PosterExpressiveLyrics(
                     }
                     val cells = cache.cellsFor(cacheKey)
                     if (cells != null) {
-                        val pushers = above.toList()
-                        val pusherExits = aboveExits.toList()
+                        val pushers = stacked.toList()
+                        val pusherExits = stackedExits.toList()
+                        // The line that will stand under this one while both are sung: this one makes room before it is there.
+                        val partner = if (overlaps[index]) index + 1 else -1
                         PosterAnimatedLine(
                             cells = cells,
                             enterAt = enterAts[index],
@@ -1070,13 +1081,22 @@ internal fun PosterExpressiveLyrics(
                                     }
                                     y += (holder.totalHeight + stackGapPx) * hold
                                 }
-                                y
+                                if (above == 0f) y else {
+                                    cells.frameAt(t)
+                                    var whole = y + cells.totalHeight
+                                    if (partner >= 0) cache.peek(partner)?.let { below ->
+                                        below.frameAt(t)
+                                        val come = if (reduceMotion) (if (t >= enterAts[partner]) 1f else 0f) else smootherstep((t - enterAts[partner] + POSTER_MAKE_ROOM_MS) / POSTER_MAKE_ROOM_MS)
+                                        whole += (below.totalHeight + stackGapPx) * come
+                                    }
+                                    y + max(0f, heightPx - whole) * above
+                                }
                             },
                         )
                         val exit = exitAts[index]
                         if (overlaps[index] && exit != null) {
-                            above += cells
-                            aboveExits += exit
+                            stacked += cells
+                            stackedExits += exit
                         }
                     }
                 }

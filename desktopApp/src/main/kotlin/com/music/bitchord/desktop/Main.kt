@@ -211,7 +211,13 @@ private fun desktopMain() = application {
             quit || DesktopKeys.handle(event)
         },
         onKeyEvent = { event ->
-            (event.type == KeyEventType.KeyDown && DesktopKeys.spaceOffered).also { if (it) DesktopKeys.playPause() }
+            when {
+                event.type != KeyEventType.KeyDown -> false
+                DesktopKeys.spaceOffered -> { DesktopKeys.playPause(); true }
+                // Here, so it works with nothing in focus, and never twice for a dialog that just closed on it.
+                event.key == Key.Escape -> !DesktopKeys.repeating && DesktopKeys.back()
+                else -> false
+            }
         },
     ) {
         val composeWindow = window

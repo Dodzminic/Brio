@@ -249,7 +249,7 @@ internal fun DesktopMiniPlayerWindow(mainVisible: Boolean) {
         if (shown) CompositionLocalProvider(LocalMotionPace provides rememberMotionPace(window)) {
             MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
                 WindowDraggableArea(Modifier.fillMaxSize().padding(SHADOW)) {
-                    MiniPlayerSurface(playing, style, onRestore = restore, onClose = close)
+                    WithPlayerLinks { MiniPlayerSurface(playing, style, onRestore = restore, onClose = close) }
                 }
             }
         }
@@ -405,14 +405,7 @@ private fun Titles(song: Song, accent: Color, modifier: Modifier, large: Boolean
             overflow = TextOverflow.Ellipsis,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                song.artist,
-                color = Color.White.copy(alpha = 0.62f),
-                fontSize = if (large) 14.sp else 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
+            PlayerByline(song, MaterialTheme.typography.bodyMedium.copy(fontSize = if (large) 14.sp else 13.sp), Color.White.copy(alpha = 0.62f), Modifier.weight(1f, fill = false))
             com.music.bitchord.ui.player.PlaybackQualityLabel(
                 song, isLoading = false, Modifier.padding(start = 8.dp), compact = true, showText = false,
             )

@@ -83,6 +83,8 @@ import com.music.bitchord.desktop.DesktopPlayerHost
 import com.music.bitchord.desktop.DesktopThinSlider
 import com.music.bitchord.desktop.DesktopTrackLog
 import com.music.bitchord.desktop.HardwarePlayerArgs
+import com.music.bitchord.desktop.PlayerByline
+import com.music.bitchord.desktop.WithPlayerLinks
 import com.music.bitchord.desktop.refined.BrioDress
 import com.music.bitchord.desktop.refined.BrioIconButton
 import com.music.bitchord.desktop.refined.StudioStyle
@@ -294,7 +296,10 @@ private fun Controls(args: HardwarePlayerArgs?, place: AtmospherePlace, customiz
                 BrioIconButton(Icons.Rounded.SkipPrevious, "Previous", args.onPrevious, size = 42.dp, iconSize = 24.dp)
                 BrioIconButton(if (args.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (args.isPlaying) "Pause" else "Play", args.onPlayPause, active = true, size = 48.dp, iconSize = 32.dp)
                 BrioIconButton(Icons.Rounded.SkipNext, "Next", args.onNext, enabled = args.hasNext, size = 42.dp, iconSize = 24.dp)
-                Text("${args.song.title}  ·  ${args.song.artist}", Modifier.weight(1f).padding(horizontal = 16.dp), color = Color(0xB3F3EFE9), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                    Text(args.song.title, color = Color(0xE6F3EFE9), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    WithPlayerLinks { PlayerByline(args.song, MaterialTheme.typography.bodySmall, Color(0xB3F3EFE9)) }
+                }
             } else Text("Nothing is playing", Modifier.weight(1f), color = Color(0xB3F3EFE9), style = MaterialTheme.typography.bodyMedium)
             BrioIconButton(Icons.Rounded.PhotoCamera, "Save a picture of the scene", capture)
             BrioIconButton(Icons.Rounded.Tune, "Customize", { Atmosphere.customizing.value = !customizing }, active = customizing)

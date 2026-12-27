@@ -740,6 +740,7 @@ internal fun CurrentLyricStrip(
     onClick: () -> Unit,
     verticalNudge: Dp = 6.dp,
 ) {
+    if (stagedCompactLyrics(LyricPlace.LINE, lines, null, trackKey, playhead, isPlaying, onClick)) return
     // Compute the active lyric text so we can determine RTL direction at the
     // strip level.  This lets us override the parent Column's forced
     // CenterHorizontally alignment and flush RTL lines to the right edge.
@@ -868,7 +869,7 @@ private fun nanosToMs(nanos: Long): Double = nanos / 1_000_000.0
  * whole line would recompose sixty times a second.
  */
 @Composable
-private fun rememberLyricClock(
+internal fun rememberLyricClock(
     trackKey: Any,
     playhead: LyricPlayhead,
     isPlaying: Boolean,
@@ -1832,12 +1833,13 @@ internal fun PosterLyricSpotlight(
     val titleShown by remember { derivedStateOf { found.value < 0.999f } }
     val fontFamily = MaterialTheme.typography.headlineLarge.fontFamily
     val ink = lerp(LocalPlayerAccent.current, Color.White, 0.66f)
+    val place = compactLyricsAlignment
     var boxCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
             .onGloballyPositioned { boxCoords = it }
-            .clickable(onClickLabel = stringResource(Res.string.open_lyrics), onClick = onOpenLyrics)
+            .openLyricsOnClick(onOpenLyrics)
             .padding(top = 4.dp, bottom = 8.dp),
         contentAlignment = Alignment.TopStart,
     ) {
@@ -1929,7 +1931,7 @@ internal fun PosterLyricSpotlight(
 private data class PosterWordWindow(val enter: Long, val exit: Long?)
 
 @Composable
-fun LyricsStyleSample(style: LyricsStyle, modifier: Modifier = Modifier) {
+fun LyricsStyleSample(style: LyricsStyle, modifier: Modifier = Modifier, boxed: Boolean = true) {
     val text = stringResource(Res.string.lyrics_style_sample)
     val line = remember(text) {
         val tokens = text.split(' ').filter { it.isNotEmpty() }
@@ -1956,7 +1958,7 @@ fun LyricsStyleSample(style: LyricsStyle, modifier: Modifier = Modifier) {
         }
     }
     Box(
-        modifier.height(88.dp).clip(RoundedCornerShape(14.dp))
+        if (!boxed) modifier.height(88.dp) else modifier.height(88.dp).clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart,
@@ -2199,6 +2201,42 @@ internal fun rememberPlayerControlsOnScroll(
 @Composable
 internal fun LyricsPanel(
     lines: List<LyricLine>,
+    subLines: List<LyricLine>? = null,
+    trackKey: String,
+    playhead: LyricPlayhead,
+    looking: Boolean,
+    isPlaying: Boolean,
+    active: Boolean = true,
+    onSeekToLine: (Long) -> Unit,
+    controlsOpen: Boolean,
+    onRevealControls: () -> Unit,
+    onHideControls: () -> Unit,
+    translationProgress: State<Float>? = null,
+    onScrollingChange: (Boolean) -> Unit = {},
+    canPick: Boolean = false,
+    picking: Boolean = false,
+    picked: Set<Int> = emptySet(),
+    onPickLine: (Int) -> Unit = {},
+    onTogglePick: (Int) -> Unit = {},
+    centerFocus: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val stage = LocalLyricPresentation.current?.stage?.takeIf { !picking && remember(lines) { lines.timed() } }
+    val sheet: @Composable (Modifier, (() -> Unit)?) -> Unit = { place, done ->
+        LyricsSheet(
+            lines, subLines, trackKey, playhead, looking, isPlaying, active, onSeekToLine, controlsOpen, onRevealControls,
+            onHideControls, translationProgress, onScrollingChange, canPick, picking, picked, onPickLine, onTogglePick, centerFocus, place, done,
+        )
+    }
+    if (stage == null) sheet(modifier, null)
+    else StagedLyricsPage(stage, lines, subLines, trackKey, playhead, isPlaying, active, modifier) { done -> sheet(Modifier.fillMaxSize(), done) }
+}
+
+/** The lyrics as a list: read, scrolled, pressed to seek. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LyricsSheet(
+    lines: List<LyricLine>,
     /**
      * Romanized or translated copies of [lines], index for index, drawn small
      * under each original line. Null shows the originals alone.
@@ -2236,6 +2274,8 @@ internal fun LyricsPanel(
      */
     centerFocus: Boolean = false,
     modifier: Modifier = Modifier,
+    /** Only looked at for a while, over a stage that shows the lyrics otherwise: called when the reader is done. */
+    onDone: (() -> Unit)? = null,
 ) {
     val lyricAccent = LocalPlayerAccent.current
     val panelPlaying = isPlaying && active
@@ -2287,7 +2327,7 @@ internal fun LyricsPanel(
         derivedStateOf { listState.layoutInfo.viewportSize.height }
     }
     val keepScroll = remember(listState) { keepScrollInList(listState) }
-    var browsingByDrag by remember { mutableStateOf(false) }
+    var browsingByDrag by remember { mutableStateOf(onDone != null) }
     // While picking lines, the panel must not auto-scroll — the reader needs
     // the list to stay put so they can tap the lines they want.
     val browsing = browsingByDrag || picking
@@ -2304,7 +2344,7 @@ internal fun LyricsPanel(
     val lyricsBlur by PlayerSettings.lyricsBlur.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
 
-    val lyricsStyle by PlayerSettings.lyricsStyle.collectAsStateWithLifecycle()
+    val lyricsStyle = LocalLyricPresentation.current?.effect ?: PlayerSettings.lyricsStyle.collectAsStateWithLifecycle().value
     val glowing = lyricsStyle.blooms && !reduceAnimation && !reduceDynamicBlur &&
         (lyricsBlur || lyricsStyle != LyricsStyle.DEFAULT) && renderEffectBlurSupported
     val shimmer = lyricsStyle.shimmers && !reduceAnimation && !reduceDynamicBlur
@@ -2348,7 +2388,7 @@ internal fun LyricsPanel(
     // Paused, there is no song to follow back to, so a hand scroll should sit
     // wherever it was left rather than snapping back on these timers.
     LaunchedEffect(browsingByDrag, activeOnScreen, listState.isScrollInProgress, panelPlaying) {
-        if (panelPlaying && browsingByDrag && activeOnScreen && !listState.isScrollInProgress) {
+        if (panelPlaying && browsingByDrag && activeOnScreen && !listState.isScrollInProgress && onDone == null) {
             delay(600)
             browsingByDrag = false
         }
@@ -2358,6 +2398,7 @@ internal fun LyricsPanel(
         if (panelPlaying && browsingByDrag && !listState.isScrollInProgress) {
             delay(5_000)
             browsingByDrag = false
+            onDone?.invoke()
         }
     }
 
@@ -2379,6 +2420,8 @@ internal fun LyricsPanel(
     // every line while the reader's place in the song is unchanged, and a reset
     // here would snap the panel back to the top mid-read.
     var placed by remember(trackKey, clock) { mutableStateOf(false) }
+    // Opened to be read, it still starts at the line being sung.
+    val opening = onDone != null && !placed
     // Unsynced text has no line to hold anywhere, and centred it would only
     // open with half a screen of nothing above the first verse.
     val centered = centerFocus && isSynced
@@ -2402,7 +2445,7 @@ internal fun LyricsPanel(
     // A newer line replaces an unfinished automatic scroll. Only a user's
     // browsing gesture should suspend following, not our own animation.
     LaunchedEffect(focusLine, browsing, controlsOpen, active, clock, reduceAnimation) {
-        if (active && isSynced && !browsing &&
+        if (active && isSynced && (!browsing || opening) &&
             focusLine >= 0 && focusLine in lines.indices
         ) {
             // Centred, the top padding is half the viewport, and it only exists
@@ -3247,7 +3290,7 @@ private fun CurrentLyricLine(
     // One line box whatever the script: left to the font, a Devanagari or
     // Gurmukhi line is taller than a Latin one and the credits and artwork
     // above this strip shift up and down as lines change language.
-    val lyricsStyle by PlayerSettings.lyricsStyle.collectAsStateWithLifecycle()
+    val lyricsStyle = LocalLyricPresentation.current?.effect ?: PlayerSettings.lyricsStyle.collectAsStateWithLifecycle().value
     val lessBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val stripStyle = MaterialTheme.typography.titleMedium.copy(
         shadow = Shadow(Color.Black.copy(alpha = 0.40f), Offset(0f, 1f), 5f),
@@ -3568,8 +3611,27 @@ internal fun rememberLyricsTranslation(
         LyricsDisplayMode.Original -> null
     }
     val translationScope = rememberCoroutineScope()
-    LaunchedEffect(trackId, translationLanguage, lyrics, autoRomanize) {
-        if (!autoRomanize) return@LaunchedEffect
+    val under = LocalLyricPresentation.current?.under ?: LyricUnder.NONE
+    // Asked for with every song, so it says nothing when there is none; the toggle still does.
+    LaunchedEffect(trackId, translationLanguage, lyrics, under) {
+        if (under != LyricUnder.TRANSLATION) return@LaunchedEffect
+        val source = lyrics.orEmpty()
+        if (source.isEmpty() || translationState !is LyricsTranslationUiState.Idle || lyricsDisplayMode != LyricsDisplayMode.Original) return@LaunchedEffect
+        translationState = LyricsTranslationUiState.Loading
+        translationJob = translationScope.launch {
+            translationState = when (val result = PlayerPlatform.host.translateLyrics(trackId, source, translationLanguage)) {
+                is LyricsTranslationResult.Translated -> {
+                    lyricsDisplayMode = LyricsDisplayMode.Translated
+                    translationTransition++
+                    LyricsTranslationUiState.Ready(result.lines)
+                }
+                is LyricsTranslationResult.SameLanguage -> LyricsTranslationUiState.SameLanguage
+                LyricsTranslationResult.Unavailable -> LyricsTranslationUiState.Idle
+            }
+        }
+    }
+    LaunchedEffect(trackId, translationLanguage, lyrics, autoRomanize, under) {
+        if (under == LyricUnder.TRANSLATION || !autoRomanize && under != LyricUnder.ROMANIZED) return@LaunchedEffect
         val source = lyrics.orEmpty()
         if (source.isEmpty()) return@LaunchedEffect
         if (romanizationState !is LyricsTranslationUiState.Idle) return@LaunchedEffect

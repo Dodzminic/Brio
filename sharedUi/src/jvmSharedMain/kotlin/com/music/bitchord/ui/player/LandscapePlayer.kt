@@ -1,5 +1,13 @@
 package com.music.bitchord.ui.player
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import dev.chrisbanes.haze.HazeState
 import com.music.bitchord.sharedui.resources.*
 
@@ -303,6 +311,12 @@ internal fun LandscapePlayerLayout(
                     }
                 }
 
+                if (heroArt != null) {
+                    Box(Modifier.weight(1f - LANDSCAPE_HERO_REGION).fillMaxHeight()) {
+                        LandscapeHeroColumn(pane, heroMargin, compact, actions, mainPane, lyricsPane, queuePane)
+                    }
+                    return@Row
+                }
                 AnimatedContent(
                     targetState = pane,
                     transitionSpec = {
@@ -315,14 +329,10 @@ internal fun LandscapePlayerLayout(
                     },
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(if (heroArt != null) 1f - LANDSCAPE_HERO_REGION else 1f)
+                        .weight(1f)
                         .fillMaxHeight(),
                     label = "landscapePane",
                 ) { shown ->
-                    if (heroArt != null) {
-                        LandscapeHeroColumn(shown, heroMargin, compact, actions, mainPane, lyricsPane, queuePane)
-                        return@AnimatedContent
-                    }
                     when (shown) {
                         PlayerPane.Main -> Box(
                             modifier = Modifier
@@ -376,8 +386,8 @@ internal fun LandscapePlayerLayout(
  * The Modern player's right region: one control column, [LANDSCAPE_HERO_MARGIN] in from each
  * side, with the lyrics / output / queue row under whatever page it shows.
  *
- * The credits-and-transport group keeps its usual size and sits centred in the column; the lyric
- * sheet and the queue take the column's full height above the row.
+ * The credits-and-transport group sits centred in the column. The lyric sheet and the queue open between its two halves:
+ * the credits go up, the controls down, and every one of them stays in reach.
  */
 @Composable
 private fun LandscapeHeroColumn(
@@ -389,29 +399,101 @@ private fun LandscapeHeroColumn(
     lyricsPane: @Composable () -> Unit,
     queuePane: @Composable () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().padding(horizontal = margin)) {
-        if (pane == PlayerPane.Main) {
-            Column(
-                Modifier.align(Alignment.Center).widthIn(max = PLAYER_MAX_WIDTH).fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                mainPane(compact)
-                Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
-                actions()
-            }
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (pane == PlayerPane.Lyrics) lyricsPane() else queuePane()
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = margin), contentAlignment = Alignment.TopCenter) {
+        val group = minOf(maxWidth, HERO_GROUP_WIDTH)
+        CompositionLocalProvider(LocalHeroPane provides HeroPane(pane, group, actions, lyricsPane, queuePane)) { mainPane(compact) }
+    }
+}
+
+/** What [LandscapeMainPane] opens between its credits and its controls in the Modern player. */
+private class HeroPane(
+    val pane: PlayerPane,
+    /** The width transport and actions share, so their outer icons stand over each other. */
+    val group: Dp,
+    val actions: @Composable () -> Unit,
+    val lyrics: @Composable () -> Unit,
+    val queue: @Composable () -> Unit,
+)
+
+private val LocalHeroPane = compositionLocalOf<HeroPane?> { null }
+
+/** Where the skip icons stand from the middle in the Modern player: over the lyrics and queue icons. */
+internal val heroTransportReach: Dp?
+    @Composable get() = LocalHeroPane.current?.let { actionReach(it.group) }
+
+/** Modern draws no sleeve, and so not the measured stream on it either. */
+internal val streamSpelledOut: Boolean
+    @Composable get() = LocalHeroPane.current == null
+
+private val HERO_GROUP_WIDTH = 480.dp
+private const val HERO_TURN_MS = 340
+
+/** With less than this left between them, the credits, then the volume, give the lyrics their room. */
+private val HERO_PANEL_MIN = 230.dp
+
+/**
+ * The Modern player's column: heading, lyric line, controls. One composition for every page, so opening the lyrics only
+ * moves things; it is measured once and placed while it moves.
+ */
+@Composable
+private fun HeroMainPane(
+    hero: HeroPane,
+    heading: @Composable () -> Unit,
+    strip: (@Composable () -> Unit)?,
+    controls: @Composable () -> Unit,
+    volume: (@Composable () -> Unit)?,
+) {
+    val open = hero.pane != PlayerPane.Main
+    val turn = animateFloatAsState(if (open) 1f else 0f, if (LocalReduceMotion.current) snap() else tween(HERO_TURN_MS, easing = FastOutSlowInEasing), label = "heroTurn")
+    val gone by remember { derivedStateOf { turn.value == 0f } }
+    // The page that is closing stays what it was while it fades.
+    val last = remember { arrayOf(hero.pane) }
+    if (open) last[0] = hero.pane
+    Layout(
+        content = {
+            Box { heading() }
+            Box { strip?.invoke() }
+            Column { controls() }
+            Box { volume?.invoke() }
+            Box(contentAlignment = Alignment.Center) { Column(Modifier.width(hero.group), horizontalAlignment = Alignment.CenterHorizontally) { hero.actions() } }
+            Box {
+                if (open || !gone) Crossfade(last[0], animationSpec = tween(LANDSCAPE_PANE_FADE_IN_MS), label = "heroPanel") { page ->
+                    if (page == PlayerPane.Queue) hero.queue() else hero.lyrics()
                 }
-                Column(
-                    Modifier.align(Alignment.CenterHorizontally).widthIn(max = PLAYER_MAX_WIDTH).fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Spacer(Modifier.height(12.dp))
-                    actions()
-                }
             }
+        },
+        modifier = Modifier.widthIn(max = PLAYER_MAX_WIDTH).fillMaxSize(),
+    ) { parts, bounds ->
+        val width = bounds.maxWidth
+        val height = bounds.maxHeight
+        val row = Constraints(minWidth = width, maxWidth = width)
+        val (head, line, keys, level, foot) = parts.take(5).map { it.measure(row) }
+        val gap = 10.dp.roundToPx()
+        val footGap = 20.dp.roundToPx()
+        val levelGap = if (level.height > 0) 10.dp.roundToPx() else 0
+        val base = head.height + gap + keys.height + footGap + foot.height
+        // Closed: in the middle, and on a very low window without the lyric line, then without the volume.
+        val levelShut = base + levelGap + level.height <= height
+        val lineShut = levelShut && base + levelGap + level.height + line.height <= height
+        val whole = base + (if (levelShut) levelGap + level.height else 0) + if (lineShut) line.height else 0
+        val top = ((height - whole) / 2).coerceAtLeast(0)
+        // Open: credits at the top, controls at the bottom, the page between them.
+        val least = HERO_PANEL_MIN.roundToPx()
+        val levelOpen = levelShut && height - base - levelGap - level.height - gap >= least
+        val under = keys.height + footGap + foot.height + if (levelOpen) levelGap + level.height else 0
+        val headOpen = height - head.height - under - 2 * gap >= least * 2 / 3
+        val pageTop = if (headOpen) head.height + gap else 0
+        val page = parts[5].measure(Constraints.fixed(width, (height - under - gap - pageTop).coerceAtLeast(0)))
+        layout(width, height) {
+            val t = turn.value
+            fun between(a: Int, b: Int) = (a + (b - a) * t).roundToInt()
+            if (headOpen || t < 1f) head.placeWithLayer(0, between(top, 0)) { alpha = if (headOpen) 1f else 1f - t }
+            if (lineShut && t < 1f) line.placeWithLayer(0, top + head.height + gap) { alpha = (1f - 2f * t).coerceAtLeast(0f) }
+            val keysAt = between(top + head.height + gap + if (lineShut) line.height else 0, height - under)
+            keys.place(0, keysAt)
+            if (levelShut && (levelOpen || t < 1f)) level.placeWithLayer(0, keysAt + keys.height + levelGap) { alpha = if (levelOpen) 1f else 1f - t }
+            foot.place(0, between(top + whole - foot.height, height - foot.height))
+            page.placeWithLayer(0, pageTop) { alpha = ((t - 0.35f) / 0.65f).coerceIn(0f, 1f) }
         }
     }
 }
@@ -598,6 +680,28 @@ internal fun LandscapeMainPane(
     volume: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    LocalHeroPane.current?.let { hero ->
+        HeroMainPane(
+            hero,
+            heading = {
+                Column {
+                    if (caption != null) {
+                        PlaybackOriginCaption(caption, onOpenCaption, TextAlign.Start, PaddingValues(vertical = 2.dp))
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    credits()
+                }
+            },
+            strip = lyricStrip,
+            controls = {
+                scrubber()
+                Spacer(Modifier.height(if (compact) 0.dp else 8.dp))
+                transport()
+            },
+            volume = volume,
+        )
+        return
+    }
     Column(
         modifier = modifier
             .widthIn(max = PLAYER_MAX_WIDTH)
@@ -672,14 +776,11 @@ internal fun LandscapeCredits(
                     } else {
                         null
                     },
-                    modifier = Modifier.opensPage(song.albumId, onOpenAlbum),
+                    modifier = Modifier.opensAlbum(song, Color.White, onOpenAlbum),
                 )
                 Spacer(Modifier.height(2.dp))
-                ArtistCreditsMarquee(
-                    text = song.artist,
-                    credits = remember(song.artist, song.artists, song.artistId) {
-                        artistCredits(song.artist, song.artists, song.artistId)
-                    },
+                SongByline(
+                    song = song,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.W500),
                     color = artistColor,
                     // A title that's also scrolling gets to go first — starting

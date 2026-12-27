@@ -340,9 +340,9 @@ private fun PlayingDisplay(cm: Dp, link: DesktopMiniPlayer.Link?) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Glass(song.title, cm, size = 0.86f, weight = FontWeight.SemiBold)
-                    Glass(song.artist, cm, ConsoleInk.dim, 0.66f)
+                    WithPlayerLinks { PlayerByline(song, androidx.compose.material3.LocalTextStyle.current.copy(fontSize = type(cm, 0.66f)), ConsoleInk.dim) }
                 }
-                CompositionLocalProvider(LocalContentColor provides ConsoleInk.text) { PlaybackQualityLabel(song, state.isLoading, compact = true) }
+                WithPlayerLinks { CompositionLocalProvider(LocalContentColor provides ConsoleInk.text) { PlaybackQualityLabel(song, state.isLoading, compact = true) } }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Glass(minutes(state.positionMs), cm, ConsoleInk.dim, 0.56f)

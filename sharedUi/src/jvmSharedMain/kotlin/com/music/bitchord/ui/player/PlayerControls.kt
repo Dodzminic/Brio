@@ -361,6 +361,9 @@ fun PlaybackQualityLabel(
     val phase = hostPhase ?: if (isLoading) PlaybackPhase.LOADING else PlaybackPhase.PLAYING
     val reading = qualityReading(nerdStats, phase, preparing = song.videoId in racingLossless)
     val output by NerdStats.output.collectAsStateWithLifecycle()
+    val links = LocalPlayerLinks.current
+    // The player already spells the measured stream out: a codec and its bitrate are not said twice.
+    val told = links != null && !compact && streamSpelledOut && PlayerSettings.showNerdStats.collectAsStateWithLifecycle().value && reading.form == QualityForm.LOSSY && reading.wait == null && nerdStats?.isHiQuality != true
     val badge: @Composable (Modifier) -> Unit = { placement ->
         val words = qualityWords(reading, nerdStats, fallback, compact)
         // Nothing playing and nothing on its way, or a stream there is nothing to say about.
@@ -381,11 +384,12 @@ fun PlaybackQualityLabel(
                 },
                 modifier = place,
                 iconHeight = if (compact) 16.dp else 18.dp,
-                showText = showText,
+                showText = showText && !told,
                 onScreen = onScreen,
             ) }
+            val press = if (links == null) Modifier else Modifier.playerLink(LocalPlayerAccent.current, stringResource(Res.string.audio_pipeline), line = false, onOpen = links.quality)
             // The badge names the source; pointing at it says what leaves the app.
-            output?.let { QualityNote(it, placement) { indicator(Modifier) } } ?: indicator(placement)
+            output?.let { QualityNote(it, placement) { indicator(press) } } ?: indicator(placement.then(press))
         }
     }
     if (reserveSpace) {
@@ -656,9 +660,11 @@ internal fun TransportRow(
         active = animationsActive && !isLoading && playVector.root.size > 0 && pauseVector.root.size > 0,
         reduceMotion = reduceAnimation,
     )
+    val reach = heroTransportReach
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceAround,
+        horizontalArrangement = if (reach == null) Arrangement.SpaceAround
+        else Arrangement.spacedBy((reach - playTouch / 2 - PLAYER_SKIP_TOUCH_SIZE / 2).coerceAtLeast(0.dp), Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TransportGlyph(
@@ -1206,6 +1212,9 @@ private val PILL_OUTPUT_BUDS_SIZE = 29.dp
 /** What a segment's glyph is drawn at when it has no optical quirk to correct. */
 private val PILL_ICON_SIZE = 24.dp
 
+/** How far from the middle the lyrics and queue glyphs stand in a [PlayerActionRow] this wide. */
+internal fun actionReach(width: Dp): Dp = width / 2 - (width - BOTTOM_ACTION_SIZE * 2 - pillWidth(2)) / 4 - BOTTOM_ACTION_SIZE / 2
+
 /** How wide a capsule of [segments] comes out, dividers included. */
 private fun pillWidth(segments: Int, segmentWidth: Dp = PILL_SEGMENT_WIDTH): Dp =
     segmentWidth * segments + 1.dp * (segments - 1)
@@ -1463,6 +1472,7 @@ internal fun OutputCaption(
         // A DAC's name follows the path, so a USB line gets more room.
         .fillMaxWidth(if (usb != null && !badge.inParty) 0.85f else 0.65f)
         .clickable { if (badge.inParty) onOpenMembers() else onOpenOutput() }
+        .then(if (LocalPlayerLinks.current != null) Modifier.linkPointer() else Modifier)
     if (!badge.inParty && shines) {
         ShimmerText(
             text = caption,
@@ -1854,10 +1864,15 @@ internal fun ArtistCreditsMarquee(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     startDelayMillis: Long = 0L,
+    /** What opens for a name, on a platform with [PlayerLinks]; a name it answers null for is only text. */
+    link: ((ArtistCredit) -> (() -> Unit)?)? = null,
+    /** After the names: the album, and what opens it. */
+    album: AlbumCredit? = null,
 ) {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val segments = remember(text, credits) { creditSegments(text, credits) }
+    val whole = if (album == null) text else text + ALBUM_SEPARATOR + album.name
 
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         BoxWithConstraints(Modifier.weight(1f, fill = false).clipToBounds()) {
@@ -1865,8 +1880,8 @@ internal fun ArtistCreditsMarquee(
             // Measured as one string, exactly as the single-line version measured
             // it, so the line starts crawling at the same moment and travels the
             // same distance.
-            val layout = remember(text, style, maxWidthPx) {
-                textMeasurer.measure(text = text, style = style, maxLines = 1, softWrap = false)
+            val layout = remember(whole, style, maxWidthPx) {
+                textMeasurer.measure(text = whole, style = style, maxLines = 1, softWrap = false)
             }
             val overflowing = layout.size.width > maxWidthPx
             val crawls = enabled && overflowing
@@ -1899,10 +1914,10 @@ internal fun ArtistCreditsMarquee(
                     .offset { IntOffset(offsetX.value.roundToInt(), 0) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CreditLine(segments = segments, style = style, color = color, onOpenArtist = onOpenArtist)
+                CreditLine(segments, style, color, onOpenArtist, link, album)
                 if (crawls) {
                     Spacer(Modifier.width(MARQUEE_GAP))
-                    CreditLine(segments = segments, style = style, color = color, onOpenArtist = onOpenArtist)
+                    CreditLine(segments, style, color, onOpenArtist, link, album)
                 }
             }
         }
@@ -1923,6 +1938,8 @@ private fun CreditLine(
     style: TextStyle,
     color: Color,
     onOpenArtist: (browseId: String?, name: String) -> Unit,
+    link: ((ArtistCredit) -> (() -> Unit)?)?,
+    album: AlbumCredit?,
 ) {
     segments.forEach { segment ->
         val credit = segment.credit
@@ -1935,6 +1952,8 @@ private fun CreditLine(
             overflow = TextOverflow.Clip,
             modifier = if (credit == null) {
                 Modifier
+            } else if (link != null) {
+                link(credit)?.let { Modifier.playerLink(color, onOpen = it) } ?: Modifier
             } else {
                 Modifier
                     // The same shape a whole linked row presses with, so a name
@@ -1948,6 +1967,18 @@ private fun CreditLine(
                     // opening only what answers to it exactly.
                     .clickable { onOpenArtist(credit.browseId, credit.name) }
             },
+        )
+    }
+    if (album != null) {
+        // Quieter than the names either side of it.
+        Text(ALBUM_SEPARATOR, style = style, color = color.copy(alpha = color.alpha * 0.55f), maxLines = 1, softWrap = false)
+        Text(
+            text = album.name,
+            style = style,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            modifier = album.open?.let { Modifier.playerLink(color, onOpen = it) } ?: Modifier,
         )
     }
 }
