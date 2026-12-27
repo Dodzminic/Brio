@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Brio 外觀</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">播放器、機器、Atmosphere 和歌詞</string>
     <string name="brio_close">關閉</string>
     <string name="brio_previous">上一首</string>
@@ -31,4 +31,5 @@
     <string name="brio_players">播放器</string>
     <string name="brio_machines">機器</string>
     <string name="brio_quick">快速控制</string>
+    <string name="brio_appearance">外觀</string>
 </resources>

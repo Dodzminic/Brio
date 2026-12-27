@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Giao diện Brio</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">Trình phát, thiết bị, Atmosphere và lời bài hát</string>
     <string name="brio_close">Đóng</string>
     <string name="brio_previous">Trước</string>
@@ -31,4 +31,5 @@
     <string name="brio_players">Trình phát</string>
     <string name="brio_machines">Máy</string>
     <string name="brio_quick">Điều khiển nhanh</string>
+    <string name="brio_appearance">Giao diện</string>
 </resources>

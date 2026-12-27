@@ -31,6 +31,8 @@ import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import com.music.bitchord.ui.components.horizontalSafeInsets
 import com.music.bitchord.ui.components.liquidGlassRim
 import com.music.bitchord.ui.components.continuous
+import com.music.bitchord.looks.brioLight
+import com.music.bitchord.ui.components.LocalBrioStyle
 import com.music.bitchord.ui.components.FadingText
 import com.music.bitchord.ui.components.longPressMenuClickable
 import com.music.bitchord.ui.components.menuAnchor
@@ -1055,7 +1057,7 @@ fun DetailScreen(
             // bars at either end of the screen are already fading into.
             val pageColor = if (isArtistLayout) palette.wash else palette.background
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides palette.onBackground) {
-            BoxWithConstraints(Modifier.fillMaxSize().background(pageColor)) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(pageColor).then(if (pageColor == MaterialTheme.colorScheme.background) Modifier.brioLight() else Modifier)) {
                 if (paletteState.useMesh) {
                     DetailMeshBackdrop(
                         imageUrl = detailArtworkUrl,
@@ -3449,7 +3451,7 @@ private fun ActionRow(
             onClick = onPlay,
             size = ARTIST_PLAY_BUTTON,
             iconScale = ARTIST_PLAY_ICON_SCALE,
-            containerColor = playColor ?: Color.White,
+            containerColor = playColor ?: if (LocalBrioStyle.current) androidx.compose.material3.LocalContentColor.current else Color.White,
         )
 
         if (subscription != null) {
@@ -3494,14 +3496,17 @@ private fun ActionPill(
     // Resume rather than a flat tap: both start a queue, and the rising pair
     // says so.
     val haptics = rememberHaptics()
-    val content = if (filled) Color.Black else androidx.compose.material3.LocalContentColor.current
+    // In Brio's looks Play is filled with the color the page is written in, which reads on every page there is.
+    val ink = androidx.compose.material3.LocalContentColor.current
+    val fill = if (LocalBrioStyle.current) ink else Color.White
+    val content = if (!filled) ink else if (fill.luminance() > 0.4f) Color.Black else Color.White
     Row(
         modifier = modifier
             .height(size)
             .clip(CircleShape)
             .then(
                 if (filled) {
-                    Modifier.background(Color.White)
+                    Modifier.background(fill)
                 } else {
                     Modifier
                         .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)

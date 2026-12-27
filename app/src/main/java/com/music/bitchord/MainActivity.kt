@@ -395,6 +395,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.music.bitchord.data.LocalGroups
+import com.music.bitchord.looks.brioLight
+import com.music.bitchord.looks.brioPages
 import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.toGroup
 import com.music.bitchord.data.settings.LibraryViewType
@@ -502,11 +504,11 @@ class MainActivity : AppCompatActivity() {
             LaunchedEffect(highPerformance, performanceRefreshRate, composeView) {
                 applyPerformanceMode(highPerformance, performanceRefreshRate, composeView)
             }
-            val darkTheme = when (theme) {
+            val darkTheme = com.music.bitchord.looks.brioDark(when (theme) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK, ThemeMode.AMOLED -> true
-            }
+            })
             BitChordTheme(darkTheme = darkTheme, amoled = theme == ThemeMode.AMOLED, font = appFont) {
                 // The glass surfaces sample this layer, and a layer records only
                 // what is drawn into it — which, for BitChord, is a page that
@@ -2876,6 +2878,7 @@ private fun BitChordApp(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .brioPages { player.song?.thumbnailUrl }
             // Nothing of the page under a portrait player that is fully up:
             // that player is its own window, opaque from edge to edge, and
             // this one drawing on behind it — the page, the glass bar and the
@@ -7817,6 +7820,7 @@ private fun PageDestinationSlot(
                 Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
+                    .brioLight()
                     .then(
                         if (managesOwnHorizontalInsets) Modifier
                         else Modifier.windowInsetsPadding(com.music.bitchord.ui.components.horizontalSafeInsets),
@@ -7830,6 +7834,7 @@ private fun PageDestinationSlot(
                 Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
+                    .brioLight()
                     .windowInsetsPadding(com.music.bitchord.ui.components.horizontalSafeInsets),
             ) {
                 pageStates.SaveableStateProvider(key, pageContent)
@@ -7840,6 +7845,7 @@ private fun PageDestinationSlot(
                 Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
+                    .brioLight()
                     .then(
                         if (managesOwnHorizontalInsets) Modifier
                         else Modifier.windowInsetsPadding(com.music.bitchord.ui.components.horizontalSafeInsets),

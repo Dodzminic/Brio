@@ -92,6 +92,7 @@ internal object DesktopAppearanceSettings {
     private val chosen by lazy { MutableStateFlow(DesktopLook.saved(DesktopPersistence())) }
     val look: StateFlow<DesktopLook> get() = chosen
     fun setLook(value: DesktopLook) { DesktopPersistence().saveString(KEY_LOOK, value.name); chosen.value = value }
+    fun reload() { chosen.value = DesktopLook.saved(DesktopPersistence()) }
 }
 
 internal suspend fun signatureCover(artwork: Any?, size: Int): Image? = cover(artwork, size)?.let(Image::makeFromBitmap)

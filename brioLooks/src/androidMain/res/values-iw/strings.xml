@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">העיצובים של Brio</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">נגנים, מכשירים, Atmosphere ומילות השיר</string>
     <string name="brio_close">סגירה</string>
     <string name="brio_previous">הקודם</string>
@@ -31,4 +31,5 @@
     <string name="brio_players">נגנים</string>
     <string name="brio_machines">מכשירים</string>
     <string name="brio_quick">פקדים מהירים</string>
+    <string name="brio_appearance">מראה</string>
 </resources>

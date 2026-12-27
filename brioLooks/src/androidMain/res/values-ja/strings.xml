@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Brioのデザイン</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">プレーヤー、機器、Atmosphere、歌詞</string>
     <string name="brio_close">閉じる</string>
     <string name="brio_previous">前へ</string>
@@ -31,4 +31,5 @@
     <string name="brio_players">プレーヤー</string>
     <string name="brio_machines">マシン</string>
     <string name="brio_quick">クイックコントロール</string>
+    <string name="brio_appearance">外観</string>
 </resources>

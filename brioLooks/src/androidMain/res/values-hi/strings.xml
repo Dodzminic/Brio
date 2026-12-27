@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Brio के रूप</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">प्लेयर, उपकरण, Atmosphere और बोल</string>
     <string name="brio_close">बंद करें</string>
     <string name="brio_previous">पिछला</string>
@@ -31,4 +31,5 @@
     <string name="brio_players">प्लेयर</string>
     <string name="brio_machines">मशीनें</string>
     <string name="brio_quick">त्वरित नियंत्रण</string>
+    <string name="brio_appearance">दिखावट</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.LocalBrioStyle
 import com.music.bitchord.ui.components.brioScrollbar
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.music.bitchord.ui.components.ListScrollbar
@@ -569,7 +570,7 @@ private fun TopResultCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (LocalBrioStyle.current) Color.Transparent else MaterialTheme.colorScheme.background)
             .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 8.dp)
             .longPressMenuClickable(onClick = onPlay, onLongClick = onLongPress)
             .contextClick(onLongPress),
@@ -805,7 +806,7 @@ private fun TypeaheadSongRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
+                .background(if (LocalBrioStyle.current) Color.Transparent else MaterialTheme.colorScheme.background)
                 .longPressMenuClickable(
                     onClick = onClick,
                     onLongClick = onLongPress,
@@ -1001,7 +1002,7 @@ private fun RecentSearchEntityRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
+                .background(if (LocalBrioStyle.current) Color.Transparent else MaterialTheme.colorScheme.background)
                 .longPressMenuClickable(
                     onClick = onClick,
                     onLongClick = onLongPress,

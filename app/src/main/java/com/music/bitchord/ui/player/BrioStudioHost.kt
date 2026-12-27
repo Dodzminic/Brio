@@ -22,6 +22,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.LyricsStyle
 import com.music.bitchord.data.settings.NowPlayingLayout
 import com.music.bitchord.data.settings.PlayerTheme
+import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.looks.BrioHost
 import com.music.bitchord.looks.BrioStudio
 import com.music.bitchord.looks.StudioRoom
@@ -49,6 +50,22 @@ object AppBrioHost : BrioHost {
         var presets by remember { mutableStateOf(false) }
         BackHandler(presets) { presets = false }
         if (presets) EqualizerPresetPage({ presets = false }, PaddingValues(vertical = 12.dp)) else EqualizerScreen(PaddingValues(vertical = 12.dp)) { presets = true }
+    }
+
+    @Composable
+    override fun Theme() {
+        val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
+        PillSegmentedControl(ThemeMode.entries.map { it.localizedLabel() }, theme.ordinal, { AppSettings.setThemeMode(ThemeMode.entries[it]) }, Modifier.fillMaxWidth().padding(vertical = 6.dp))
+    }
+
+    @Composable
+    override fun Motion() {
+        val still by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+        val solid by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+        val glass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+        Switch(R.string.reduce_animation, null, still, AppSettings::setReduceAnimation)
+        Switch(R.string.reduce_dynamic_blur, R.string.reduce_dynamic_blur_subtitle, solid, AppSettings::setReduceDynamicBlur)
+        Switch(R.string.liquid_glass, null, glass, AppSettings::setLiquidGlass)
     }
 
     @Composable

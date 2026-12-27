@@ -97,10 +97,10 @@ internal enum class DesktopPlayerStyle(
     val fullDisc: Boolean = false,
     val heroArt: Boolean = false,
 ) {
-    CLASSIC("Classic", "Cover and controls side by side", NowPlayingLayout.DEFAULT),
+    CLASSIC("Classic", "The cover and the controls, and nothing in between", NowPlayingLayout.DEFAULT),
     VINYL("Vinyl", "A black record on the platter", NowPlayingLayout.VINYL),
-    POSTER("Poster", "The cover as a poster, lyrics beside it", NowPlayingLayout.POSTER),
-    MODERN("Modern", "The cover fills the left side and fades into the controls", NowPlayingLayout.DEFAULT, heroArt = true),
+    POSTER("Poster", "The cover as a poster, with its lyrics", NowPlayingLayout.POSTER),
+    MODERN("Modern", "A cover that fades into the controls", NowPlayingLayout.DEFAULT, heroArt = true),
     TURNTABLE(
         "Turntable", "The whole record turning, the cover pressed into it",
         NowPlayingLayout.VINYL,

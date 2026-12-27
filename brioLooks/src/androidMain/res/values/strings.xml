@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Brio looks</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">Players, hardware, Atmosphere and lyrics</string>
     <string name="brio_close">Close</string>
     <string name="brio_previous">Previous</string>
@@ -31,4 +31,5 @@
     <string name="brio_players">Players</string>
     <string name="brio_machines">Machines</string>
     <string name="brio_quick">Quick controls</string>
+    <string name="brio_appearance">Appearance</string>
 </resources>

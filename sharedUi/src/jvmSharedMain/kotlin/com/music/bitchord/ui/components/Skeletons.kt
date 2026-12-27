@@ -111,7 +111,7 @@ fun ProvideShimmerClock(active: Boolean = true, content: @Composable () -> Unit)
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier, shape: Shape = BlockShape) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val base = if (dark) Color(0xFF1C1C1E) else MaterialTheme.colorScheme.surfaceVariant
+    val base = if (dark && !LocalBrioStyle.current) Color(0xFF1C1C1E) else MaterialTheme.colorScheme.surfaceVariant
     val reduceMotion = LocalShimmerReduced.current
         ?: PlayerSettings.reduceAnimation.collectAsStateWithLifecycle().value
     if (reduceMotion) {

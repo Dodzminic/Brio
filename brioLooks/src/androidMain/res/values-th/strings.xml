@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">รูปแบบของ Brio</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">เครื่องเล่น อุปกรณ์ Atmosphere และเนื้อเพลง</string>
     <string name="brio_close">ปิด</string>
     <string name="brio_previous">ก่อนหน้า</string>
@@ -31,4 +31,5 @@
     <string name="brio_players">เครื่องเล่น</string>
     <string name="brio_machines">เครื่อง</string>
     <string name="brio_quick">การควบคุมด่วน</string>
+    <string name="brio_appearance">ลักษณะที่ปรากฏ</string>
 </resources>

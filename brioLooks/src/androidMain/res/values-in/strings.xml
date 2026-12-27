@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Tampilan Brio</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">Pemutar, perangkat, Atmosphere, dan lirik</string>
     <string name="brio_close">Tutup</string>
     <string name="brio_previous">Sebelumnya</string>
@@ -31,4 +31,5 @@
     <string name="brio_players">Pemutar</string>
     <string name="brio_machines">Mesin</string>
     <string name="brio_quick">Kontrol cepat</string>
+    <string name="brio_appearance">Tampilan</string>
 </resources>

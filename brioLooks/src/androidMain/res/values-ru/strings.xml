@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Стили Brio</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">Плееры, техника, Atmosphere и тексты</string>
     <string name="brio_close">Закрыть</string>
     <string name="brio_previous">Предыдущий</string>
@@ -31,4 +31,5 @@
     <string name="brio_players">Плееры</string>
     <string name="brio_machines">Аппараты</string>
     <string name="brio_quick">Быстрые настройки</string>
+    <string name="brio_appearance">Внешний вид</string>
 </resources>

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.music.bitchord.desktop.CassetteSkin
 import com.music.bitchord.desktop.CoverGlass
 import com.music.bitchord.desktop.DesktopAnalogSkins
+import com.music.bitchord.desktop.DesktopAppearanceSettings
 import com.music.bitchord.desktop.DesktopHardwareMode
 import com.music.bitchord.desktop.DesktopLyricsLooks
 import com.music.bitchord.desktop.DesktopPlayerStyle
@@ -82,6 +83,7 @@ import com.music.bitchord.desktop.refined.BrioButton
 import com.music.bitchord.desktop.refined.BrioIconButton
 import com.music.bitchord.desktop.refined.BrioTabs
 import com.music.bitchord.desktop.refined.LocalBrioTokens
+import com.music.bitchord.desktop.refined.StudioAppearance
 import com.music.bitchord.desktop.refined.StudioChoices
 import com.music.bitchord.desktop.refined.StudioGroup
 import com.music.bitchord.desktop.refined.StudioLevel
@@ -93,7 +95,7 @@ import kotlin.math.roundToInt
 
 /** The rooms of Brio Studio. */
 enum class StudioRoom(internal val title: Int?) {
-    PLAYERS(R.string.brio_players), MACHINES(R.string.brio_machines), ATMOSPHERE(null), LYRICS(R.string.brio_lyrics), SOUND(R.string.brio_sound)
+    PLAYERS(R.string.brio_players), MACHINES(R.string.brio_machines), ATMOSPHERE(null), LYRICS(R.string.brio_lyrics), SOUND(R.string.brio_sound), APPEARANCE(R.string.brio_appearance)
 }
 
 /**
@@ -107,7 +109,7 @@ fun BrioStudio(cover: String?, onClose: () -> Unit, onOpen: (() -> Unit)? = null
     BackHandler(onBack = onClose)
     BrioDress(light) {
         BrioDressed {
-            BoxWithConstraints(Modifier.fillMaxSize().background(LocalBrioTokens.current.ground).windowInsetsPadding(WindowInsets.safeDrawing)) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(LocalBrioTokens.current.ground).ownLight().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // Beside each other where there is width for both; a phone on its side counts, for want of height.
                 val beside = maxWidth >= 840.dp || maxWidth > maxHeight && maxWidth >= 560.dp
                 val low = maxHeight < 480.dp
@@ -126,6 +128,14 @@ fun BrioStudio(cover: String?, onClose: () -> Unit, onOpen: (() -> Unit)? = null
     }
 }
 
+/** Brio Studio stands in the same light as the pages, so what is set of it shows all around. */
+@Composable
+private fun Modifier.ownLight(): Modifier {
+    val look by DesktopAppearanceSettings.look.collectAsState()
+    val style by StudioAppearance.style(look).collectAsState()
+    return pageLight(look, style, LocalBrioTokens.current)
+}
+
 @Composable
 internal fun Room(desk: Desk, room: StudioRoom, cover: String?, onOpen: (() -> Unit)?, onRoom: (StudioRoom) -> Unit) = androidx.compose.runtime.key(room) {
     when (room) {
@@ -134,6 +144,7 @@ internal fun Room(desk: Desk, room: StudioRoom, cover: String?, onOpen: (() -> U
         StudioRoom.ATMOSPHERE -> Scenes(desk, cover, onOpen)
         StudioRoom.LYRICS -> Words(desk, cover)
         StudioRoom.SOUND -> Box(Modifier.fillMaxSize(), Alignment.TopCenter) { Box(Modifier.widthIn(max = 760.dp)) { brioHost?.Sound() } }
+        StudioRoom.APPEARANCE -> Appearance(desk, cover)
     }
 }
 
@@ -145,7 +156,7 @@ internal class Desk(val beside: Boolean, val width: Dp, val height: Dp, val pict
 
 /** The picture and what it is set by: beside each other, or the picture above and always in sight. */
 @Composable
-private fun Desk.Lay(picture: @Composable BoxScope.() -> Unit, scrolls: Boolean = true, share: Float = 0.38f, body: @Composable ColumnScope.() -> Unit) {
+internal fun Desk.Lay(picture: @Composable BoxScope.() -> Unit, scrolls: Boolean = true, share: Float = 0.38f, body: @Composable ColumnScope.() -> Unit) {
     val scroll = if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier
     if (beside) Row(Modifier.fillMaxSize().padding(start = 20.dp, end = 12.dp, top = 6.dp), Arrangement.spacedBy(20.dp)) {
         Box(Modifier.weight(1.15f).fillMaxHeight().padding(bottom = 16.dp), Alignment.Center, content = picture)
@@ -159,7 +170,7 @@ private fun Desk.Lay(picture: @Composable BoxScope.() -> Unit, scrolls: Boolean 
 /** Pictures to choose from: one row under the finger on a phone, all at once where there is room. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Desk.Gallery(at: Int, width: Dp = 116.dp, content: @Composable () -> Unit) =
+internal fun Desk.Gallery(at: Int, width: Dp = 116.dp, content: @Composable () -> Unit) =
     if (beside) FlowRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(8.dp)) { content() } else CardRow(at, width, content)
 
 // ── Players

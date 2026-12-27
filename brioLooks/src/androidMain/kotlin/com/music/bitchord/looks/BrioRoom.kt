@@ -90,7 +90,7 @@ fun brioLabel(context: Context, logo: Drawable): Bitmap = createBitmap(512, 512)
 @Composable
 fun brioLetters(): FontFamily {
     val assets = LocalContext.current.assets
-    return remember(assets) { FontFamily(Font("fonts/inter_regular.ttf", assets, FontWeight.Normal), Font("fonts/inter_medium.ttf", assets, FontWeight.Medium)) }
+    return remember(assets) { FontFamily(Font("fonts/inter_regular.ttf", assets, FontWeight.Normal), Font("fonts/inter_medium.ttf", assets, FontWeight.Medium), Font("fonts/inter_semibold.ttf", assets, FontWeight.SemiBold)) }
 }
 
 /** True while Android saves the battery: things that only decorate stand still. */

@@ -22,6 +22,12 @@ interface BrioHost {
     /** The settings of one of those layouts. */
     @Composable fun LayoutSettings(layout: NowPlayingLayout, cover: String?)
 
+    /** Light, dark or as the phone has it. */
+    @Composable fun Theme()
+
+    /** How much moves and how much is frosted. */
+    @Composable fun Motion()
+
     /** The equalizer and everything else that shapes the sound. */
     @Composable fun Sound()
 }

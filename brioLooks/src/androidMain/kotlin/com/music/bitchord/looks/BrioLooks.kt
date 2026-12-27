@@ -102,6 +102,7 @@ object BrioLooks {
     fun reload() {
         if (!Android.ready) return
         val read = DesktopPersistence()::saved
+        DesktopAppearanceSettings.reload(); com.music.bitchord.desktop.refined.StudioAppearance.reload()
         DesktopAnalogSkins.run {
             setCassette(parse(read("cassette_skin"), CassetteSkin.TRANSPARENT)); setReel(parse(read("reel_skin"), ReelSkin.CLEAR))
             setFinish(parse(read("signature_finish"), SignatureFinish.PLATINUM)); setRecord(parse(read("record_skin"), RecordSkin.ORIGINAL))

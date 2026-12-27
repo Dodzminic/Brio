@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Brio görünümleri</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">Oynatıcılar, cihazlar, Atmosphere ve şarkı sözleri</string>
     <string name="brio_close">Kapat</string>
     <string name="brio_previous">Önceki</string>
@@ -31,4 +31,5 @@
     <string name="brio_players">Oynatıcılar</string>
     <string name="brio_machines">Makineler</string>
     <string name="brio_quick">Hızlı denetimler</string>
+    <string name="brio_appearance">Görünüm</string>
 </resources>

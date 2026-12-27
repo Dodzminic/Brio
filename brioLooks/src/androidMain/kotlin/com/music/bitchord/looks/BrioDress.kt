@@ -8,9 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.desktop.refined.BrioTokens as Look
 import com.music.bitchord.desktop.refined.LocalBrioTokens
+import com.music.bitchord.ui.components.LocalBrioStyle
 
 /** Brio's room at night: near black with warmth in it, and lettering the color of old paper. */
 internal val NIGHT = Look(
@@ -30,21 +32,20 @@ internal val DAY = Look(
     radius = 10.dp, radiusLarge = 16.dp, light = true,
 )
 
-/** Brio's own colors around [content], for its own controls and for the system's alike. */
+internal fun Look.scheme() = (if (light) lightColorScheme() else darkColorScheme()).copy(
+    primary = accent, onPrimary = onAccent, primaryContainer = raised, onPrimaryContainer = text,
+    secondary = textSoft, onSecondary = ground, secondaryContainer = raised, onSecondaryContainer = text,
+    tertiary = textSoft, onTertiary = ground, tertiaryContainer = panel, onTertiaryContainer = text, background = ground, onBackground = text,
+    surface = lerp(ground, panel, 0.5f), onSurface = text, surfaceVariant = raised, onSurfaceVariant = textDim, surfaceTint = Color.Transparent,
+    surfaceContainerLowest = ground, surfaceContainerLow = lerp(ground, panel, 0.5f), surfaceContainer = panel, surfaceContainerHigh = lerp(panel, raised, 0.6f), surfaceContainerHighest = raised,
+    outline = lerp(ground, text, 0.18f), outlineVariant = edge, error = danger,
+)
+
+/** The colors that are worn around [content], for Brio's own controls and for the system's alike. */
 @Composable
 internal fun BrioDress(light: Boolean, content: @Composable () -> Unit) {
-    val look = if (light) DAY else NIGHT
-    val scheme = remember(light) {
-        (if (light) lightColorScheme() else darkColorScheme()).copy(
-            primary = look.accent, onPrimary = look.onAccent, primaryContainer = look.raised, onPrimaryContainer = look.text,
-            secondary = look.textSoft, onSecondary = look.ground, secondaryContainer = look.raised, onSecondaryContainer = look.text,
-            tertiary = look.textSoft, onTertiary = look.ground, background = look.ground, onBackground = look.text,
-            surface = look.ground, onSurface = look.text, surfaceVariant = look.raised, onSurfaceVariant = look.textDim, surfaceTint = Color.Transparent,
-            surfaceContainerLowest = look.ground, surfaceContainerLow = look.panel, surfaceContainer = look.panel, surfaceContainerHigh = look.raised, surfaceContainerHighest = look.raised,
-            outline = look.textDim, outlineVariant = look.edge, error = look.danger,
-        )
-    }
-    MaterialTheme(scheme, MaterialTheme.shapes, MaterialTheme.typography) {
-        CompositionLocalProvider(LocalBrioTokens provides look, LocalContentColor provides look.text, content = content)
+    val look = wornTokens(dark = !light)
+    MaterialTheme(remember(look) { look.scheme() }, MaterialTheme.shapes, MaterialTheme.typography) {
+        CompositionLocalProvider(LocalBrioTokens provides look, LocalContentColor provides look.text, LocalBrioStyle provides true, content = content)
     }
 }

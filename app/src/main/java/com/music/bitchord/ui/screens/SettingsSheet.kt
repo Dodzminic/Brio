@@ -424,6 +424,10 @@ fun SettingsScreen(
             )
 
             SearchableSettingsGroup(search) {
+                row(stringResource(com.music.bitchord.looks.R.string.brio_looks), "brio studio", "cassette", "turntable", "reel", "atmosphere", "lyrical", "hardware", "player", "theme", "color") { BrioStudioRow(onOpenChoice) }
+            }
+
+            SearchableSettingsGroup(search) {
                 val appModeTitle = stringResource(R.string.app_mode_title)
                 row(appModeTitle, "offline", "local", "online", "mode", "streaming") {
                     Column {
@@ -1476,15 +1480,8 @@ fun SettingsScreen(
                         onClick = { onOpenChoice(SettingsChoiceKind.NOW_PLAYING_LAYOUT) },
                     )
                 }
-                val brioTitle = stringResource(com.music.bitchord.looks.R.string.brio_looks)
-                row(brioTitle, "cassette", "turntable", "reel", "atmosphere", "lyrical", "hardware", "player") {
-                    SettingsRow(
-                        icon = SfIcons.AutoAwesome,
-                        title = brioTitle,
-                        subtitle = stringResource(com.music.bitchord.looks.R.string.brio_looks_about),
-                        onClick = { onOpenChoice(SettingsChoiceKind.BRIO_LOOKS) },
-                    )
-                }
+                // A search has already found it at the top of Settings.
+                if (!searching) BrioStudioRow(onOpenChoice)
                 if (searching) {
                     val defaultOptions = buildList {
                         add(R.string.full_screen_cover_art to listOf("artwork", "cover", "player", "default"))
@@ -2943,7 +2940,7 @@ private fun KeepScreenOnMode.localizedLabel(): String = stringResource(
 )
 
 @Composable
-private fun ThemeMode.localizedLabel(): String = if (this == ThemeMode.AMOLED) {
+internal fun ThemeMode.localizedLabel(): String = if (this == ThemeMode.AMOLED) {
     "AMOLED"
 } else stringResource(
     when (this) {
@@ -2973,6 +2970,14 @@ private fun PlayerTheme.description(): String = stringResource(
 )
 
 @Composable
+private fun BrioStudioRow(onOpenChoice: (SettingsChoiceKind) -> Unit) = SettingsRow(
+    icon = SfIcons.AutoAwesome,
+    title = stringResource(com.music.bitchord.looks.R.string.brio_looks),
+    subtitle = stringResource(com.music.bitchord.looks.R.string.brio_looks_about),
+    onClick = { onOpenChoice(SettingsChoiceKind.BRIO_LOOKS) },
+)
+
+@Composable
 private fun AppFont.localizedLabel(): String = stringResource(
     when (this) {
         AppFont.DEFAULT -> R.string.font_default
@@ -2982,7 +2987,7 @@ private fun AppFont.localizedLabel(): String = stringResource(
 
 /** The typeface each [AppFont] sets, named under its label. */
 @Composable
-private fun AppFont.description(): String = stringResource(
+private fun AppFont.description(): String = if (this == AppFont.DEFAULT && com.music.bitchord.ui.components.LocalBrioStyle.current) "Inter" else stringResource(
     when (this) {
         AppFont.DEFAULT -> R.string.font_default_subtitle
         AppFont.LEGACY -> R.string.font_legacy_subtitle

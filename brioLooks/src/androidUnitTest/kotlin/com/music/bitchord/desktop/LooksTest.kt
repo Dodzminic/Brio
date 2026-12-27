@@ -1,5 +1,13 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import com.music.bitchord.desktop.refined.StudioAccentFrom
+import com.music.bitchord.desktop.refined.StudioSource
+import com.music.bitchord.desktop.refined.StudioStyle
+import com.music.bitchord.desktop.refined.contrast
+import com.music.bitchord.looks.shine
+import com.music.bitchord.looks.worn
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
@@ -45,5 +53,20 @@ class LooksTest {
         assertEquals(DesktopPlayerStyle.VINYL, com.music.bitchord.looks.playerOf(DesktopPlayerStyle.CLASSIC, com.music.bitchord.data.settings.NowPlayingLayout.VINYL))
         assertEquals(DesktopPlayerStyle.CLASSIC, com.music.bitchord.looks.playerOf(DesktopPlayerStyle.CLASSIC, com.music.bitchord.data.settings.NowPlayingLayout.DEFAULT))
         assertEquals(DesktopPlayerStyle.CASSETTE, com.music.bitchord.looks.playerOf(DesktopPlayerStyle.CASSETTE, com.music.bitchord.data.settings.NowPlayingLayout.POSTER))
+    }
+
+    /** Whatever look, ground, accent and album: the quietest words are read on the page, on its light and on the buttons. */
+    @Test
+    fun `every look can be read`() {
+        val colors = listOf(0xFFFFFFFF, 0xFF000000, 0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00, 0xFF2F9E83, 0xFFD9CBB3).map { it.toInt() }
+        for (look in DesktopLook.entries) for (dark in listOf(true, false)) for (color in colors) for (source in listOf(StudioSource.ARTWORK, StudioSource.SOLID)) for (accent in StudioAccentFrom.entries) {
+            val style = StudioStyle.of(look).copy(source = source, solid = color, accent = accent, presence = 1f)
+            val worn = worn(look, style, dark, album = color)
+            val said = "$look dark=$dark ${color.toUInt().toString(16)} $source $accent"
+            val lit = Color(color).let { it.copy(alpha = shine(it, worn, 1f)).compositeOver(worn.ground) }
+            assertTrue("$said ground", contrast(worn.textDim, worn.ground) >= 4.5f)
+            assertTrue("$said light ${contrast(worn.textDim, lit)}", contrast(worn.textDim, lit) >= 4.4f)
+            assertTrue("$said button ${contrast(worn.onAccent, worn.accent)}", contrast(worn.onAccent, worn.accent) >= 4.4f)
+        }
     }
 }
