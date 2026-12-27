@@ -116,8 +116,9 @@ private fun ConsoleWindow(full: Boolean) {
     val back = { DesktopConsole.place.value = ConsolePlace.PAGE }
     Window(
         onCloseRequest = back, state = state, title = "Brio Signature Console", icon = painterResource(Res.drawable.logo), undecorated = full, resizable = !full,
+        onPreviewKeyEvent = { DesktopKeys.watch(it); false },
         onKeyEvent = { event ->
-            if (event.type != KeyEventType.KeyDown) return@Window false
+            if (event.type != KeyEventType.KeyDown || DesktopKeys.repeating) return@Window false
             when (event.key) {
                 Key.Escape -> if (full) { DesktopConsole.place.value = ConsolePlace.WINDOW; true } else false
                 Key.F11 -> { DesktopConsole.place.value = if (full) ConsolePlace.WINDOW else ConsolePlace.FULL_SCREEN; true }

@@ -33,6 +33,14 @@ class DesktopListenTogetherTest {
     }
 
     @Test
+    fun `a server that is not working says why`() {
+        assertTrue("switched off" in DesktopListenTogether.troubleOf(503, "<title>Service Suspended</title>"))
+        assertTrue("503" in DesktopListenTogether.troubleOf(503, "upstream connect error"))
+        assertTrue("not a party server" in DesktopListenTogether.troubleOf(200, "<html>"))
+        assertEquals("The party server said 404.", DesktopListenTogether.troubleOf(404, ""))
+    }
+
+    @Test
     fun `server address is canonicalized before it is persisted`() {
         assertEquals(
             "https://party.example.com/base",

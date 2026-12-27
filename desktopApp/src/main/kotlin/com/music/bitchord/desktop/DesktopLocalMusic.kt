@@ -18,6 +18,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.time.Instant
 import java.util.EnumSet
 import java.util.Locale
+import java.util.concurrent.CancellationException
 import kotlin.io.path.extension
 import kotlin.io.path.nameWithoutExtension
 
@@ -42,15 +43,19 @@ object DesktopLocalMusic {
      * Reads the library. [full] re-reads every file's tags instead of the saved copies; [progress]
      * hears how many files have been read out of how many were found, from the reading threads.
      * [previous] is what the last scan found: songs on a drive that is unplugged now are kept from it.
+     * [only] reads that one folder again and keeps the rest of [previous]. Once [stopped] says so the
+     * scan ends with a [CancellationException]; tags read until then are kept for the next one.
      */
     fun scan(
         full: Boolean = false,
         previous: List<Song> = emptyList(),
+        only: Path? = null,
+        stopped: () -> Boolean = { false },
         progress: (read: Int, total: Int) -> Unit = { _, _ -> },
     ): Scan {
         val persistence = DesktopPersistence()
         val filterNonMusic = persistence.boolean(KEY_FILTER_NON_MUSIC_AUDIO, false)
-        return scan(roots(), previous, filterNonMusic, full, DownloadCovers(persistence.downloads()), progress, Downloads.library::isSpare)
+        return scan(roots(), previous, filterNonMusic, full, DownloadCovers(persistence.downloads()), progress, Downloads.library::isSpare, only, stopped)
     }
 
     internal fun scan(
@@ -62,15 +67,22 @@ object DesktopLocalMusic {
         progress: (read: Int, total: Int) -> Unit = { _, _ -> },
         /** Copies in playlist folders of songs that are listed already. */
         spare: (Path) -> Boolean = { false },
+        only: Path? = null,
+        stopped: () -> Boolean = { false },
+        inCloud: (Path) -> Boolean = ::isOnlyInCloud,
     ): Scan {
         val skipped = mutableListOf<Skipped>()
-        val (present, unavailable) = roots.partition { Files.exists(it) }
-        val files = present
-            .flatMap { audioFilesUnder(it, filterNonMusic, skipped) }
+        val present = roots.filter { Files.exists(it) }
+        val files = (if (only == null) present else present.filter { it == only })
+            .flatMap { audioFilesUnder(it, filterNonMusic, skipped, stopped) }
             .distinct()
             .filterNot(spare)
-        val kept = previous.filter { song -> unavailable.any { song.isUnder(it) } }
-        val songs = (readSongs(files, skipped, full, progress, covers) + kept)
+            .filterNot { file -> inCloud(file).also { if (it) skipped += Skipped(file.toString(), "only in the cloud, not on this PC") } }
+        val read = readSongs(files, skipped, full, progress, covers, stopped)
+        // Asked again at the end: a drive pulled out halfway through has not lost its songs.
+        val unavailable = roots.filterNot { Files.exists(it) }
+        val kept = previous.filter { song -> unavailable.any { song.isUnder(it) } || (only != null && !song.isUnder(only)) }
+        val songs = (read + kept)
             // By id, not path: every song of a cue sheet shares one file.
             .distinctBy(Song::videoId)
             .sortedBy { it.title.lowercase() }
@@ -131,6 +143,16 @@ object DesktopLocalMusic {
         persistence.saveString(KEY_LOCAL_MUSIC_FOLDER, lines.singleOrNull().orEmpty())
     }
 
+    /**
+     * Whether [file] is a cloud folder's stand-in for a file that is not on this PC. Reading its tags
+     * would make OneDrive and the like download all of it.
+     */
+    private fun isOnlyInCloud(file: Path): Boolean = DesktopPlatform.isWindows &&
+        ((runCatching { Files.getAttribute(file, "dos:attributes") }.getOrNull() as? Int ?: 0) and NOT_ON_THIS_PC) != 0
+
+    /** FILE_ATTRIBUTE_OFFLINE, RECALL_ON_OPEN and RECALL_ON_DATA_ACCESS. */
+    private const val NOT_ON_THIS_PC = 0x1000 or 0x40000 or 0x400000
+
     /** Adds [paths] beside what is already looked at. Returns the ones that were new. */
     fun addFolders(paths: List<Path>): List<Path> {
         val current = roots()
@@ -139,17 +161,24 @@ object DesktopLocalMusic {
         return added
     }
 
-    /** [current] with [paths] added, leaving out any that a folder already covers, and those that were new. */
+    /**
+     * [current] with [paths] added, and those that were new. One that a folder already covers is left
+     * out, by whichever name or drive letter it was reached; one that covers others takes their place.
+     */
     internal fun withFolders(current: List<Path>, paths: List<Path>): Pair<List<Path>, List<Path>> {
         val all = current.toMutableList()
         val added = mutableListOf<Path>()
+        fun Path.isIn(other: Path) = startsWith(other.toAbsolutePath().normalize()) || real().startsWith(other.real())
         paths.map { it.toAbsolutePath().normalize() }.sortedBy { it.nameCount }.forEach { path ->
-            if (all.any { path.startsWith(it.toAbsolutePath().normalize()) }) return@forEach
+            if (all.any { path.isIn(it) }) return@forEach
+            all.removeAll { it.toAbsolutePath().normalize().isIn(path) }
             all.add(path)
             added.add(path)
         }
         return all to added
     }
+
+    private fun Path.real(): Path = runCatching { toRealPath() }.getOrElse { toAbsolutePath().normalize() }
 
     /** Stops looking in [path]. Its files are left exactly as they are. */
     fun removeFolder(path: Path) = setFolders(roots() - path)
@@ -225,6 +254,7 @@ object DesktopLocalMusic {
         fresh: Boolean,
         progress: (read: Int, total: Int) -> Unit,
         covers: DownloadCovers? = null,
+        stopped: () -> Boolean = { false },
     ): List<Song> {
         val read = java.util.concurrent.atomic.AtomicInteger()
         progress(0, files.size)
@@ -232,6 +262,7 @@ object DesktopLocalMusic {
         // Parallel: the first scan of a library opens every file once for its cover. One file that
         // cannot be read is passed over, not the whole list.
         return files.parallelStream().map { file ->
+            if (stopped()) throw CancellationException("scan stopped")
             val songs = runCatching { file.toSongs(sheets[file], fresh, covers) }.getOrElse {
                 synchronized(skipped) { skipped += Skipped(file.toString(), reasonFor(it)) }
                 emptyList()
@@ -268,12 +299,13 @@ object DesktopLocalMusic {
     }
 
     /** The audio files under [root], found without opening any of them. */
-    internal fun audioFilesUnder(root: Path, filterNonMusic: Boolean, skipped: MutableList<Skipped>): List<Path> {
+    internal fun audioFilesUnder(root: Path, filterNonMusic: Boolean, skipped: MutableList<Skipped>, stopped: () -> Boolean = { false }): List<Path> {
         val found = mutableListOf<Path>()
         runCatching {
             // Links are not followed; the depth only stops a pathological tree.
             Files.walkFileTree(root, EnumSet.noneOf(FileVisitOption::class.java), MAX_DEPTH, object : SimpleFileVisitor<Path>() {
                 override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (stopped()) return FileVisitResult.TERMINATE
                     if (attrs.isRegularFile && file.extension.lowercase() in supportedExtensions &&
                         (!filterNonMusic || isMusic(file))
                     ) {
@@ -288,6 +320,7 @@ object DesktopLocalMusic {
                 }
             })
         }.onFailure { skipped += Skipped(root.toString(), reasonFor(it)) }
+        if (stopped()) throw CancellationException("scan stopped")
         return found
     }
 

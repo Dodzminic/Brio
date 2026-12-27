@@ -85,6 +85,8 @@ internal object DesktopListenTogether {
         val health: Health = Health.CHECKING,
         val latencyMs: Long = 0,
         val isFallback: Boolean = false,
+        /** What an unusable server answered, in words; null when it could not be reached at all. */
+        val trouble: String? = null,
     )
 
     data class State(
@@ -246,8 +248,7 @@ internal object DesktopListenTogether {
     suspend fun testServer(value: String): Result<ServerStatus> = runCatching {
         val base = normalizeServerUrl(value).getOrThrow().ifBlank { DEFAULT_SERVER }
         if (base.isEmpty()) return@runCatching ServerStatus(Health.OFFLINE)
-        val (online, latency) = probeHealth(base, DEFAULT_SERVER_TIMEOUT_MS)
-        ServerStatus(if (online) Health.ONLINE else Health.OFFLINE, latency)
+        probeHealth(base, DEFAULT_SERVER_TIMEOUT_MS)
     }
 
     fun nickname(): String = persistence.string(KEY_NICKNAME)
@@ -747,7 +748,7 @@ internal object DesktopListenTogether {
             code = parsed?.code.orEmpty().ifBlank { "http_${status.value}" },
             message = parsed?.message?.takeIf { it.isNotBlank() }
                 ?: if (status.value == 422) "This account can't be used to jam."
-                else "The party server said ${status.value}.",
+                else troubleOf(status.value, body),
             statusCode = status.value,
         )
     }
@@ -757,23 +758,19 @@ internal object DesktopListenTogether {
         val custom = normalizeServerUrl(_customServer.value).getOrNull().orEmpty()
         if (custom.isNotBlank() && custom != DEFAULT_SERVER) {
             val customProbe = probeHealth(custom, CUSTOM_SERVER_TIMEOUT_MS)
-            if (customProbe.first) {
+            if (customProbe.health == Health.ONLINE) {
                 effectiveIdleServerBase = custom
-                _serverStatus.value = ServerStatus(Health.ONLINE, customProbe.second)
+                _serverStatus.value = customProbe
                 return custom
             }
             if (DEFAULT_SERVER.isNotBlank()) {
                 val fallback = probeHealth(DEFAULT_SERVER, DEFAULT_SERVER_TIMEOUT_MS)
                 effectiveIdleServerBase = DEFAULT_SERVER
-                _serverStatus.value = if (fallback.first) {
-                    ServerStatus(Health.ONLINE, fallback.second, isFallback = true)
-                } else {
-                    ServerStatus(Health.OFFLINE)
-                }
+                _serverStatus.value = fallback.copy(isFallback = fallback.health == Health.ONLINE)
                 return DEFAULT_SERVER
             }
             effectiveIdleServerBase = custom
-            _serverStatus.value = ServerStatus(Health.OFFLINE)
+            _serverStatus.value = customProbe
             return custom
         }
 
@@ -782,28 +779,38 @@ internal object DesktopListenTogether {
             _serverStatus.value = ServerStatus(Health.OFFLINE)
             return ""
         }
-        val probe = probeHealth(DEFAULT_SERVER, DEFAULT_SERVER_TIMEOUT_MS)
-        _serverStatus.value = if (probe.first) {
-            ServerStatus(Health.ONLINE, probe.second)
-        } else {
-            ServerStatus(Health.OFFLINE)
-        }
+        _serverStatus.value = probeHealth(DEFAULT_SERVER, DEFAULT_SERVER_TIMEOUT_MS)
         return DEFAULT_SERVER
     }
 
-    private suspend fun probeHealth(server: String, timeoutMs: Long): Pair<Boolean, Long> {
+    private suspend fun probeHealth(server: String, timeoutMs: Long): ServerStatus {
         val started = clock.nowMs()
-        val online = runCatching {
+        return runCatching {
             val response = http.get("$server/healthz") {
                 timeout { requestTimeoutMillis = timeoutMs }
             }
-            response.status.isSuccess() && response.bodyAsText().contains(HEALTH_OK)
+            val body = response.bodyAsText()
+            if (response.status.isSuccess() && body.contains(HEALTH_OK)) {
+                ServerStatus(Health.ONLINE, (clock.nowMs() - started).coerceAtLeast(0L))
+            } else {
+                DesktopTrackLog.log("listen together: health check answered ${response.status.value}")
+                ServerStatus(Health.OFFLINE, trouble = troubleOf(response.status.value, body))
+            }
         }.getOrElse { failure ->
             if (failure is CancellationException) throw failure
             DesktopTrackLog.log("listen together: health check failed: ${redact(failure.message)}")
-            false
+            ServerStatus(Health.OFFLINE)
         }
-        return online to if (online) (clock.nowMs() - started).coerceAtLeast(0L) else 0L
+    }
+
+    /** What a server's refusal means for the listener. A suspended service answers 503 with a page saying so. */
+    internal fun troubleOf(status: Int, body: String): String = when {
+        status == 503 && body.contains("suspended", ignoreCase = true) ->
+            "The party server has been switched off by whoever runs it. Brio and your connection are fine."
+        status in 500..599 -> "The party server has a fault right now ($status). Try again later."
+        status == 429 -> "The party server is busy. Try again in a minute."
+        status in 200..299 -> "That address answers, but it is not a party server."
+        else -> "The party server said $status."
     }
 
     private fun isEligibleForFallback(error: Throwable): Boolean = when (error) {

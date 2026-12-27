@@ -175,7 +175,8 @@ internal fun RefinedLocalRoute(
     onToggleLike: (Song) -> Unit,
     onMenu: (Song) -> Unit,
     onPlay: (List<Song>, Song) -> Unit,
-    onRescan: (full: Boolean) -> Unit,
+    onRescan: (full: Boolean, only: Path?) -> Unit,
+    onStopScan: () -> Unit,
     onFoldersChanged: () -> Unit,
     /** Whether a folder dropped on the window is meant for this page: not while the player covers it. */
     takesDrops: Boolean,
@@ -198,8 +199,9 @@ internal fun RefinedLocalRoute(
             rememberPlayingRowMatcher(songs), onPlay, onMenu, likedIds, onToggleLike,
             onAddFolder = add,
             onManage = { state.managing = true },
-            onRescan = onRescan,
-            onFindCovers = { state.findCovers(songs) { onRescan(false) } },
+            onRescan = { onRescan(it, null) },
+            onStopScan = onStopScan,
+            onFindCovers = { state.findCovers(songs) { onRescan(false, null) } },
         ),
     )
     if (state.managing) ManageFoldersDialog(
@@ -209,7 +211,7 @@ internal fun RefinedLocalRoute(
         onAdd = add,
         onOpen = ::openOrSay,
         onRemove = { DesktopLocalMusic.removeFolder(it); onFoldersChanged() },
-        onRescan = { onRescan(false) },
+        onRescan = { onRescan(false, it) },
         onDismiss = { state.managing = false },
     )
 }

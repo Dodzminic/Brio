@@ -575,6 +575,7 @@ internal class RefinedLocalArgs(
     val onAddFolder: () -> Unit,
     val onManage: () -> Unit,
     val onRescan: (full: Boolean) -> Unit,
+    val onStopScan: () -> Unit,
     val onFindCovers: () -> Unit,
 )
 
@@ -645,14 +646,16 @@ private fun ScanLine(args: RefinedLocalArgs) {
     Column(Modifier.fillMaxWidth().padding(horizontal = tokens.gutter).animateContentSize(brioSpec(BrioMotion.TAB))) {
         if (running != null) {
             val (done, total) = running
-            Text(
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(
                 when {
                     args.progress == null -> DesktopStrings["d_covers_progress", "Looking for covers… %1\$d of %2\$d"].format(done, total)
                     total > 0 -> DesktopStrings["d_scanning_progress", "Scanning… %1\$d of %2\$d"].format(done, total)
                     else -> DesktopStrings["d_scanning", "Looking for music…"]
                 },
-                color = tokens.textDim, style = MaterialTheme.typography.bodySmall,
+                Modifier.weight(1f), color = tokens.textDim, style = MaterialTheme.typography.bodySmall,
             )
+                if (args.progress != null) QuietAction(DesktopStrings["d_stop_scan", "Stop"], args.onStopScan)
+            }
             Spacer(Modifier.height(6.dp))
             BrioProgress(if (total > 0) done.toFloat() / total else null, Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
@@ -709,6 +712,10 @@ private fun Modifier.dashed(tokens: BrioTokens) = drawBehind {
     drawRoundRect(tokens.textDim.copy(alpha = 0.45f), cornerRadius = radius, style = Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))
 }
 
+/** A long path as its drive and its last two names, which tell folders apart. */
+internal fun shortPath(folder: Path): String = folder.toString().takeIf { it.length <= 56 || folder.nameCount <= 2 }
+    ?: "${folder.root ?: ""}…${java.io.File.separator}${folder.subpath(folder.nameCount - 2, folder.nameCount)}"
+
 /** Where Local Music looks, one row a folder. */
 @Composable
 internal fun ManageFoldersDialog(
@@ -721,11 +728,15 @@ internal fun ManageFoldersDialog(
     onAdd: () -> Unit,
     onOpen: (Path) -> Unit,
     onRemove: (Path) -> Unit,
-    onRescan: () -> Unit,
+    /** One folder, or all of them for null. */
+    onRescan: (Path?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val tokens = LocalBrioTokens.current
-    val counts = remember(folders, songs) { folders.associateWith { folder -> songs.count { with(DesktopLocalMusic) { it.isUnder(folder) } } } }
+    // Off the drawing thread: every song's path is compared with every folder.
+    val counts by produceState(emptyMap<Path, Int>(), folders, songs) {
+        value = withContext(Dispatchers.Default) { folders.associateWith { folder -> songs.count { with(DesktopLocalMusic) { it.isUnder(folder) } } } }
+    }
     BrioDialog(
         DesktopStrings["d_manage_music_folders", "Manage music folders"],
         onDismiss,
@@ -733,7 +744,7 @@ internal fun ManageFoldersDialog(
         if (usual) DesktopStrings["d_usual_folders", "Your Music and Downloads folders, until you choose your own"] else DesktopStrings["d_folders_line", "Folders inside these are included"],
         buttons = { close ->
             BrioButton(DesktopStrings["d_add_folder", "Add folder"], onAdd, icon = Icons.Rounded.CreateNewFolder)
-            BrioButton(DesktopStrings["d_rescan_all", "Rescan all"], onRescan, icon = Icons.Rounded.Refresh, enabled = !scanning)
+            BrioButton(DesktopStrings["d_rescan_all", "Rescan all"], { onRescan(null) }, icon = Icons.Rounded.Refresh, enabled = !scanning)
             Spacer(Modifier.weight(1f))
             BrioButton(DesktopStrings["done", "Done"], close, primary = true)
         },
@@ -747,12 +758,13 @@ internal fun ManageFoldersDialog(
                 ) {
                     Icon(Icons.Rounded.Folder, null, tint = if (here) tokens.textSoft else tokens.textDim.copy(alpha = 0.5f), modifier = Modifier.size(24.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                        Text(folder.toString(), color = tokens.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                        Text(shortPath(folder), color = tokens.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             songCount(counts[folder] ?: 0) + " · " + if (here) DesktopStrings["d_available", "Available"] else DesktopStrings["d_unavailable", "Not connected"],
                             color = tokens.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1,
                         )
                     }
+                    BrioIconButton(Icons.Rounded.Refresh, DesktopStrings["d_rescan_folder", "Rescan this folder"], { onRescan(folder) }, enabled = here && !scanning)
                     BrioIconButton(Icons.Rounded.FolderOpen, DesktopStrings["d_open_folder", "Open folder"], { onOpen(folder) }, enabled = here)
                     BrioIconButton(Icons.Rounded.Close, DesktopStrings["d_stop_looking", "Stop looking here (files are kept)"], { onRemove(folder) })
                 }

@@ -112,7 +112,7 @@ class RefinedLibraryTest {
     }
 
     private fun local(songs: List<Song>, view: FilesView, progress: Pair<Int, Int>? = null) = RefinedLocalArgs(
-        songs, emptyList(), emptyList(), progress, null, listOf(DesktopLocalMusic.Skipped("D:\\x.flac", "access denied")), view, 0.dp, { false }, { _, _ -> }, {}, emptySet(), {}, {}, {}, {}, {},
+        songs, emptyList(), emptyList(), progress, null, listOf(DesktopLocalMusic.Skipped("D:\\x.flac", "access denied")), view, 0.dp, { false }, { _, _ -> }, {}, emptySet(), {}, {}, {}, {}, {}, {},
     )
 
     @Test

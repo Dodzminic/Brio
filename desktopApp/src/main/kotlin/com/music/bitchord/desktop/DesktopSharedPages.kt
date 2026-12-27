@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -196,7 +197,9 @@ internal fun Modifier.watchPointer(): Modifier = composed {
     onGloballyPositioned { place = it }.pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
-                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull() ?: continue
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Press) DesktopKeys.tabbing = false
+                val change = event.changes.firstOrNull() ?: continue
                 place?.takeIf { it.isAttached }?.let { pointerInWindow = it.localToWindow(change.position) }
             }
         }

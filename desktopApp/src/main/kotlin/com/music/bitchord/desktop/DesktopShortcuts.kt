@@ -33,6 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.unit.dp
@@ -45,6 +48,9 @@ internal const val SEEK_STEP_MS = 5_000L
 
 /** Arrow presses closer together than this seek from the last one's target. */
 internal const val KEY_SEEK_CHAIN_MS = 1_000L
+
+/** A held key comes again within this: Windows waits a second at most before the first repeat. */
+private const val HELD_GAP_MS = 1_200L
 
 /** How much Ctrl+↑ and Ctrl+↓ change the volume. */
 internal const val VOLUME_STEP = 0.05f
@@ -63,6 +69,30 @@ internal object DesktopKeys {
     /** Brio menus on screen; while there is one, its keys are its own. */
     val menus = AtomicInteger(0)
 
+    private var held: Key? = null
+
+    /** Whether the key now being told of was down already: Windows sends a held key again and again. */
+    var repeating = false
+        private set
+
+    /** Whether focus was last moved with Tab, so the ring on screen says what Space will press. */
+    var tabbing = false
+
+    /** Space was left to the control the ring is on; if that has no use for it, it plays and pauses. */
+    var spaceOffered = false
+
+    /** Hears every key before [handle], in every window that has shortcuts. */
+    fun watch(event: KeyEvent, now: Long = System.currentTimeMillis()) {
+        if (event.type == KeyEventType.KeyUp && event.key == held) held = null
+        if (event.type != KeyEventType.KeyDown) return
+        // By time as well: a key let go of over another program is never heard coming up.
+        repeating = event.key == held && now - lastKeyDownMs < HELD_GAP_MS
+        held = event.key
+        lastKeyDownMs = now
+        spaceOffered = false
+        if (event.key == Key.Tab) tabbing = true
+    }
+
     /** When a key last went down; a page opened by the keyboard appears at once, without the fade. */
     @Volatile
     var lastKeyDownMs = 0L
@@ -72,6 +102,10 @@ internal object DesktopKeys {
 
     /** Takes what is dropped while the Metadata Studio is up. */
     var dropStudio: ((List<java.nio.file.Path>) -> Unit)? = null
+
+    /** Plays or pauses, as the play button does; the app fills it in. */
+    @Volatile
+    var playPause: () -> Unit = {}
 
     /** Plays files and folders dropped on the window; the app fills it in. */
     @Volatile

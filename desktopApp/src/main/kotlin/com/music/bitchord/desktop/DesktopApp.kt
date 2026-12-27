@@ -875,12 +875,19 @@ fun BitChordDesktopApp() {
     var localUnavailable by remember { mutableStateOf<List<java.nio.file.Path>>(emptyList()) }
     val localScanLock = remember { kotlinx.coroutines.sync.Mutex() }
     // Every scan goes through here, so the page's progress and passed-over list are the latest one's.
-    suspend fun refreshLocalMusic(full: Boolean = false) = localScanLock.withLock {
+    val localScanStop = remember { java.util.concurrent.atomic.AtomicBoolean() }
+    suspend fun refreshLocalMusic(full: Boolean = false, only: Path? = null) = localScanLock.withLock {
+        localScanStop.set(false)
         localScanProgress = 0 to 0
         try {
             val result = withContext(Dispatchers.IO) {
-                DesktopLocalMusic.scan(full, localSongs) { read, total -> localScanProgress = read to total }
-            }
+                // Stopped by the listener: the list stays as it was.
+                try {
+                    DesktopLocalMusic.scan(full, localSongs, only, localScanStop::get) { read, total -> localScanProgress = read to total }
+                } catch (_: java.util.concurrent.CancellationException) {
+                    null
+                }
+            } ?: return@withLock
             localSongs = result.songs
             localSkipped = result.skipped
             localUnavailable = result.unavailable
@@ -3950,6 +3957,7 @@ fun BitChordDesktopApp() {
             }
         }
     }
+    DesktopKeys.playPause = { if (selectedSong != null) togglePlayPauseFromUser() }
     // The keyboard shortcuts, at the window, ahead of focus; see [DesktopKeys].
     DesktopKeys.handle = handler@{ event ->
         if (event.type != KeyEventType.KeyDown || DesktopKeys.menus.get() > 0) return@handler false
@@ -3957,6 +3965,8 @@ fun BitChordDesktopApp() {
         // In a text field only the Ctrl shortcuts that mean nothing there; the rest is typing.
         val typing = DesktopKeys.typing.get() > 0
         if (typing && !(shortcut && event.key in TYPING_SAFE_KEYS)) return@handler false
+        // Held down, these would flick back and forth many times a second.
+        if (DesktopKeys.repeating && (event.key == Key.F11 || event.key == Key.Spacebar && !shortcut || event.key == Key.L && shortcut)) return@handler true
         when {
             shortcut && (event.key == Key.F || event.key == Key.K) -> {
                 searchFocusRequested = true
@@ -3971,8 +3981,9 @@ fun BitChordDesktopApp() {
                 true
             }
             event.key == Key.Spacebar && !shortcut -> {
-                if (selectedSong != null) togglePlayPauseFromUser()
-                true
+                DesktopKeys.spaceOffered = DesktopKeys.tabbing
+                if (!DesktopKeys.tabbing) DesktopKeys.playPause()
+                !DesktopKeys.tabbing
             }
             event.key == Key.DirectionRight && shortcut -> {
                 playNext()
@@ -4983,9 +4994,9 @@ fun BitChordDesktopApp() {
                                     onChooseLocalMusicFolder = { onChosen ->
                                         scope.launch {
                                             val start = DesktopLocalMusic.folder()
-                                            DesktopFolderPicker.pick(DesktopStrings["d_local_music_folder", "Local music folder"], start).firstOrNull()?.let { chosen ->
+                                            DesktopFolderPicker.pick(DesktopStrings["d_local_music_folder", "Local music folder"], start, many = true).takeIf { it.isNotEmpty() }?.let { chosen ->
                                                 // Only the folder this row names; others were added in the Refined look.
-                                                DesktopLocalMusic.setFolders((listOf(chosen) + DesktopLocalMusic.folders().drop(1)).distinct())
+                                                DesktopLocalMusic.setFolders((chosen + DesktopLocalMusic.folders().drop(1)).distinct())
                                                 onChosen()
                                                 localMusicRevision++
                                             }
@@ -5507,7 +5518,8 @@ fun BitChordDesktopApp() {
                             sharedPagePadding.calculateBottomPadding(),
                             likedIds, ::toggleLike, ::openMenu,
                             onPlay = { list, song -> playSongs(list, list.indexOf(song).coerceAtLeast(0), DesktopQueueSource(DesktopStrings["local_music", "Local Music"], PlaybackSourceType.BROWSE)) },
-                            onRescan = { full -> scope.launch { refreshLocalMusic(full) } },
+                            onRescan = { full, only -> scope.launch { refreshLocalMusic(full, only) } },
+                            onStopScan = { localScanStop.set(true) },
                             onFoldersChanged = { localMusicRevision++ },
                             takesDrops = !overlays.nowPlaying,
                         )

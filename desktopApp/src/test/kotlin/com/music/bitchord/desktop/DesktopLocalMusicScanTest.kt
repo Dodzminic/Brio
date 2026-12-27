@@ -72,4 +72,85 @@ class DesktopLocalMusicScanTest {
             root.toFile().deleteRecursively()
         }
     }
+
+    private fun shelf(root: java.nio.file.Path, vararg names: String) = names.map { name ->
+        root.resolve(name).also { java.nio.file.Files.createDirectories(it.parent); java.nio.file.Files.write(it, ByteArray(16)) }
+    }
+
+    private fun scan(roots: List<java.nio.file.Path>, previous: List<com.music.bitchord.data.model.Song> = emptyList(), only: java.nio.file.Path? = null, stopped: () -> Boolean = { false }, inCloud: (java.nio.file.Path) -> Boolean = { false }) =
+        DesktopLocalMusic.scan(roots, previous, false, false, DownloadCovers(emptyList()), only = only, stopped = stopped, inCloud = inCloud)
+
+    private fun DesktopLocalMusic.Scan.names() = songs.map { java.nio.file.Path.of(it.localPath!!).fileName.toString() }.sorted()
+
+    private fun <T> inFolder(block: (java.nio.file.Path) -> T): T {
+        val folder = java.nio.file.Files.createTempDirectory("brio-folders")
+        return try { block(folder) } finally { folder.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun `one library out of several folders, each file once`() = inFolder { top ->
+        shelf(top, "c/a.mp3", "d/b.mp3", "d/deep/er/c.flac", "f/d.ogg")
+        val roots = listOf("c", "d", "d/deep", "f").map(top::resolve)
+        assertEquals(listOf("a.mp3", "b.mp3", "c.flac", "d.ogg"), scan(roots).names())
+    }
+
+    @Test
+    fun `an unplugged drive keeps its songs, and they are read again when it returns`() = inFolder { top ->
+        shelf(top, "c/a.mp3", "d/b.mp3")
+        val roots = listOf(top.resolve("c"), top.resolve("d"))
+        val first = scan(roots)
+        java.nio.file.Files.move(top.resolve("d"), top.resolve("away"))
+        val without = scan(roots, first.songs)
+        assertEquals(listOf(top.resolve("d")), without.unavailable)
+        assertEquals(listOf("a.mp3", "b.mp3"), without.names())
+        shelf(top, "away/new.mp3")
+        java.nio.file.Files.move(top.resolve("away"), top.resolve("d"))
+        val back = scan(roots, without.songs)
+        assertTrue(back.unavailable.isEmpty())
+        assertEquals(listOf("a.mp3", "b.mp3", "new.mp3"), back.names())
+    }
+
+    @Test
+    fun `one folder can be read again without touching the rest`() = inFolder { top ->
+        shelf(top, "c/a.mp3", "d/b.mp3")
+        val roots = listOf(top.resolve("c"), top.resolve("d"))
+        val first = scan(roots)
+        shelf(top, "c/new.mp3", "d/unseen.mp3")
+        java.nio.file.Files.delete(top.resolve("c/a.mp3"))
+        assertEquals(listOf("b.mp3", "new.mp3"), scan(roots, first.songs, only = top.resolve("c")).names())
+    }
+
+    @Test
+    fun `a stopped scan gives no half list`() = inFolder { top ->
+        shelf(top, *Array(50) { "s$it.mp3" })
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        kotlin.test.assertFailsWith<java.util.concurrent.CancellationException> { scan(listOf(top), stopped = { asked.incrementAndGet() > 60 }) }
+        assertEquals(50, scan(listOf(top)).songs.size)
+    }
+
+    @Test
+    fun `files that are only in the cloud are named, not opened`() = inFolder { top ->
+        shelf(top, "here.mp3", "cloud.mp3")
+        val found = scan(listOf(top), inCloud = { it.fileName.toString() == "cloud.mp3" })
+        assertEquals(listOf("here.mp3"), found.names())
+        assertTrue("cloud" in found.skipped.single().reason)
+    }
+
+    @Test
+    fun `Windows' own mark for a file kept online is understood`() = inFolder { top ->
+        if (!DesktopPlatform.isWindows) return@inFolder
+        val (here, away) = shelf(top, "here.mp3", "away.mp3")
+        assertEquals(0, ProcessBuilder("attrib", "+O", away.toString()).start().waitFor())
+        assertEquals(listOf("here.mp3"), DesktopLocalMusic.scan(listOf(top), emptyList(), false, false, DownloadCovers(emptyList())).names())
+        assertTrue(java.nio.file.Files.exists(here))
+    }
+
+    @Test
+    fun `a folder over others takes their place, one inside adds nothing`() = inFolder { top ->
+        shelf(top, "music/rock/a.mp3", "other/b.mp3")
+        val (music, rock, other) = listOf("music", "music/rock", "other").map(top::resolve)
+        assertEquals(listOf(other, music) to listOf(music), DesktopLocalMusic.withFolders(listOf(rock, other), listOf(music)))
+        assertEquals(listOf(music) to emptyList(), DesktopLocalMusic.withFolders(listOf(music), listOf(rock, music)))
+        assertEquals(setOf(rock, other), DesktopLocalMusic.withFolders(emptyList(), listOf(rock, other)).first.toSet())
+    }
 }

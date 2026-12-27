@@ -183,7 +183,7 @@ class RefinedReviewTest {
             } > 150, "Downloads went back to the top")
             val local = FilesView("l", store)
             assertTrue(comesBackTo(local) {
-                RefinedLocalMusic(RefinedLocalArgs(songs, listOf(Path.of("Z:\\none")), emptyList(), null, null, emptyList(), local, 0.dp, { false }, { _, _ -> }, {}, emptySet(), {}, {}, {}, {}, {}))
+                RefinedLocalMusic(RefinedLocalArgs(songs, listOf(Path.of("Z:\\none")), emptyList(), null, null, emptyList(), local, 0.dp, { false }, { _, _ -> }, {}, emptySet(), {}, {}, {}, {}, {}, {}))
             } > 150, "Local Music went back to the top")
         } finally {
             scope.cancel()

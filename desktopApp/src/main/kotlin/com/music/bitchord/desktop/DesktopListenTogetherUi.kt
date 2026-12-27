@@ -641,7 +641,7 @@ private fun connectionLine(state: DesktopListenTogether.State): String = when {
 
 private fun serverStatusLine(status: DesktopListenTogether.ServerStatus): String = when {
     status.health == DesktopListenTogether.Health.CHECKING -> "Checking the party server…"
-    status.health == DesktopListenTogether.Health.OFFLINE -> "Party server is offline"
+    status.health == DesktopListenTogether.Health.OFFLINE -> status.trouble ?: "The party server can't be reached. Check your internet connection."
     status.isFallback -> "Custom server is offline · built-in server online · ${status.latencyMs} ms"
     else -> "Party server online · ${status.latencyMs} ms"
 }
