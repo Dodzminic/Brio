@@ -90,7 +90,16 @@ The two old presets cost 4 to 6 points more CPU than in 1.23.0. That is close to
   frames of about 50 ms were seen then, one in Blackened Steel and one in Neon Groove.
 - **Paused:** after a few seconds nothing is drawn, 3 to 5 % of a core. **Minimized and playing:** 9 % CPU, 1 % GPU, the same as before.
 - Memory was 830 to 890 MB after going through many presets with different fonts. An hours-long run was not made.
-- Anarchy and Symphony were looked at but not measured. Efficiency mode was not measured again.
+- Anarchy and Symphony were looked at but not measured.
+
+**Efficiency mode** (measured for 1.23.1):
+
+| | CPU | GPU | Frames/s |
+|---|---|---|---|
+| Gothic Cathedral | 19 % (34 % in Balanced) | 18 % (45 %) | 32 (60) |
+| Neon Groove | 40 % (62 to 70 %) | 22 % (39 %) | 32 (58) |
+
+Memory stayed at 801 to 830 MB. In its own window, with Brio minimized, Afterglow took 39 % CPU, 16 % GPU and 55 frames/s.
 
 - One word is shaped once and then only moved, colored and cut, so a frame measures no text.
 - Soft and broken copies of a word are pictures, made shortly before they are needed and given back afterwards.
@@ -111,11 +120,18 @@ the four pages of the lyrics settings, all eight presentations, all eight new pr
 file, the effect menu, pause (not one pixel moves), jumping while playing and while paused, the spacebar, skipping quickly between songs, copying a built-in
 preset, words beside and below the turntable and the boombox, minimizing, a small window and full screen.
 
+### Added for 1.23.1
+
+The complete suite ran on the final code: **1,310 tests, 0 failed** (246 shared, 150 shared screens, 914 desktop). On screen, in the same kind of muted copy:
+
+- **Efficiency mode, animations off, and Atmosphere in its own window:** all eight new presets are right and on time. With animations off nothing moves and nothing blurs; only the color follows the song.
+- **The real Windows font window:** opens in front of the right window, shows only fonts, cancelling changes nothing, a broken file is refused with "Brio could not read that font", and a font with spaces and accents in its name is added, chosen and drawn. The original files did not change.
+- **Found and fixed:** in Atmosphere's own window, and in the Signature Console's, Space pressed the button that was clicked last instead of pausing. Checked again in the packaged app; it has a test.
+
 ## 6. Not tested, and known limits
 
-- The Windows file window behind **Add a font** was not clicked through. What happens after a file is chosen is tested.
+- An OTF font: there was none on this PC to try. TTF fonts work.
 - A real song with real voices: only made-up songs were used. How well the words sit on a voice is for your ears and eyes.
-- With Atmosphere in its own window and with reduced motion, the new lyrics were not looked at again.
 - A second screen, Windows 10, and PCs with little memory.
 - Old and new words may cross for a moment with the slow effects (Drift, Smoke, Echo, Shatter). That is how a slow fade looks.
 - Atmosphere's settings are in English only for now.
@@ -128,4 +144,4 @@ preset, words beside and below the turntable and the boombox, minimizing, a smal
 4. Pause, jump to another place, press play.
 5. Play a song in another alphabet, and one with a translation.
 
-Pictures: [docs/screenshots/lyrical](screenshots/lyrical).
+Pictures: [docs/screenshots/lyrical](screenshots/lyrical) and [docs/screenshots/1.23.1](screenshots/1.23.1).

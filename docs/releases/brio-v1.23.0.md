@@ -28,7 +28,7 @@ Brio Studio Atmosphere: light, words and music machines that move with your song
 - **Music folders on several drives.** Add several folders at once, rescan just one, or stop a scan. Songs on an unplugged drive stay in your library until it is back.
   - *Where to find it:* **Local Music → Manage folders**
 - **Files kept only in the cloud** are no longer downloaded just to read their details. Brio tells you which ones it left out.
-- **The spacebar plays and pauses once**, however long you hold it, also while you read the lyrics.
+- **The spacebar plays and pauses once**, however long you hold it, also while you read the lyrics and in Atmosphere's own window.
 - **Jump while paused and the lyrics follow at once.** Before, they waited until you pressed play.
 - **Lyrics follow your translation language.** The language you chose for translations now also counts in the full player.
 - **Listen Together tells you why** when its party server does not answer.
