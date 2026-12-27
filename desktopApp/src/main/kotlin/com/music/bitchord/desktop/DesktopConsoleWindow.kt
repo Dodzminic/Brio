@@ -116,7 +116,7 @@ private fun ConsoleWindow(full: Boolean) {
     val back = { DesktopConsole.place.value = ConsolePlace.PAGE }
     Window(
         onCloseRequest = back, state = state, title = "Brio Signature Console", icon = painterResource(Res.drawable.logo), undecorated = full, resizable = !full,
-        onPreviewKeyEvent = { DesktopKeys.watch(it); false },
+        onPreviewKeyEvent = { event -> DesktopKeys.spaceFirst(event) { DesktopMiniPlayer.link.value?.controls?.playPause?.invoke() } },
         onKeyEvent = { event ->
             if (event.type != KeyEventType.KeyDown || DesktopKeys.repeating) return@Window false
             when (event.key) {
@@ -148,7 +148,7 @@ private fun ConsoleWindow(full: Boolean) {
             LocalMotionPace provides rememberMotionPace(window),
         ) {
             MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
-                Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0C))) { FittedFace(SignatureConsole, 860.dp, inset = 8.dp) }
+                Box(Modifier.fillMaxSize().watchPointer().background(Color(0xFF0B0B0C))) { FittedFace(SignatureConsole, 860.dp, inset = 8.dp) }
                 // Asked where it was pressed.
                 DesktopLouderQuestion()
             }

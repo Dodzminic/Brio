@@ -93,6 +93,17 @@ internal object DesktopKeys {
         if (event.key == Key.Tab) tabbing = true
     }
 
+    /**
+     * For a window of its own: Space plays and pauses ahead of the button last clicked, as in Brio's window. It is left
+     * to the control the ring is on, to menus and dialogs, and to typing.
+     */
+    fun spaceFirst(event: KeyEvent, playPause: () -> Unit): Boolean {
+        watch(event)
+        if (event.key != Key.Spacebar || tabbing || menus.get() > 0 || typing.get() > 0) return false
+        if (event.type == KeyEventType.KeyDown && !repeating) playPause()
+        return true
+    }
+
     /** When a key last went down; a page opened by the keyboard appears at once, without the fade. */
     @Volatile
     var lastKeyDownMs = 0L

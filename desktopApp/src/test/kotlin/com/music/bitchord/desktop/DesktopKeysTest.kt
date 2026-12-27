@@ -32,6 +32,25 @@ class DesktopKeysTest {
     }
 
     @Test
+    fun `Space in a window of its own pauses once and leaves the ring, menus and typing alone`() {
+        var presses = 0
+        fun space(type: KeyEventType) = DesktopKeys.spaceFirst(KeyEvent(Key.Spacebar, type)) { presses++ }
+        DesktopKeys.tabbing = false
+        assertTrue(space(KeyEventType.KeyDown), "the button last clicked must not hear it")
+        assertTrue(space(KeyEventType.KeyDown) && space(KeyEventType.KeyUp))
+        assertEquals(1, presses, "held down is one press")
+        listOf(DesktopKeys.menus, DesktopKeys.typing).forEach { busy ->
+            busy.incrementAndGet()
+            try { assertFalse(space(KeyEventType.KeyDown)) } finally { busy.decrementAndGet() }
+            space(KeyEventType.KeyUp)
+        }
+        DesktopKeys.tabbing = true
+        try { assertFalse(space(KeyEventType.KeyDown)) } finally { DesktopKeys.tabbing = false }
+        space(KeyEventType.KeyUp)
+        assertEquals(1, presses)
+    }
+
+    @Test
     fun `Tab says the keyboard is moving focus`() {
         DesktopKeys.tabbing = false
         down(Key.Spacebar, 5_000)

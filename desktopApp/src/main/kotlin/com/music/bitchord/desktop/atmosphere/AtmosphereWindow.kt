@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -30,6 +31,7 @@ import com.music.bitchord.desktop.DesktopWindowsFrame
 import com.music.bitchord.desktop.consoleBounds
 import com.music.bitchord.desktop.rememberDesktopLifecycle
 import com.music.bitchord.desktop.rememberMotionPace
+import com.music.bitchord.desktop.watchPointer
 import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.LocalReduceMotion
 import java.awt.GraphicsEnvironment
@@ -97,7 +99,7 @@ private fun Own(full: Boolean, screen: String) {
     }
     Window(
         onCloseRequest = { Atmosphere.place.value = AtmospherePlace.OFF }, state = state, title = "Brio Atmosphere", icon = painterResource(Res.drawable.logo), undecorated = full, resizable = !full,
-        onPreviewKeyEvent = { DesktopKeys.watch(it); false },
+        onPreviewKeyEvent = { event -> DesktopKeys.spaceFirst(event) { atmosphereTouched.value++; Atmosphere.feed?.invoke()?.onPlayPause?.invoke() } },
         onKeyEvent = ::atmosphereKey,
     ) {
         LaunchedEffect(window) {
@@ -127,6 +129,6 @@ private fun Own(full: Boolean, screen: String) {
             LocalLifecycleOwner provides rememberDesktopLifecycle(onScreen = !state.isMinimized),
             LocalReduceMotion provides (!animations || DesktopWindowsFrame.animationsOff()),
             LocalMotionPace provides rememberMotionPace(window),
-        ) { AtmosphereStage() }
+        ) { AtmosphereStage(Modifier.watchPointer()) }
     }
 }
