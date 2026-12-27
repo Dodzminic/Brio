@@ -14,7 +14,6 @@ import androidx.compose.ui.geometry.Offset
 import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.pacedFrame
 import com.music.bitchord.ui.rememberIsForeground
-import kotlinx.coroutines.delay
 
 /** The boombox's drivers where the bass has them, and whatever the listener put in front. The canvas is the whole machine's. */
 @Composable
@@ -29,7 +28,7 @@ internal fun SignatureSpeakers(stage: SignatureStage, settings: MachineSettings,
     }
     val pace = LocalMotionPace.current.machineNanos
     // Runs on after the music stops until both cones are back at rest.
-    LaunchedEffect(listening, plain, pace) {
+    LaunchedEffect(listening, pace) {
         var last = 0L
         fun step(now: Long): Boolean {
             val dt = if (last == 0L) 1.0 / 60 else (now - last) / 1e9
@@ -39,14 +38,7 @@ internal fun SignatureSpeakers(stage: SignatureStage, settings: MachineSettings,
             right = ConeMotion.follow(right, if (listening) ConeMotion.target(DesktopBassMeter.right(clock), excursion) else 0f, dt)
             return listening || left > 0f || right > 0f
         }
-        do {
-            val moving = if (plain) {
-                delay(50)
-                step(System.nanoTime())
-            } else {
-                pacedFrame(pace, ::step)
-            }
-        } while (moving)
+        do { val moving = pacedFrame(pace, ::step) } while (moving)
     }
     Canvas(modifier) {
         val set = stage.pictures.value ?: return@Canvas

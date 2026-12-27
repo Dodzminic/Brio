@@ -290,7 +290,7 @@ internal fun ConsoleFace(machine: ConsoleMachine, width: Dp, modifier: Modifier 
         SnugLines {
             Box(modifier.size(width, cm * machine.viewHeight).semantics { contentDescription = if (machine === SignatureConsole) "Signature Console" else "Analog equalizer" }) {
                 SignatureBody(stage, Modifier.matchParentSize())
-                val needles = rememberVuNeedles(playing, plain)
+                val needles = rememberVuNeedles(playing)
                 SignatureMeter(machine, needles.left, true, plain, Modifier.matchParentSize())
                 SignatureMeter(machine, needles.right, false, plain, Modifier.matchParentSize())
 

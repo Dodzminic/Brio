@@ -67,4 +67,14 @@ class AtmosphereSoundTest {
         assertEquals(setOf(Light.AURA, Light.PULSE, Light.AURORA), full.lights.keys)
         assertEquals(setOf(Light.AURA, Light.PULSE), full.toggled(Light.AURORA).lights.keys)
     }
+
+    @Test
+    fun `light keeps the beat words and reels move on`() {
+        for (pace in listOf(18_181_818L, 12_121_212L, 16_666_667L, 33_333_333L)) for (frames in listOf(0, 30, 60)) for (words in listOf(false, true)) {
+            val period = AtmosphereScene(frames = frames).period(pace, words)
+            assertEquals(0L, period % pace, "$pace $frames")
+            assertTrue(frames == 0 || period >= 1_000_000_000L / frames, "faster than it was allowed")
+        }
+        assertEquals(33_333_333L, AtmosphereScene(frames = 30).period(0L, false))
+    }
 }

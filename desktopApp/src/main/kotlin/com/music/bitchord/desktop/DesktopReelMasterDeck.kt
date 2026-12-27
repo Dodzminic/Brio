@@ -47,7 +47,7 @@ internal fun ReelMasterDeckFrame(
         content(modifier)
         return
     }
-    val needles = rememberVuNeedles(playing, plain)
+    val needles = rememberVuNeedles(playing)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val width = minOf(maxWidth * 0.98f, maxHeight * 0.96f * (MASTER_WIDTH / MASTER_HEIGHT))
         val height = width * (MASTER_HEIGHT / MASTER_WIDTH)

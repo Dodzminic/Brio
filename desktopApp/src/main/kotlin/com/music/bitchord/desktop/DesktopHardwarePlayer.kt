@@ -679,7 +679,7 @@ private fun Machine(
             modifier = layout.mute.place(), art = layout.mute.art(),
         ) { KeyFace(Icons.AutoMirrored.Rounded.VolumeOff, "Mute", x(layout.mute.h), stage != null && volume <= 0f) }
 
-        val needles = rememberVuNeedles(args.isPlaying && !args.isLoading, plain)
+        val needles = rememberVuNeedles(args.isPlaying && !args.isLoading)
         if (stage != null) {
             SignatureMeter(stage.machine, needles.left, true, plain, layout.vuLeft.place())
             SignatureMeter(stage.machine, needles.right, false, plain, layout.vuRight.place())

@@ -51,7 +51,7 @@ internal fun CassetteDeckFrame(
         content(modifier)
         return
     }
-    val needles = rememberVuNeedles(playing, plain)
+    val needles = rememberVuNeedles(playing)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val width = minOf(maxWidth * 0.98f, maxHeight * 0.94f * (DECK_WIDTH / DECK_HEIGHT))
         val height = width * (DECK_HEIGHT / DECK_WIDTH)

@@ -27,7 +27,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.pacedFrame
 import com.music.bitchord.ui.rememberIsForeground
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -48,10 +47,10 @@ internal class VuNeedles {
 
 /**
  * Needles that follow the real left and right levels while [playing], and swing back to rest when
- * paused or hidden. The frame loop stops once both are still; Performance mode updates at 20 Hz.
+ * paused or hidden. The frame loop stops once both are still, and keeps the profile's beat like all that turns.
  */
 @Composable
-internal fun rememberVuNeedles(playing: Boolean, plain: Boolean): VuNeedles {
+internal fun rememberVuNeedles(playing: Boolean): VuNeedles {
     val needles = remember { VuNeedles() }
     val visible = rememberIsForeground()
     val listening = playing && visible
@@ -60,7 +59,7 @@ internal fun rememberVuNeedles(playing: Boolean, plain: Boolean): VuNeedles {
         onDispose { if (listening) DesktopVuMeter.release() }
     }
     val pace = LocalMotionPace.current.machineNanos
-    LaunchedEffect(listening, plain, pace) {
+    LaunchedEffect(listening, pace) {
         var last = 0L
         fun step(now: Long): Boolean {
             val dt = if (last == 0L) 1.0 / 60 else (now - last) / 1e9
@@ -70,14 +69,7 @@ internal fun rememberVuNeedles(playing: Boolean, plain: Boolean): VuNeedles {
             needles.right.advance(reading.right, reading.rightPeak, dt)
             return listening || !needles.left.atRest() || !needles.right.atRest()
         }
-        do {
-            val moving = if (plain) {
-                delay(50)
-                step(System.nanoTime())
-            } else {
-                pacedFrame(pace, ::step)
-            }
-        } while (moving)
+        do { val moving = pacedFrame(pace, ::step) } while (moving)
     }
     return needles
 }

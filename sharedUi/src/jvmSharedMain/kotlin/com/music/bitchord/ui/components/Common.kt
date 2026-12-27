@@ -22,6 +22,7 @@ import com.music.bitchord.ui.player.MESH_CYCLE_MILLIS
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.WelcomeMeshPalettes
 import com.music.bitchord.ui.player.cyclingMeshPalette
+import com.music.bitchord.ui.rememberIsForeground
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
@@ -771,7 +772,7 @@ fun SearchPlayingBars(modifier: Modifier = Modifier) {
     // below, so a frame of it redraws this canvas and never recomposes or
     // re-lays out the row it sits in.
     val elapsedNanos = remember { mutableLongStateOf(0L) }
-    val running = LocalPlayingBarsMotion.current
+    val running = LocalPlayingBarsMotion.current && rememberIsForeground()
     val pace = LocalMotionPace.current.decorNanos
     LaunchedEffect(running, pace) {
         if (!running) return@LaunchedEffect

@@ -36,6 +36,7 @@ import java.nio.file.Path
 import com.music.bitchord.desktop.refined.brioChoices
 import com.music.bitchord.desktop.refined.BrioMenu
 import com.music.bitchord.desktop.refined.BrioMenuEntry
+import com.music.bitchord.ui.components.LocalPlayingBarsMotion
 import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.desktop.refined.BrioSearchField
 import com.music.bitchord.desktop.refined.refinedLook
@@ -4069,6 +4070,8 @@ fun BitChordDesktopApp() {
             LocalContentColor provides PanelInk,
             LocalNowPlaying provides selectedSong,
             LocalPlaying provides playback.isPlaying,
+            // Nobody sees them while Atmosphere stands over the page.
+            LocalPlayingBarsMotion provides (Atmosphere.place.collectAsState().value != AtmospherePlace.HERE),
             // Home tints itself to the cover under the mouse, and lets go when the mouse leaves it.
             LocalCardHoverArt provides { url: String, hovered: Boolean ->
                 if (hovered) homeHoverArt = url else if (homeHoverArt == url) homeHoverArt = null

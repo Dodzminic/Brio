@@ -81,7 +81,9 @@ internal fun AtmosphereScene.held(plain: Boolean): AtmosphereScene {
 
 /** The time between frames, given the profile's own [pace]: slow light needs thirty a second, quick light sixty. */
 internal fun AtmosphereScene.period(pace: Long, words: Boolean): Long {
-    val thirty = 33_333_333L
+    // In whole beats of [pace]: words, reels and light must share their frames, or each has the window drawn for itself.
+    fun atLeast(nanos: Long) = if (pace <= 0L) nanos else (nanos + pace - 1) / pace * pace
+    val thirty = atLeast(33_333_333L)
     val quick = words || Light.FREQUENCY in lights || Light.PULSE in lights || Light.STARDUST in lights
-    return when (frames) { 30 -> max(pace, thirty); 60 -> max(pace, 16_666_667L); else -> if (quick) pace else max(pace, thirty) }
+    return when (frames) { 30 -> thirty; 60 -> atLeast(16_666_667L); else -> if (quick) pace else thirty }
 }
