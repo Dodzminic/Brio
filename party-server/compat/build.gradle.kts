@@ -24,8 +24,10 @@ val published = tasks.register("published") {
             names.forEach { name ->
                 val process = ProcessBuilder("git", "show", "$release:$folder/$name.kt").directory(repo).redirectError(ProcessBuilder.Redirect.INHERIT).start()
                 val text = process.inputStream.readBytes()
-                check(process.waitFor() == 0) { "$name.kt is not in $release" }
-                out.get().file("$name.kt").asFile.writeBytes(text)
+                val there = process.waitFor() == 0
+                // Added in 1.32; Brio's own Android client is older. -Prelease=brio-mobile tests that one.
+                check(there || name == "CleartextGuard") { "$name.kt is not in $release" }
+                out.get().file("$name.kt").asFile.run { if (there) writeBytes(text) else delete() }
             }
         }
     }
