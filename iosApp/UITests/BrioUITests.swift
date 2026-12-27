@@ -20,6 +20,13 @@ final class BrioUITests: XCTestCase {
     private func elapsed() -> String { app.staticTexts["elapsed"].label }
     private func song(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch }
 
+    /// The key in sight. The small player lies hidden under the page with a Pause of its own.
+    private func press(_ name: String) {
+        let key = app.buttons.matching(identifier: name).allElementsBoundByIndex.last { $0.isHittable }
+        XCTAssertNotNil(key, "no \(name) to press")
+        key?.tap()
+    }
+
     private func now(is title: String, within seconds: TimeInterval) {
         let there = expectation(for: NSPredicate(format: "label == %@", title), evaluatedWith: app.staticTexts["now-title"])
         wait(for: [there], timeout: seconds)
@@ -42,17 +49,17 @@ final class BrioUITests: XCTestCase {
         sleep(3)
         XCTAssertNotEqual(first, elapsed(), "the song does not move")
         picture("player")
-        app.buttons["Pause"].firstMatch.tap()
+        press("Pause")
         sleep(1)
         let held = elapsed()
         sleep(2)
         XCTAssertEqual(held, elapsed(), "a paused song moves")
-        app.buttons["Next"].firstMatch.tap()
+        press("Next")
         now(is: "Tone B", within: 5)
-        app.buttons["Play"].firstMatch.tap()
+        press("Play")
         // Tone B lasts four seconds: the queue has to go on by itself.
         now(is: "Tone C", within: 12)
-        app.buttons["Queue"].firstMatch.tap()
+        press("Queue")
         sleep(1)
         picture("queue")
     }
@@ -86,6 +93,8 @@ final class BrioUITests: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 10))
         // Its pictures are read and drawn one after another.
         sleep(8)
+        let card = app.buttons["Got it"]
+        if card.exists { card.tap(); sleep(1) }
         picture("cassette-1")
         sleep(2)
         picture("cassette-2")
