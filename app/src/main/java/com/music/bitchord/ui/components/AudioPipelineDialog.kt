@@ -165,7 +165,7 @@ internal fun bitExactVerdict(
     // re-encode here would be wrong. LDAC/LHDC pass the addon gate but are lossy.
     bluetooth && bluetoothCodec?.let(LosslessOutput::isBitExactBluetoothCodec) != true ->
         "No — lossy Bluetooth${bluetoothCodec?.let { " ($it)" }.orEmpty()} re-encode"
-    // Match BitChord: reports decoded PCM precision at AudioTrack.
+    // The precision of the decoded PCM as AudioTrack takes it; the note under the row says where that ends.
     // The negotiated sample rate is also checked above; hardware-level
     // sample capture remains outside the scope of this readout.
     outputExact -> "Yes${outputExactDetail?.let { " ($it)" }.orEmpty()}"
@@ -323,7 +323,7 @@ fun AudioPipelineDialog(
 
             // Fidelity is a diagnostic score for the active output path, not a
             // measurement of the source recording's sound quality.
-            val audioTrackMatchesSource = nerdStats?.mediaId?.let { it == outputStatus.audioTrackMediaId } == true
+            val audioTrackMatchesSource = outputStatus.trackCarries(nerdStats?.mediaId, nerdStats?.sampleRateHz)
             val comparableAudioTrackRate = outputStatus.actualSampleRateHz.takeIf { audioTrackMatchesSource }
             val verifiedUsb = bitPerfect.dacOutputVerified || bitPerfect.androidMixerOutputVerified
             val verifiedDedicated = verifiedUsb || bitPerfect.exclusiveOutputVerified
@@ -552,6 +552,7 @@ fun AudioPipelineDialog(
                             bluetoothCodec = outputStatus.bluetoothTelemetry?.takeIf { it.hasNamedCodec }?.codecName,
                         ),
                     )
+                    if (!verifiedDedicated) PipelineNote("Measured up to Android's mixer. What the mixer and the device do after that is not reported to apps, so it is not claimed here.")
                 }
             }
 
@@ -600,7 +601,7 @@ fun AudioPipelineDialog(
                         com.music.bitchord.playback.AudioRouting.Kind.WIRED -> "Wired"
                         com.music.bitchord.playback.AudioRouting.Kind.BLUETOOTH -> "Bluetooth"
                         com.music.bitchord.playback.AudioRouting.Kind.HDMI -> "HDMI"
-                        com.music.bitchord.playback.AudioRouting.Kind.PHONE -> "Phone Speaker"
+                        com.music.bitchord.playback.AudioRouting.Kind.PHONE -> "Built-in speaker"
                         com.music.bitchord.playback.AudioRouting.Kind.OTHER -> "Audio Output"
                     }
                 }

@@ -118,6 +118,14 @@ object AudioOutputStatus {
         /** YouTube's own normalization figure for the playing track, in dB, when known. */
         val loudnessLufs: Float? = null,
     ) {
+        /**
+         * Whether the open output track plays this song: opened for it, or simply running on from the song before, as
+         * gapless songs of one format do. The player opens a new one whenever the format changes, so an open track at
+         * the decoder's own rate is the one in use. A crossfade clears [outputExactDetail], and is not answered for.
+         */
+        fun trackCarries(mediaId: String?, decodedRateHz: Int?): Boolean = mediaId != null && audioTrackMediaId != null &&
+            (mediaId == audioTrackMediaId || outputExactDetail != null && decodedRateHz != null && decodedRateHz == actualSampleRateHz)
+
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
             if (other !is Snapshot) return false
@@ -347,13 +355,18 @@ object AudioOutputStatus {
     /**
      * Resets track-specific statistics upon transition to a new track so the previous track's
      * decoder name, encoding, loudness metrics, and exactness flags do not linger across track boundaries.
+     *
+     * [sameDecoder] is for a song that follows on the same player. Its decoder and sink report themselves while it is
+     * loaded, before it becomes current, or not again at all when they simply run on. Clearing what they said left
+     * the readout "checking" for the whole song.
      */
-    fun onTrackTransition() {
-        current.value = current.value.copy(
-            decoderName = null,
-            decoderOutputEncoding = null,
-            outputExact = false,
-            outputExactDetail = null,
+    fun onTrackTransition(sameDecoder: Boolean = false) {
+        val was = current.value
+        current.value = was.copy(
+            decoderName = was.decoderName.takeIf { sameDecoder },
+            decoderOutputEncoding = was.decoderOutputEncoding.takeIf { sameDecoder },
+            outputExact = was.outputExact && sameDecoder,
+            outputExactDetail = was.outputExactDetail.takeIf { sameDecoder },
             loudnessGainDb = null,
             loudnessLufs = null,
             fallbackReason = FallbackReason.NONE,

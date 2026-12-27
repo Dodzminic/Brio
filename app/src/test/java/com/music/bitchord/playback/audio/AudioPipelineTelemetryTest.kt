@@ -304,6 +304,32 @@ class AudioPipelineTelemetryTest {
     }
 
     @Test
+    fun theNextSongOnTheSamePlayerKeepsWhatItsDecoderAlreadyReported() {
+        // Gapless: both arrive while the song before is still playing.
+        AudioOutputStatus.publishDecoder("c2.android.flac.decoder")
+        AudioOutputStatus.publishOutputExactness(exact = true, detail = "16-bit PCM → 16-bit PCM")
+        AudioOutputStatus.publishLoudness(gainDb = -2.5f, lufs = -14.0f)
+
+        AudioOutputStatus.onTrackTransition(sameDecoder = true)
+
+        val after = AudioOutputStatus.current.value
+        assertEquals("c2.android.flac.decoder", after.decoderName)
+        assertTrue(after.outputExact)
+        assertNull(after.loudnessGainDb)
+    }
+
+    @Test
+    fun theOpenTrackCarriesTheNextSongOnlyAtItsOwnRate() {
+        val open = AudioOutputStatus.Snapshot(audioTrackMediaId = "one", actualSampleRateHz = 44_100, outputExactDetail = "16-bit PCM → 16-bit PCM")
+        assertTrue(open.trackCarries("one", null))
+        assertTrue(open.trackCarries("two", 44_100))
+        assertFalse(open.trackCarries("two", 96_000))
+        assertFalse(open.trackCarries("two", null))
+        // A crossfade's second player opened a track nobody reported.
+        assertFalse(open.copy(outputExactDetail = null).trackCarries("two", 44_100))
+    }
+
+    @Test
     fun nerdStatsTrackTransitionResetsCurrentSnapshot() {
         NerdStats.current.value = NerdStats.Snapshot(
             mimeType = "audio/flac",
