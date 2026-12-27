@@ -1,8 +1,8 @@
-# Brio v1.23.0
+# Brio v1.23.2
 
 *Draft for a private release candidate. Not released.*
 
-Brio Studio Atmosphere: light, words and music machines that move with your song, in Brio, in a window of their own or on the whole screen.
+Light, words and music machines that move with your song, and players that lead you to the artist, the album and the sound behind it.
 
 ## New
 
@@ -20,11 +20,20 @@ Brio Studio Atmosphere: light, words and music machines that move with your song
   - *Where to find it:* **Atmosphere → Customize → Presets**
 - **Its own window, or full screen.** Press **F11** for full screen and **Esc** to go back. With more than one screen, choose which one it fills. The controls fade away while you listen.
   - *Where to find it:* the buttons at the bottom right of Atmosphere
+- **Moving lyrics in every player.** The lyrics of Atmosphere now also work in Classic, Vinyl, Poster and Modern, and beside the page. Choose a preset, font, size, color and position, with a small preview, for all players or for one alone. The effect you use now stays until you change it.
+  - *Where to find it:* open the full player, then **More → Player style → Lyrics**
+- **Click the artist or the album** wherever a song is shown, and its page opens while the music plays on. Click the quality label to see how the sound reaches your speakers, or the output's name to choose another one.
+  - *Where to find it:* under the song title, in the player bar, the full player, the mini player and Atmosphere
 - **Keep a picture of the scene**, without the controls.
   - *Where to find it:* the camera button at the bottom right of Atmosphere
 
 ## Improvements & Fixes
 
+- **Modern keeps its controls** while the lyrics or the queue are open, and its icons stand in line.
+- **Poster centers its lyric** between the title and the controls. Prefer it higher or lower? Choose **Position** under **Player style → Lyrics**.
+- **More reliable online songs.** A server that answered oddly could close Brio. It no longer can.
+- **Esc closes one thing at a time**, and always answers.
+- **The full player button** stays in the bar when the window is narrow.
 - **Music folders on several drives.** Add several folders at once, rescan just one, or stop a scan. Songs on an unplugged drive stay in your library until it is back.
   - *Where to find it:* **Local Music → Manage folders**
 - **Files kept only in the cloud** are no longer downloaded just to read their details. Brio tells you which ones it left out.
@@ -42,7 +51,7 @@ Brio Studio Atmosphere: light, words and music machines that move with your song
 - Lyrics move word by word only when the lyrics have a time for every word. Otherwise they move line by line; Brio never guesses.
 - Atmosphere uses about as much of your PC as the turntable player. On an older laptop, choose **Efficiency** under **Settings → Appearance → Performance**.
 - A line with letters a font does not have is shown in a plain font that has them.
-- Atmosphere's own settings are in English only for now.
+- The settings of Atmosphere and of the moving lyrics are in English only for now.
 
 ## Not tested yet
 

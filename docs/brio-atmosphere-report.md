@@ -1,7 +1,7 @@
 # Brio 1.23.0 Atmosphere: development and performance report
 
 27 Dec 2026. Branch `brio-atmosphere`, local commits only. Not pushed and not released. A private installer is built (part 9).
-Plan and baseline: [brio-atmosphere-plan.md](brio-atmosphere-plan.md). Draft notes: [releases/brio-v1.23.0.md](releases/brio-v1.23.0.md).
+Plan and baseline: [brio-atmosphere-plan.md](brio-atmosphere-plan.md). Draft notes: [releases/brio-v1.23.2.md](releases/brio-v1.23.2.md).
 
 ## 1. Community reports
 

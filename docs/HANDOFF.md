@@ -119,13 +119,16 @@ gh auth login
 ## Next version: 1.23.0 Atmosphere (27 Dec 2026, not released)
 
 - Branch `brio-atmosphere`, on top of `v1.22.24`, local commits only. Read `docs/brio-atmosphere-report.md` first: what was built, measured and not tested;
-  baseline and decisions are in `docs/brio-atmosphere-plan.md`, draft notes in `docs/releases/brio-v1.23.0.md`.
-- `build.gradle.kts` says 1.23 and 1. The private installer is in `desktopApp/build/installer-1.23.1/`, with Lyrical 2.0; the next build needs 1.23.2. The owner's test list is `docs/brio-1.23.1-checklist.md`. Every push, merge, tag and release needs the owner's yes.
+  baseline and decisions are in `docs/brio-atmosphere-plan.md`, draft notes in `docs/releases/brio-v1.23.2.md`.
+- `build.gradle.kts` says 1.23 and 2. The private installer is in `desktopApp/build/installer-1.23.2/`; the next build needs 1.23.3. The owner's test list is section 8 of `docs/brio-desktop-refinement-report.md`, and `docs/brio-1.23.1-checklist.md` for the rest. Every push, merge, tag and release needs the owner's yes.
 - Code: `desktopApp/.../desktop/atmosphere`. Anything that moves in a scene asks `AtmosphereScene.period`, so light, words and machine share one beat;
   a loop with its own clock makes the window draw twice.
 - The Studio look `ATMOSPHERE` is shown as "Cover Color". Keep the saved name.
 - **Lyrical 2.0** (27 Dec 2026, on the same branch, in the private 1.23.1): read `docs/brio-lyrical-2-report.md`. `LyricMotion.kt` answers where a word is at a time and
   nothing else, `LyricStage.kt` sets and draws, `WordInk.kt` holds one shaped word, `LyricFaces.kt` the fonts. Old scenes carry `wordsLook.style`; it is read, never written.
+- **Desktop refinement** (27 Dec 2026, private 1.23.2): read `docs/brio-desktop-refinement-report.md`. A player's lyrics come from `LocalLyricPresentation` (what is shown) and its links from
+  `LocalPlayerLinks` (what opens); both are null on Android, which then behaves as before. Settings: `lyrics_looks`, falling back to `lyrics_effect`. Esc goes through `DesktopKeys.back`.
+  Open: a test copy moved outside every screen at start can stay blank (also in 1.23.1; cause unknown). Run test copies on the visible screen, and with `skip_silence` off.
 - **Party server** (same branch, own commits): `docs/brio-party-server-report.md`; the tablet test is `docs/brio-tablet-party-guide.md`. A **test copy** is online since 27 Dec 2026 (`brio-party-staging`, the owner's free account): `docs/brio-party-server-online.md`. Never write its address into this public project; the owner has it. Brio's default address is unchanged, and changing it or a public copy needs the owner's yes. `npm run deploy` in `party-server` updates the test copy; live tests: `PARTY_SERVER=<address> npm run test:online`.
 - **Mobile** (27 Dec 2026): audit and plan only, `docs/brio-mobile-audit.md`. No code yet; each step needs the owner's yes.
 
