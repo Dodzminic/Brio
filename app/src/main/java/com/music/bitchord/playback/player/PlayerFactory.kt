@@ -78,7 +78,8 @@ internal class PlayerFactory(host: PlayerFactoryHost) : PlayerFactoryHost by hos
             .setLoadControl(loadControl)
             .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
             // Direct USB and AAudio exclusive feed the DAC from this process.
-            .setWakeMode(C.WAKE_MODE_LOCAL)
+            // Wi-Fi is kept awake as well: a stream must not run dry behind a dark screen.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .setMaxSeekToPreviousPositionMs(BACK_RESTARTS_AFTER_MS)
             .build().also {
                 bufferControls[it] = loadControl
