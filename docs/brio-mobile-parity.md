@@ -1,0 +1,120 @@
+# Brio on Android beside Brio for Windows
+
+Reference: Brio for Windows 1.23.3. Android: branch `brio-mobile`, 28 December 2026. This is the one list; keep it current instead of writing a new one.
+
+**What the marks mean.** "Seen" is on simulated devices of mine only, never on a real phone or tablet.
+
+| Mark | Meaning |
+|---|---|
+| **Done** | Same function, built and seen working in the simulated phone or tablet |
+| **Done, device open** | Built and seen, but only a real device can judge it (sound, heat, Bluetooth, DAC) |
+| **Partly** | Works, with something of the PC missing: named in the row |
+| **Missing** | On the PC only |
+| **PC only** | Belongs to Windows, no sense on Android |
+| **Blocked** | Waits for someone else |
+
+Shared code means one source for both: `brioLooks/common`, `sharedUi`, `shared`. Tests in *italics* run on every full test.
+
+## Looks and pages
+
+| Feature | State | Android code | Checks and notes |
+|---|---|---|---|
+| Seven looks: Refined, Original, Liquid Glass, Frosted Wallpaper, Cover Color, Graphite, Porcelain | Done | `DesktopLook.kt` (shared), `Theme.kt`, `BrioTheme.kt` | All seen on the tablet. Saved as `app_look`, in the backup. *HueTest, Studio tests* |
+| Light, dark, black | Done | `Theme.kt` | Light on phone and tablet; true black set, seen in Studio's choice only |
+| Colours from the cover, own colours, strength, brightness | Done | `StudioAppearance.kt` (shared), `LookRoom.kt` | |
+| Your own picture behind the pages | Partly | `LookRoom.kt` | The choice is there; picking a real photo was not tried |
+| Side bar | Done, tablets | `BrioRail.kt` | Narrow upright, wide lying down. Cannot be folded or rearranged. *TabletLayoutTest* |
+| Bottom bar | Phones | `MainActivity.kt` | One hand, moves beside the mini player when lying down |
+| Home, Explore, Radio, Library, Search | Done | `ui/screens` | Brio's type, colours and surfaces; the layout under them is the phone app's own |
+| History | Done | `PlayedHere.kt`, `HistoryScreen.kt` | Without an account it now shows what was played on the device, as on the PC. No headings per day yet. *PlayedHereTest* |
+| Local Music: albums, artists, album artists, genres, years, folders | Done | `LocalMusicHub.kt`, `LocalFolder.kt` | |
+| Song table with sorting by its headings | Done, tablets | `BrioSongTable.kt` | Title, album, genre, year, quality, time, as room allows. The PC has 18 columns that can be moved, resized and hidden |
+| Selecting several songs | Done | `DetailScreen.kt` | Playlist, queue, more |
+| Five workspaces and their switcher | PC only | none | Their pages are reached from the strip, Studio and Settings instead |
+
+## Players
+
+| Feature | State | Android code | Checks and notes |
+|---|---|---|---|
+| Classic, Modern, Poster, Vinyl, Turntable, Cassette, Reel-to-Reel | Done | `BrioHost.kt`, `BrioNowPlaying.kt` | Upright and lying, phone and tablet |
+| Change of style while a song plays | Done | same | Seven changes in a row: the song's place never moved by more than 0.2 s, same queue |
+| Player gallery with live previews | Done | `BrioStudio.kt`, `StudioPictures.kt`, `BrioStudioHost.kt` | |
+| Quick Controls in every player | Done | `BrioQuick.kt` | Sheet on a phone, side panel on a lying tablet |
+| Poster with centred words | Done | shared | |
+| Artist and album open their pages | Done | `PlayerPages.kt` | Own files and online |
+| Queue and lyrics beside the player | Done, tablets | `NowPlayingScreen.kt` | |
+| Quality mark and Audio Pipeline | Done | `AudioPipelineDialog.kt`, `AudioFidelity.kt` | See Sound |
+
+## Machines
+
+| Feature | State | Android code | Checks and notes |
+|---|---|---|---|
+| Cassette Deck, Reel-to-Reel, Turntable, Boombox, each Original and Signature | Done | `brioLooks/common`, `BrioStage.kt` | All eight seen on the tablet |
+| Finishes, cassette shells, reels, cover glass, speakers, lights, sounds, reset | Done | `DesktopSignatureStore.kt`, `DesktopHardwareDrawer.kt` (shared) | Picture cards and swatches |
+| Turning, tape moving from reel to reel, tonearm | Done, device open | `DesktopTapeSimulation.kt`, `DesktopReelGeometry.kt` (shared) | Follows the song's real place, so it cannot drift. Paces itself to 60, 90, 120 and 144 Hz. *Reel, Signature, MotionPace tests* |
+| Needles, speaker cones | Done, device open | `DesktopVuMeter.kt`, `DesktopSignatureSpeakers.kt` (shared) | Real levels only; at rest when nothing plays |
+| Eject and door, seeking, buttons, knob | Done | shared | Pressing Play closes the door |
+| Opens as the whole machine | Done | setting per player | Turns a phone on its side and back |
+
+## Atmosphere and lyrics
+
+| Feature | State | Android code | Checks and notes |
+|---|---|---|---|
+| 16 scenes, light, motion, view, centre machine | Done | `atmosphere` (shared) | |
+| Own scenes: save, rename, copy, delete | Done | shared, kept in the app's settings | Seen, still there after a restart |
+| Full screen, controls that hide | Done | `BrioStage.kt` | Rests when paused, hidden or the screen is off |
+| Lyrical 2.0: presentations, effects, fonts, colours, own presets | Done | shared | *Lyric tests* |
+| Word, line and plain lyrics, translation, romanized, offset | Done | `BrioStudioHost.kt`, `LyricsOffsetSheet` | Never invents word timing |
+| Lyrics sources and order | Done | same | |
+| Own font files | Partly | shared | Choice is there; adding a real file was not tried |
+
+## Sound
+
+| Feature | State | Android code | Checks and notes |
+|---|---|---|---|
+| Simple tone and tone pad | Done, device open | `ToneControl` (shared) | |
+| Equalizer by hand, factory presets, own presets | Partly | `EqualizerScreen.kt` | The PC's fader console and its fader motion are missing |
+| Parametric equalizer: curve, filters, own tunings, import, export | Done, device open | `BrioFilters.kt`, `BrioParametric.kt` | Same filter arithmetic as Windows. Saved, exported, read back: nine of nine filters. *BrioFiltersInChainTest* |
+| Protection against clipping | Done | same | Turns down by the loudest boost |
+| Crossfeed | Done, device open | same | |
+| Impulse response (convolution) | **Missing** | | `DesktopConvolver` would need measuring on a phone first |
+| Listening profiles | **Missing** | | Own tunings cover the equalizer part of them |
+| Fidelity score | Done | `AudioFidelity.kt` | 99 at most on the normal path, with the reason: Android mixes after Brio. 100 only when proven |
+| USB DAC, direct | Done, device open | ReChord's own | Never claimed bit-perfect without proof |
+| DSD | Done, device open | ReChord's own | Converted to normal sound. DoP missing |
+| WASAPI, ASIO, Exclusive | PC only | | |
+| Crossfade, gapless, levelling, sleep timer, speed | Done, device open | ReChord's own | |
+
+## Lock screen and notification
+
+| Feature | State | Notes |
+|---|---|---|
+| Cover, title, progress, previous, play, next | Done, device open | Media3, the system's own panel. Nothing drawn over the lock screen, no new permission |
+| Like and Repeat | Done | Android 13 and newer have room for two keys of the app; which ones can be set in Settings |
+| Sharper cover, colours from the cover | Done, device open | Android or the maker picks the colours |
+| Headset keys | Done, device open | Sent as key presses, not with real Bluetooth |
+| Choosing the output | The system's own button | An app cannot replace it |
+
+**By maker:** Android 12 and older show up to five keys. Samsung, Xiaomi and Honor draw the panel in their own way and may hide the colours, the extra keys or the progress. Honor's MagicOS was not seen.
+
+## Library, sources, downloads, parties
+
+| Feature | State | Android code | Checks and notes |
+|---|---|---|---|
+| Folders to read, folders to skip, several places, memory card | Done, device open | `LocalFolderPickerDialog.kt` | Through Android's own folder window. A real card was not tried |
+| File details and tag editor for one song | Done | `LocalSongInfoSheet.kt`, `LocalTagEditorDialog.kt` | ReChord's own. Android asks before a file is changed |
+| Metadata Studio: whole library, duplicates, organizing, repair history | **Missing** | | Changes many files; should be its own job with its own backup rules |
+| Resolve and song identification | **Missing** | | Identification also waits for an AcoustID key |
+| Send to a device or drive | **Missing** | | An app cannot write freely to other devices; a memory card is possible |
+| Playlists: make, order, import, export | Done | ReChord's own | |
+| Add-ons, WebDAV, SMB, order of sources | Done | `SourcesScreen.kt` | |
+| Your own music server (Navidrome, Subsonic) | Partly | `NavidromeSource.kt` | Search, original files, permission to download, sign-in kept out of the log. **Only tried with a made-up server.** No covers. The public build needs https. *NavidromeSourceTest* |
+| Source diagnostics, data limits | **Missing** | | |
+| Jamendo | Blocked | | Off everywhere until the licence question is answered |
+| Downloads: folder, quality, playlists kept in step, waiting for Wi-Fi | Done | `Downloads.kt` | "Downloads" on the tablet now opens your saved songs |
+| Listen Together, own server, room codes | Done, device open | `ListenTogether.kt` | The standard server is unchanged |
+| Google sign-in | Done, device open | unchanged | Needs the owner |
+
+## How it was measured
+
+See [brio-android-parity-report.md](brio-android-parity-report.md): tests, speed, pictures, limits and the list for the real tablet.

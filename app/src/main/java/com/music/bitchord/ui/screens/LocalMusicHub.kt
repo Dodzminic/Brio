@@ -71,11 +71,13 @@ import com.music.bitchord.data.matchesSearch
 import com.music.bitchord.data.LocalLibraryIndex
 import com.music.bitchord.data.LocalPlayHistory
 import com.music.bitchord.data.RECENT_LIMIT
+import com.music.bitchord.data.recentlyAddedTracks
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.playingRowMatcher
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.GLASS_EDGE_WIDTH
+import com.music.bitchord.ui.components.LocalBrioStyle
 import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.SongRow
@@ -391,6 +393,13 @@ internal fun LazyListScope.localMusicHubItems(
             },
         )
         val tiles = allTiles.filter { it.tab.name !in hiddenCategories }.ifEmpty { listOf(allTiles.first()) }
+        if (LocalBrioStyle.current) {
+            BrioTiles(tiles.size, Modifier.padding(vertical = 4.dp)) { at, cell ->
+                val title = tiles[at].tab.label()
+                BrioPlace(tiles[at].icon, title, tiles[at].subtitle(), { onOpenCategory(tiles[at].tab, title) }, cell)
+            }
+            return@item
+        }
         val innerWidth = (availableWidth - PAGE_GUTTER * 2).coerceAtLeast(240.dp)
         val cols = when {
             innerWidth >= 840.dp -> 4
@@ -429,7 +438,35 @@ internal fun LazyListScope.localMusicHubItems(
             }
         }
     }
+    if (allSongs.isNotEmpty() && LocalFolderTab.RECENTLY_ADDED.name !in hiddenCategories) item(key = "hub-new") {
+        if (!LocalBrioStyle.current) return@item
+        val newest = remember(allSongs) { recentlyAddedTracks(allSongs).take(NEWEST_SHOWN) }
+        val isCurrentRow = playingRowMatcher(newest, currentSong)
+        Column(Modifier.padding(top = 8.dp)) {
+            HubSectionHeader(LocalFolderTab.RECENTLY_ADDED.label(), palette)
+            newest.forEachIndexed { index, song ->
+                SongRow(
+                    song = song,
+                    isCurrent = isCurrentRow(song),
+                    isPlaying = isCurrentRow(song) && isPlaying,
+                    searchPlayingStyle = true,
+                    activeTint = palette.accent,
+                    subtitleColor = palette.onBackgroundVariant,
+                    rowBackground = Color.Transparent,
+                    downloadedTint = null,
+                    showDuration = true,
+                    onClick = { onSongClick(newest, index) },
+                    onLongPress = { onSongLongPress(song) },
+                    onMore = { onSongLongPress(song) },
+                    onSwipeToQueue = { onSongSwipe(song) },
+                )
+            }
+        }
+    }
 }
+
+/** The newest songs shown under the places, as the PC shows songs at once. */
+private const val NEWEST_SHOWN = 6
 
 @Composable
 private fun WalkmanHubTile(

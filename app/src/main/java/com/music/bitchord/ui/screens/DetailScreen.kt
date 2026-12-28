@@ -2297,6 +2297,11 @@ private fun ReleaseHeader(
     // to the page's width it would only tint the top of the screen.
     val bleed = showSleeve && fullBleed && page.thumbnailUrl != null && !artFailed
 
+    if (LocalBrioStyle.current && !showSleeve) {
+        BrioListHeader(page.title, listOf(credit, meta).filter { it.isNotBlank() }.joinToString(" · "), showUpdating, songs.isNotEmpty() && showActions, onPlay, onShuffle, onDownloadAll)
+        return
+    }
+
     if (compactLandscape && showSleeve && page.browseId.startsWith("local:")) {
         val sideSleeveSize = 96.dp
         val buttonSize = 42.dp
@@ -3477,6 +3482,27 @@ private fun ActionRow(
         }
     }
     Spacer(Modifier.height(bottomSpace))
+}
+
+/** A list's heading as Brio for Windows writes it: name and count at the left edge, what plays it below. */
+@Composable
+private fun BrioListHeader(title: String, line: String, updating: Boolean, actions: Boolean, onPlay: () -> Unit, onShuffle: () -> Unit, onDownloadAll: (() -> Unit)?) {
+    Column(Modifier.fillMaxWidth().padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = topBarContentPadding(), bottom = 14.dp)) {
+        Text(title, style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (line.isNotBlank() || updating) Text(
+            if (updating) stringResource(R.string.playlist_updating) else line,
+            Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (actions) Row(Modifier.padding(top = 14.dp).widthIn(max = 360.dp).fillMaxWidth(), Arrangement.spacedBy(RELEASE_ACTION_GAP), Alignment.CenterVertically) {
+            ActionPill(BitChordIcons.Play, stringResource(R.string.play), onPlay, filled = true, size = 44.dp, modifier = Modifier.weight(1f))
+            ActionPill(BitChordIcons.Shuffle, stringResource(R.string.shuffle), onShuffle, filled = false, size = 44.dp, modifier = Modifier.weight(1f))
+            onDownloadAll?.let { CircleIconButton(icon = Icons.Rounded.Download, contentDescription = stringResource(R.string.download_all), onClick = it, size = 44.dp) }
+        }
+    }
 }
 
 /**

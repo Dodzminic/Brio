@@ -3,6 +3,7 @@ package com.music.bitchord.ui.screens
 import com.music.bitchord.ui.components.brioScrollbar
 import androidx.compose.material.icons.rounded.PlayArrow
 import com.music.bitchord.ui.components.LocalCardHoverArt
+import com.music.bitchord.ui.components.LocalBrioStyle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import coil3.compose.LocalPlatformContext
@@ -197,6 +198,9 @@ fun HomeScreen(
     /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
     replayYear: ReplayYearBadge? = null,
 ) {
+    val brio = LocalBrioStyle.current
+    // The PC has no large pictures here: in a Brio look they are a banner, and what was played comes into view.
+    val featuredLimit = if (brio) minOf(featuredHeightLimit, 200.dp) else featuredHeightLimit
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val imageContext = LocalPlatformContext.current
     var revealed by remember(signedIn) { mutableStateOf(false) }
@@ -331,8 +335,8 @@ fun HomeScreen(
             if (title != null) {
                 // Reserve the feed's original breathing room while the wordmark
                 // lives in the top bar beside the account avatar.
-                item(key = "home-header-space") { Spacer(Modifier.height(72.dp)) }
-                if (replayYear != null) {
+                item(key = "home-header-space") { Spacer(Modifier.height(if (brio) 20.dp else 72.dp)) }
+                if (replayYear != null || brio) {
                     item(key = "home-replay-year") {
                         Row(
                             modifier = Modifier
@@ -341,7 +345,8 @@ fun HomeScreen(
                                 .padding(bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ReplayYearButton(replayYear, height = 34.dp)
+                            if (brio) Text(title, Modifier.weight(1f), style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (replayYear != null) ReplayYearButton(replayYear, height = 34.dp)
                         }
                     }
                 }
@@ -351,7 +356,7 @@ fun HomeScreen(
                     feedReady && featured.isNotEmpty() && (!carouselLoading || topPicks != null) -> item(key = "top-picks") {
                         TopPicksShelf(
                             picks = featured,
-                            heightLimit = featuredHeightLimit,
+                            heightLimit = featuredLimit,
                             isPlaying = isPlaying,
                             listenerName = listenerName,
                             onClick = onTopPickClick,
@@ -359,7 +364,7 @@ fun HomeScreen(
                             viewportWidth = viewportWidth,
                         )
                     }
-                    !feedReady || carouselLoading -> topPicksSkeleton(featuredHeightLimit)
+                    !feedReady || carouselLoading -> topPicksSkeleton(featuredLimit)
                 }
             }
             if (!signedIn && onSignIn != null) {
@@ -472,6 +477,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
         }
         item(key = "shelf:${HomeSections.key(shelf)}:${shelf.title}", contentType = shelf.layout) {
             val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
+            if (LocalBrioStyle.current && viewportWidth != Dp.Unspecified && (HomeSections.key(shelf) == HomeSections.RECENTS || shelf.title.equals(RECENTS_TITLE, ignoreCase = true))) {
+                BrioRecents(shelf, openItem, onItemLongPress, remember(shelf.items, currentSong) { shelf.items.playingItemMatcher(currentSong) }, isPlaying, viewportWidth)
+                return@item
+            }
             // Listen again and Quick picks are lists on the web player, as
             // Recents is here: one pager for all three.
             if (shelf.layout == ShelfLayout.LIST ||
@@ -522,6 +531,14 @@ private fun HomeShortcutsBlock(
     val hasExplore = exploreTitle != null && onExploreClick != null
     val hasRadio = radioTitle != null && onRadioClick != null
     if (!hasExplore && !hasRadio) return
+    if (LocalBrioStyle.current) {
+        val places = listOfNotNull(
+            if (hasExplore) Triple(BitChordIcons.TabExplore, exploreTitle, onExploreClick) else null,
+            if (hasRadio) Triple(BitChordIcons.TabRadio, radioTitle, onRadioClick) else null,
+        )
+        BrioTiles(places.size, Modifier.padding(top = 4.dp, bottom = 22.dp), most = places.size) { at, cell -> BrioPlace(places[at].first, places[at].second, null, places[at].third, cell) }
+        return
+    }
     Column(Modifier.padding(top = 4.dp, bottom = 18.dp)) {
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = PAGE_GUTTER),
