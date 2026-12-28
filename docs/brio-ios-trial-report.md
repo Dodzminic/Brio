@@ -4,21 +4,22 @@
 
 ## 1. In short
 
-- The iPhone app is **written, but it has never been built or run as a whole.** Its Kotlin part compiles for iPhone and simulator on this PC. Its Swift part can only be compiled on a Mac, so **the first Mac run may well stop on something small.**
-- The Mac steps are ready and **not pushed**. They wait for the owner's yes.
+- The iPhone app **builds on GitHub's free Mac and runs in the iPhone 11 simulator**: all four tests passed on 28 December 2026 (tag `ios-trial-2`, commit `239b35d3`).
+- An **unsigned IPA exists and passed its check**. It has never been on a real iPhone.
+- **The iPad simulator test has not run yet.** GitHub had no free Mac for it.
 - Windows and Android still pass all their tests after the shared code moved.
 - No statement about sound, battery, warmth or smoothness on a real iPhone is possible yet.
 
 | Aim | State |
 | --- | --- |
-| 1. SwiftUI and Kotlin with Brio's design values | Written. Kotlin compiled, Swift not yet |
+| 1. SwiftUI and Kotlin with Brio's design values | Done, built by Xcode |
 | 2. Public Apple app as a reference | Read only, credited in `NOTICE`. No screen, icon or name taken |
-| 3. Workflow on a free Mac | Written: `.github/workflows/ios-trial.yml`. Not pushed, never run |
-| 4. Unsigned ARM64 IPA and its checks | Check written: `iosApp/check-ipa.sh`. **No IPA exists yet** |
-| 5. Simulator | Four tests with pictures, for iPhone 11 and iPad. Not run yet |
+| 3. Workflow on a free Mac | Written: `.github/workflows/ios-trial.yml`. Ran twice |
+| 4. Unsigned ARM64 IPA and its checks | Done: 37 MB, checked by `iosApp/check-ipa.sh` |
+| 5. Simulator | iPhone 11: four of four. iPad: still waiting for a Mac |
 | 6. Signing and installing from Windows | [brio-iphone-install.md](brio-iphone-install.md). Not tried |
 | 7. `brioLooks` really shared | Done: one library for Windows, Android and Apple |
-| 8. Local music prototype | Written: see below |
+| 8. Local music prototype | Runs in the simulator: see below |
 
 ## 2. What the app does
 
@@ -67,6 +68,10 @@ With it, Gradle fetches the iPhone compiler once (about 640 MB in `~/.konan`).
 In the first run one test failed because it looked in the folder that had moved, and the Android size limit test was skipped because the app was not built yet. Both were run again and pass.
 **Not done:** Windows Brio was not opened on screen, only drawn by its tests.
 
+**On the Mac:** the first run built both the app and the IPA; three of four iPhone tests passed, and the fourth pressed a button hidden under the page. The test was wrong, not the app. The second run passed. Its pictures show library, player, queue, tone and cassette deck in Brio's design, with both needles steady at 0 for the steady test tone.
+
+IPA, SHA-256: `9ee4d3939cff95d118930f1ee7af568d4cb61a6308bae2b48bb832f2e279b527`
+
 ## 6. The Mac run
 
 Started by hand only. **The "Run workflow" button appears only once the file is on `main`**, and `main` is not to be touched. So until then a tag that begins with `ios-trial-` starts it. That tag starts none of the other workflows.
@@ -96,7 +101,7 @@ Everything in the table "Please try" of the install guide: lock screen, calls, h
 
 ## 9. Next
 
-1. The owner's yes, then push and run; repair what the Mac finds until it builds and the tests pass.
+1. The iPad test, once GitHub has a Mac free.
 2. The owner signs and installs, and tries the list.
 3. Then decide: gapless and lyrics first, or stop here. The App Store and paid membership stay out.
 
