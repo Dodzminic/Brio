@@ -90,6 +90,11 @@ import com.music.bitchord.ui.screens.HomeScreen
 import kotlinx.coroutines.delay
 import platform.UniformTypeIdentifiers.UTTypeAudio
 import platform.UniformTypeIdentifiers.UTTypeFolder
+import androidx.compose.foundation.layout.size
+import com.music.bitchord.ui.components.LocalBrioStyle
+import com.music.bitchord.sharedui.resources.Res
+import com.music.bitchord.sharedui.resources.ic_logo
+import org.jetbrains.compose.resources.painterResource
 
 /** Apple's own Files picker. Only copies are made; what the listener chose stays where it is. */
 internal fun addFiles() = PhoneFiles.chooseMany(listOf(UTTypeAudio), Library::add)
@@ -338,7 +343,11 @@ internal fun HomePage() {
             contentPadding = PaddingValues(top = top + 24.dp, bottom = LocalFoot.current + 16.dp), title = "Home",
             onItemLongPress = { item -> item.videoId?.let(byId::get)?.let { Go.menu = About(listOf(it)) } }, currentSong = now.song, isPlaying = now.playing,
         )
-        if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 60) Box(Modifier.align(Alignment.TopEnd).padding(top = top + 6.dp, end = 4.dp)) { SettingsKey() }
+        if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 60) {
+            // The Original look has Brio's sign where the others have the page's name.
+            if (!LocalBrioStyle.current) Icon(painterResource(Res.drawable.ic_logo), "Brio", Modifier.padding(start = PAGE_GUTTER, top = top + 12.dp).size(34.dp))
+            Box(Modifier.align(Alignment.TopEnd).padding(top = top + 6.dp, end = 4.dp)) { SettingsKey() }
+        }
     }
 }
 
@@ -375,7 +384,7 @@ internal fun LibraryPage() {
             item { Box(Modifier.padding(top = 6.dp, bottom = 8.dp)) { BrioTiles(places.size) { at, cell -> val (icon, words, page) = places[at]; BrioPlace(icon, words.first, words.second, { Go.open(page) }, cell) } } }
             item { Unread(view.unread) }
             if (all.songs.isEmpty()) item { AddMusic(view.reading) } else {
-                item { Heading("Albums") }
+                if (all.albums.isNotEmpty()) item { Heading("Albums") }
                 tiles(all.albums, across, { it.title }, { it.detail }, { it.cover }) { Go.open(Page.Group(it.key)) }
             }
         }

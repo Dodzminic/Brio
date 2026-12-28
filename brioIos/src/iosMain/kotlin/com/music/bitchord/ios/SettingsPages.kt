@@ -61,6 +61,7 @@ import platform.Foundation.NSURL
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.popoverPresentationController
+import com.music.bitchord.desktop.refined.RefinedSlider
 
 @Composable
 internal fun SettingsPage() {
@@ -80,7 +81,7 @@ internal fun SettingsPage() {
             Line("Sleep timer", null, if (now.sleep == null) "Off" else "On", icon = Icons.Rounded.Bedtime, onClick = { Go.sleep = true })
             Column(Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp).widthIn(max = 520.dp)) {
                 Text("Volume in Brio", style = MaterialTheme.typography.bodyLarge)
-                androidx.compose.material3.Slider(volume, { Settings.volume.value = it })
+                RefinedSlider(volume, { Settings.volume.value = it }, Modifier.fillMaxWidth(), 0f..1f, 0, null)
                 Text("The keys on the side set the phone's own volume. Leave this one full for the most detail.", style = MaterialTheme.typography.bodyMedium, color = quiet())
             }
             Heading("Lyrics")

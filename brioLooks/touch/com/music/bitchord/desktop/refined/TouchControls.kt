@@ -160,7 +160,7 @@ internal fun BrioSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?,
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RefinedSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier, range: ClosedFloatingPointRange<Float>, steps: Int, onFinished: (() -> Unit)?) {
+fun RefinedSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier, range: ClosedFloatingPointRange<Float>, steps: Int, onFinished: (() -> Unit)?) {
     val tokens = LocalBrioTokens.current
     Slider(
         value, onValueChange, modifier, onValueChangeFinished = onFinished, valueRange = range, steps = steps,

@@ -86,6 +86,7 @@ import platform.UIKit.UIApplicationDidReceiveMemoryWarningNotification
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.UIKit.UIViewController
 import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 /** All that Swift knows of the app: it starts it and shows its one screen. */
 object BrioApp {
@@ -159,14 +160,15 @@ object BrioApp {
             val below = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
             val mini = if (now.song != null) 68.dp else 0.dp
             val foot = below + mini + if (rail > 0.dp) 0.dp else 54.dp
-            Row(Modifier.fillMaxSize()) {
+            // What lies under the open player is out of a screen reader's reach too.
+            Row(Modifier.fillMaxSize().then(if (Go.player && now.song != null) Modifier.clearAndSetSemantics {} else Modifier)) {
                 if (rail > 0.dp) Rail(rail)
                 Box(Modifier.weight(1f).then(if (rail > 0.dp) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier)) {
                     CompositionLocalProvider(LocalFoot provides foot) {
                         val key = here?.toString() ?: Go.tab.name
                         pages.SaveableStateProvider(key) { Shown(here) }
                     }
-                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (rail > 0.dp) Modifier else Modifier.background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (rail > 0.dp) Modifier else Modifier.background(MaterialTheme.colorScheme.background)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
                         MiniPlayer(now, Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 8.dp, vertical = 4.dp).widthIn(max = 760.dp).fillMaxWidth())
                         if (rail == 0.dp) Tabs(Modifier.fillMaxWidth())
                     }

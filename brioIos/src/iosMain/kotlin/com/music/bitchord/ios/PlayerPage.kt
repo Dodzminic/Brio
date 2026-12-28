@@ -1,6 +1,5 @@
 package com.music.bitchord.ios
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -41,6 +40,9 @@ import com.music.bitchord.ui.player.PlayerBackHandler
 import com.music.bitchord.ui.player.QueueBulkAction
 import com.music.bitchord.ui.player.RepeatModes
 import com.music.bitchord.ui.theme.StatusBarIcons
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 
 /** The shared player, with everything it needs to know and what each key does here. */
 @Composable
@@ -90,9 +92,7 @@ internal fun PlayerPage(now: Now, width: Dp, height: Dp) {
                 onSelectLyricsProvider = { Words.again() }, lyricsUnavailable = nowhere, lyricsOffsetOpen = Go.offset, onDismissLyricsOffset = { Go.offset = false },
                 windowWidth = width, windowHeight = height, menuOpen = { Go.menu != null }, layout = brioLayout(own), wantsPlayback = Player.isPlaying,
             )
-            Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).size(72.dp, 28.dp).clip(CircleShape).clickable(onClickLabel = "Close the player", onClick = close).testTag("close-player"), Alignment.Center) {
-                Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.45f)))
-            }
+            Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).size(72.dp, 28.dp).clip(CircleShape).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close the player" }.testTag("close-player"))
         }
     }
 }

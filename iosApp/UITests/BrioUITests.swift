@@ -46,6 +46,22 @@ final class BrioUITests: XCTestCase {
         found.tap()
     }
 
+    /** The row that [words] stands in, moved on by half a screen: what is beyond its edge is not there yet. */
+    private func slide(_ words: String) {
+        let y = key(words).frame.midY
+        let row = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.85, dy: y))
+        row.press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: -app.frame.width * 0.6, dy: 0)))
+        sleep(1)
+    }
+
+    /** What the open player says of the time gone by. */
+    private func seconds() -> Int? {
+        let clock = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]:[0-9][0-9]")).firstMatch
+        guard clock.waitForExistence(timeout: 5) else { return nil }
+        let parts = clock.label.split(separator: ":").compactMap { Int($0) }
+        return parts.count == 2 ? parts[0] * 60 + parts[1] : nil
+    }
+
     private func song(_ title: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier != 'open-player' AND label CONTAINS %@", title)).firstMatch }
 
     private func play(_ title: String) {
@@ -66,9 +82,11 @@ final class BrioUITests: XCTestCase {
         song("Tone B").tap()
         XCTAssertTrue(plays("Tone B", within: 8))
         at("mini-play").tap()
+        let still = at("open-player").label
         // Four seconds long: were it not paused, the next one would be on by now.
         sleep(7)
-        XCTAssertTrue(plays("Tone B", within: 1), "a paused song goes on")
+        XCTAssertEqual(at("open-player").label, still, "a paused song goes on")
+        XCTAssertEqual(at("mini-play").label, "Play")
         picture("songs")
         at("mini-play").tap()
         XCTAssertTrue(plays("Tone C", within: 12), "the queue does not go on by itself")
@@ -96,21 +114,60 @@ final class BrioUITests: XCTestCase {
     func testPlayerIsChangedWhileMusicPlays() {
         open()
         play("Tone A")
-        let began = Date()
         at("open-player").tap()
         XCTAssertTrue(at("close-player").waitForExistence(timeout: 8))
         sleep(1)
+        let before = seconds(), looked = Date()
+        XCTAssertNotNil(before, "the player does not say the time")
         picture("player-classic")
         press("Quick controls")
         sleep(1)
         picture("quick-controls")
-        press("Modern")
-        sleep(2)
-        picture("quick-controls-modern")
+        press("Vinyl")
+        sleep(1)
         press("Poster")
-        // Twenty seconds long. Had a new player begun it again, it would last longer than this.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
-        XCTAssertTrue(plays("Tone B", within: max(2, 27 - Date().timeIntervalSince(began))), "the song was begun again")
+        sleep(1)
+        if !key("Modern").exists { slide("Poster") }
+        press("Modern")
+        sleep(1)
+        picture("quick-controls-modern")
+        press("Close")
+        sleep(1)
+        let after = seconds()
+        picture("player-changed")
+        let gone = Date().timeIntervalSince(looked)
+        XCTAssertNotNil(after, "the player does not say the time")
+        XCTAssertGreaterThan(Double(after ?? 0), Double(before ?? 0) + gone - 4, "the song was begun again or stood still")
+        XCTAssertTrue(said("Tone A").exists)
+    }
+
+    func testLyricsQueueAndPipeline() {
+        open(["layout": "DEFAULT", "now_playing_style": "CLASSIC"])
+        play("Tone A")
+        at("open-player").tap()
+        XCTAssertTrue(at("close-player").waitForExistence(timeout: 8))
+        XCTAssertFalse(at("open-player").exists, "the page under the player is still there for a screen reader")
+        press("Lyrics")
+        XCTAssertTrue(said("evening").waitForExistence(timeout: 8) || said("The").exists, "the words beside the file are not shown")
+        sleep(4)
+        picture("lyrics")
+        press("Up next")
+        sleep(2)
+        picture("queue")
+        press("Quick controls")
+        press("Audio Pipeline")
+        sleep(2)
+        picture("pipeline")
+    }
+
+    func testAlbum() {
+        open()
+        press("Library")
+        press("Albums")
+        press("Evening Tones")
+        XCTAssertTrue(song("Tone A").waitForExistence(timeout: 8), "the record does not hold its song")
+        sleep(1)
+        picture("album")
     }
 
     private func player(_ name: String, _ settings: [String: String], machine: Bool = false) {

@@ -94,7 +94,12 @@ jobs:
       - name: Pictures of every page
         if: always()
         working-directory: iosApp
-        run: xcrun xcresulttool export attachments --path out/result.xcresult --output-path out/pictures
+        run: |
+          xcrun xcresulttool export attachments --path out/result.xcresult --output-path out/pictures
+          # A sixth of the size, sharp enough to judge.
+          cd out/pictures
+          for p in *.png; do sips -s format jpeg -s formatOptions 75 "$p" --out "${p%.png}.jpg" > /dev/null && rm "$p"; done
+          sed -i '' 's/\.png"/.jpg"/g' manifest.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:

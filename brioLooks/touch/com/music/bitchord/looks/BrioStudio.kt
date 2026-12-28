@@ -100,6 +100,7 @@ import com.music.bitchord.desktop.refined.StudioSwitch
 import com.music.bitchord.ui.player.NowPlayingStylePreview
 import com.music.bitchord.ui.rememberIsForeground
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.Color
 
 /** The rooms of Brio Studio. */
 enum class StudioRoom(internal val title: StringResource?) {
@@ -326,7 +327,7 @@ private fun Words(desk: Desk, cover: String?) {
     val player = chosenPlayer()
     var scope by rememberSaveable { mutableStateOf(LyricsScope.ALL) }
     val now = looks.of(scope.spot(player))
-    desk.Lay({ Box(Modifier.then(if (desk.beside) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).aspectRatio(16f / 9f)) { LyricsPreview(now, cover, LocalBrioTokens.current.textSoft) } }) {
+    desk.Lay({ Box(Modifier.then(if (desk.beside) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).aspectRatio(16f / 9f)) { LyricsPreview(now, cover, LocalBrioTokens.current.let { if (it.light) Color.White.copy(alpha = 0.72f) else it.textSoft }) } }) {
         LyricsSettings(looks, scope, player, machine = false, { scope = it }) { to -> to.everywhere.tellApp(looks.everywhere); DesktopLyricsLooks.set(to) }
         StudioGroup("Where the words come from") { brioHost?.Lyrics() }
     }
