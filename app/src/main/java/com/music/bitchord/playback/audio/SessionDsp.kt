@@ -5,7 +5,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.EqualizerMode
+import com.music.bitchord.looks.BrioFilters
+import com.music.bitchord.looks.BrioTuning
+import com.music.bitchord.playback.EqCurve
+import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.ToneControl
+import com.music.bitchord.playback.ToneLevels
 import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.playback.AudioRouting
 import com.music.bitchord.playback.CrossfadeController
@@ -44,6 +49,7 @@ internal class SessionDsp(
         val equalizer: EqualizerProcessor,
         val filter: TransitionFilterProcessor,
         val loudness: LoudnessProcessor,
+        val filters: BrioFilters,
     )
 
     private fun chain() = Chain(
@@ -51,6 +57,7 @@ internal class SessionDsp(
         EqualizerProcessor(),
         TransitionFilterProcessor(),
         LoudnessProcessor().apply { gainFor = ::loudnessGainFor },
+        BrioFilters(),
     )
 
     val first = chain()
@@ -166,6 +173,8 @@ internal class SessionDsp(
                 AppSettings.equalizerEnabled,
                 AppSettings.equalizerMode,
                 AppSettings.equalizerTone,
+                AppSettings.equalizerTuning,
+                AppSettings.crossfeed,
                 AppSettings.equalizerToneX,
                 AppSettings.equalizerToneY,
                 AppSettings.equalizerFocused,
@@ -181,11 +190,13 @@ internal class SessionDsp(
     fun applyEqualizer() {
         val balance = AppSettings.equalizerBalance.value
         val knobs = AppSettings.equalizerTone.value
-        // Three knobs in the middle change nothing, so nothing is put in the way of the samples either.
-        val idle = AppSettings.equalizerMode.value == EqualizerMode.TONE && knobs.neutral && balance == 0f
-        val enabled = AppSettings.equalizerEnabled.value && !idle
+        val tuning = if (AppSettings.equalizerMode.value == EqualizerMode.PARAMETRIC) BrioTuning(AppSettings.equalizerTuning.value) else null
+        // Three knobs in the middle, or no filters, change nothing, so nothing is put in the way of the samples either.
+        val enabled = equalizerShapes(AppSettings.equalizerEnabled.value, AppSettings.equalizerMode.value, knobs, tuning, balance)
         val curve = when (AppSettings.equalizerMode.value) {
             EqualizerMode.TONE -> ToneControl.curve(knobs)
+            // The filters are a stage of their own; only their preamp goes through here.
+            EqualizerMode.PARAMETRIC -> EqCurve(FloatArray(EqLayout.SLOTS), FloatArray(EqLayout.SLOTS) { 0.707f }, tuning?.preampDb ?: 0f)
             EqualizerMode.DYNAMIC -> toneCurve(
                 x = AppSettings.equalizerToneX.value,
                 y = AppSettings.equalizerToneY.value,
@@ -202,6 +213,9 @@ internal class SessionDsp(
         second.equalizer.limiterEnabled = limiter
         first.equalizer.setTuning(enabled, curve, balance)
         second.equalizer.setTuning(enabled, curve, balance)
+        val across = AppSettings.crossfeed.value
+        first.filters.aim(tuning.takeIf { enabled }, across)
+        second.filters.aim(tuning.takeIf { enabled }, across)
     }
 
     /**
@@ -361,3 +375,12 @@ internal class SessionDsp(
         const val LOUDNESS_RETRY_MS = 6_000L
     }
 }
+
+/** Whether the equalizer has anything to do to the sound. */
+internal fun equalizerShapes(enabled: Boolean, mode: EqualizerMode, knobs: ToneLevels, tuning: BrioTuning?, balance: Float): Boolean = enabled && (
+    balance != 0f || when (mode) {
+        EqualizerMode.TONE -> !knobs.neutral
+        EqualizerMode.PARAMETRIC -> tuning?.idle == false
+        else -> true
+    }
+)

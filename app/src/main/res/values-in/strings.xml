@@ -350,7 +350,6 @@
     <string name="nothing_to_explore">Belum ada yang bisa dijelajahi saat ini</string>
     <string name="no_youtube_music_results">Tidak ada hasil dari YouTube Music</string>
     <string name="library_empty">Belum ada apa pun di perpustakaan Anda</string>
-    <string name="history_sign_in_required">Masuk untuk melihat apa yang telah Anda dengarkan</string>
     <string name="history_empty">Belum ada yang diputar</string>
     <string name="no_results">Tidak ada hasil</string>
     <string name="downloaded_playlist_empty">Tidak ada lagi dari playlist ini yang tersimpan di perangkat ini</string>
@@ -786,6 +785,9 @@
     <string name="add_addon">Tambah addon</string>
 
     <string name="add_addon_detail">Arahkan Brio ke server addon yang Anda miliki atau bagikan tautan</string>
+    <string name="add_music_server">Tambah server musik</string>
+    <string name="add_music_server_detail">Navidrome milikmu sendiri, atau server lain yang mendukung Subsonic</string>
+    <string name="music_server_description">Memutar file asli dari servermu sendiri. Kosongkan nama pengguna untuk memakai kunci API sebagai kata sandi.</string>
 
     <string name="addon_url_description">Tempel URL addon — direktori utama atau manifest.json.</string>
 
@@ -1954,4 +1956,9 @@
     <string name="drive_over_cellular">Sinkronkan lewat data seluler</string>
     <string name="drive_over_cellular_subtitle">Jika nonaktif, sinkronisasi otomatis menunggu Wi-Fi</string>
     <string name="radio">Radio</string>
+    <string name="notification_repeat_off">Ulangi nonaktif</string>
+    <string name="notification_repeat_all">Ulangi semua</string>
+    <string name="notification_repeat_one">Ulangi satu</string>
+    <string name="notification_shuffle">Acak di layar kunci</string>
+    <string name="notification_shuffle_subtitle">Layar kunci dan notifikasi menampilkan Acak sebagai ganti Ulangi</string>
 </resources>

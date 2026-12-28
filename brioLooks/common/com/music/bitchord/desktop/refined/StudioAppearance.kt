@@ -83,6 +83,8 @@ internal data class StudioStyle(
             DesktopLook.ATMOSPHERE -> StudioStyle(StudioSource.ARTWORK, transparency = 0.6f, frost = 0.8f, tint = 0.3f, highlight = 0.2f, grain = 0.6f, saturation = 0.46f, presence = 0.82f)
             DesktopLook.GRAPHITE -> StudioStyle(StudioSource.DEFAULT, solid = 0xFF111214.toInt(), transparency = 0f, tint = 0.5f, highlight = 0.4f, follow = StudioFollow.PLAYING)
             DesktopLook.PORCELAIN -> StudioStyle(StudioSource.DEFAULT, solid = 0xFFF5F3EF.toInt(), transparency = 0.25f, frost = 0.9f, tint = 0.5f, highlight = 0.5f, saturation = 0.42f, presence = 0.28f, follow = StudioFollow.PLAYING)
+            // Refined has no background of its own to set on Windows; on a phone the album lights it from above.
+            DesktopLook.REFINED -> StudioStyle(StudioSource.ARTWORK, presence = 0.5f, follow = StudioFollow.PLAYING)
             else -> StudioStyle()
         }
     }
@@ -111,6 +113,9 @@ internal object StudioAppearance {
         save(look, value, DesktopPersistence())
         styles.getValue(look).value = value.sound()
     }
+
+    /** A backup was put back: what it holds is shown at once. */
+    fun reload() = DesktopLook.entries.forEach { styles.getValue(it).value = saved(it, DesktopPersistence()) }
 
     /** The wallpaper copies the saved looks stand on. */
     fun keptWallpapers(): Set<String> = styles.values.map { it.value.kept }.filter(String::isNotBlank).toSet()

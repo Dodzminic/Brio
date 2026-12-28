@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,24 +66,33 @@ private val TABS = listOf("Presets", "Light", "Motion", "Lyrics", "View")
 @Composable
 internal fun AtmospherePanel(scene: AtmosphereScene, colors: List<Int>) {
     val tokens = LocalBrioTokens.current
-    var tab by rememberSaveable { mutableStateOf(0) }
-    val set: ((AtmosphereScene) -> AtmosphereScene) -> Unit = Atmosphere::change
     Column(Modifier.fillMaxSize().background(tokens.ground.copy(alpha = 0.95f)).border(1.dp, Color(0x14FFFFFF)).padding(start = 20.dp, end = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Atmosphere", Modifier.weight(1f), color = tokens.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             BrioIconButton(Icons.Rounded.Close, "Close the settings", { Atmosphere.customizing.value = false })
         }
-        BrioTabs(TABS, tab, { tab = it }, Modifier.padding(end = 12.dp, bottom = 14.dp))
-        if (TABS[tab] == "Lyrics") LyricSettings(scene, colors, set) else androidx.compose.runtime.key(tab) {
-            Column(Modifier.fillMaxWidth().weight(1f).brioVerticalScroll().padding(end = 12.dp)) {
-                when (TABS[tab]) {
-                    "Presets" -> PresetSettings(scene)
-                    "Light" -> LightSettings(scene, colors, set)
-                    "Motion" -> MotionSettings(scene, set)
-                    else -> ViewSettings(scene, set)
-                }
-                Spacer(Modifier.height(24.dp))
+        AtmosphereSettings(scene, colors)
+    }
+}
+
+/** Room for the scroll bar a mouse needs. */
+internal val PANEL_EDGE = if (HAS_POINTER) 12.dp else 0.dp
+
+/** The settings themselves, under their tabs, in whatever holds them. [pictures] stand in for the list of Brio's own scenes. */
+@Composable
+internal fun ColumnScope.AtmosphereSettings(scene: AtmosphereScene, colors: List<Int>, pictures: (@Composable () -> Unit)? = null) {
+    var tab by rememberSaveable { mutableStateOf(0) }
+    val set: ((AtmosphereScene) -> AtmosphereScene) -> Unit = Atmosphere::change
+    BrioTabs(TABS, tab, { tab = it }, Modifier.padding(end = PANEL_EDGE, bottom = 14.dp))
+    if (TABS[tab] == "Lyrics") LyricSettings(scene, colors, set) else androidx.compose.runtime.key(tab) {
+        Column(Modifier.fillMaxWidth().weight(1f).brioVerticalScroll().padding(end = PANEL_EDGE)) {
+            when (TABS[tab]) {
+                "Presets" -> PresetSettings(scene, pictures)
+                "Light" -> LightSettings(scene, colors, set)
+                "Motion" -> MotionSettings(scene, set)
+                else -> ViewSettings(scene, set)
             }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -101,7 +111,7 @@ private val FIRST = AtmosphereScene()
 @Composable
 private fun LightSettings(scene: AtmosphereScene, colors: List<Int>, set: ((AtmosphereScene) -> AtmosphereScene) -> Unit) {
     StudioGroup("Lights") {
-        StudioNote("Up to ${AtmosphereScene.MAX_LIGHTS} together. A new one takes the place of the oldest. Double-click a slider's name to reset it.")
+        StudioNote("Up to ${AtmosphereScene.MAX_LIGHTS} together. A new one takes the place of the oldest. $TWICE a slider's name to reset it.")
         Light.entries.forEach { light ->
             StudioSwitch(light.label, light.about, light in scene.lights) { set { it.toggled(light) } }
             scene.lights[light]?.let { strength -> Level("Strength", strength, 0.6f) { v -> set { it.copy(lights = it.lights + (light to v)) } } }
@@ -182,22 +192,15 @@ private fun ViewSettings(scene: AtmosphereScene, set: ((AtmosphereScene) -> Atmo
         StudioSwitch("Hold still", "Nothing moves the camera but these sliders", camera.still) { on -> look { it.copy(still = on) } }
         if (!camera.still) {
             Level("Slow sway", camera.sway, FIRST.camera.sway) { v -> look { it.copy(sway = v) } }
-            Level("Follows pointer", camera.parallax, FIRST.camera.parallax) { v -> look { it.copy(parallax = v) } }
+            if (HAS_POINTER) Level("Follows pointer", camera.parallax, FIRST.camera.parallax) { v -> look { it.copy(parallax = v) } }
         }
     }
-    val screens = remember { screensNow() }
-    val picked by Atmosphere.screen.collectAsState()
-    if (screens.size > 1) StudioGroup("Full screen on") {
-        StudioChoices(listOf("") + screens.map { it.id }, picked.takeIf { id -> screens.any { it.id == id } }.orEmpty(), { id ->
-            val at = screens.indexOfFirst { it.id == id }
-            if (at < 0) "The screen it is on" else "Screen ${at + 1} (${screens[at].bounds.width} × ${screens[at].bounds.height})"
-        }) { Atmosphere.pickScreen(it) }
-    }
-    StudioGroup("Controls") { StudioSwitch("Hide when idle", "The mouse or a key brings them back", scene.hideControls) { on -> set { it.copy(hideControls = on) } } }
+    ScreenChoice()
+    StudioGroup("Controls") { StudioSwitch("Hide when idle", WAKES, scene.hideControls) { on -> set { it.copy(hideControls = on) } } }
 }
 
 @Composable
-private fun PresetSettings(scene: AtmosphereScene) {
+private fun PresetSettings(scene: AtmosphereScene, pictures: (@Composable () -> Unit)?) {
     val tokens = LocalBrioTokens.current
     val own by AtmospherePresets.own.collectAsState()
     val chosen by AtmospherePresets.chosen.collectAsState()
@@ -222,7 +225,7 @@ private fun PresetSettings(scene: AtmosphereScene) {
             ))
         }
     }
-    StudioGroup("From Brio") {
+    if (pictures != null) pictures() else StudioGroup("From Brio") {
         FactoryScene.entries.forEach { one ->
             PresetRow(one.label, one.about, one.label == chosen, one.scene, { AtmospherePresets.choose(one.label) }, listOf(BrioMenuEntry.Item("Duplicate", Icons.Rounded.ContentCopy) { AtmospherePresets.duplicate(one.label) }))
         }

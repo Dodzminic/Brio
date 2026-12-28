@@ -7,6 +7,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
@@ -18,6 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppFont
+import com.music.bitchord.looks.brioColors
+import com.music.bitchord.looks.brioLetters
+import com.music.bitchord.ui.components.LocalBrioStyle
 
 // Apple Music's signature red. No longer the primary accent, but kept for the
 // spots (Replay's rank badge) that want that specific red regardless of theme.
@@ -162,6 +167,19 @@ private val LegacyTypography = Typography(
     labelSmall = TextStyle(fontWeight = FontWeight.W600, fontSize = 11.sp),
 ).withFamily(SFProDisplayLegacy)
 
+// Inter runs wider than the face above and is drawn at the weight that is asked for, so it is set closer and a step lighter.
+private val BrioTypography = Typography(
+    displayLarge = TextStyle(fontWeight = FontWeight.W600, fontSize = 34.sp, letterSpacing = (-0.9).sp),
+    headlineLarge = TextStyle(fontWeight = FontWeight.W600, fontSize = 29.sp, letterSpacing = (-0.7).sp),
+    headlineMedium = TextStyle(fontWeight = FontWeight.W600, fontSize = 21.sp, letterSpacing = (-0.4).sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.W600, fontSize = 19.sp, letterSpacing = (-0.3).sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.W500, fontSize = 15.5.sp, letterSpacing = (-0.15).sp),
+    bodyLarge = TextStyle(fontWeight = FontWeight.W400, fontSize = 15.5.sp, letterSpacing = (-0.1).sp),
+    bodyMedium = TextStyle(fontWeight = FontWeight.W400, fontSize = 13.5.sp),
+    labelMedium = TextStyle(fontWeight = FontWeight.W500, fontSize = 12.sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.W500, fontSize = 11.sp),
+)
+
 /** Applies [family] to every style in the scale, so nothing is left on Roboto. */
 private fun Typography.withFamily(family: FontFamily) = Typography(
     displayLarge = displayLarge.copy(fontFamily = family),
@@ -188,14 +206,24 @@ fun BitChordTheme(
     amoled: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    // What Brio wears, chosen in Brio Studio. Null is its Original look: the colors and letters below.
+    val brio = brioColors(darkTheme, amoled)
+    val inter = brioLetters()
     MaterialTheme(
-        colorScheme = if (amoled) AmoledColors else if (darkTheme) DarkColors else LightColors,
-        typography = when (font) {
-            AppFont.DEFAULT -> BitChordTypography
-            AppFont.LEGACY -> LegacyTypography
+        colorScheme = brio ?: if (amoled) AmoledColors else if (darkTheme) DarkColors else LightColors,
+        typography = when {
+            font == AppFont.LEGACY -> LegacyTypography
+            brio != null -> remember(inter) { BrioTypography.withFamily(inter) }
+            else -> BitChordTypography
         },
+    ) { CompositionLocalProvider(
+        LocalBrioStyle provides (brio != null),
+        // Pages stand on the window itself, with no Surface under them to say so; without this their plain text is black.
+        androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
+        // The player is dark in every theme, and so are its menus.
+        com.music.bitchord.ui.components.LocalMenuGround provides (brioColors(true, amoled)?.surfaceContainer ?: com.music.bitchord.ui.components.MenuFrostDark),
         content = content,
-    )
+    ) }
 }
 
 /**

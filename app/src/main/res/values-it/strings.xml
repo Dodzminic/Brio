@@ -404,7 +404,6 @@
     <string name="nothing_to_explore">Niente da esplorare al momento</string>
     <string name="no_youtube_music_results">Nessun risultato da YouTube Music</string>
     <string name="library_empty">Ancora niente nella tua libreria</string>
-    <string name="history_sign_in_required">Accedi per vedere cosa hai ascoltato</string>
     <string name="history_empty">Ancora niente riprodotto</string>
     <string name="no_results">Nessun risultato</string>
     <string name="downloaded_playlist_empty">Nulla di questa playlist rimane su questo dispositivo</string>
@@ -865,6 +864,9 @@
     <string name="add_addon">Aggiungi un componente aggiuntivo</string>
 
     <string name="add_addon_detail">Collega Brio a un server di componenti aggiuntivi che gestisci o di cui hai un link</string>
+    <string name="add_music_server">Aggiungi un server musicale</string>
+    <string name="add_music_server_detail">Il tuo Navidrome o un altro server compatibile con Subsonic</string>
+    <string name="music_server_description">Riproduce i file originali dal tuo server. Lascia vuoto il nome utente per usare una chiave API come password.</string>
 
     <string name="addon_url_description">Incolla l\'URL del componente aggiuntivo — radice o manifest.json. Brio leggerà i contenuti disponibili.</string>
 
@@ -1926,4 +1928,9 @@
     <string name="drive_over_cellular">Sincronizza con dati mobili</string>
     <string name="drive_over_cellular_subtitle">Se disattivato, le sincronizzazioni automatiche attendono il Wi-Fi</string>
     <string name="radio">Radio</string>
+    <string name="notification_repeat_off">Ripeti disattivo</string>
+    <string name="notification_repeat_all">Ripeti tutto</string>
+    <string name="notification_repeat_one">Ripeti uno</string>
+    <string name="notification_shuffle">Casuale nella schermata di blocco</string>
+    <string name="notification_shuffle_subtitle">La schermata di blocco e la notifica mostrano Casuale al posto di Ripeti</string>
 </resources>

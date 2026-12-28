@@ -90,3 +90,6 @@ const val MENU_FROST_ALPHA = 0.80f
 
 /** The menu panel's charcoal, and the player's — which is dark whatever the theme. */
 val MenuFrostDark = Color(0xFF1C1C1E)
+
+/** The slab behind the player's menus and cards. A look with a colour of its own puts it here. */
+val LocalMenuGround = androidx.compose.runtime.staticCompositionLocalOf { MenuFrostDark }

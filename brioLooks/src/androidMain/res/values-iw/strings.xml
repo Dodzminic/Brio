@@ -1,29 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">העיצובים של Brio</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">נגנים, מכשירים, Atmosphere ומילות השיר</string>
     <string name="brio_close">סגירה</string>
     <string name="brio_previous">הקודם</string>
     <string name="brio_next">הבא</string>
     <string name="brio_scene">סצנה</string>
-    <string name="brio_middle">במרכז</string>
-    <string name="brio_colors">צבעים</string>
     <string name="brio_lyrics">מילים</string>
     <string name="brio_words_looking">מחפש את מילות השיר</string>
     <string name="brio_words_none">אין מילים לשיר הזה</string>
-    <string name="brio_player">נגן</string>
-    <string name="brio_standard">רגיל</string>
-    <string name="brio_machine">מכשירים</string>
     <string name="brio_machine_open">פתיחת נגן המכשיר</string>
-    <string name="brio_boombox">ניגון קלטות בטייפ נייד</string>
     <string name="brio_machine_sounds">צלילים מכניים</string>
     <string name="brio_atmosphere_open">פתיחת Atmosphere</string>
-    <string name="brio_lyrical_about">מילים שזזות עם השיר</string>
-    <string name="brio_words_style">סגנון</string>
-    <string name="brio_words_motion">תנועה</string>
-    <string name="brio_words_font">גופן</string>
-    <string name="brio_words_size">גודל</string>
-    <string name="brio_words_height">גובה</string>
     <string name="brio_sound">צליל</string>
     <string name="brio_tone_simple">פשוט</string>
     <string name="brio_tone_bass">באס</string>
@@ -38,4 +26,17 @@
     <string name="brio_tone_quiet">האזנה שקטה</string>
     <string name="brio_tone_less_boom">פחות הדהוד</string>
     <string name="brio_tone_about">פועל במקום הלשוניות האחרות, אף פעם לא בנוסף להן. לפני הגברה כל השיר מונמך באותה מידה, כדי ששום דבר לא יתעוות.</string>
+    <string name="brio_cancel">ביטול</string>
+    <string name="brio_save">שמירה</string>
+    <string name="brio_players">נגנים</string>
+    <string name="brio_machines">מכשירים</string>
+    <string name="brio_quick">פקדים מהירים</string>
+    <string name="brio_appearance">מראה</string>
+    <string name="brio_eq_parametric">פרמטרי</string>
+    <string name="brio_crossfeed">קרוספיד</string>
+    <string name="brio_crossfeed_about">לאוזניות: מעט מכל צד מגיע לאוזן השנייה, כמו ברמקולים.</string>
+    <string name="brio_crossfeed_off">כבוי</string>
+    <string name="brio_crossfeed_light">קל</string>
+    <string name="brio_crossfeed_medium">בינוני</string>
+    <string name="brio_crossfeed_strong">חזק</string>
 </resources>

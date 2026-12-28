@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,14 +31,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.platform.Typeface
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricWord
-import com.music.bitchord.desktop.DesktopFolderPicker
 import com.music.bitchord.desktop.LyricsChoice
 import com.music.bitchord.desktop.PlayerLyricStage
 import com.music.bitchord.ui.player.LyricPlace
@@ -63,9 +58,6 @@ import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.ui.components.brioVerticalScroll
 import com.music.bitchord.ui.rememberIsForeground
 import com.music.bitchord.ui.components.rememberPacedLoop
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private val TABS = listOf("Layout", "Typography", "Motion", "Appearance")
 
@@ -82,10 +74,11 @@ internal fun ColumnScope.LyricSettings(scene: AtmosphereScene, colors: List<Int>
     // A group goes back to what the chosen preset says, or to Brio's own where none is chosen.
     val first = remember(chosen, own) { AtmospherePresets.sceneOf(chosen)?.sound()?.wordsLook ?: WordsLook() }
     fun words(change: (WordsLook) -> WordsLook) = set { it.copy(wordsLook = change(it.wordsLook)) }
-    LyricPreview(look, colors, scene.calm)
+    // On a phone the scene itself is right above, so the small stage only stands in for words that are off.
+    if (HAS_POINTER || scene.words == WordsPlace.OFF && scene.center != Centerpiece.LYRICS) LyricPreview(look, colors, scene.calm)
     BrioTabs(TABS, tab, { tab = it }, Modifier.padding(end = 2.dp, top = 12.dp, bottom = 12.dp))
     key(tab) {
-        Column(Modifier.fillMaxWidth().weight(1f).brioVerticalScroll().padding(end = 12.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f).brioVerticalScroll().padding(end = PANEL_EDGE)) {
             when (TABS[tab]) {
                 "Layout" -> Layout(scene, set)
                 "Typography" -> { Letters(look, first, ::words); Again("Reset typography", look != look.typeOf(first)) { words { it.typeOf(first) } } }
@@ -143,7 +136,6 @@ internal fun Letters(look: WordsLook, first: WordsLook, words: ((WordsLook) -> W
 @Composable
 private fun Faces(look: WordsLook, words: ((WordsLook) -> WordsLook) -> Unit) {
     val own by LyricFaces.own.collectAsState()
-    val scope = rememberCoroutineScope()
     var said by remember { mutableStateOf("") }
     var removing by remember { mutableStateOf<LyricFace?>(null) }
     FaceRow("Automatic", if (look.mode == WordsMode.GOTHIC) LyricFaces.GOTHIC else LyricFaces.SANS, look.face.isEmpty()) { words { it.copy(face = "") } }
@@ -158,23 +150,20 @@ private fun Faces(look: WordsLook, words: ((WordsLook) -> WordsLook) -> Unit) {
     }
     if (look.face.isNotEmpty() && LyricFaces.find(look.face) == null) StudioNote("The font of this scene is no longer here, so Inter stands in for it.")
     Spacer(Modifier.height(10.dp))
-    BrioButton("Add a font", {
-        scope.launch {
-            val file = DesktopFolderPicker.file("Choose a font", "Fonts", "ttf", "otf") ?: return@launch
-            when (val answer = withContext(Dispatchers.IO) { LyricFaces.add(file) }) {
-                is LyricFaces.Added.Yes -> { said = ""; words { it.copy(face = answer.face.id) } }
-                is LyricFaces.Added.No -> said = answer.why
-            }
+    AddFont { answer ->
+        when (answer) {
+            is LyricFaces.Added.Yes -> { said = ""; words { it.copy(face = answer.face.id) } }
+            is LyricFaces.Added.No -> said = answer.why
         }
-    }, icon = Icons.Rounded.Add)
-    StudioNote(said.ifEmpty { "TTF or OTF. Brio keeps its own copy. Letters a font does not have come from Inter or from Windows." })
+    }
+    StudioNote(said.ifEmpty { "TTF or OTF. Brio keeps its own copy. Letters a font does not have come from Inter or from the system." })
     removing?.let { face -> BrioConfirm("Remove \"${face.label}\"?", "Only Brio's copy goes. The file you added it from stays where it is.", "Remove", { LyricFaces.remove(face); if (look.face == face.id) words { it.copy(face = "") } }) { removing = null } }
 }
 
 @Composable
 private fun FaceRow(label: String, id: String, on: Boolean, onChoose: () -> Unit) {
     val tokens = LocalBrioTokens.current
-    val family = remember(id) { runCatching { FontFamily(Typeface(LyricFaces.forWord(id, 500, label))) }.getOrDefault(FontFamily.Default) }
+    val family = remember(id) { runCatching { familyOf(LyricFaces.forWord(id, 500, label)) }.getOrNull() }
     Row(
         Modifier.fillMaxWidth().semantics { selected = on }.brioClick(tokens.shape, onClick = onChoose).background(if (on) tokens.raised else Color.Transparent).padding(horizontal = 10.dp).height(40.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -299,7 +288,7 @@ private fun LyricPreview(look: WordsLook, colors: List<Int>, calm: Boolean) {
     val still = LocalReduceMotion.current
     val going = rememberIsForeground() && !still
     val clock = sampleClock(still, going)
-    Box(Modifier.padding(end = 12.dp).fillMaxWidth().height(176.dp).clip(LocalBrioTokens.current.shapeLarge).background(Color(0xFF0B0A0A)).border(1.dp, Color(0x1FFFFFFF), LocalBrioTokens.current.shapeLarge).padding(horizontal = 16.dp)) {
+    Box(Modifier.padding(end = PANEL_EDGE).fillMaxWidth().height(if (HAS_POINTER) 176.dp else 104.dp).clip(LocalBrioTokens.current.shapeLarge).background(Color(0xFF0B0A0A)).border(1.dp, Color(0x1FFFFFFF), LocalBrioTokens.current.shapeLarge).padding(horizontal = 16.dp)) {
         LyricStage(SAMPLE, null, clock, playing = going, look, wordsColor(look, colors), calm = still || calm, letters = 0.125f, second = secondColor(colors))
     }
 }

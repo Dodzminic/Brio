@@ -490,6 +490,9 @@
     <string name="activity_watching">Watching</string>
     <string name="add_addon">Add an addon</string>
     <string name="add_addon_detail">Point Brio at an addon server you host or were given a link to</string>
+    <string name="add_music_server">Add a music server</string>
+    <string name="add_music_server_detail">Your own Navidrome, or another server that speaks Subsonic</string>
+    <string name="music_server_description">Plays the original files from your own server. Leave the username empty to use an API key as the password.</string>
     <string name="add_to_queue">Add to queue</string>
     <string name="after_this_song">After this song</string>
     <string name="always_on">Always on</string>
@@ -611,7 +614,6 @@
     <string name="nothing_to_explore">Nothing to explore right now</string>
     <string name="no_youtube_music_results">No results from YouTube Music</string>
     <string name="library_empty">Nothing in your library yet</string>
-    <string name="history_sign_in_required">Sign in to see what you have been listening to</string>
     <string name="history_empty">Nothing played yet</string>
     <string name="no_results">No results</string>
     <string name="downloaded_playlist_empty">Nothing from this playlist remains on this device</string>
@@ -1866,4 +1868,9 @@
     <string name="drive_over_cellular">Sync over mobile data</string>
     <string name="drive_over_cellular_subtitle">When off, automatic syncs wait for Wi-Fi</string>
     <string name="radio">Radio</string>
+    <string name="notification_repeat_off">Repeat off</string>
+    <string name="notification_repeat_all">Repeat all</string>
+    <string name="notification_repeat_one">Repeat one</string>
+    <string name="notification_shuffle">Shuffle on the lock screen</string>
+    <string name="notification_shuffle_subtitle">The lock screen and the notification show Shuffle in place of Repeat</string>
 </resources>

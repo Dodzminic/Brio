@@ -1,29 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Brio के रूप</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">प्लेयर, उपकरण, Atmosphere और बोल</string>
     <string name="brio_close">बंद करें</string>
     <string name="brio_previous">पिछला</string>
     <string name="brio_next">अगला</string>
     <string name="brio_scene">दृश्य</string>
-    <string name="brio_middle">बीच में</string>
-    <string name="brio_colors">रंग</string>
     <string name="brio_lyrics">बोल</string>
     <string name="brio_words_looking">बोल खोजे जा रहे हैं</string>
     <string name="brio_words_none">इस गाने के बोल नहीं हैं</string>
-    <string name="brio_player">प्लेयर</string>
-    <string name="brio_standard">सामान्य</string>
-    <string name="brio_machine">उपकरण</string>
     <string name="brio_machine_open">उपकरण प्लेयर खोलें</string>
-    <string name="brio_boombox">कैसेट बूमबॉक्स में चलाएं</string>
     <string name="brio_machine_sounds">मशीनी आवाज़ें</string>
     <string name="brio_atmosphere_open">Atmosphere खोलें</string>
-    <string name="brio_lyrical_about">गाने के साथ चलने वाले बोल</string>
-    <string name="brio_words_style">शैली</string>
-    <string name="brio_words_motion">गति</string>
-    <string name="brio_words_font">फ़ॉन्ट</string>
-    <string name="brio_words_size">आकार</string>
-    <string name="brio_words_height">ऊंचाई</string>
     <string name="brio_sound">ध्वनि</string>
     <string name="brio_tone_simple">सरल</string>
     <string name="brio_tone_bass">बास</string>
@@ -38,4 +26,17 @@
     <string name="brio_tone_quiet">धीमी आवाज़ में सुनना</string>
     <string name="brio_tone_less_boom">कम गूँज</string>
     <string name="brio_tone_about">यह दूसरे टैब की जगह चलता है, उनके ऊपर कभी नहीं। बढ़ाने से पहले पूरा गाना उतना ही धीमा होता है, ताकि कुछ न बिगड़े।</string>
+    <string name="brio_cancel">रद्द करें</string>
+    <string name="brio_save">सेव करें</string>
+    <string name="brio_players">प्लेयर</string>
+    <string name="brio_machines">मशीनें</string>
+    <string name="brio_quick">त्वरित नियंत्रण</string>
+    <string name="brio_appearance">दिखावट</string>
+    <string name="brio_eq_parametric">पैरामीट्रिक</string>
+    <string name="brio_crossfeed">क्रॉसफ़ीड</string>
+    <string name="brio_crossfeed_about">हेडफ़ोन के लिए: हर तरफ़ की थोड़ी आवाज़ दूसरे कान तक पहुँचती है, जैसे स्पीकर से।</string>
+    <string name="brio_crossfeed_off">बंद</string>
+    <string name="brio_crossfeed_light">हल्का</string>
+    <string name="brio_crossfeed_medium">मध्यम</string>
+    <string name="brio_crossfeed_strong">तेज़</string>
 </resources>

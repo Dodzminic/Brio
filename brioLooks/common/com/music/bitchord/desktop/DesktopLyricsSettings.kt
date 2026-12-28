@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.settings.LyricsStyle
 import com.music.bitchord.desktop.atmosphere.AtmospherePresets
 import com.music.bitchord.desktop.atmosphere.FactoryScene
+import com.music.bitchord.desktop.atmosphere.HAS_POINTER
 import com.music.bitchord.desktop.atmosphere.Letters
 import com.music.bitchord.desktop.atmosphere.LyricSample
 import com.music.bitchord.desktop.atmosphere.Movement
@@ -64,7 +65,7 @@ internal enum class LyricsScope { ALL, STYLE, PANEL;
 }
 
 /** Five effects and Lyrical, as one row of choices. */
-private val EFFECTS: List<LyricsStyle?> = LyricsStyle.entries + null
+private val EFFECTS: List<LyricsStyle?> = LyricsStyle.entries.filter { it != LyricsStyle.DEFAULT || HAS_POINTER } + null
 
 /** Everything about the lyrics of the regular players. Nothing holds until Apply. */
 @Composable
@@ -74,11 +75,11 @@ internal fun ColumnScope.LyricsSettings(looks: LyricsLooks, scope: LyricsScope, 
     fun change(to: LyricsChoice) = onChange(looks.with(spot, to))
     SettingRow("Use for", blurb = when {
         spot == null && looks.own.isNotEmpty() -> "Players with lyrics of their own keep them"
-        spot == null -> "Every player and the side panel"
+        spot == null -> if (HAS_POINTER) "Every player and the side panel" else "Every player"
         spot in looks.own -> null
         else -> "The same as all players, until you change something here"
     }) {
-        Choice(LyricsScope.entries, scope, { it.label(style) }) { onScope(it) }
+        Choice(LyricsScope.entries.filter { it != LyricsScope.PANEL || HAS_POINTER }, scope, { it.label(style) }) { onScope(it) }
     }
     if (spot != null && spot in looks.own) BrioButton("Use the same as all players", { onChange(looks.shared(spot)) }, Modifier.padding(vertical = 4.dp))
     if (machine && scope == LyricsScope.STYLE) SmallNote("In Hardware Mode the machine keeps its own display. This is for the standard player.")

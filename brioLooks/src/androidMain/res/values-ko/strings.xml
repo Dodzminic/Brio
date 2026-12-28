@@ -1,29 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Brio 디자인</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">플레이어, 기기, Atmosphere, 가사</string>
     <string name="brio_close">닫기</string>
     <string name="brio_previous">이전</string>
     <string name="brio_next">다음</string>
     <string name="brio_scene">장면</string>
-    <string name="brio_middle">가운데</string>
-    <string name="brio_colors">색상</string>
     <string name="brio_lyrics">가사</string>
     <string name="brio_words_looking">가사를 찾는 중</string>
     <string name="brio_words_none">이 곡의 가사가 없습니다</string>
-    <string name="brio_player">플레이어</string>
-    <string name="brio_standard">기본</string>
-    <string name="brio_machine">기기</string>
     <string name="brio_machine_open">기기 플레이어 열기</string>
-    <string name="brio_boombox">카세트를 붐박스에서 재생</string>
     <string name="brio_machine_sounds">기계음</string>
     <string name="brio_atmosphere_open">Atmosphere 열기</string>
-    <string name="brio_lyrical_about">노래에 맞춰 움직이는 가사</string>
-    <string name="brio_words_style">스타일</string>
-    <string name="brio_words_motion">움직임</string>
-    <string name="brio_words_font">글꼴</string>
-    <string name="brio_words_size">크기</string>
-    <string name="brio_words_height">높이</string>
     <string name="brio_sound">사운드</string>
     <string name="brio_tone_simple">간단히</string>
     <string name="brio_tone_bass">저음</string>
@@ -38,4 +26,17 @@
     <string name="brio_tone_quiet">작은 소리로 듣기</string>
     <string name="brio_tone_less_boom">울림 줄이기</string>
     <string name="brio_tone_about">다른 탭 대신 적용되며 겹쳐 적용되지 않습니다. 높일 때는 먼저 곡 전체를 그만큼 낮추므로 소리가 찌그러지지 않습니다.</string>
+    <string name="brio_cancel">취소</string>
+    <string name="brio_save">저장</string>
+    <string name="brio_players">플레이어</string>
+    <string name="brio_machines">기기</string>
+    <string name="brio_quick">빠른 제어</string>
+    <string name="brio_appearance">모양</string>
+    <string name="brio_eq_parametric">파라메트릭</string>
+    <string name="brio_crossfeed">크로스피드</string>
+    <string name="brio_crossfeed_about">헤드폰용: 스피커처럼 양쪽 소리가 반대쪽 귀에도 조금 들립니다.</string>
+    <string name="brio_crossfeed_off">끔</string>
+    <string name="brio_crossfeed_light">약하게</string>
+    <string name="brio_crossfeed_medium">보통</string>
+    <string name="brio_crossfeed_strong">강하게</string>
 </resources>

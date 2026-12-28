@@ -169,4 +169,21 @@ class DesktopSignatureTest {
         runBlocking { withTimeout(15_000) { while (store.sets.value.isNotEmpty()) delay(100) } }
         assertNull(SignatureAssets.ready(platinum, null, 0.75f))
     }
+
+    @Test
+    fun `a standing picture needs few parts and looks the same`() {
+        val black = SignatureFinish.BLACK
+        val user = Any()
+        fun loaded(store: SignatureStore<SignatureFinish, SignatureSet>) = store.run { acquire(user, black, 0.25f); runBlocking { withTimeout(20_000) { sets.first { black in it }.getValue(black) } } }
+        val whole = loaded(SignatureAssets.store)
+        val still = loaded(SignatureAssets.stills)
+        assertTrue(still.images.distinct().size <= 12, "${still.images.distinct().size} pictures")
+        fun drawn(set: SignatureSet) = signatureRaster(400, 266) { canvas ->
+            canvas.scale(400 / SignatureGeometry.WIDTH, 266 / SignatureGeometry.HEIGHT)
+            canvas.drawSignature(set, set.front, 300f, 200f, 0.0, 0.0, 0f, 0f, false, 0.4f)
+        }.encodeToData()!!.bytes
+        assertTrue(drawn(whole).contentEquals(drawn(still)))
+        SignatureAssets.store.release(user)
+        SignatureAssets.stills.release(user)
+    }
 }

@@ -59,7 +59,7 @@ val brioDeckMiddle: Offset get() = SignatureTurntable.run { geometry(1f).center.
  */
 @Composable
 fun BrioDeck(arm: () -> Float, turning: Boolean, label: Bitmap?, modifier: Modifier = Modifier) {
-    val look = remember { HardwareLook(CassetteSkin.TRANSPARENT, ReelSkin.CLEAR, RecordSkin.SIGNATURE, MachineSettings(MachineLook.SIGNATURE, MachineFinish.BLACK)) }
+    val look = remember { HardwareLook(CassetteSkin.SIGNATURE, ReelSkin.SIGNATURE, RecordSkin.SIGNATURE, MachineSettings(MachineLook.SIGNATURE, MachineFinish.BLACK)) }
     val rest = remember { SignatureTurntable.geometry(1f).rest }
     val at by rememberUpdatedState(arm)
     val frame = remember(label, turning) {
@@ -90,7 +90,7 @@ fun brioLabel(context: Context, logo: Drawable): Bitmap = createBitmap(512, 512)
 @Composable
 fun brioLetters(): FontFamily {
     val assets = LocalContext.current.assets
-    return remember(assets) { FontFamily(Font("fonts/inter_regular.ttf", assets, FontWeight.Normal), Font("fonts/inter_medium.ttf", assets, FontWeight.Medium)) }
+    return remember(assets) { FontFamily(Font("fonts/inter_regular.ttf", assets, FontWeight.Normal), Font("fonts/inter_medium.ttf", assets, FontWeight.Medium), Font("fonts/inter_semibold.ttf", assets, FontWeight.SemiBold)) }
 }
 
 /** True while Android saves the battery: things that only decorate stand still. */

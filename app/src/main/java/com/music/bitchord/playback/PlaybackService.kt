@@ -1214,6 +1214,7 @@ class PlaybackService : MediaLibraryService() {
             queue.invalidateQueueUndo()
             val previous = queue.lastRepeatMode
             queue.lastRepeatMode = repeatMode
+            buttons.refreshCustomLayouts()
             // Repeat can also be changed through the media session (headsets, widgets,
             // other controllers). Persist those changes, not just taps in Now Playing.
             // A listening party can impose its own mode; don't replace the local choice.
@@ -1420,7 +1421,7 @@ class PlaybackService : MediaLibraryService() {
         // here. Observe its state so either surface's icon follows the queue
         // edit once that single service-side transaction has completed.
         scope.launch {
-            QueueShuffle.enabled
+            combine(QueueShuffle.enabled, AppSettings.notificationShuffle) { enabled, _ -> enabled }
                 .collectLatest { enabled ->
                     buttons.refreshCustomLayouts()
                     publishWidgetState()

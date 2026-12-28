@@ -84,6 +84,10 @@ import com.music.bitchord.data.sources.SourceHealth
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.ui.components.AddonEditorAlert
+import com.music.bitchord.ui.components.FieldConfig
+import com.music.bitchord.ui.components.ServerEditorHost
+import com.music.bitchord.data.sources.NavidromeSource
+import androidx.compose.ui.text.input.KeyboardType
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -314,6 +318,12 @@ fun SourcesScreen(
                 onClick = onImportSources,
                 title = "Import addons in bulk",
                 detail = "Paste multiple addon URLs, one per line",
+            )
+            RowDivider()
+            AddSourceRow(
+                onClick = { onEditSource(SourceConfig(kind = SourceKind.NAVIDROME, allowDownloads = false)) },
+                title = stringResource(R.string.add_music_server),
+                detail = stringResource(R.string.add_music_server_detail),
             )
         }
 
@@ -825,6 +835,7 @@ private fun SourceRow(
         Icon(
             imageVector = when (config.kind) {
                 SourceKind.ADDON -> SfIcons.Extension
+                SourceKind.NAVIDROME -> SfIcons.Cloud
                 SourceKind.CUSTOM_MODULE -> SfIcons.Extension
                 SourceKind.MODULE -> SfIcons.Extension
                 SourceKind.JIOSAAVN -> SfIcons.GraphicEq // or some other icon
@@ -932,7 +943,7 @@ private fun SourceRow(
             // rather than found out from where a downloaded file came from.
             // Read off the stored manifest, so it holds while the server is
             // down too.
-            if (config.kind == SourceKind.ADDON && config.isComplete) {
+            if (config.kind.isDirect && config.isComplete) {
                 Row(
                     modifier = Modifier.padding(top = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1028,6 +1039,10 @@ internal fun SourceEditorAlert(
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
     val isNew = SourceRegistry.config(config.id) == null
+    if (config.kind == SourceKind.NAVIDROME) {
+        MusicServerEditor(hazeState, config, onDismiss, onSaved, onDelete.takeUnless { isNew })
+        return
+    }
     var baseUrl by remember { mutableStateOf(config.baseUrl) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -1127,6 +1142,45 @@ internal fun SourceEditorAlert(
         onTest = { run(thenSave = false) },
         onSave = { run(thenSave = true) },
         onRemove = if (isNew) null else onDelete,
+        onDismiss = onDismiss,
+    )
+}
+
+/** Address, name and password of a Navidrome server. An address already in the list is changed rather than added twice. */
+@Composable
+private fun MusicServerEditor(hazeState: HazeState, config: SourceConfig, onDismiss: () -> Unit, onSaved: () -> Unit, onRemove: (() -> Unit)?) {
+    ServerEditorHost(
+        hazeState = hazeState,
+        title = if (onRemove == null) stringResource(R.string.add_music_server) else config.displayName,
+        description = stringResource(R.string.music_server_description),
+        fields = listOf(
+            FieldConfig(config.baseUrl, "https://music.example.com", KeyboardType.Uri),
+            FieldConfig(config.user, stringResource(R.string.username)),
+            FieldConfig("", stringResource(R.string.password), KeyboardType.Password, isPassword = true),
+        ),
+        canSubmit = { (url, user, password) -> url.isNotBlank() && (password.isNotBlank() || NavidromeSource.edited(config, url, user, password) != null) },
+        testFailedRes = R.string.webdav_test_failed,
+        onTest = { (url, user, password) ->
+            when (val health = NavidromeSource.edited(config, url, user, password)?.let { SourceRegistry.probeCandidate(it) }) {
+                is SourceHealth.Ok -> Result.success(Unit)
+                is SourceHealth.Rejected -> Result.failure(Exception(health.reason))
+                is SourceHealth.Unreachable -> Result.failure(Exception(health.reason))
+                null -> Result.failure(Exception())
+            }
+        },
+        onSave = { (url, user, password) ->
+            NavidromeSource.edited(config, url, user, password)?.let { made ->
+                val same = SourceRegistry.duplicateOf(made.baseUrl, exceptId = config.id)?.takeIf { it.kind == made.kind }
+                when {
+                    same != null -> SourceRegistry.update(same.copy(user = made.user, secret = made.secret))
+                    onRemove == null -> SourceRegistry.add(made)
+                    else -> SourceRegistry.update(made)
+                }
+                onSaved()
+            }
+        },
+        removeLabel = stringResource(R.string.remove_source),
+        onRemove = onRemove,
         onDismiss = onDismiss,
     )
 }

@@ -23,6 +23,11 @@ data class PlayerLookOverride(
     val artworkContent: (@Composable (PlayerArtworkFrame, Modifier) -> Unit)? = null,
     /** The landscape player's cover runs edge to edge down the left side, fading into the controls. */
     val landscapeHeroArt: Boolean? = null,
+    /**
+     * The same look on a touch screen, asked for by Android alone: held upright the cover fills the top edge to edge at any
+     * width and melts into the controls, the credits stand as on the PC, and a music video keeps the look lying down.
+     */
+    val uprightHeroArt: Boolean = false,
 )
 
 val LocalPlayerLookOverride = compositionLocalOf<PlayerLookOverride?> { null }

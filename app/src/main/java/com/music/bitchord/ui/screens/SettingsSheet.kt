@@ -424,6 +424,10 @@ fun SettingsScreen(
             )
 
             SearchableSettingsGroup(search) {
+                row(stringResource(com.music.bitchord.looks.R.string.brio_looks), "brio studio", "cassette", "turntable", "reel", "atmosphere", "lyrical", "hardware", "player", "theme", "color") { BrioStudioRow(onOpenChoice) }
+            }
+
+            SearchableSettingsGroup(search) {
                 val appModeTitle = stringResource(R.string.app_mode_title)
                 row(appModeTitle, "offline", "local", "online", "mode", "streaming") {
                     Column {
@@ -1476,15 +1480,8 @@ fun SettingsScreen(
                         onClick = { onOpenChoice(SettingsChoiceKind.NOW_PLAYING_LAYOUT) },
                     )
                 }
-                val brioTitle = stringResource(com.music.bitchord.looks.R.string.brio_looks)
-                row(brioTitle, "cassette", "turntable", "reel", "atmosphere", "lyrical", "hardware", "player") {
-                    SettingsRow(
-                        icon = SfIcons.AutoAwesome,
-                        title = brioTitle,
-                        subtitle = stringResource(com.music.bitchord.looks.R.string.brio_looks_about),
-                        onClick = { onOpenChoice(SettingsChoiceKind.BRIO_LOOKS) },
-                    )
-                }
+                // A search has already found it at the top of Settings.
+                if (!searching) BrioStudioRow(onOpenChoice)
                 if (searching) {
                     val defaultOptions = buildList {
                         add(R.string.full_screen_cover_art to listOf("artwork", "cover", "player", "default"))
@@ -2191,6 +2188,7 @@ fun SettingsScreen(
                     onClick = { AppSettings.setStopOnTaskRemoved(!stopOnTaskRemoved) },
                 )
             }
+            row(stringResource(R.string.notification_shuffle), "notification", "lock screen", "repeat") { NotificationShuffleRow() }
             val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
             row(hideStatusBarTitle, "status bar", "immersive", "fullscreen", "player") {
                 SettingsRow(
@@ -2438,6 +2436,7 @@ fun SettingsScreen(
                         }
                         if (includeLocal) {
                             com.music.bitchord.data.LocalPlayHistory.clear()
+                            com.music.bitchord.data.PlayedHere.clear()
                         }
                         resetStatsStatus = resetDoneMessage
                     }
@@ -2943,7 +2942,7 @@ private fun KeepScreenOnMode.localizedLabel(): String = stringResource(
 )
 
 @Composable
-private fun ThemeMode.localizedLabel(): String = if (this == ThemeMode.AMOLED) {
+internal fun ThemeMode.localizedLabel(): String = if (this == ThemeMode.AMOLED) {
     "AMOLED"
 } else stringResource(
     when (this) {
@@ -2955,7 +2954,7 @@ private fun ThemeMode.localizedLabel(): String = if (this == ThemeMode.AMOLED) {
 )
 
 @Composable
-private fun PlayerTheme.localizedLabel(): String = stringResource(
+internal fun PlayerTheme.localizedLabel(): String = stringResource(
     when (this) {
         PlayerTheme.DEFAULT -> R.string.player_theme_default
         PlayerTheme.LEGACY -> R.string.player_theme_legacy
@@ -2973,6 +2972,14 @@ private fun PlayerTheme.description(): String = stringResource(
 )
 
 @Composable
+private fun BrioStudioRow(onOpenChoice: (SettingsChoiceKind) -> Unit) = SettingsRow(
+    icon = SfIcons.AutoAwesome,
+    title = stringResource(com.music.bitchord.looks.R.string.brio_looks),
+    subtitle = stringResource(com.music.bitchord.looks.R.string.brio_looks_about),
+    onClick = { onOpenChoice(SettingsChoiceKind.BRIO_LOOKS) },
+)
+
+@Composable
 private fun AppFont.localizedLabel(): String = stringResource(
     when (this) {
         AppFont.DEFAULT -> R.string.font_default
@@ -2982,7 +2989,7 @@ private fun AppFont.localizedLabel(): String = stringResource(
 
 /** The typeface each [AppFont] sets, named under its label. */
 @Composable
-private fun AppFont.description(): String = stringResource(
+private fun AppFont.description(): String = if (this == AppFont.DEFAULT && com.music.bitchord.ui.components.LocalBrioStyle.current) "Inter" else stringResource(
     when (this) {
         AppFont.DEFAULT -> R.string.font_default_subtitle
         AppFont.LEGACY -> R.string.font_legacy_subtitle
@@ -4215,7 +4222,7 @@ fun SettingsChoicePage(
             }
 
             SettingsChoiceKind.HOME -> HomeSectionSettings()
-            SettingsChoiceKind.BRIO_LOOKS -> com.music.bitchord.looks.BrioLooksPage()
+            SettingsChoiceKind.BRIO_LOOKS -> com.music.bitchord.ui.player.BrioStudioDialog(currentArtwork, onDone = onChosen)
             SettingsChoiceKind.NOW_PLAYING_LAYOUT,
             SettingsChoiceKind.DEFAULT_LAYOUT_SETTINGS,
             SettingsChoiceKind.VINYL_LAYOUT_SETTINGS,
@@ -4249,6 +4256,7 @@ fun SettingsChoicePage(
                         else -> layout
                     },
                     onApply = {
+                        com.music.bitchord.looks.BrioLooks.standard()
                         AppSettings.applyNowPlayingLayoutSettings(
                             it, defaultHide, vinylHide, posterHide, fullBleed, theme, cellular, autoHide,
                         )
@@ -4494,4 +4502,17 @@ internal fun <T> ChoiceGroup(
             }
         }
     }
+}
+
+/** Android's media panel has one free place beside Favorite, so the listener says what goes in it. */
+@Composable
+private fun NotificationShuffleRow() {
+    val shuffle by AppSettings.notificationShuffle.collectAsStateWithLifecycle()
+    SettingsRow(
+        icon = SfIcons.Shuffle,
+        title = stringResource(R.string.notification_shuffle),
+        subtitle = stringResource(R.string.notification_shuffle_subtitle),
+        trailing = { IosSwitch(checked = shuffle, onCheckedChange = AppSettings::setNotificationShuffle) },
+        onClick = { AppSettings.setNotificationShuffle(!shuffle) },
+    )
 }

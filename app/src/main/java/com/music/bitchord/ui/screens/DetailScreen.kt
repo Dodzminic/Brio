@@ -31,6 +31,8 @@ import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import com.music.bitchord.ui.components.horizontalSafeInsets
 import com.music.bitchord.ui.components.liquidGlassRim
 import com.music.bitchord.ui.components.continuous
+import com.music.bitchord.looks.brioLight
+import com.music.bitchord.ui.components.LocalBrioStyle
 import com.music.bitchord.ui.components.FadingText
 import com.music.bitchord.ui.components.longPressMenuClickable
 import com.music.bitchord.ui.components.menuAnchor
@@ -1055,7 +1057,7 @@ fun DetailScreen(
             // bars at either end of the screen are already fading into.
             val pageColor = if (isArtistLayout) palette.wash else palette.background
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides palette.onBackground) {
-            BoxWithConstraints(Modifier.fillMaxSize().background(pageColor)) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(pageColor).then(if (pageColor == MaterialTheme.colorScheme.background) Modifier.brioLight() else Modifier)) {
                 if (paletteState.useMesh) {
                     DetailMeshBackdrop(
                         imageUrl = detailArtworkUrl,
@@ -1080,6 +1082,7 @@ fun DetailScreen(
                 val sleeveSize = (maxWidth * SLEEVE_FRACTION).coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
                 val fullBleedSleeve = fullBleedArtwork && maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT
                 val isCompactLandscape = maxWidth > maxHeight && maxHeight < 480.dp
+                val songDetails = if (LocalBrioStyle.current && !isCompactLandscape) SongColumn.fitting(safeWidth) else emptyList()
                 // A folder's grid view: the same column count the Library's
                 // "Show all" grids reach at this width.
                 val tab = folderState?.tab
@@ -1626,6 +1629,7 @@ fun DetailScreen(
                         searching = searching,
                         columns = gridColumns,
                         indexGutter = gutter,
+                        details = songDetails,
                         scanProgress = scanProgress,
                         palette = palette,
                         currentSong = currentSong,
@@ -2292,6 +2296,11 @@ private fun ReleaseHeader(
     // A placeholder is a sleeve or it is nothing, as on the player: blown out
     // to the page's width it would only tint the top of the screen.
     val bleed = showSleeve && fullBleed && page.thumbnailUrl != null && !artFailed
+
+    if (LocalBrioStyle.current && (!showSleeve || page.browseId == "local:downloads" || page.browseId == CACHE_FOLDER_BROWSE_ID)) {
+        BrioListHeader(page.title, listOf(credit, meta).filter { it.isNotBlank() }.joinToString(" · "), showUpdating, songs.isNotEmpty() && showActions, onPlay, onShuffle, onDownloadAll)
+        return
+    }
 
     if (compactLandscape && showSleeve && page.browseId.startsWith("local:")) {
         val sideSleeveSize = 96.dp
@@ -3449,7 +3458,7 @@ private fun ActionRow(
             onClick = onPlay,
             size = ARTIST_PLAY_BUTTON,
             iconScale = ARTIST_PLAY_ICON_SCALE,
-            containerColor = playColor ?: Color.White,
+            containerColor = playColor ?: if (LocalBrioStyle.current) androidx.compose.material3.LocalContentColor.current else Color.White,
         )
 
         if (subscription != null) {
@@ -3475,6 +3484,27 @@ private fun ActionRow(
     Spacer(Modifier.height(bottomSpace))
 }
 
+/** A list's heading as Brio for Windows writes it: name and count at the left edge, what plays it below. */
+@Composable
+private fun BrioListHeader(title: String, line: String, updating: Boolean, actions: Boolean, onPlay: () -> Unit, onShuffle: () -> Unit, onDownloadAll: (() -> Unit)?) {
+    Column(Modifier.fillMaxWidth().padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = topBarContentPadding(), bottom = 14.dp)) {
+        Text(title, style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (line.isNotBlank() || updating) Text(
+            if (updating) stringResource(R.string.playlist_updating) else line,
+            Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (actions) Row(Modifier.padding(top = 14.dp).widthIn(max = 360.dp).fillMaxWidth(), Arrangement.spacedBy(RELEASE_ACTION_GAP), Alignment.CenterVertically) {
+            ActionPill(BitChordIcons.Play, stringResource(R.string.play), onPlay, filled = true, size = 44.dp, modifier = Modifier.weight(1f))
+            ActionPill(BitChordIcons.Shuffle, stringResource(R.string.shuffle), onShuffle, filled = false, size = 44.dp, modifier = Modifier.weight(1f))
+            onDownloadAll?.let { CircleIconButton(icon = Icons.Rounded.Download, contentDescription = stringResource(R.string.download_all), onClick = it, size = 44.dp) }
+        }
+    }
+}
+
 /**
  * A labelled pill in the release page's action row. [filled] is Play: white
  * with black content, so the primary action survives every palette, filling
@@ -3494,14 +3524,17 @@ private fun ActionPill(
     // Resume rather than a flat tap: both start a queue, and the rising pair
     // says so.
     val haptics = rememberHaptics()
-    val content = if (filled) Color.Black else androidx.compose.material3.LocalContentColor.current
+    // In Brio's looks Play is filled with the color the page is written in, which reads on every page there is.
+    val ink = androidx.compose.material3.LocalContentColor.current
+    val fill = if (LocalBrioStyle.current) ink else Color.White
+    val content = if (!filled) ink else if (fill.luminance() > 0.4f) Color.Black else Color.White
     Row(
         modifier = modifier
             .height(size)
             .clip(CircleShape)
             .then(
                 if (filled) {
-                    Modifier.background(Color.White)
+                    Modifier.background(fill)
                 } else {
                     Modifier
                         .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)

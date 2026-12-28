@@ -58,6 +58,7 @@ import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.components.LIBRARY_GRID_SPACING
+import com.music.bitchord.ui.components.LocalBrioStyle
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.PullToRefresh
@@ -250,6 +251,10 @@ data class LibraryLink(val item: ShelfItem, val icon: ImageVector, val logo: Dra
  */
 @Composable
 private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Unit) {
+    if (LocalBrioStyle.current) return BrioTiles(links.size, Modifier.padding(top = 10.dp, bottom = 24.dp)) { at, cell ->
+        val link = links[at]
+        BrioPlace(link.icon, link.item.title, null, { onClick(link.item) }, cell, link.logo?.let { painterResource(it) })
+    }
     Column(Modifier.padding(top = 4.dp, bottom = 22.dp)) {
         links.forEachIndexed { index, link ->
             Row(
@@ -343,6 +348,14 @@ private fun PlaylistShelf(
     }
 
     val hasPlaylists = shelf.items.isNotEmpty()
+    if (LocalBrioStyle.current) return Column {
+        if (hasPlaylists) LibraryGridShelf(shelf, onItemClick, onItemLongPress, onShowAll, pinnedPlaylists = pinnedPlaylists) else SectionHeader(shelf.title, shelf.subtitle)
+        val making = listOfNotNull(
+            Triple(BitChordIcons.Plus, stringResource(Res.string.new_playlist), onNewPlaylist),
+            onImportSpotifyPlaylist?.let { Triple(BitChordIcons.Download, stringResource(Res.string.import_spotify), it) },
+        )
+        BrioTiles(making.size, Modifier.padding(bottom = 26.dp), most = 2) { at, cell -> BrioPlace(making[at].first, making[at].second, null, making[at].third, cell) }
+    }
 
     LibraryGridShelf(
         shelf = shelf,

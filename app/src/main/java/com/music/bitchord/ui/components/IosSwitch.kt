@@ -68,6 +68,8 @@ fun IosSwitch(
     @Suppress("UNUSED_PARAMETER") colors: SwitchColors? = null,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val scheme = MaterialTheme.colorScheme
+    val brio = LocalBrioStyle.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val position by animateFloatAsState(
@@ -82,6 +84,7 @@ fun IosSwitch(
     )
     val track by animateColorAsState(
         targetValue = when {
+            brio -> if (checked) scheme.primary else scheme.onSurface.copy(alpha = 0.16f)
             checked && dark -> Color(0xFF30D158)
             checked -> Color(0xFF34C759)
             else -> Color(0xFF8E8E93).copy(alpha = if (dark) 0.36f else 0.22f)
@@ -133,7 +136,7 @@ fun IosSwitch(
                 }
                 .size(ThumbWidth, ThumbHeight)
                 .shadow(2.dp, CircleShape)
-                .background(Color.White, CircleShape),
+                .background(if (!brio) Color.White else if (checked) scheme.onPrimary else scheme.onSurfaceVariant, CircleShape),
         )
     }
 }

@@ -8,7 +8,16 @@ import android.media.AudioTrack
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.dp
+import com.music.bitchord.desktop.refined.LocalBrioTokens
+import com.music.bitchord.desktop.refined.NameAsked
+import com.music.bitchord.desktop.refined.StudioChoices
+import com.music.bitchord.desktop.refined.StudioNote
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -33,7 +42,10 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.player.ArtworkMeshBackdrop
 import com.music.bitchord.ui.player.PlaybackQualityLabel
+import com.music.bitchord.ui.player.LocalPlayerLinks
+import com.music.bitchord.ui.player.PlayerLinks
 import com.music.bitchord.ui.player.PlayerPlatform
+import com.music.bitchord.ui.player.SongByline
 import com.music.bitchord.ui.player.SystemVolume
 import com.music.bitchord.ui.player.rememberArtworkMesh
 import java.util.concurrent.ConcurrentHashMap
@@ -62,6 +74,8 @@ internal class DesktopPersistence {
     fun saved(key: String): String? = runCatching { Android.saved.getString("brio_$key", null) }.getOrNull()
     fun string(key: String, default: String = ""): String = saved(key) ?: default
     fun saveString(key: String, value: String) = Android.saved.edit().putString("brio_$key", value).apply()
+    fun boolean(key: String, default: Boolean): Boolean = saved(key)?.toBooleanStrictOrNull() ?: default
+    fun saveBoolean(key: String, value: Boolean) = saveString(key, value.toString())
 }
 
 /** What is measured of the music that is playing. Silent, never made up, while nothing can be read. */
@@ -74,6 +88,11 @@ internal object DesktopPlayerSettings { val perSongLyricsOffsets get() = PlayerP
 internal object DesktopAppearanceSettings {
     val saving = MutableStateFlow(false)
     val performanceMode: StateFlow<Boolean> = saving
+    const val KEY_LOOK = "app_look"
+    private val chosen by lazy { MutableStateFlow(DesktopLook.saved(DesktopPersistence())) }
+    val look: StateFlow<DesktopLook> get() = chosen
+    fun setLook(value: DesktopLook) { DesktopPersistence().saveString(KEY_LOOK, value.name); chosen.value = value }
+    fun reload() { chosen.value = DesktopLook.saved(DesktopPersistence()) }
 }
 
 internal suspend fun signatureCover(artwork: Any?, size: Int): Image? = cover(artwork, size)?.let(Image::makeFromBitmap)
@@ -110,11 +129,12 @@ internal fun playingFormat(): String { val format by formatOnDisplay.collectAsSt
 
 @Composable
 internal fun PlayerByline(song: Song, style: TextStyle, color: Color, modifier: Modifier = Modifier) =
-    Text(listOfNotNull(song.artist, song.albumName?.trim()?.ifEmpty { null }).joinToString(" · "), modifier, color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    SongByline(song, style, color, { _, _ -> }, modifier, enabled = false)
 
-/** Tapping a name there opens nothing yet: the player itself is one step back. */
+/** Where the names on a machine and in a scene lead; given by the player that is open, and nothing in a preview. */
+internal val playerLinks = MutableStateFlow<PlayerLinks?>(null)
 @Composable
-internal fun WithPlayerLinks(content: @Composable () -> Unit) = content()
+internal fun WithPlayerLinks(content: @Composable () -> Unit) = CompositionLocalProvider(LocalPlayerLinks provides playerLinks.collectAsState().value, content = content)
 
 @Composable
 internal fun DesktopArtwork(url: String?, modifier: Modifier = Modifier, px: Int = 800) =
@@ -162,3 +182,29 @@ internal fun MachineRoom(cover: String?, modifier: Modifier) = ArtworkMeshBackdr
 /** The player's own quality badge, on a machine's display. */
 @Composable
 internal fun QualityLabel(song: Song, loading: Boolean) = PlaybackQualityLabel(song, loading)
+
+internal object DesktopTrackLog { fun log(line: String) { android.util.Log.i("Brio", line) } }
+
+@Composable
+internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) = NameAsked(title, initial, onDismiss, onSave)
+
+internal val DesktopSecondary: Color @Composable get() = LocalBrioTokens.current.textDim
+internal val PanelInk: Color @Composable get() = LocalBrioTokens.current.text
+
+/** A name above its control, so the choices have the whole width. */
+@Composable
+internal fun SettingRow(label: String, blurb: String? = null, control: @Composable () -> Unit) = Column(Modifier.padding(vertical = 6.dp)) {
+    Text(label, color = LocalBrioTokens.current.text, style = MaterialTheme.typography.bodyMedium)
+    control()
+    if (blurb != null) StudioNote(blurb)
+}
+
+@Suppress("UNUSED_PARAMETER")
+@Composable
+internal fun <T> Choice(options: List<T>, chosen: T, label: (T) -> String, fitted: Boolean = false, onChoose: (T) -> Unit) = StudioChoices(options, chosen, label, onChoose)
+
+/** What is written on something bright, as a stage's icon is. */
+internal val PanelPaper: Color @Composable get() = LocalBrioTokens.current.ground
+
+/** Android draws these panels dark, where a meaning's own color is bright enough. */
+internal fun Color.onPanel(): Color = this

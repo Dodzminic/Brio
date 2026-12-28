@@ -359,7 +359,6 @@
     <string name="nothing_to_explore">Gerade nichts zu entdecken</string>
     <string name="no_youtube_music_results">Keine Ergebnisse von YouTube Music</string>
     <string name="library_empty">Noch nichts in deiner Bibliothek</string>
-    <string name="history_sign_in_required">Melde dich an, um zu sehen, was du gehört hast</string>
     <string name="history_empty">Noch nichts gespielt</string>
     <string name="no_results">Keine Ergebnisse</string>
     <string name="downloaded_playlist_empty">Von dieser Playlist ist nichts mehr auf diesem Gerät vorhanden</string>
@@ -811,6 +810,9 @@
     <string name="add_addon">Add-on hinzufügen</string>
 
     <string name="add_addon_detail">Verbinde Brio mit einem Add-on-Server</string>
+    <string name="add_music_server">Musikserver hinzufügen</string>
+    <string name="add_music_server_detail">Dein eigener Navidrome- oder anderer Subsonic-Server</string>
+    <string name="music_server_description">Spielt die Originaldateien von deinem eigenen Server. Lass den Benutzernamen leer, um einen API-Schlüssel als Passwort zu verwenden.</string>
 
     <string name="addon_url_description">Füge die URL des Add-ons ein — Stammverzeichnis oder manifest.json.</string>
 
@@ -1987,4 +1989,9 @@
     <string name="drive_over_cellular">Über mobile Daten synchronisieren</string>
     <string name="drive_over_cellular_subtitle">Wenn aus, warten automatische Synchronisierungen auf WLAN</string>
     <string name="radio">Radio</string>
+    <string name="notification_repeat_off">Wiederholung aus</string>
+    <string name="notification_repeat_all">Alle wiederholen</string>
+    <string name="notification_repeat_one">Einzeltitel wiederholen</string>
+    <string name="notification_shuffle">Zufallswiedergabe auf dem Sperrbildschirm</string>
+    <string name="notification_shuffle_subtitle">Sperrbildschirm und Benachrichtigung zeigen Zufallswiedergabe statt Wiederholen</string>
 </resources>

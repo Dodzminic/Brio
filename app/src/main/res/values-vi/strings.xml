@@ -329,6 +329,9 @@
     <string name="activity_watching">Đang xem</string>
     <string name="add_addon">Thêm tiện ích mở rộng</string>
     <string name="add_addon_detail">Trỏ Brio tới máy chủ tiện ích bạn tự lưu trữ hoặc được chia sẻ liên kết</string>
+    <string name="add_music_server">Thêm máy chủ nhạc</string>
+    <string name="add_music_server_detail">Navidrome của riêng bạn hoặc máy chủ khác hỗ trợ Subsonic</string>
+    <string name="music_server_description">Phát các tệp gốc từ máy chủ của bạn. Để trống tên người dùng để dùng khóa API làm mật khẩu.</string>
     <string name="add_to_queue">Thêm vào hàng đợi</string>
     <string name="after_this_song">Sau bài hát này</string>
     <string name="always_on">Luôn bật</string>
@@ -396,7 +399,6 @@
     <string name="nothing_to_explore">Hiện không có gì để khám phá</string>
     <string name="no_youtube_music_results">Không có kết quả nào từ YouTube Music</string>
     <string name="library_empty">Chưa có gì trong thư viện của bạn</string>
-    <string name="history_sign_in_required">Đăng nhập để xem những gì bạn đã nghe gần đây</string>
     <string name="history_empty">Chưa phát bài nào</string>
     <string name="no_results">Không có kết quả</string>
     <string name="downloaded_playlist_empty">Không còn nội dung nào từ danh sách phát này trên thiết bị</string>
@@ -1894,4 +1896,9 @@
     <string name="drive_over_cellular">Đồng bộ qua dữ liệu di động</string>
     <string name="drive_over_cellular_subtitle">Khi tắt, đồng bộ tự động sẽ chờ Wi-Fi</string>
     <string name="radio">Radio</string>
+    <string name="notification_repeat_off">Tắt lặp lại</string>
+    <string name="notification_repeat_all">Lặp lại tất cả</string>
+    <string name="notification_repeat_one">Lặp lại một bài</string>
+    <string name="notification_shuffle">Trộn bài trên màn hình khóa</string>
+    <string name="notification_shuffle_subtitle">Màn hình khóa và thông báo hiển thị nút Trộn bài thay cho Lặp lại</string>
 </resources>

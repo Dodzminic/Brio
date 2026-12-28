@@ -365,7 +365,6 @@
     <string name="nothing_to_explore">Nie ma teraz nic do odkrycia</string>
     <string name="no_youtube_music_results">Brak wyników z YouTube Music</string>
     <string name="library_empty">Nie masz jeszcze nic w bibliotece</string>
-    <string name="history_sign_in_required">Zaloguj się, aby zobaczyć, czego słuchałeś</string>
     <string name="history_empty">Nie odtworzono jeszcze nic</string>
     <string name="no_results">Brak wyników</string>
     <string name="downloaded_playlist_empty">Nic z tej playlisty nie pozostało na tym urządzeniu</string>
@@ -857,6 +856,9 @@
     <string name="add_addon">Dodaj wtyczkę</string>
 
     <string name="add_addon_detail">Wskaż serwer wtyczki, który hostujesz lub do którego masz link</string>
+    <string name="add_music_server">Dodaj serwer muzyki</string>
+    <string name="add_music_server_detail">Twój własny Navidrome lub inny serwer zgodny z Subsonic</string>
+    <string name="music_server_description">Odtwarza oryginalne pliki z Twojego serwera. Pozostaw nazwę użytkownika pustą, aby użyć klucza API jako hasła.</string>
 
     <string name="addon_url_description">Wklej adres URL wtyczki — katalog główny lub manifest.json.</string>
 
@@ -2045,4 +2047,9 @@
     <string name="drive_over_cellular">Synchronizuj przez dane komórkowe</string>
     <string name="drive_over_cellular_subtitle">Gdy wyłączone, automatyczne synchronizacje czekają na Wi-Fi</string>
     <string name="radio">Radio</string>
+    <string name="notification_repeat_off">Powtarzanie wyłączone</string>
+    <string name="notification_repeat_all">Powtórz wszystkie</string>
+    <string name="notification_repeat_one">Powtórz jeden</string>
+    <string name="notification_shuffle">Losowo na ekranie blokady</string>
+    <string name="notification_shuffle_subtitle">Ekran blokady i powiadomienie pokazują odtwarzanie losowe zamiast powtarzania</string>
 </resources>

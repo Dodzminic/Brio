@@ -2,6 +2,7 @@ package com.music.bitchord.playback.session
 
 import android.content.Context
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -13,6 +14,7 @@ import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.LikeStatus
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.OriginalVersion
 import com.music.bitchord.playback.QueueShuffle
 import com.music.bitchord.playback.beginRadioQueue
@@ -38,6 +40,13 @@ private fun Song.canStartStation(): Boolean =
     videoId.isNotBlank() &&
         !videoId.startsWith("content://") &&
         !videoId.startsWith("file://")
+
+/** Off, all, one and off again: the order of the player's own button. */
+internal fun nextRepeatMode(mode: Int): Int = when (mode) {
+    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+    else -> Player.REPEAT_MODE_OFF
+}
 
 /** What [SessionButtons] needs from the player's owner, on the main thread. */
 internal interface SessionButtonsHost {
@@ -73,7 +82,10 @@ internal class SessionButtons(host: SessionButtonsHost) : SessionButtonsHost by 
         }
     }
 
-    /** Favorite and Shuffle: the only actions shown on the phone notification. */
+    /**
+     * Favorite, Repeat and Shuffle. Android's own media panel has room for two buttons of an app's own beside
+     * the three for playback, so the listener chooses which of Repeat and Shuffle comes first.
+     */
     private fun notificationButtons(): List<CommandButton> {
         val liked = isLiked(player?.currentMediaItem)
         // The icon constant tells controllers like Android Auto what the button
@@ -84,7 +96,7 @@ internal class SessionButtons(host: SessionButtonsHost) : SessionButtonsHost by 
         )
             .setCustomIconResId(if (liked) R.drawable.ic_notification_star_filled else R.drawable.ic_notification_star)
             .setSessionCommand(SessionCommands.favoriteCommand)
-            .setDisplayName("Favorite")
+            .setDisplayName(context.getString(if (liked) R.string.remove_from_liked else R.string.local_favorite_selected))
             .build()
         val shuffleEnabled = QueueShuffle.enabled.value
         val shuffle = CommandButton.Builder(
@@ -100,9 +112,36 @@ internal class SessionButtons(host: SessionButtonsHost) : SessionButtonsHost by 
                 if (shuffleEnabled) R.drawable.ic_notification_shuffle else R.drawable.ic_notification_shuffle_off,
             )
             .setSessionCommand(SessionCommands.shuffleCommand)
-            .setDisplayName(if (shuffleEnabled) "Shuffle off" else "Shuffle on")
+            .setDisplayName(context.getString(if (shuffleEnabled) R.string.shuffle_off else R.string.shuffle_on))
             .build()
-        return listOfNotNull(favorite, shuffle)
+        val mode = mediaSession?.player?.repeatMode ?: Player.REPEAT_MODE_OFF
+        val repeat = CommandButton.Builder(
+            when (mode) {
+                Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE
+                Player.REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL
+                else -> CommandButton.ICON_REPEAT_OFF
+            },
+        )
+            .setCustomIconResId(
+                when (mode) {
+                    Player.REPEAT_MODE_ONE -> R.drawable.ic_notification_repeat_one
+                    Player.REPEAT_MODE_ALL -> R.drawable.ic_notification_repeat
+                    else -> R.drawable.ic_notification_repeat_off
+                },
+            )
+            .setSessionCommand(SessionCommands.repeatCommand)
+            // What it is now, as the player's own button says it.
+            .setDisplayName(
+                context.getString(
+                    when (mode) {
+                        Player.REPEAT_MODE_ONE -> R.string.notification_repeat_one
+                        Player.REPEAT_MODE_ALL -> R.string.notification_repeat_all
+                        else -> R.string.notification_repeat_off
+                    },
+                ),
+            )
+            .build()
+        return if (AppSettings.notificationShuffle.value) listOfNotNull(favorite, shuffle, repeat) else listOfNotNull(favorite, repeat, shuffle)
     }
 
     /** Adds Radio/Revert for controllers with room for them, e.g. Android Auto. */
@@ -128,11 +167,13 @@ internal class SessionButtons(host: SessionButtonsHost) : SessionButtonsHost by 
                     .setDisplayName(context.getString(R.string.revert_to_original))
                     .build()
             }
-        return notificationButtons() + listOfNotNull(station, revert)
+        // The car keeps its order: its own first four are the ones a driver has learnt.
+        val (repeat, rest) = notificationButtons().partition { it.sessionCommand == SessionCommands.repeatCommand }
+        return rest + listOfNotNull(station, revert) + repeat
     }
 
     /**
-     * Pushes the current button state to every surface: Favorite/Shuffle on
+     * Pushes the current button state to every surface: Favorite/Repeat/Shuffle on
      * the phone, plus Radio/Revert while a car is connected.
      *
      * The phone's media panel, Android Auto and a car's own media centre all

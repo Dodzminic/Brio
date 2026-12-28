@@ -44,11 +44,11 @@ internal class SignatureParts(override val level: Float, private val parts: Map<
  * Loads /signature/[folder], whose index.txt names each part with its place in packed pixels, [scale] to a centimetre.
  * A part that differs between finishes has one picture for each, named for it; graphite's has the plain name.
  */
-internal suspend fun loadSignatureParts(folder: String, scale: Float, finish: MachineFinish, level: Float): SignatureParts = coroutineScope {
+internal suspend fun loadSignatureParts(folder: String, scale: Float, finish: MachineFinish, level: Float, wanted: (String) -> Boolean = { true }): SignatureParts = coroutineScope {
     val index = signatureIndex(folder)
     val others = MachineFinish.entries.map { "_" + it.name.lowercase() }
     val own = "_" + finish.name.lowercase()
-    index.filterKeys { name -> others.none { name.endsWith(it) } }.map { (name, box) ->
+    index.filterKeys { name -> others.none { name.endsWith(it) } && wanted(name) }.map { (name, box) ->
         val dressed = (name + own).takeIf { it in index }
         async(Dispatchers.Default) {
             val at = dressed?.let(index::getValue) ?: box

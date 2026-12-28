@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.displayCutout
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -747,7 +749,7 @@ private fun KeyFace(icon: ImageVector, caption: String?, keyHeight: Dp, lit: Boo
         Icon(icon, null, tint = if (lit) HardwareColors.amber else Color(0xFFE4E1DA), modifier = Modifier.size(keyHeight * (if (caption == null) 0.5f else 0.36f)))
         if (caption != null) {
             Spacer(Modifier.height(keyHeight * 0.05f))
-            HardwareLabel(caption, keyHeight * 0.26f)
+            HardwareLabel(caption, keyHeight * 0.26f, Modifier.padding(horizontal = keyHeight * 0.07f))
         }
     }
 }
@@ -793,9 +795,12 @@ private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, cha
                 }
             },
     ) {
+        if (maxHeight < 72.dp && maxWidth > maxHeight * 3f) return@BoxWithConstraints SlimGlass(args, frame, showLyrics, maxHeight, Modifier.graphicsLayer { alpha = dim })
         // The Signature deck's display is wider than the others for its height, and the quality badge never shrinks.
         val u = if (bare) minOf(maxWidth / 410f, (maxHeight - 24.dp).coerceAtLeast(24.dp) / 168f) else maxWidth / 410f
-        Column(Modifier.fillMaxSize().padding(u * 18f).graphicsLayer { alpha = dim }) {
+        // A phone's boombox: a few millimetres of glass, where the edge gives way so title and artist are whole.
+        val tight = !bare && maxHeight < 100.dp && maxHeight < maxWidth * 0.4f
+        Column(Modifier.fillMaxSize().padding(u * 18f, if (tight) u * 7f else u * 18f).graphicsLayer { alpha = dim }) {
             AnimatedContent(
                 showLyrics, Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
@@ -832,8 +837,8 @@ private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, cha
                 Column(Modifier.weight(1f)) {
                     Text(args.song.title, color = Color(0xFFF1EEE8), fontSize = (u.value * 26f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     PlayerByline(args.song, androidx.compose.material3.LocalTextStyle.current.copy(fontSize = (u.value * 19f).sp), Color(0xFFBDB9B1))
-                    Spacer(Modifier.height(u * 8f))
-                    Text(
+                    if (!tight) Spacer(Modifier.height(u * 8f))
+                    if (!tight) Text(
                         // The badge between the clocks says "Loading"; the last song's figures are not this one's.
                         if (args.isLoading) "" else format,
                         color = Color(0xFF9D998F),
@@ -862,12 +867,37 @@ private fun InfoDisplay(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, cha
     }
 }
 
+/** The same display on a phone, where the glass is a finger high: one line of names beside the badge, and the seek bar between its clocks. */
+@Composable
+private fun SlimGlass(args: HardwarePlayerArgs, frame: PlayerArtworkFrame, showLyrics: Boolean, height: Dp, modifier: Modifier) {
+    val ink = Color(0xFFE4E1DA)
+    val name = (height.value * 0.25f).coerceIn(9f, 15f)
+    Column(modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp)) {
+        SnugLines {
+            Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+                if (showLyrics) return@Row LyricsReadout(args, (height.value * 0.55f / 23f).dp, Modifier.weight(1f).fillMaxHeight(), sungOnly = true)
+                AsyncImage(args.song.artworkAt(PLAYER_ART_PX), null, Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(3.dp)).background(Color(0xFF1A1A1D)), contentScale = ContentScale.Crop)
+                Column(Modifier.weight(1f)) {
+                    Text(args.song.title, if (LocalReduceMotion.current) Modifier else Modifier.basicMarquee(), color = Color(0xFFF1EEE8), fontSize = name.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    PlayerByline(args.song, androidx.compose.material3.LocalTextStyle.current.copy(fontSize = (name * 0.8f).sp), Color(0xFFBDB9B1))
+                }
+                if (!args.preview) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) { QualityLabel(args.song, args.isLoading) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(height * 0.3f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Text(clock(args.position.positionMs), color = ink, fontSize = (name * 0.75f).sp, maxLines = 1)
+            PlayerArtworkSeekTrack(frame, Modifier.weight(1f).fillMaxHeight())
+            Text(clock(args.durationMs), color = ink, fontSize = (name * 0.75f).sp, maxLines = 1)
+        }
+    }
+}
+
 /**
  * The lyrics on the machine's display: the sung line large, the lines either side dimmed. Timed
  * lyrics follow the music with the same per-song offset as the lyrics panel; untimed ones scroll.
  */
 @Composable
-private fun LyricsReadout(args: HardwarePlayerArgs, u: Dp, modifier: Modifier) {
+private fun LyricsReadout(args: HardwarePlayerArgs, u: Dp, modifier: Modifier, sungOnly: Boolean = false) {
     val offsets by DesktopPlayerSettings.perSongLyricsOffsets.collectAsState()
     val lines = remember(args.lyrics) { args.lyrics.orEmpty().filter { it.text.isNotBlank() } }
     if (lines.isEmpty()) {
@@ -894,7 +924,7 @@ private fun LyricsReadout(args: HardwarePlayerArgs, u: Dp, modifier: Modifier) {
         label = "lyricLine",
     ) { at ->
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-            lines.getOrNull(at - 1)?.let {
+            if (!sungOnly) lines.getOrNull(at - 1)?.let {
                 Text(it.text, color = Color(0xFF6F6B64), fontSize = (u.value * 15f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
@@ -902,7 +932,7 @@ private fun LyricsReadout(args: HardwarePlayerArgs, u: Dp, modifier: Modifier) {
                 fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 lineHeight = (u.value * 27f).sp, modifier = Modifier.padding(vertical = u * 4f),
             )
-            lines.getOrNull(at + 1)?.let {
+            if (!sungOnly) lines.getOrNull(at + 1)?.let {
                 Text(it.text, color = Color(0xFF8C887F), fontSize = (u.value * 15f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

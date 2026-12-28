@@ -218,6 +218,7 @@ fun DownloadManagerPage(
     ) {
         item(key = "header") {
             Column(Modifier.fillMaxWidth()) {
+                if (LocalBrioStyle.current) com.music.bitchord.ui.screens.SettingsPageTitle(stringResource(R.string.downloads))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

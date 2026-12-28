@@ -337,7 +337,7 @@ object SourceResolver {
     fun directAddons(): List<MusicSource> {
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return emptyList()
-        return rankedAbove(youtube.configId, active).filter { it.kind == SourceKind.ADDON }
+        return rankedAbove(youtube.configId, active).filter { it.kind.isDirect }
     }
 
     private val addonTitleSeparators = Regex("[^\\p{L}\\p{M}\\p{N}]+")
@@ -517,7 +517,7 @@ object SourceResolver {
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
         val request = requestForNow()
         val quick = rankedAbove(youtube.configId, active).filter {
-            it.kind.worthPrefetching || (request == StreamRequest.Lossless && it.kind == SourceKind.ADDON)
+            it.kind.worthPrefetching || (request == StreamRequest.Lossless && it.kind.isDirect)
         }
         if (quick.isEmpty()) return null
         val (source, stream) = bestAcross(
@@ -529,7 +529,7 @@ object SourceResolver {
             driftSec = upgradeSlackSec(),
         ) { candidate, rendition ->
             !StreamContainer.isManifest(rendition.url) &&
-                (candidate.kind != SourceKind.ADDON || rendition.format.isLossless == true)
+                (!candidate.kind.isDirect || rendition.format.isLossless == true)
         } ?: return null
         TrackLog.d(
             TAG,

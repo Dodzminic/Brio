@@ -360,7 +360,6 @@
     <string name="nothing_to_explore">Rien à explorer pour le moment</string>
     <string name="no_youtube_music_results">Aucun résultat de YouTube Music</string>
     <string name="library_empty">Votre bibliothèque est encore vide</string>
-    <string name="history_sign_in_required">Connectez-vous pour voir ce que vous avez écouté</string>
     <string name="history_empty">Rien n\'a encore été joué</string>
     <string name="no_results">Aucun résultat</string>
     <string name="downloaded_playlist_empty">Il ne reste plus rien de cette playlist sur cet appareil</string>
@@ -812,6 +811,9 @@
     <string name="add_addon">Ajouter une extension</string>
 
     <string name="add_addon_detail">Pointez Brio vers un serveur d\'extension hébergé ou partagé</string>
+    <string name="add_music_server">Ajouter un serveur de musique</string>
+    <string name="add_music_server_detail">Votre propre Navidrome ou un autre serveur compatible Subsonic</string>
+    <string name="music_server_description">Lit les fichiers d\'origine depuis votre propre serveur. Laissez le nom d\'utilisateur vide pour utiliser une clé API comme mot de passe.</string>
 
     <string name="addon_url_description">Collez l\'URL de l\'extension — racine ou manifest.json. Brio lira ce qu\'il peut rechercher et diffuser.</string>
 
@@ -1988,4 +1990,9 @@
     <string name="drive_over_cellular">Synchroniser via les données mobiles</string>
     <string name="drive_over_cellular_subtitle">Désactivé, les synchronisations automatiques attendent le Wi-Fi</string>
     <string name="radio">Radio</string>
+    <string name="notification_repeat_off">Répétition désactivée</string>
+    <string name="notification_repeat_all">Tout répéter</string>
+    <string name="notification_repeat_one">Répéter une chanson</string>
+    <string name="notification_shuffle">Aléatoire sur l’écran de verrouillage</string>
+    <string name="notification_shuffle_subtitle">L’écran de verrouillage et la notification affichent Aléatoire au lieu de Répéter</string>
 </resources>

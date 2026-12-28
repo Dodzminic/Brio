@@ -213,6 +213,8 @@ class LocalFolder(
     val onShareSelected: ((List<Song>) -> Unit)? = null,
     val onRemoveFromLibrary: ((List<Song>) -> Unit)? = null,
     val onDeleteFromDevice: ((List<Song>) -> Unit)? = null,
+    /** Orders the view that is open, from a heading of the wide list. Null where only the menu does. */
+    val onSort: ((LocalMusicSort) -> Unit)? = null,
 )
 
 enum class LocalFolderTab {
@@ -610,6 +612,8 @@ internal fun LazyListScope.localFolderItems(
     searching: Boolean = false,
     columns: Int,
     indexGutter: Dp,
+    /** What a wide list says beside each title; empty on a phone. */
+    details: List<SongColumn> = emptyList(),
     scanProgress: LocalLibraryIndex.ScanProgress,
     palette: ArtworkPalette,
     currentSong: Song?,
@@ -824,6 +828,11 @@ internal fun LazyListScope.localFolderItems(
                 val song = songs[index]
                 val isSelected = state.selecting && song.videoId in state.selectedIds
                 Column(Modifier.fillMaxWidth().then(itemTransitionModifier).padding(end = indexGutter)) {
+                    // In the first row rather than one of its own: the A-Z rail counts the rows above the list.
+                    // shortcut: it scrolls away with the list, pin it if long lists are ordered from far down.
+                    if (index == 0 && details.isNotEmpty()) {
+                        SongTableHead(details, state.sortFor(state.tab, folder.sort), state.tab.sortOptions, palette.onBackgroundVariant) { folder.onSort?.invoke(it) }
+                    }
                     SongRow(
                         song = song,
                         selected = isSelected,
@@ -836,14 +845,15 @@ internal fun LazyListScope.localFolderItems(
                         // Every row here is on the device already.
                         downloadedTint = null,
                         showDuration = false,
-                        showHiRes = !state.selecting,
+                        showHiRes = !state.selecting && details.isEmpty(),
                         onClick = { songClick(index) },
                         onLongPress = { songHold(song) },
                         onMore = { onSongLongPress(song) },
                         onSwipeToQueue = if (state.selecting) null else ({ onSongSwipe(song) }),
-                        trailing = folder.onDownload?.let { download ->
-                            { RowDownloadButton(song, palette) { download(listOf(song)) } }
-                        },
+                        trailing = if (details.isEmpty() && folder.onDownload == null) null else ({
+                            SongTableCells(song, details, palette.onBackgroundVariant)
+                            folder.onDownload?.let { download -> RowDownloadButton(song, palette) { download(listOf(song)) } }
+                        }),
                     )
                     if (index < songs.lastIndex) FolderDivider(palette)
                 }
@@ -2067,7 +2077,7 @@ internal fun LocalFolderSelectionBar(
                 if (reduceDynamicBlur) {
                     Modifier
                         .background(scheme.surface, shape)
-                        .border(1.dp, scheme.outline, shape)
+                        .border(1.dp, if (com.music.bitchord.ui.components.LocalBrioStyle.current) scheme.outlineVariant else scheme.outline, shape)
                 } else {
                     Modifier.lightweightLiquidGlass(shape, fallbackColor = scheme.surface)
                 },

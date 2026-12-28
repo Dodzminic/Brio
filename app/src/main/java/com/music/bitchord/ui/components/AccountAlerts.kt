@@ -394,6 +394,8 @@ fun ServerEditorHost(
     testFailedRes: Int,
     onTest: suspend (List<String>) -> Result<Unit>,
     onSave: (List<String>) -> Unit,
+    removeLabel: String? = null,
+    onRemove: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -441,6 +443,8 @@ fun ServerEditorHost(
             }
         },
         onSave = { onSave(values) },
+        removeLabel = removeLabel,
+        onRemove = onRemove,
         onDismiss = onDismiss,
     )
 }

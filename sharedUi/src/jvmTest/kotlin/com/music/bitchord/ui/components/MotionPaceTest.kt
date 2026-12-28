@@ -44,6 +44,17 @@ class MotionPaceTest {
     }
 
     @Test
+    fun countedFramesAreEvenOnEveryScreen() {
+        listOf(60 to 1, 90 to 1, 120 to 2, 144 to 2).forEach { (hz, every) ->
+            val frame = 1_000_000_000L / hz
+            var last = 0L
+            // The time a frame says is that of the screen itself, and hardly strays.
+            val drawn = (1..240).filter { n -> val now = n * frame + (n % 3 - 1) * frame / 25; frameIsDue(last, now, 16_666_667L).also { if (it) last = now } }
+            assertEquals(setOf(every), drawn.zipWithNext { a, b -> b - a }.toSet(), "$hz Hz")
+        }
+    }
+
+    @Test
     fun loopsOfOnePaceKeepItsRate() = runBlocking {
         val period = 20_000_000L
         val counts = List(3) { async(Dispatchers.Default) { var n = 0; withTimeoutOrNull(1_000) { while (true) { awaitBeat(period); n++ } }; n } }.awaitAll()

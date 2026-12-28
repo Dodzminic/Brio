@@ -350,7 +350,6 @@
     <string name="nothing_to_explore">目前没有可探索的内容</string>
     <string name="no_youtube_music_results">YouTube Music 没有搜索结果</string>
     <string name="library_empty">你的资料库还是空的</string>
-    <string name="history_sign_in_required">登录后即可查看你的收听记录</string>
     <string name="history_empty">尚未播放过任何内容</string>
     <string name="no_results">没有结果</string>
     <string name="downloaded_playlist_empty">此设备上已没有该播放列表中的任何内容</string>
@@ -786,6 +785,9 @@
     <string name="add_addon">添加插件</string>
 
     <string name="add_addon_detail">将 Brio 指向你自建或获取链接的插件服务器</string>
+    <string name="add_music_server">添加音乐服务器</string>
+    <string name="add_music_server_detail">你自己的 Navidrome,或其他支持 Subsonic 的服务器</string>
+    <string name="music_server_description">播放你自己服务器上的原始文件。将用户名留空即可使用 API 密钥作为密码。</string>
 
     <string name="addon_url_description">粘贴插件网址 — 根目录或 manifest.json 均可。Brio 会读取其搜索和流式播放内容，并通过标准 HTTP 请求曲目。</string>
 
@@ -1954,4 +1956,9 @@
     <string name="drive_over_cellular">使用移动数据同步</string>
     <string name="drive_over_cellular_subtitle">关闭时，自动同步会等待 Wi-Fi</string>
     <string name="radio">电台</string>
+    <string name="notification_repeat_off">循环已关闭</string>
+    <string name="notification_repeat_all">全部循环</string>
+    <string name="notification_repeat_one">单曲循环</string>
+    <string name="notification_shuffle">在锁屏上显示随机播放</string>
+    <string name="notification_shuffle_subtitle">锁屏和通知显示随机播放，而不是循环</string>
 </resources>

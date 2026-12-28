@@ -85,6 +85,7 @@ object ListeningRecorder {
             playCounted = true
             TimeOfDayTasteStore.record(song)
             com.music.bitchord.data.LocalPlayHistory.recordCountedPlay(song)
+            com.music.bitchord.data.PlayedHere.add(enriched(song))
         }
 
         ListeningStats.record(enriched(song), step, counts)

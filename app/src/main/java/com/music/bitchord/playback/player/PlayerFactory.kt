@@ -73,7 +73,7 @@ internal class PlayerFactory(host: PlayerFactoryHost) : PlayerFactoryHost by hos
         val role = if (ownsSession) PlaybackBufferRole.ACTIVE else PlaybackBufferRole.STANDBY
         val loadControl = playbackLoadControl(role)
         return ExoPlayer.Builder(context)
-            .setRenderersFactory(silenceSkippingRenderers(stages.spatial, stages.equalizer, stages.filter, stages.loudness, playerToken))
+            .setRenderersFactory(silenceSkippingRenderers(stages.spatial, stages.equalizer, stages.filter, stages.loudness, stages.filters, playerToken))
             .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
             .setLoadControl(loadControl)
             .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
@@ -102,6 +102,7 @@ internal class PlayerFactory(host: PlayerFactoryHost) : PlayerFactoryHost by hos
         equalizer: EqualizerProcessor,
         transition: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
+        filters: com.music.bitchord.looks.BrioFilters,
         playerToken: Any,
     ) = object : FfmpegFallbackRenderersFactory(context) {
         private var rendererSourceFormat: Format? = null
@@ -204,7 +205,7 @@ internal class PlayerFactory(host: PlayerFactoryHost) : PlayerFactoryHost by hos
             // them for the same reason: it belongs to the listener and
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
-            val dspChain = DspChain(spatial, equalizer, transition, loudness)
+            val dspChain = DspChain(spatial, equalizer, transition, loudness, filters)
             val precision = PrecisionAudioSink(
                 delegate = defaultSink,
                 dspChain = dspChain,

@@ -386,7 +386,6 @@
     <string name="nothing_to_explore">Şu anda keşfedilecek bir şey yok</string>
     <string name="no_youtube_music_results">YouTube Music\'ten sonuç yok</string>
     <string name="library_empty">Kitaplığında henüz bir şey yok</string>
-    <string name="history_sign_in_required">Ne dinlediğini görmek için giriş yap</string>
     <string name="history_empty">Henüz bir şey çalınmadı</string>
     <string name="no_results">Sonuç yok</string>
     <string name="downloaded_playlist_empty">Bu çalma listesinden bu cihazda hiçbir şey kalmadı</string>
@@ -847,6 +846,9 @@
     <string name="add_addon">Eklenti ekle</string>
 
     <string name="add_addon_detail">Brio\'u barındırdığınız veya bağlantısını aldığınız bir eklenti sunucusuna yönlendirin</string>
+    <string name="add_music_server">Müzik sunucusu ekle</string>
+    <string name="add_music_server_detail">Kendi Navidrome sunucunuz veya Subsonic uyumlu başka bir sunucu</string>
+    <string name="music_server_description">Orijinal dosyaları kendi sunucunuzdan çalar. Parola olarak API anahtarı kullanmak için kullanıcı adını boş bırakın.</string>
 
     <string name="addon_url_description">Eklentinin URL\'sini yapıştırın — kök dizin veya manifest.json. Brio arama ve oynatma yeteneklerini okur.</string>
 
@@ -1944,4 +1946,9 @@
     <string name="drive_over_cellular">Mobil veriyle eşitle</string>
     <string name="drive_over_cellular_subtitle">Kapalıyken otomatik eşitlemeler Wi-Fi\'ı bekler</string>
     <string name="radio">Radyo</string>
+    <string name="notification_repeat_off">Tekrar kapalı</string>
+    <string name="notification_repeat_all">Tümünü tekrarla</string>
+    <string name="notification_repeat_one">Birini tekrarla</string>
+    <string name="notification_shuffle">Kilit ekranında karıştır</string>
+    <string name="notification_shuffle_subtitle">Kilit ekranı ve bildirim, Tekrarla yerine Karıştır düğmesini gösterir</string>
 </resources>

@@ -215,7 +215,8 @@ internal class OutputRouter(
             processingEnabled = AppSettings.equalizerEnabled.value ||
                 AppSettings.loudnessNormalization.value ||
                 AppSettings.replayGainMode.value != com.music.bitchord.data.settings.ReplayGainMode.OFF ||
-                AppSettings.spatialAudio.value,
+                AppSettings.spatialAudio.value ||
+                AppSettings.crossfeed.value != com.music.bitchord.looks.BrioCrossfeed.OFF,
         )
 
         if (publishTelemetry) AudioOutputStatus.publishNegotiation(negotiation)

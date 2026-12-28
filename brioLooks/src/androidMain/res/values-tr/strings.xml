@@ -1,29 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Brio görünümleri</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">Oynatıcılar, cihazlar, Atmosphere ve şarkı sözleri</string>
     <string name="brio_close">Kapat</string>
     <string name="brio_previous">Önceki</string>
     <string name="brio_next">Sonraki</string>
     <string name="brio_scene">Sahne</string>
-    <string name="brio_middle">Ortada</string>
-    <string name="brio_colors">Renkler</string>
     <string name="brio_lyrics">Şarkı sözleri</string>
     <string name="brio_words_looking">Şarkı sözleri aranıyor</string>
     <string name="brio_words_none">Bu şarkının sözleri yok</string>
-    <string name="brio_player">Oynatıcı</string>
-    <string name="brio_standard">Standart</string>
-    <string name="brio_machine">Cihazlar</string>
     <string name="brio_machine_open">Cihaz oynatıcısını aç</string>
-    <string name="brio_boombox">Kasetleri boombox ile çal</string>
     <string name="brio_machine_sounds">Mekanik sesler</string>
     <string name="brio_atmosphere_open">Atmosphere\'i aç</string>
-    <string name="brio_lyrical_about">Şarkıyla birlikte hareket eden sözler</string>
-    <string name="brio_words_style">Stil</string>
-    <string name="brio_words_motion">Hareket</string>
-    <string name="brio_words_font">Yazı tipi</string>
-    <string name="brio_words_size">Boyut</string>
-    <string name="brio_words_height">Yükseklik</string>
     <string name="brio_sound">Ses</string>
     <string name="brio_tone_simple">Basit</string>
     <string name="brio_tone_bass">Bas</string>
@@ -38,4 +26,17 @@
     <string name="brio_tone_quiet">Kısık sesle dinleme</string>
     <string name="brio_tone_less_boom">Daha az uğultu</string>
     <string name="brio_tone_about">Diğer sekmelerin yerine çalışır, asla üstüne eklenmez. Yükseltmeden önce tüm şarkı aynı oranda kısılır, böylece ses bozulmaz.</string>
+    <string name="brio_cancel">İptal</string>
+    <string name="brio_save">Kaydet</string>
+    <string name="brio_players">Oynatıcılar</string>
+    <string name="brio_machines">Makineler</string>
+    <string name="brio_quick">Hızlı denetimler</string>
+    <string name="brio_appearance">Görünüm</string>
+    <string name="brio_eq_parametric">Parametrik</string>
+    <string name="brio_crossfeed">Crossfeed</string>
+    <string name="brio_crossfeed_about">Kulaklık için: her taraftan biraz ses, hoparlörde olduğu gibi diğer kulağa da ulaşır.</string>
+    <string name="brio_crossfeed_off">Kapalı</string>
+    <string name="brio_crossfeed_light">Hafif</string>
+    <string name="brio_crossfeed_medium">Orta</string>
+    <string name="brio_crossfeed_strong">Güçlü</string>
 </resources>

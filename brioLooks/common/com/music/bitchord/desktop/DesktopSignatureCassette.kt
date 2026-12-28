@@ -119,7 +119,7 @@ internal fun SignatureCassette(
     tape: () -> Float,
     width: Dp,
 ) {
-    val pictures = rememberSignatureSet(with(LocalDensity.current) { width.toPx() })
+    val pictures = rememberSignatureSet(with(LocalDensity.current) { width.toPx() }, still = frame.preview && frame.reducedMotion)
     val plate by rememberSignaturePlate(pictures.value ?: return, frame.artwork)
     val live by rememberUpdatedState(frame)
     val turning by rememberUpdatedState(rotation)

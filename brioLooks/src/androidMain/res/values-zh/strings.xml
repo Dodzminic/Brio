@@ -1,29 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Brio 外观</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">播放器、机器、Atmosphere 和歌词</string>
     <string name="brio_close">关闭</string>
     <string name="brio_previous">上一首</string>
     <string name="brio_next">下一首</string>
     <string name="brio_scene">场景</string>
-    <string name="brio_middle">中间</string>
-    <string name="brio_colors">颜色</string>
     <string name="brio_lyrics">歌词</string>
     <string name="brio_words_looking">正在查找歌词</string>
     <string name="brio_words_none">这首歌没有歌词</string>
-    <string name="brio_player">播放器</string>
-    <string name="brio_standard">标准</string>
-    <string name="brio_machine">机器</string>
     <string name="brio_machine_open">打开机器播放器</string>
-    <string name="brio_boombox">用手提收录机播放磁带</string>
     <string name="brio_machine_sounds">机械音</string>
     <string name="brio_atmosphere_open">打开 Atmosphere</string>
-    <string name="brio_lyrical_about">随歌曲舞动的歌词</string>
-    <string name="brio_words_style">样式</string>
-    <string name="brio_words_motion">动效</string>
-    <string name="brio_words_font">字体</string>
-    <string name="brio_words_size">大小</string>
-    <string name="brio_words_height">高度</string>
     <string name="brio_sound">声音</string>
     <string name="brio_tone_simple">简单</string>
     <string name="brio_tone_bass">低音</string>
@@ -38,4 +26,17 @@
     <string name="brio_tone_quiet">低音量聆听</string>
     <string name="brio_tone_less_boom">减少轰鸣</string>
     <string name="brio_tone_about">代替其他标签页生效，绝不叠加。提升之前会先把整首歌降低同样的幅度，因此不会失真。</string>
+    <string name="brio_cancel">取消</string>
+    <string name="brio_save">保存</string>
+    <string name="brio_players">播放器</string>
+    <string name="brio_machines">机器</string>
+    <string name="brio_quick">快捷控制</string>
+    <string name="brio_appearance">外观</string>
+    <string name="brio_eq_parametric">参数</string>
+    <string name="brio_crossfeed">交叉馈送</string>
+    <string name="brio_crossfeed_about">适合耳机：每一侧的声音会有少许传到另一只耳朵，就像听音箱一样。</string>
+    <string name="brio_crossfeed_off">关闭</string>
+    <string name="brio_crossfeed_light">轻</string>
+    <string name="brio_crossfeed_medium">中</string>
+    <string name="brio_crossfeed_strong">强</string>
 </resources>

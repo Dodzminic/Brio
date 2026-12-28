@@ -97,6 +97,10 @@ fun SongByline(
     val links = LocalPlayerLinks.current
     val credits = remember(song.artist, song.artists, song.artistId) { artistCredits(song.artist, song.artists, song.artistId) }
     val link = remember(links, song) { links?.let { all -> { credit: ArtistCredit -> all.artist(song, credit) } } }
-    val album = remember(links, song, showAlbum) { if (showAlbum) links?.albumOf(song) else null }
+    val named = LocalPlayerLookOverride.current?.uprightHeroArt == true
+    val album = remember(links, song, showAlbum, named) {
+        // On a phone the title opens the album; its name here is only read.
+        if (!showAlbum) null else links?.albumOf(song) ?: song.albumName?.trim()?.takeIf { named && it.isNotEmpty() }?.let { AlbumCredit(it, null) }
+    }
     ArtistCreditsMarquee(song.artist, credits, style, color, onOpenArtist, modifier, enabled, startDelayMillis, link, album)
 }

@@ -78,9 +78,12 @@ fun PillSegmentedControl(
     val style = MaterialTheme.typography.labelMedium
     val measurer = rememberTextMeasurer()
     val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val resolvedTrackColor = trackColor ?: TRACK_FILL.copy(alpha = if (light) LIGHT_TRACK_ALPHA else DARK_TRACK_ALPHA)
-    val resolvedPillColor = pillColor ?: if (light) Color.White else DARK_PILL
-    val labelColor = if (light) Color.Black else Color.White
+    val scheme = MaterialTheme.colorScheme
+    val brio = LocalBrioStyle.current
+    val resolvedTrackColor = trackColor ?: if (brio) scheme.surfaceContainerHighest.copy(alpha = if (light) 0.8f else 0.5f) else TRACK_FILL.copy(alpha = if (light) LIGHT_TRACK_ALPHA else DARK_TRACK_ALPHA)
+    val resolvedPillColor = pillColor ?: if (brio) scheme.primary else if (light) Color.White else DARK_PILL
+    val labelColor = if (brio) scheme.onSurfaceVariant else if (light) Color.Black else Color.White
+    val chosenColor = if (brio && pillColor == null) scheme.onPrimary else if (brio) scheme.onSurface else labelColor
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val selected = selectedIndex.takeIf { it in options.indices }
 
@@ -204,7 +207,7 @@ fun PillSegmentedControl(
                         Text(
                             text = label,
                             style = style,
-                            color = if (index in disabled) labelColor.copy(alpha = DISABLED_LABEL_ALPHA) else labelColor,
+                            color = if (index == selected) chosenColor else if (index in disabled) labelColor.copy(alpha = DISABLED_LABEL_ALPHA) else labelColor,
                             maxLines = 1,
                             softWrap = false,
                         )

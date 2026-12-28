@@ -250,7 +250,7 @@ internal fun DesktopReelToReelArtwork(
         val height = width * (g.HEIGHT / g.WIDTH)
         val level = signatureLevel(with(LocalDensity.current) { width.toPx() }, machine.transport.width * machine.scale)
         val body = if (alone) SignatureStage(machine, SignatureMachines.rememberSet(machine to finish, level)) else stage
-        val reels = if (rendered) SignatureReels.rememberSet(Unit, level) else null
+        val reels = if (rendered) (if (frame.preview && frame.reducedMotion) SignatureStandingReels else SignatureReels).rememberSet(Unit, level) else null
         Box(Modifier.size(width, height)) {
             when {
                 body == null -> Canvas(Modifier.fillMaxSize()) { drawOpenReelTransport(plate = !hardware) }

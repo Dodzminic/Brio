@@ -76,7 +76,7 @@ import com.music.bitchord.data.settings.VinylColorMode
 import com.music.bitchord.data.settings.VinylFinish
 import com.music.bitchord.locked
 import com.music.bitchord.ui.components.LocalMotionPace
-import com.music.bitchord.ui.components.awaitBeat
+import com.music.bitchord.ui.components.pacedFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -377,8 +377,7 @@ internal fun VinylDisc(
         if (!foreground || (!spin && !coastOnPause)) return@LaunchedEffect
         var previousFrame = withInfiniteAnimationFrameNanos { it }
         while (spin || spinRate.value > 0f) {
-            awaitBeat(pace)
-            withInfiniteAnimationFrameNanos { frame ->
+            pacedFrame(pace) { frame ->
                 val seconds = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 previousFrame = frame
                 rotation = (rotation + spinRate.value * seconds) % 360f

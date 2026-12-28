@@ -515,8 +515,8 @@ private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSourc
         )
         AsyncImage(
             model = rememberBrowseArtworkRequest(url.croppedAt(HEADER_ART_PX).whenArtworkReady(), HEADER_ART_PX),
-            placeholder = ColorPainter(Color(0xFF1C1C1E)),
-            error = ColorPainter(Color(0xFF1C1C1E)),
+            placeholder = ColorPainter(if (com.music.bitchord.ui.components.LocalBrioStyle.current) MaterialTheme.colorScheme.surfaceVariant else Color(0xFF1C1C1E)),
+            error = ColorPainter(if (com.music.bitchord.ui.components.LocalBrioStyle.current) MaterialTheme.colorScheme.surfaceVariant else Color(0xFF1C1C1E)),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier

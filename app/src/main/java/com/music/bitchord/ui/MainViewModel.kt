@@ -107,7 +107,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import com.music.bitchord.data.sources.AddonSource
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.SourceResolver
@@ -2838,17 +2837,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      *
      * Loaded on each visit rather than cached: it is a page whose whole subject
      * is what happened most recently, and one that opened showing the state it
-     * was in last time would be answering a different question. Guests get the
-     * signed-out message straight away, since there is no account to have a
-     * history on.
+     * was in last time would be answering a different question. Without an account,
+     * and in local-only mode, it is what was played on this device.
      */
     fun loadHistory() {
-        if (!_signedIn.value) {
-            _history.value = UiState.Error(text(R.string.history_sign_in_required))
-            return
-        }
         val identity = listenerKey()
         _history.value = UiState.Loading
+        val localOnly = AppSettings.appMode.value == com.music.bitchord.data.settings.AppMode.LOCAL_ONLY
+        if (!_signedIn.value || localOnly) {
+            viewModelScope.launch {
+                val songs = withContext(Dispatchers.IO) { com.music.bitchord.data.PlayedHere.load() }.filter { !localOnly || it.localUri != null }
+                if (identity == listenerKey()) _history.value = if (songs.isEmpty()) UiState.Error(text(R.string.history_empty)) else UiState.Success(songs)
+            }
+            return
+        }
         viewModelScope.launch {
             val next = YtMusicRepository.history().fold(
                 onSuccess = { songs ->
@@ -3050,7 +3052,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Every enabled addon, including ones the connection's quality setting
         // skips for playback: their rows are still worth seeing, and the
         // search page dims them and says why on a tap — see `isBlocked` there.
-        val addons = SourceRegistry.active().filterIsInstance<AddonSource>()
+        val addons = SourceRegistry.active().filter { it.kind.isDirect }
         if (addons.isEmpty()) {
             _addonResults.value = UiState.Error(text(R.string.search_addons_none))
             return

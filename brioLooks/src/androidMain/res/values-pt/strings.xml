@@ -1,29 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brio_looks">Estilos do Brio</string>
+    <string name="brio_looks">Brio Studio</string>
     <string name="brio_looks_about">Players, aparelhos, Atmosphere e letras</string>
     <string name="brio_close">Fechar</string>
     <string name="brio_previous">Anterior</string>
     <string name="brio_next">Próxima</string>
     <string name="brio_scene">Cena</string>
-    <string name="brio_middle">No centro</string>
-    <string name="brio_colors">Cores</string>
     <string name="brio_lyrics">Letra</string>
     <string name="brio_words_looking">Procurando a letra</string>
     <string name="brio_words_none">Sem letra para esta música</string>
-    <string name="brio_player">Player</string>
-    <string name="brio_standard">Padrão</string>
-    <string name="brio_machine">Aparelhos</string>
     <string name="brio_machine_open">Abrir o player de aparelho</string>
-    <string name="brio_boombox">Tocar fitas em um boombox</string>
     <string name="brio_machine_sounds">Sons mecânicos</string>
     <string name="brio_atmosphere_open">Abrir Atmosphere</string>
-    <string name="brio_lyrical_about">Letras que se movem com a música</string>
-    <string name="brio_words_style">Estilo</string>
-    <string name="brio_words_motion">Movimento</string>
-    <string name="brio_words_font">Fonte</string>
-    <string name="brio_words_size">Tamanho</string>
-    <string name="brio_words_height">Altura</string>
     <string name="brio_sound">Som</string>
     <string name="brio_tone_simple">Simples</string>
     <string name="brio_tone_bass">Graves</string>
@@ -38,4 +26,17 @@
     <string name="brio_tone_quiet">Escuta em volume baixo</string>
     <string name="brio_tone_less_boom">Menos ressonância</string>
     <string name="brio_tone_about">Toca no lugar das outras abas, nunca somado a elas. Antes de um reforço, a música toda baixa na mesma medida, para nada distorcer.</string>
+    <string name="brio_cancel">Cancelar</string>
+    <string name="brio_save">Salvar</string>
+    <string name="brio_players">Leitores</string>
+    <string name="brio_machines">Aparelhos</string>
+    <string name="brio_quick">Controlos rápidos</string>
+    <string name="brio_appearance">Aparência</string>
+    <string name="brio_eq_parametric">Paramétrico</string>
+    <string name="brio_crossfeed">Crossfeed</string>
+    <string name="brio_crossfeed_about">Para fones: um pouco de cada lado chega ao outro ouvido, como em caixas de som.</string>
+    <string name="brio_crossfeed_off">Desligado</string>
+    <string name="brio_crossfeed_light">Leve</string>
+    <string name="brio_crossfeed_medium">Médio</string>
+    <string name="brio_crossfeed_strong">Forte</string>
 </resources>

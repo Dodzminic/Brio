@@ -2,6 +2,7 @@ package com.music.bitchord.playback.audio
 
 import android.util.Log
 import com.music.bitchord.BuildConfig
+import com.music.bitchord.looks.BrioFilters
 import com.music.bitchord.playback.EqualizerProcessor
 import com.music.bitchord.playback.LoudnessProcessor
 import com.music.bitchord.playback.SpatialAudioProcessor
@@ -10,7 +11,7 @@ import com.music.bitchord.playback.TransitionFilterProcessor
 /**
  * Composite DSP chain executing BitChord's custom audio processors in their canonical sequence:
  *
- * AudioBlock(Float32) -> SpatialAudioProcessor -> EqualizerProcessor
+ * AudioBlock(Float32) -> SpatialAudioProcessor -> EqualizerProcessor -> BrioFilters
  *   -> TransitionFilterProcessor -> LoudnessProcessor -> AudioBlock(Float32)
  *
  * Operates purely on in-place Float32 audio blocks without intermediate fixed-point quantization,
@@ -36,6 +37,7 @@ class DspChain(
     val equalizer: EqualizerProcessor = EqualizerProcessor(),
     val transition: TransitionFilterProcessor = TransitionFilterProcessor(),
     val loudness: LoudnessProcessor = LoudnessProcessor(),
+    val filters: BrioFilters = BrioFilters(),
 ) : FloatAudioProcessor {
 
     private var currentSampleRate: Int = 0
@@ -45,6 +47,7 @@ class DspChain(
         this.currentSampleRate = sampleRate
         spatial.configure(sampleRate, channelCount)
         equalizer.configure(sampleRate, channelCount)
+        filters.configure(sampleRate, channelCount)
         transition.configure(sampleRate, channelCount)
         loudness.configure(sampleRate, channelCount)
     }
@@ -79,13 +82,14 @@ class DspChain(
 
         spatial.process(block)
         equalizer.process(block)
+        filters.process(block.samples, block.sampleCount)
         transition.process(block)
         // The equaliser leaves its overs in place for the stages after it to
         // see; the loudness stage's limiter is what catches whatever survives.
         // Spatial width, transition filtering and echo can all push the mix
         // past full scale; keep the end-of-chain limiter engaged for them too.
         loudness.holdLimiter = dspNeedsLimiter(
-            equalizerShaping = equalizer.isShaping && equalizer.limiterEnabled,
+            equalizerShaping = (equalizer.isShaping || filters.isShaping) && equalizer.limiterEnabled,
             spatialEnabled = spatial.enabled,
             transitionFiltering = transition.isFiltering,
             echoEngaged = transition.isEchoing,
@@ -98,6 +102,7 @@ class DspChain(
     override fun flush() {
         spatial.flush()
         equalizer.flush()
+        filters.reset()
         transition.flush()
         loudness.flush()
     }
@@ -106,6 +111,7 @@ class DspChain(
         processCounter = 0L
         spatial.reset()
         equalizer.reset()
+        filters.reset()
         transition.reset()
         loudness.reset()
     }

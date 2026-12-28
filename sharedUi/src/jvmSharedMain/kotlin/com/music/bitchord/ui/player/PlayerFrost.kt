@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.ui.components.MENU_FROST_ALPHA
-import com.music.bitchord.ui.components.MenuFrostDark
+import com.music.bitchord.ui.components.LocalMenuGround
 import com.music.bitchord.ui.components.liveMenuFrost
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
@@ -139,9 +139,9 @@ fun Modifier.playerMenuSurface(
     val frost = LocalPlayerFrost.current
     return clip(shape).then(
         when {
-            reduceDynamicBlur || (frost == null && hazeState == null) -> Modifier.background(MenuFrostDark)
-            frost != null -> with(frost) { Modifier.frostPanel(shape, MenuFrostDark.copy(alpha = slabAlpha)) }
-            else -> Modifier.background(MenuFrostDark).liveMenuFrost(hazeState!!, MenuFrostDark, slabAlpha)
+            reduceDynamicBlur || (frost == null && hazeState == null) -> Modifier.background(LocalMenuGround.current)
+            frost != null -> with(frost) { Modifier.frostPanel(shape, LocalMenuGround.current.copy(alpha = slabAlpha)) }
+            else -> Modifier.background(LocalMenuGround.current).liveMenuFrost(hazeState!!, LocalMenuGround.current, slabAlpha)
         },
     )
 }

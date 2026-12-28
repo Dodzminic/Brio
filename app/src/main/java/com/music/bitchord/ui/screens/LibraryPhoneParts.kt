@@ -148,6 +148,11 @@ fun LibraryReplayEntry(
 ) {
     if (loading) {
         ReplayCardRowSkeleton()
+    } else if (cards.isNotEmpty() && com.music.bitchord.ui.components.LocalBrioStyle.current) {
+        BrioTiles(cards.size, Modifier.padding(top = 6.dp)) { at, cell ->
+            val card = cards[at]
+            BrioStat(card.label, card.value, card.detail, card.artworkUrl.takeIf { at > 0 }, { onOpenReplay(card.page) }, cell)
+        }
     } else if (cards.isNotEmpty()) {
         ReplayCardRow(
             cards = cards,

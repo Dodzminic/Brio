@@ -366,7 +366,6 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     @Composable
     override fun AudioPipelineDialog(hazeState: HazeState, isPlaying: Boolean, onDismiss: () -> Unit) =
         com.music.bitchord.ui.components.AudioPipelineDialog(
-            hazeState = hazeState,
             onDismiss = onDismiss,
             isPlaying = isPlaying,
         )

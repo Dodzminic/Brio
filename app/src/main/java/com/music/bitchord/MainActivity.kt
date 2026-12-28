@@ -303,6 +303,8 @@ import com.music.bitchord.ui.components.BottomFadeScrim
 import com.music.bitchord.ui.components.TopFadeBlur
 import com.music.bitchord.ui.components.FloatingBarsTapGuard
 import com.music.bitchord.ui.components.BottomTab
+import com.music.bitchord.ui.components.BrioRail
+import com.music.bitchord.ui.components.brioRailWidth
 import com.music.bitchord.ui.components.FLOATING_BAR_MAX_WIDTH
 import com.music.bitchord.ui.components.FloatingBottomBar
 import com.music.bitchord.ui.components.GlassNavBar
@@ -391,10 +393,13 @@ import com.music.bitchord.ui.screens.ExploreScreen
 import com.music.bitchord.ui.screens.LocalFolder
 import com.music.bitchord.ui.screens.LocalFolderState
 import com.music.bitchord.ui.screens.LocalFolderTab
+import com.music.bitchord.ui.screens.sortBy
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.music.bitchord.data.LocalGroups
+import com.music.bitchord.looks.brioLight
+import com.music.bitchord.looks.brioPages
 import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.toGroup
 import com.music.bitchord.data.settings.LibraryViewType
@@ -502,11 +507,11 @@ class MainActivity : AppCompatActivity() {
             LaunchedEffect(highPerformance, performanceRefreshRate, composeView) {
                 applyPerformanceMode(highPerformance, performanceRefreshRate, composeView)
             }
-            val darkTheme = when (theme) {
+            val darkTheme = com.music.bitchord.looks.brioDark(when (theme) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK, ThemeMode.AMOLED -> true
-            }
+            })
             BitChordTheme(darkTheme = darkTheme, amoled = theme == ThemeMode.AMOLED, font = appFont) {
                 // The glass surfaces sample this layer, and a layer records only
                 // what is drawn into it — which, for BitChord, is a page that
@@ -2774,71 +2779,8 @@ private fun BitChordApp(
                 // rather than on one of its spring's.
                 if (!AppSettings.reduceDynamicBlur.value && !playerLiveCanvas) playerBackdrop.capture()
             },
-            // Pushed over whatever page is under the player, so back from it
-            // returns there.
-            onOpenAlbum = { id ->
-                dismissPlayer()
-                val targetId = if (displayedSong.isLocalDeviceFile()) {
-                    LocalGroups.albumPageId("local:all", displayedSong.albumName ?: displayedSong.title)
-                } else {
-                    id
-                }
-                viewModel.openDetail(
-                    targetId,
-                    displayedSong.albumName ?: displayedSong.title,
-                    displayedSong.artist,
-                    displayedSong.thumbnailUrl,
-                    BrowseType.ALBUM,
-                )
-            },
-            // A credit with a channel id opens that channel straight away.
-            // YouTube does not give one to every credited artist - on a two-artist
-            // track it linked only the first, and neither the byline nor the
-            // album header had the second - so the rest go by name, through a
-            // lookup that opens a page only when the answer is that name
-            // exactly. Otherwise nothing opens, which beats opening a stranger.
-            //
-            // No artwork: this track's cover isn't the artist's
-            // picture, and the page fills its own in once loaded.
-            onOpenArtist = { id, name ->
-                dismissPlayer()
-                if (displayedSong.isLocalDeviceFile()) {
-                    viewModel.openDetail(
-                        LocalGroups.artistPageId("local:all", name),
-                        name,
-                        context.getString(R.string.artist),
-                        null,
-                        BrowseType.ARTIST,
-                    )
-                } else if (id != null) {
-                    viewModel.openDetail(
-                        id,
-                        name,
-                        context.getString(R.string.artist),
-                        null,
-                        BrowseType.ARTIST,
-                    )
-                } else {
-                    scope.launch {
-                        val found = YtMusicRepository.findArtistPageId(name).getOrNull()
-                        if (found != null) {
-                            viewModel.openDetail(
-                                found,
-                                name,
-                                context.getString(R.string.artist),
-                                null,
-                                BrowseType.ARTIST,
-                            )
-                        } else {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.couldnt_find, name),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }
-                }
-            },
+            onOpenAlbum = { id -> com.music.bitchord.ui.player.PlayerPages(viewModel, context, scope, dismissPlayer).album(displayedSong, id) },
+            onOpenArtist = { id, name -> com.music.bitchord.ui.player.PlayerPages(viewModel, context, scope, dismissPlayer).artist(displayedSong, id, name) },
             onOpenPlaybackSource = openSource@{
                 val sourceType = displayedSong.playbackSourceType ?: PlaybackSourceType.QUEUE
                 val sourceTitle = displayedSong.playbackSource
@@ -2939,6 +2881,7 @@ private fun BitChordApp(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .brioPages { player.song?.thumbnailUrl }
             // Nothing of the page under a portrait player that is fully up:
             // that player is its own window, opaque from edge to edge, and
             // this one drawing on behind it — the page, the glass bar and the
@@ -2984,11 +2927,52 @@ private fun BitChordApp(
         // Everything a page's menu floats over, and so what [pageBackdrop]
         // takes its still of; the menus themselves are drawn outside it. On the
         // window's background, which the pages don't paint: see `paintBackdrop`.
+        // One tab handler, whichever bar is drawing it.
+        // A tab is a fresh start: everything pushed over the old one —
+        // routes and release pages alike — goes with it.
+        val onTabSelected: (Int) -> Unit = { barIndex ->
+            val tabId = visibleTabIds.getOrNull(barIndex)
+            if (tabId != null) {
+                navigator.clear()
+                viewModel.closeMoodGenre()
+                detailSearching = false
+                selectedTab = tabId
+
+                // Every search tab tap resets the field, focuses it, and opens
+                // the keyboard through SearchScreen's focus request.
+                if (tabId == TAB_SEARCH) {
+                    viewModel.onQueryChange("")
+                    searchFocusRequested = true
+                }
+            }
+        }
         Row(
             Modifier
                 .fillMaxSize()
                 .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
         ) {
+            BrioRail(
+                width = brioRailWidth(windowWidth, windowHeight),
+                tabs = tabs,
+                selected = selectedBarIndex,
+                route = route,
+                localOnly = localOnly,
+                onTab = onTabSelected,
+                onOpen = { to ->
+                    navigator.clear()
+                    viewModel.closeMoodGenre()
+                    navigator.push(to)
+                    if (to == AppRoute.History) viewModel.loadHistory()
+                    if (to == AppRoute.Explore) viewModel.onExploreShown()
+                },
+                folder = detail?.browseId,
+                onDownloads = {
+                    navigator.clear()
+                    viewModel.closeMoodGenre()
+                    viewModel.openDetail("local:downloads", context.getString(R.string.downloads))
+                },
+                cover = player.song?.thumbnailUrl,
+            )
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val floatingBarsHeight = remember { mutableIntStateOf(0) }
                 // Reuse the captured nav glass while the destination crossfades.
@@ -3263,6 +3247,7 @@ private fun BitChordApp(
                                 LocalFolder(
                                     state = resolvedState,
                                     sort = folderSortOf(page.browseId),
+                                    onSort = { resolvedState.sortBy(context, page.browseId, resolvedState.tab, it) },
                                     viewType = folderViewTypeOf(page.browseId),
                                     collections = downloadCollections,
                                     selectable = isDownloads || isCache || isDevice,
@@ -4015,7 +4000,9 @@ private fun BitChordApp(
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
                     leading = if (route == null && detail == null &&
-                        selectedMoodGenre == null && selectedTab == TAB_HOME
+                        selectedMoodGenre == null && selectedTab == TAB_HOME &&
+                        // The side strip carries the mark already.
+                        brioRailWidth(windowWidth, windowHeight) == 0.dp
                     ) {
                         {
                             Icon(
@@ -4318,25 +4305,6 @@ private fun BitChordApp(
                         .widthIn(max = bottomScrimMaxWidth(windowWidth, windowHeight)),
                 )
 
-                // One tab handler, whichever bar is drawing it.
-                // A tab is a fresh start: everything pushed over the old one —
-                // routes and release pages alike — goes with it.
-                val onTabSelected: (Int) -> Unit = { barIndex ->
-                    val tabId = visibleTabIds.getOrNull(barIndex)
-                    if (tabId != null) {
-                        navigator.clear()
-                        viewModel.closeMoodGenre()
-                        detailSearching = false
-                        selectedTab = tabId
-
-                        // Every search tab tap resets the field, focuses it, and opens
-                        // the keyboard through SearchScreen's focus request.
-                        if (tabId == TAB_SEARCH) {
-                            viewModel.onQueryChange("")
-                            searchFocusRequested = true
-                        }
-                    }
-                }
 
                 val haptics = rememberHaptics()
                 val scrollScope = rememberCoroutineScope()
@@ -4358,7 +4326,7 @@ private fun BitChordApp(
                 } else {
                     null
                 }
-                if (glassActive && !landscapeChrome(windowWidth, windowHeight)) Column(
+                if (glassActive && !landscapeChrome(windowWidth, windowHeight) && brioRailWidth(windowWidth, windowHeight) == 0.dp) Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .windowInsetsPadding(com.music.bitchord.ui.components.horizontalSafeInsets)
@@ -4401,7 +4369,7 @@ private fun BitChordApp(
                         )
                     }
                 } else {
-                    val sideBySideChrome = landscapeChrome(windowWidth, windowHeight) && player.song != null
+                    val sideBySideChrome = landscapeChrome(windowWidth, windowHeight) && player.song != null && brioRailWidth(windowWidth, windowHeight) == 0.dp
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -4410,7 +4378,7 @@ private fun BitChordApp(
                             // — see [FLOATING_BAR_MAX_WIDTH]. On wide, short landscape
                             // screens (e.g. car head-units), widen the cap so tabs and
                             // mini-player sit side-by-side in one compact row.
-                            .widthIn(max = chromeMaxWidth(sideBySideChrome, windowWidth))
+                            .widthIn(max = if (brioRailWidth(windowWidth, windowHeight) > 0.dp) 880.dp else chromeMaxWidth(sideBySideChrome, windowWidth))
                             .fillMaxWidth()
                             .onSizeChanged { floatingBarsHeight.intValue = it.height },
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -4479,12 +4447,16 @@ private fun BitChordApp(
                                         onBlockedControl = showHostOnlyNotice,
                                         dock = activeDock,
                                         pull = playerSheetMotion.takeIf { !reducePlayerMotion },
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = if (brioRailWidth(windowWidth, windowHeight) > 0.dp) {
+                                            Modifier.fillMaxWidth().windowInsetsPadding(com.music.bitchord.ui.components.floatingBarInsets)
+                                        } else {
+                                            Modifier.fillMaxWidth()
+                                        },
                                         autoMixArtwork = miniArtwork,
                                     )
                                     Spacer(Modifier.height(8.dp))
                                 }
-                                FloatingBottomBar(
+                                if (brioRailWidth(windowWidth, windowHeight) == 0.dp) FloatingBottomBar(
                                     tabs = tabs,
                                     selectedIndex = selectedBarIndex,
                                     hazeState = hazeState,
@@ -4959,28 +4931,7 @@ private fun BitChordApp(
                 }
             }
             if (showPlayerLayouts) {
-                Dialog(
-                    onDismissRequest = { showPlayerLayouts = false },
-                    properties = DialogProperties(usePlatformDefaultWidth = false),
-                ) {
-                    val dialogMaxWidth = if (windowWidth > windowHeight) 740.dp else 460.dp
-                    val dialogMaxHeight = (windowHeight - 24.dp).coerceAtLeast(240.dp)
-                    Surface(
-                        modifier = Modifier
-                            .windowInsetsPadding(com.music.bitchord.ui.components.horizontalSafeInsets)
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .widthIn(max = dialogMaxWidth)
-                            .heightIn(max = dialogMaxHeight),
-                        shape = MaterialTheme.shapes.extraLarge,
-                    ) {
-                        com.music.bitchord.ui.player.PlayerLooksPicker(
-                            selected = nowPlayingLayout,
-                            artwork = player.song?.thumbnailUrl,
-                            availableHeight = dialogMaxHeight,
-                            onDone = { showPlayerLayouts = false },
-                        )
-                    }
-                }
+                com.music.bitchord.ui.player.BrioStudioDialog(player.song?.thumbnailUrl, onDone = { showPlayerLayouts = false }, onOpen = { showPlayerLayouts = false })
             }
             ModalBottomSheet(
                 onDismissRequest = { showNowPlaying = false },
@@ -5145,6 +5096,8 @@ private fun BitChordApp(
                                     songActions = playerSong
                                 },
                                 onHostOnly = showHostOnlyNotice,
+                                links = remember(viewModel, context, scope, dismissPlayer) { com.music.bitchord.ui.player.PlayerPages(viewModel, context, scope, dismissPlayer).links() },
+                                onStudio = { showPlayerLayouts = true },
                             ) { nowPlaying(playerSong) }
                         }
                     }
@@ -6853,10 +6806,7 @@ private fun FolderMenuOverlay(
         viewType = viewType,
         onSort = { option ->
             if (folderState != null) {
-                folderState.groupSorts = folderState.groupSorts + (tab to option)
-                folderState.savedScrollByTab = folderState.savedScrollByTab - tab
-                context.getSharedPreferences("local_music_view", 0).edit()
-                    .putString("sort:$menuFolder:${tab.name}", option.name).apply()
+                folderState.sortBy(context, menuFolder, tab, option)
             } else if (downloadsFolder) AppSettings.setDownloadedMusicSort(option)
             else AppSettings.setLocalMusicSort(option)
             onSortApplied()
@@ -7715,7 +7665,7 @@ private fun LocalDetailSyncEffects(
     }
 }
 
-private fun Song.isLocalDeviceFile(): Boolean =
+internal fun Song.isLocalDeviceFile(): Boolean =
     localUri != null && (videoId.startsWith("content://") || videoId.startsWith("file://"))
 
 private fun Song.withLocalAlbumIdIfNeeded(): Song {
@@ -7899,6 +7849,7 @@ private fun PageDestinationSlot(
                 Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
+                    .brioLight()
                     .then(
                         if (managesOwnHorizontalInsets) Modifier
                         else Modifier.windowInsetsPadding(com.music.bitchord.ui.components.horizontalSafeInsets),
@@ -7912,6 +7863,7 @@ private fun PageDestinationSlot(
                 Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
+                    .brioLight()
                     .windowInsetsPadding(com.music.bitchord.ui.components.horizontalSafeInsets),
             ) {
                 pageStates.SaveableStateProvider(key, pageContent)
@@ -7922,6 +7874,7 @@ private fun PageDestinationSlot(
                 Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
+                    .brioLight()
                     .then(
                         if (managesOwnHorizontalInsets) Modifier
                         else Modifier.windowInsetsPadding(com.music.bitchord.ui.components.horizontalSafeInsets),

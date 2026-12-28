@@ -171,7 +171,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
-        com.music.bitchord.looks.BrioLooks.start(this, getSharedPreferences("bitchord_settings", MODE_PRIVATE)) {
+        com.music.bitchord.looks.BrioLooks.start(this, getSharedPreferences("bitchord_settings", MODE_PRIVATE), com.music.bitchord.ui.player.AppBrioHost) {
             com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput.status.value.active
         }
         if (!AppSettings.reduceDynamicBlur.value) {
@@ -192,6 +192,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         ListenTogether.init(this)
         LastPlayed.init(this)
         com.music.bitchord.data.LocalPlayHistory.init(this)
+        com.music.bitchord.data.PlayedHere.init(filesDir)
         BoundedContextPersistence.init(this)
         com.music.bitchord.playback.PartyPersonalQueueStash.init(this)
         OriginalVersion.init(this)

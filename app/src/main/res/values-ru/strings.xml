@@ -377,7 +377,6 @@
     <string name="nothing_to_explore">Сейчас нечего смотреть в обзоре</string>
     <string name="no_youtube_music_results">Нет результатов из YouTube Music</string>
     <string name="library_empty">В библиотеке пока ничего нет</string>
-    <string name="history_sign_in_required">Войдите, чтобы увидеть, что вы слушали</string>
     <string name="history_empty">Пока ничего не воспроизводилось</string>
     <string name="no_results">Нет результатов</string>
     <string name="downloaded_playlist_empty">На этом устройстве не осталось ничего из этого плейлиста</string>
@@ -847,6 +846,9 @@
     <string name="add_addon">Добавить плагин</string>
 
     <string name="add_addon_detail">Подключите Brio к серверу плагина</string>
+    <string name="add_music_server">Добавить музыкальный сервер</string>
+    <string name="add_music_server_detail">Ваш Navidrome или другой сервер с поддержкой Subsonic</string>
+    <string name="music_server_description">Воспроизводит оригинальные файлы с вашего сервера. Оставьте имя пользователя пустым, чтобы использовать ключ API вместо пароля.</string>
 
     <string name="addon_url_description">Вставьте URL плагина — корень или manifest.json. Brio считает доступные треки.</string>
 
@@ -2039,4 +2041,9 @@
     <string name="drive_over_cellular">Синхронизировать по мобильной сети</string>
     <string name="drive_over_cellular_subtitle">Если выключено, автосинхронизация ждёт Wi-Fi</string>
     <string name="radio">Радио</string>
+    <string name="notification_repeat_off">Повтор выключен</string>
+    <string name="notification_repeat_all">Повтор всех</string>
+    <string name="notification_repeat_one">Повтор одной песни</string>
+    <string name="notification_shuffle">Перемешивание на экране блокировки</string>
+    <string name="notification_shuffle_subtitle">На экране блокировки и в уведомлении вместо повтора показывается перемешивание</string>
 </resources>

@@ -350,7 +350,6 @@
     <string name="nothing_to_explore">現在探索できるものはありません</string>
     <string name="no_youtube_music_results">YouTube Musicからの結果はありません</string>
     <string name="library_empty">ライブラリにはまだ何もありません</string>
-    <string name="history_sign_in_required">これまでの再生履歴を見るにはログインしてください</string>
     <string name="history_empty">まだ何も再生されていません</string>
     <string name="no_results">結果がありません</string>
     <string name="downloaded_playlist_empty">このプレイリストの曲はこのデバイスに残っていません</string>
@@ -935,6 +934,9 @@
     <string name="add_addon">アドオンを追加</string>
 
     <string name="add_addon_detail">ホストしているかリンクを受け取ったアドオン サーバーを Brio に指定します</string>
+    <string name="add_music_server">音楽サーバーを追加</string>
+    <string name="add_music_server_detail">自分の Navidrome、または Subsonic 対応の別のサーバー</string>
+    <string name="music_server_description">自分のサーバーから元のファイルを再生します。API キーをパスワードとして使う場合は、ユーザー名を空のままにします。</string>
 
     <string name="addon_url_description">アドオンの URL（ルートまたは manifest.json）を貼り付けます。Brio が検索および再生できる曲を読み取ります。</string>
 
@@ -1955,4 +1957,9 @@
     <string name="drive_over_cellular">モバイルデータで同期</string>
     <string name="drive_over_cellular_subtitle">オフの場合、自動同期は Wi-Fi 接続を待ちます</string>
     <string name="radio">ラジオ</string>
+    <string name="notification_repeat_off">リピート: オフ</string>
+    <string name="notification_repeat_all">すべてリピート</string>
+    <string name="notification_repeat_one">1曲をリピート</string>
+    <string name="notification_shuffle">ロック画面にシャッフルを表示</string>
+    <string name="notification_shuffle_subtitle">ロック画面と通知に、リピートの代わりにシャッフルを表示します</string>
 </resources>

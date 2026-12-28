@@ -454,6 +454,9 @@
     <string name="activity_watching">감상 중</string>
     <string name="add_addon">애드온 추가</string>
     <string name="add_addon_detail">직접 호스팅하는 애드온 서버나 링크를 받은 서버를 Brio에 지정하세요</string>
+    <string name="add_music_server">음악 서버 추가</string>
+    <string name="add_music_server_detail">내 Navidrome 또는 Subsonic을 지원하는 다른 서버</string>
+    <string name="music_server_description">내 서버의 원본 파일을 재생합니다. API 키를 비밀번호로 사용하려면 사용자 이름을 비워 두세요.</string>
     <string name="add_to_queue">대기열에 추가</string>
     <string name="after_this_song">이 곡 다음에</string>
     <string name="always_on">항상 켬</string>
@@ -562,7 +565,6 @@
     <string name="nothing_to_explore">지금은 탐색할 항목 없음</string>
     <string name="no_youtube_music_results">YouTube Music 내 결과 없음</string>
     <string name="library_empty">아직 라이브러리에 아무것도 없음</string>
-    <string name="history_sign_in_required">로그인하여 무엇을 들었는지 확인하세요</string>
     <string name="history_empty">아직 재생한 항목 없음</string>
     <string name="no_results">결과 없음</string>
     <string name="downloaded_playlist_empty">이 재생목록의 음악 중 기기에 남은 것이 없음</string>
@@ -1834,4 +1836,9 @@
     <string name="drive_over_cellular">모바일 데이터로 동기화</string>
     <string name="drive_over_cellular_subtitle">끄면 자동 동기화가 Wi-Fi를 기다립니다</string>
     <string name="radio">라디오</string>
+    <string name="notification_repeat_off">반복 끔</string>
+    <string name="notification_repeat_all">모두 반복</string>
+    <string name="notification_repeat_one">한 곡 반복</string>
+    <string name="notification_shuffle">잠금 화면에 셔플 표시</string>
+    <string name="notification_shuffle_subtitle">잠금 화면과 알림에 반복 대신 셔플을 표시합니다</string>
 </resources>
