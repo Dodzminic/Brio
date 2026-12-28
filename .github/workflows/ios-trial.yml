@@ -24,9 +24,10 @@ env:
 jobs:
   ipa:
     name: Unsigned IPA
-    # A free standard machine. Never one of the -large or -xlarge ones: those cost money. The Intel ones are free more often;
-    # the simulator needs the others.
-    runs-on: macos-26-intel
+    # A free standard machine. Never one of the -large or -xlarge ones: those cost money. The Intel ones are free more often and have
+    # the memory; macos-26-intel freezes in the middle of a job (actions/runner-images issue 15596). The simulator needs the others.
+    runs-on: macos-15-intel
+    env: { DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer }
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -34,7 +35,12 @@ jobs:
         with: { distribution: temurin, java-version: '21', cache: gradle }
       - uses: actions/cache@v6
         with: { path: ~/.konan, key: "konan-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'sharedUi/build.gradle.kts') }}" }
-      - run: brew install xcodegen
+      # Ready made: on an Intel Mac Homebrew would build it first.
+      - name: XcodeGen
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/x.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/x.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/x.zip" -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Kotlin part
         # Linking the release version needs more than the 4 GB of gradle.properties; this machine has 14.
         run: $GRADLE -Dorg.gradle.jvmargs="-Xmx10g -Dfile.encoding=UTF-8" :brioLooks:takePictures :brioLooks:takeFonts :brioIos:takeResources :brioIos:linkReleaseFrameworkIosArm64
@@ -63,6 +69,8 @@ jobs:
 
   simulator:
     name: Simulator (${{ matrix.name }})
+    # A tag that ends in -ipa makes the IPA alone.
+    if: ${{ !endsWith(github.ref_name, '-ipa') }}
     runs-on: macos-26
     timeout-minutes: 90
     strategy:
