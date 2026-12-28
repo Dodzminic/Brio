@@ -9,7 +9,7 @@
 - **Google accounts are built the official way.** They need one free step from you before anybody can sign in. YouTube on the iPhone can do much less than on Android; section 3 says what.
 - **AltStore source and release steps are prepared** and switched off.
 - **Parties: your Cloudflare test server from 27 December is reused.** It is online and private, and its code and settings are the project's own. Nothing new was deployed.
-- **The simulator found a crash:** Poster could close the app when the iPhone was turned. It is repaired in the code, but the IPA with the repair is built, but **the repair is not proven**: GitHub had no free Mac for the simulators. Section 8 has the command.
+- **The simulator found a crash:** Poster could close the app when the iPhone was turned. The repaired 0.3.0 (11) turned Poster nine times on the iPhone 11 simulator on 29 December without a crash. That is one run on a simulator, not yet a real iPhone. The iPad simulator still had no free Mac.
 - **Not ready for the public yet.** Section 6 lists what blocks it.
 
 ## 2. Feature parity
@@ -59,18 +59,25 @@ I did **not** copy Android's method. It signs in on a page inside the app and us
 | Parties between the apps, on your online test server | 12 of 12: ReChord 1.32.6 or Brio for Android 1.23.5, with Windows and iPhone code. The server's own live test: 3 of 3 |
 | AltStore source | 3 of 3, one with your real IPA |
 | First 0.3.0 IPA (run 52325667711) | Built, unsigned, passed its own check. **Do not install it: it has the crash** |
-| iPhone 11 simulator, same version | 8 of 12, see below |
+| iPhone 11 simulator, first 0.3.0 (10) | 8 of 12, see below |
+| iPhone 11 simulator, repaired 0.3.0 (11) | **11 of 12**, 29 December. Poster sideways, settings and changing the player now pass. The one failure is a test fault, see below |
 | iPad simulator | **Not run** with 0.3.0: no free Mac |
-| The repaired version, 0.3.0 (11) | IPA built on 29 December, unsigned, passed its own check. Code compiles for iPhone, Windows, Android and TV; 156 shared and 44 Windows player tests pass. **Not run on any simulator or iPhone** |
+| The repaired version, 0.3.0 (11) | IPA built on 29 December, unsigned, passed its own check. Code compiles for iPhone, Windows, Android and TV; 156 shared and 44 Windows player tests pass. Not run on an iPad simulator or a real device |
 
-**The four failures on the iPhone 11 simulator**
+**The failure left on 0.3.0 (11): lyrics, queue and pipeline**
+
+Beside the lyrics the keys hide after 5 seconds. The test looked just before that, still saw them and so did not tap to bring them back; a moment later they were gone. The recorded taps show that the tap was never made. The app kept running. Queue and pipeline were not reached, so **they are still untested on the simulator**. The repair is a few lines in `wake` in `iosApp/UITests/BrioUITests.swift`: look again and tap when the keys are gone. Not done, it waits for the owner's word.
+
+**Seen in the pictures, not repaired:** the slider "Volume in Brio" in Settings is pale blue and hard to see in a light look. It stands outside the part that hands out Brio's colours (`brioIos/.../SettingsPages.kt:84`), so it takes the colour for a dark look.
+
+**The four failures on the iPhone 11 simulator, 0.3.0 (10)**
 
 | Test | Cause | State |
 | --- | --- | --- |
 | Poster, turned sideways | The app stopped. Most likely: Poster measured its lyrics in the background while the page was laid out, and the text cache in Compose for Apple devices has no lock. The crash report does not hold the message, so this is not proven | Repaired for the iPhone only. The test now turns it nine times, and the next run tries to record the message |
 | Settings in the account card | The empty surface of the card counted as a button and lay over the keys for VoiceOver | Repaired in all cards |
 | Lyrics, queue and pipeline | Test fault: beside the lyrics the keys go after 5 seconds, as on Android | Test repaired |
-| Changing the player during a song | The same test fault. The song's place is still unproven here; you saw it work on your iPhone | Test repaired |
+| Changing the player during a song | The same test fault. On 0.3.0 (11) it passed: the song went on from 0:06 to 0:50 | Test repaired |
 
 The Poster code is the same in 0.2.0, so **your 0.2.0 very likely has this rare crash too**. Until the new version: do not turn the phone while Poster is open.
 
@@ -84,7 +91,7 @@ The Poster code is the same in 0.2.0, so **your 0.2.0 very likely has this rare 
 | --- | --- |
 | **0.2.0, use this one** | `iosApp/build/keep-0.2.0/Brio-iphone-trial-unsigned.ipa`, SHA-256 `5e83b4c65e8151dee876b9b77e5cbef18c8600da0c1500180f19f8d3d6952cb1` |
 | 0.3.0 (10), do not install | `iosApp/build/trial-10/Brio-iphone-trial-unsigned.ipa`, SHA-256 `dc4e19ed5d50b5976e7e73df75261cc7025548805e261b98ef1c588ee18c1049` |
-| 0.3.0 (11) with the repair, not tested yet | `iosApp/build/trial-11/Brio-iphone-trial-unsigned.ipa`, SHA-256 `844bb0656a1a4f91ba009316395d417072defa17183f5ab97504f55af7bac3b5`, commit `6217a276` |
+| 0.3.0 (11) with the repair, 11 of 12 on the iPhone 11 simulator | `iosApp/build/trial-11/Brio-iphone-trial-unsigned.ipa`, SHA-256 `844bb0656a1a4f91ba009316395d417072defa17183f5ab97504f55af7bac3b5`, commit `6217a276` |
 
 Windows 1.23.3 and Android 1.23.5 are unchanged: no new files.
 
@@ -151,9 +158,9 @@ Stopped on 29 December 2026 at the owner's request. **No Mac build is running an
 **Tests still to do**
 
 1. Done on 29 December: the repaired 0.3.0 (11) is built and its checksum matches.
-2. All 12 tests on the iPhone 11 simulator. Poster sideways, the settings pages, lyrics with queue and pipeline, and changing the player during a song failed before the repair.
+2. Done on 29 December: 0.3.0 (11) on the iPhone 11 simulator, 11 of 12. Lyrics with queue and pipeline is still to do, after the test fault is repaired (section 4).
 3. All 12 tests on the iPad simulator: never run with 0.3.0.
-4. Look at the pictures that are missing: settings, equalizer, party, YouTube, search, queue, pipeline, Poster sideways, Vinyl, and everything on the iPad. Add iPad pictures to the AltStore source.
+4. Look at the pictures that are missing: queue, pipeline, and everything on the iPad. The others from the iPhone 11 are in `iosApp/build/trial-11-iphone` and were looked at. Add iPad pictures to the AltStore source.
 5. The whole test run on the PC ran before the repair (3,536 tests, 0 failed). After it: 156 shared and 44 Windows player tests, and all apps compile. Run it once more before a release.
 6. The owner's list in section 7, on a real iPhone and iPad.
 
@@ -161,11 +168,13 @@ Stopped on 29 December 2026 at the owner's request. **No Mac build is running an
 
 **Commands to go on.** Run them in the `Brio-ios` folder, one after the other.
 
-Run both simulators; the finished IPA is not built again:
+Run only the iPad simulator; the finished IPA is not built again:
 
 ```powershell
-gh run rerun 52339596172 --failed -R Dodzminic/Brio
+gh run rerun --job 162055484463 -R Dodzminic/Brio
 ```
+
+This runs the tests as they were in `6217a276`, so lyrics with queue and pipeline can fail there for the same reason. A repaired test needs a new tag, and that builds the IPA again too.
 
 GitHub allows this for 30 days after the first try (28 December). Later, start a new run of the same code instead, with these two:
 
@@ -183,13 +192,9 @@ See how it went:
 gh run view 52339596172 -R Dodzminic/Brio
 ```
 
-"The job was not acquired by Runner" means that GitHub had no free Mac within 15 minutes: try some hours later. Tries so far: 23:25 (no), 23:42 (built, without the iPad), 00:43, 00:59 and 01:25 (no), 02:20 (the IPA only, no simulator).
+"The job was not acquired by Runner" means that GitHub had no free Mac within 15 minutes: try some hours later. Tries so far: 23:25 (no), 23:42 (built, without the iPad), 00:43, 00:59 and 01:25 (no), 02:20 (the IPA only, no simulator), 05:22 (no), 05:38 (iPhone 11 yes, iPad no). The owner allowed two tries on 29 December; both are used.
 
 When it is done, fetch the pictures into new folders. GitHub keeps them for 14 days:
-
-```powershell
-gh run download 52339596172 -R Dodzminic/Brio -n pictures-iPhone-11 -D iosApp/build/trial-11-iphone
-```
 
 ```powershell
 gh run download 52339596172 -R Dodzminic/Brio -n pictures-iPad-A16 -D iosApp/build/trial-11-ipad
@@ -201,4 +206,4 @@ The checksum of the IPA, to compare with section 5:
 Get-FileHash iosApp/build/trial-11/*.ipa
 ```
 
-Install it only when Poster sideways has passed.
+Poster sideways has passed on the iPhone 11 simulator. Keep the 0.2.0 file, to go back if the real iPhone shows a fault.

@@ -118,7 +118,7 @@ gh auth login
 
 ## Newest work: one Brio on iPhone and iPad (28 Dec 2026, not released)
 
-- **Newest: `docs/brio-phase-3-report.md`** (0.3.0, Google accounts, AltStore, what blocks a release). 0.2.0 works on the owner's real iPhone: never overwrite `iosApp/build/keep-0.2.0`. The 0.3.0 in `trial-10` crashes when Poster is turned; the repair (`6217a276`) is built in `trial-11` but unproven, the simulators wait for a Mac: `gh run rerun 52339596172 --failed -R Dodzminic/Brio`.
+- **Newest: `docs/brio-phase-3-report.md`** (0.3.0, Google accounts, AltStore, what blocks a release). 0.2.0 works on the owner's real iPhone: never overwrite `iosApp/build/keep-0.2.0`. The 0.3.0 in `trial-10` crashes when Poster is turned; the repair (`6217a276`) is built in `trial-11` and passed 11 of 12 on the iPhone 11 simulator, Poster turned nine times. Open: the iPad simulator (no free Mac) and one test fault; section 8 of the report has the commands.
 - Branch `brio-ios` (folder `Brio-ios`), on top of `brio-mobile`. For how it is built read `docs/brio-one-brio-report.md`, then `docs/brio-iphone-install.md` for putting it on a phone. What each platform has: `docs/brio-mobile-parity.md`.
 - Everything of Apple's is behind `-Pbrio.ios=true`. Without it Gradle builds Windows and Android as before and fetches nothing new. With it, only the iPhone's part.
 - All screens are Kotlin (`brioIos`). `iosApp` is a thin Swift host: start, scene, status bar, rotation. Its Xcode project is made from `iosApp/project.yml`, never kept in Git.
