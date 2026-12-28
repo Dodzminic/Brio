@@ -94,7 +94,7 @@ Windows 1.23.3 and Android 1.23.5 are unchanged: no new files.
 | Release steps for all three | [brio-release-process.md](brio-release-process.md) |
 | Party server | [brio-party-server-online.md](brio-party-server-online.md), section 6 |
 
-**Hosting for parties:** stay with the Cloudflare Workers Free server you already have, `brio-party-staging`. No second one is needed. It costs nothing and cannot run up a bill: when the free day is used up, parties pause. Health check at `/healthz`; an empty room ends after about 2 minutes; a lost device has 2 minutes to come back; limits per network; errors in plain words.
+**Hosting for parties:** stay with the free test server you already have ([how it is run](brio-party-server-online.md)). No second one is needed. It costs nothing and cannot run up a bill: when the free day is used up, parties pause. Health check at `/healthz`; an empty room ends after about 2 minutes; a lost device has 2 minutes to come back; limits per network; errors in plain words.
 
 ## 6. What blocks a public release
 
