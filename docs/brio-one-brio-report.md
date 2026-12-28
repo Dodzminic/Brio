@@ -7,7 +7,8 @@
 - **iPhone and iPad:** the trial app is now Brio: the pages, players, machines, Studio, Atmosphere and lyrics are the *same code* as on Android and Windows, not copies. Version 0.2.0.
 - **Listen Together:** the old party server was **suspended by its owner** (HTTP 503, checked 28 December 2026). Brio's own server works, tested on this PC with Windows, Android and the iPhone's party code.
 - **Windows and Android** pass all their tests on this code: 3,526, none failed.
-- **State of the Mac work:** the app was built and used in the iPhone 11 and iPad (A16) simulators on 28 December 2026: 8 of 10 tests passed on each. The two others are explained in section 5. **A new IPA and a run of the repaired tests are still waiting for a free Mac at GitHub**; section 9 says how to go on.
+- **The IPA is built** and passed its own check: version 0.2.0, unsigned, for iPhone and iPad.
+- **Still open: the last simulator run.** The app was used in the iPhone 11 and iPad (A16) simulators on 28 December 2026 and passed 8 of 10 tests on each. The repairs made after that are in the IPA, but **no simulator has run them**: GitHub had no free Mac in five tries. Section 9 says how to go on.
 - Nothing here says anything about sound, warmth, battery or smoothness on a real iPhone.
 
 ## 2. What the iPhone and iPad app has
@@ -71,7 +72,7 @@ For the iPhone, Apple's network code and player were replaced by stand-ins; the 
 | Android on the simulated phone | Opens with its old data; players, Quick Controls, Studio's rooms, Atmosphere, Modern and lyrics seen. No crash |
 | Windows on screen | **Not opened.** Its pages were drawn by its tests only |
 | iPhone 11 and iPad simulators, first run | 8 of 10 on each. **Pausing:** the app was right, the test too hasty; its recording shows the song standing still. **Changing the player during a song: open**; the test ran out of song or could not reach a key, so it proved nothing. Both tests are rewritten, and two are new |
-| The same after the repairs | **Not run yet** |
+| The same after the repairs, now 12 tests | **Not run.** No free Mac in five tries, 19:41 to 22:06 on 28 December 2026 |
 
 One fault was found by the party test and repaired: the iPhone did not understand the link behind the invite page's button.
 
@@ -79,8 +80,8 @@ One fault was found by the party test and repaired: the iPhone did not understan
 
 | File | State |
 |---|---|
-| New IPA, 0.2.0 | **Not built yet.** The first try ran out of memory while linking, the second froze on GitHub's Mac |
-| Last good IPA: the small trial app | `iosApp/build/trial-2/Brio-iphone-trial-unsigned.ipa`, SHA-256 `9ee4d3939cff95d118930f1ee7af568d4cb61a6308bae2b48bb832f2e279b527` |
+| **IPA 0.2.0**, from commit `1da8426d` | `iosApp/build/trial-8/Brio-iphone-trial-unsigned.ipa`, SHA-256 `5e83b4c65e8151dee876b9b77e5cbef18c8600da0c1500180f19f8d3d6952cb1`. Not tried on a real device |
+| The small trial app before it, kept | `iosApp/build/trial-2/Brio-iphone-trial-unsigned.ipa`, SHA-256 `9ee4d3939cff95d118930f1ee7af568d4cb61a6308bae2b48bb832f2e279b527` |
 | Android 1.23.5 | `Brio-mobile/app/build/private-1.23.5/Brio-Preview-1.23.5-arm64-test.apk`, SHA-256 `93e73a7ffaaee394f1783976ae9b123f914db0be583f9c6f1f5e3e34d4dddec4` |
 
 Branches: `brio-ios` (this), `brio-mobile` at `bf097872` (Android 1.23.5, untouched), `brio-community` (Windows 1.23.3, untouched).
@@ -104,11 +105,11 @@ The list for the iPhone is in the [install guide](brio-iphone-install.md), secti
 
 ## 9. Going on with the Mac work
 
-Runs: <https://github.com/Dodzminic/Brio/actions/workflows/ios-trial.yml>. Simulators: [run 52286729396](https://github.com/Dodzminic/Brio/actions/runs/52286729396). IPA: [run 52293703619](https://github.com/Dodzminic/Brio/actions/runs/52293703619).
+Only the simulator tests are left. Runs: <https://github.com/Dodzminic/Brio/actions/workflows/ios-trial.yml>. The one to repeat: [run 52286729396](https://github.com/Dodzminic/Brio/actions/runs/52286729396).
 
-"The job was not acquired by Runner" means that GitHub had no free Mac within 15 minutes. It says nothing about the code. Then, some hours later:
+Both simulator jobs ended with "The job was not acquired by Runner": GitHub had no free Mac within 15 minutes. It says nothing about the code. Try some hours later:
 
-1. Open the run and press **Re-run jobs > Re-run failed jobs**. This works for 30 days. Or in a terminal: `gh run rerun 52286729396 --failed -R Dodzminic/Brio`, and the same with `52293703619`.
-2. For newer code: push `brio-ios`, then a new tag, `ios-trial-10` for everything or `ios-trial-10-ipa` for the IPA alone.
-3. Green: download `Brio-iphone-trial-unsigned` and compare its checksum as in the [install guide](brio-iphone-install.md). Look at the pictures in `pictures-iPhone-11` and `pictures-iPad-A16`. They are kept for 14 days.
+1. Open the run and press **Re-run jobs > Re-run failed jobs**. This works for 30 days. Or in a terminal: `gh run rerun 52286729396 --failed -R Dodzminic/Brio`. The finished IPA is not built again.
+2. For newer code: push `brio-ios`, then a new tag, `ios-trial-10` for everything or `ios-trial-10-ipa` for the IPA alone. The IPA recipe now uses another type of Mac (`macos-15-intel`), because the old one can freeze. That recipe has **not run yet**: it never got a Mac.
+3. Green: look at the pictures in `pictures-iPhone-11` and `pictures-iPad-A16`, first Modern with a cover, lyrics, queue and pipeline. They are kept for 14 days.
 4. Red: the log's last lines name the test, and the pictures hold its screen recording.

@@ -13,7 +13,9 @@ Nobody has tried these steps with Brio yet. They come from the makers' own pages
 
 ## 1. Get the file
 
-1. On GitHub, open the finished "iPhone trial" run and download `Brio-iphone-trial-unsigned`. You have to be signed in. It is kept for 14 days.
+On this PC it is ready in `Brio-ios/iosApp/build/trial-8`; go to step 3. Elsewhere:
+
+1. On GitHub, open [the finished run](https://github.com/Dodzminic/Brio/actions/runs/52286729396) and download `Brio-iphone-trial-unsigned`. You have to be signed in. It is kept for 14 days.
 2. Unzip it. Inside are the `.ipa`, its `.sha256` and `ipa-report.txt`.
 3. Compare the checksum. Both lines must show the same number:
 
