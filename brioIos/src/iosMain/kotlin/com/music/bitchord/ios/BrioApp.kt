@@ -166,7 +166,7 @@ object BrioApp {
                 Box(Modifier.weight(1f).then(if (rail > 0.dp) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier)) {
                     CompositionLocalProvider(LocalFoot provides foot) {
                         val key = here?.toString() ?: Go.tab.name
-                        pages.SaveableStateProvider(key) { Shown(here) }
+                        pages.SaveableStateProvider(key) { Shown(here, sign = rail == 0.dp) }
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (rail > 0.dp) Modifier else Modifier.background(MaterialTheme.colorScheme.background)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
                         MiniPlayer(now, Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 8.dp, vertical = 4.dp).widthIn(max = 760.dp).fillMaxWidth())
@@ -187,8 +187,8 @@ object BrioApp {
     }
 
     @Composable
-    private fun Shown(here: Page?) = when (here) {
-        null -> when (Go.tab) { Tab.HOME -> HomePage(); Tab.LIBRARY -> LibraryPage(); Tab.SEARCH -> SearchPage() }
+    private fun Shown(here: Page?, sign: Boolean) = when (here) {
+        null -> when (Go.tab) { Tab.HOME -> HomePage(sign); Tab.LIBRARY -> LibraryPage(); Tab.SEARCH -> SearchPage() }
         Page.Songs -> SongsPage()
         Page.Albums -> GroupsPage("Albums", { albums })
         Page.Artists -> GroupsPage("Artists", { artists })

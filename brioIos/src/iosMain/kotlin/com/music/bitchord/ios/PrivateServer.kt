@@ -128,7 +128,7 @@ internal object PrivateServer {
         this.label.value = label
         mayKeep.value = server.letsSave()
         connected.value = server
-        return if (kept) null else "Connected. This iPhone did not keep the sign-in, so Brio will ask for it again next time."
+        return if (kept) null else "Connected. This device did not keep the sign-in, so Brio will ask for it again next time."
     }
 
     fun forget() {

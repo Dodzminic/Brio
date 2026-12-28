@@ -75,7 +75,7 @@ internal fun Pipeline(onClose: () -> Unit) = Dialog(onClose, DialogProperties(us
             else -> "The file is lossy: what its encoder left out cannot come back."
         },
         reasons = reasons,
-        note = "Measured up to iOS. What the phone and the device do after that is not reported to apps, so it is not claimed here.",
+        note = "Measured up to iOS. What the device and your headphones do after that is not reported to apps, so it is not claimed here.",
         stages = listOf(
             BrioPipelineStage("Source", Icons.Rounded.LibraryMusic, codec, quality = stats?.qualityForm(), readings = if (format == null) emptyList() else listOf(
                 "Format" to if (format.lossless) "Lossless" else "Lossy", "Bit depth" to format.bits.takeIf { it > 0 }?.let { "$it-bit" }, "Sample rate" to rate(format.sampleRateHz),
@@ -95,7 +95,7 @@ internal fun Pipeline(onClose: () -> Unit) = Dialog(onClose, DialogProperties(us
             )),
             BrioPipelineStage("Output", Icons.Rounded.Tune, if (format == null) null else "AVAudioEngine", readings = if (format == null) emptyList() else listOf(
                 "PCM format" to "32-bit float".takeIf { heard?.engineRuns == true }, "Sample rate" to heard?.outputRate?.let(::rate), "Channels" to channels(heard?.outputChannels),
-            ), notes = if (format == null) emptyList() else listOf("iOS mixes this with the phone's other sounds. No app can go around that, so Brio never calls it bit-perfect.")),
+            ), notes = if (format == null) emptyList() else listOf("iOS mixes this with the device's other sounds. No app can go around that, so Brio never calls it bit-perfect.")),
             BrioPipelineStage("Device", Icons.Rounded.Speaker, device?.name, readings = listOf(
                 "Route" to when (device?.kind) { null -> null; AudioOutputKind.PHONE -> "Built-in speaker"; AudioOutputKind.WIRED -> "Wired"; AudioOutputKind.USB -> "USB"; AudioOutputKind.BLUETOOTH -> "Bluetooth"; AudioOutputKind.HDMI -> "HDMI"; AudioOutputKind.OTHER -> "Audio output" },
                 "Rate of the output" to sessionRate?.let(::rate), "Bit depth" to null,

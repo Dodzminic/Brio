@@ -82,7 +82,7 @@ internal fun SettingsPage() {
             Column(Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp).widthIn(max = 520.dp)) {
                 Text("Volume in Brio", style = MaterialTheme.typography.bodyLarge)
                 RefinedSlider(volume, { Settings.volume.value = it }, Modifier.fillMaxWidth(), 0f..1f, 0, null)
-                Text("The keys on the side set the phone's own volume. Leave this one full for the most detail.", style = MaterialTheme.typography.bodyMedium, color = quiet())
+                Text("The keys on the side set the device's own volume. Leave this one full for the most detail.", style = MaterialTheme.typography.bodyMedium, color = quiet())
             }
             Heading("Lyrics")
             StudioHost.Lyrics()

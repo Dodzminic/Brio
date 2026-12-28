@@ -304,7 +304,7 @@ private fun Song.card() = ShelfItem(title, artist, thumbnailUrl, videoId, null, 
 private fun OwnLibrary.Group.card() = ShelfItem(title, detail.ifBlank { count(songs.size) }, cover, null, key)
 
 @Composable
-internal fun HomePage() {
+internal fun HomePage(sign: Boolean) {
     val view by Library.view.collectAsState()
     val past by Shelf.history.collectAsState()
     val liked by Shelf.favorites.collectAsState()
@@ -344,8 +344,8 @@ internal fun HomePage() {
             onItemLongPress = { item -> item.videoId?.let(byId::get)?.let { Go.menu = About(listOf(it)) } }, currentSong = now.song, isPlaying = now.playing,
         )
         if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 60) {
-            // The Original look has Brio's sign where the others have the page's name.
-            if (!LocalBrioStyle.current) Icon(painterResource(Res.drawable.ic_logo), "Brio", Modifier.padding(start = PAGE_GUTTER, top = top + 12.dp).size(34.dp))
+            // The Original look has Brio's sign where the others have the page's name; a side bar shows it already.
+            if (sign && !LocalBrioStyle.current) Icon(painterResource(Res.drawable.ic_logo), "Brio", Modifier.padding(start = PAGE_GUTTER, top = top + 12.dp).size(34.dp))
             Box(Modifier.align(Alignment.TopEnd).padding(top = top + 6.dp, end = 4.dp)) { SettingsKey() }
         }
     }

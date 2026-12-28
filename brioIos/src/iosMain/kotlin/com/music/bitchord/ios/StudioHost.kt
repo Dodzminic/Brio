@@ -57,7 +57,7 @@ internal object StudioHost : BrioHost {
 
     @Composable
     override fun Motion() = Column {
-        Toggle("Reduce motion", "Also on whenever the iPhone's own setting is.", Settings.still)
+        Toggle("Reduce motion", "Also on whenever the device's own setting is.", Settings.still)
         Toggle("Less blur", "Plain surfaces instead of frosted ones.", Settings.solid)
     }
 

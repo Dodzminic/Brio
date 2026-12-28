@@ -129,7 +129,7 @@ internal object Player {
         play(songs, songs.indices.random(), from)
     }
     fun add(song: Song, next: Boolean) {
-        if (Party.on) { message.value = "Songs on this iPhone cannot be added to a party."; return }
+        if (Party.on) { message.value = "Songs on this device cannot be added to a party."; return }
         val first = queue.current == null
         queue.add(song, next)
         if (first) load(andPlay = false) else changed()
