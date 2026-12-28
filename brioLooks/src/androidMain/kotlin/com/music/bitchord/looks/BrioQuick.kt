@@ -103,7 +103,7 @@ internal fun BoxScope.QuickControls(playback: BrioPlayback, onStudio: () -> Unit
                 val shape = if (upright) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp) else RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
                 Column(
                     (if (upright) Modifier.fillMaxWidth().height(this@BoxWithConstraints.maxHeight * 0.58f) else Modifier.width(minOf(440.dp, this@BoxWithConstraints.maxWidth * 0.52f)).fillMaxHeight())
-                        .semantics { paneTitle = name }.clip(shape).background(tokens.ground.copy(alpha = 0.97f)).border(1.dp, tokens.edge, shape)
+                        .semantics { paneTitle = name }.clip(shape).background(tokens.ground).border(1.dp, tokens.edge, shape)
                         .pointerInput(Unit) { detectTapGestures { } }
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(if (upright) WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal else WindowInsetsSides.End + WindowInsetsSides.Vertical)),
                 ) {

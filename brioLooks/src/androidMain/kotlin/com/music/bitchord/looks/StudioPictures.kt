@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -73,8 +75,12 @@ import com.music.bitchord.desktop.atmosphere.SAMPLE
 import com.music.bitchord.desktop.refined.LocalBrioTokens
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.ui.player.PlayerArtworkFrame
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 // The pictures Brio Studio shows instead of names. A picture on a card is drawn once and stands still; only the large one moves.
+
+private val turns = Mutex()
 
 /** A picture over its name. The one that is chosen has a ring. */
 @Composable
@@ -83,8 +89,13 @@ internal fun PictureCard(name: String, on: Boolean, onChoose: () -> Unit, width:
     Column(Modifier.width(width).selectable(on, role = Role.RadioButton, onClick = onChoose), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(shape).clip(tokens.shapeLarge).background(Color(0xFF14110E)).border(if (on) 2.dp else 1.dp, if (on) tokens.accent else tokens.edge, tokens.shapeLarge).clearAndSetSemantics {},
-            Alignment.Center, content = picture,
-        )
+            Alignment.Center,
+        ) {
+            // Kept as one finished image: without it every layer of every card is painted again whenever anything on the screen moves.
+            // One card after another: a machine is many shapes the graphics chip meets for the first time, and all of them in one frame hold the app up for seconds.
+            val turn by produceState(false) { turns.withLock { withFrameNanos { value = true }; withFrameNanos { } } }
+            if (turn) Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }, Alignment.Center, content = picture)
+        }
         Text(name, Modifier.padding(top = 7.dp, bottom = 5.dp), color = if (on) tokens.text else tokens.textSoft, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else null, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

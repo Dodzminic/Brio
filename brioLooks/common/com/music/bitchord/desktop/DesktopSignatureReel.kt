@@ -33,6 +33,11 @@ import org.jetbrains.skia.Rect as SkiaRect
 /** The rendered reels, which fit every reel machine. */
 internal val SignatureReels = SignatureStore<Unit, SignatureParts> { _, level -> loadSignatureParts("reels", SignatureReelDeck.scale, MachineFinish.GRAPHITE, level) }
 
+/** The same for a picture of them, which stands still: only the first position of each part. */
+internal val SignatureStandingReels = SignatureStore<Unit, SignatureParts> { _, level ->
+    loadSignatureParts("reels", SignatureReelDeck.scale, MachineFinish.GRAPHITE, level) { it.last() !in '1'..'7' && !it.startsWith("blur") }
+}
+
 private const val REEL_STEPS = 8
 private const val REEL_STEP = 120.0 / REEL_STEPS
 

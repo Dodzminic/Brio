@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,10 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,12 +66,12 @@ internal fun StudioLevel(title: String, value: Float, shown: String = "${(value 
 internal fun StudioSwitch(title: String, about: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val tokens = LocalBrioTokens.current
     // One thing to a screen reader: the name, what it does, and whether it is on.
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) { toggleableState = ToggleableState(on) }, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(on, interactionSource = null, indication = null, role = Role.Switch, onValueChange = onChange).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, color = tokens.text, style = MaterialTheme.typography.bodyMedium)
             Text(about, color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
         }
-        BrioSwitch(on, onChange)
+        BrioSwitch(on, null)
     }
 }
 

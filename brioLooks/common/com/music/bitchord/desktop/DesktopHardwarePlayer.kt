@@ -747,7 +747,7 @@ private fun KeyFace(icon: ImageVector, caption: String?, keyHeight: Dp, lit: Boo
         Icon(icon, null, tint = if (lit) HardwareColors.amber else Color(0xFFE4E1DA), modifier = Modifier.size(keyHeight * (if (caption == null) 0.5f else 0.36f)))
         if (caption != null) {
             Spacer(Modifier.height(keyHeight * 0.05f))
-            HardwareLabel(caption, keyHeight * 0.26f)
+            HardwareLabel(caption, keyHeight * 0.26f, Modifier.padding(horizontal = keyHeight * 0.07f))
         }
     }
 }

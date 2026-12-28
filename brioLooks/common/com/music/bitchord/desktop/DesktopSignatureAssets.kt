@@ -48,18 +48,22 @@ internal class SignatureSet(
 
 /** The Signature cassette's pictures, one set for each finish on screen, and the covers printed on its card. */
 internal object SignatureAssets {
-    val store = SignatureStore<SignatureFinish, SignatureSet>(onEmpty = { locked(plates) { plates.clear() } }, ::load)
+    val store = SignatureStore<SignatureFinish, SignatureSet>(onEmpty = { locked(plates) { plates.clear() } }) { finish, level -> load(finish, level) }
+
+    /** For pictures of the cassette, which stand still: one position of each part, a tenth of what the turning one needs. */
+    val stills = SignatureStore<SignatureFinish, SignatureSet> { finish, level -> load(finish, level, still = true) }
     val failed get() = store.failed
 
     // The cassette in the machine and the one just leaving it.
     private val plates = Recent<Any, Image>(2)
 
-    private suspend fun load(finish: SignatureFinish, level: Float): SignatureSet = coroutineScope {
+    private suspend fun load(finish: SignatureFinish, level: Float, still: Boolean = false): SignatureSet = coroutineScope {
         fun picture(name: String) = async(Dispatchers.Default) { decode(finish, name, level) }
+        suspend fun positions(name: String, count: Int) = if (still) picture("${name}0").await().let { one -> List(count) { one } } else List(count) { picture("$name$it") }.awaitAll()
         fun reel(side: String) = async {
             SignatureReel(
-                picture("pack_$side").await(), List(SIGNATURE_PLATES) { picture("plate_$side$it") }.awaitAll(), picture("blur_$side").await(),
-                List(SIGNATURE_PLATES) { picture("rear_$side$it") }.awaitAll(), List(SIGNATURE_TEETH) { picture("teeth_$side$it") }.awaitAll(),
+                picture("pack_$side").await(), positions("plate_$side", SIGNATURE_PLATES), picture(if (still) "plate_${side}0" else "blur_$side").await(),
+                positions("rear_$side", SIGNATURE_PLATES), positions("teeth_$side", SIGNATURE_TEETH),
             )
         }
         val front = picture("front")
@@ -149,9 +153,9 @@ internal fun rememberSignatureCover(artwork: Any?): State<Image?> {
 internal val LocalSignatureFinish = compositionLocalOf<SignatureFinish?> { null }
 
 @Composable
-internal fun rememberSignatureSet(pixels: Float): State<SignatureSet?> {
+internal fun rememberSignatureSet(pixels: Float, still: Boolean = false): State<SignatureSet?> {
     val saved by DesktopAnalogSkins.finish.collectAsState()
-    return SignatureAssets.store.rememberSet(LocalSignatureFinish.current ?: saved, signatureLevel(pixels))
+    return (if (still) SignatureAssets.stills else SignatureAssets.store).rememberSet(LocalSignatureFinish.current ?: saved, signatureLevel(pixels))
 }
 
 /** The printed rear for [artwork]: at once when it was printed before, otherwise the blank card until the cover arrives. */

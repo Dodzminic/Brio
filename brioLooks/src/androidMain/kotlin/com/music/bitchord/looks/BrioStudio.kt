@@ -61,6 +61,7 @@ import com.music.bitchord.desktop.DesktopAppearanceSettings
 import com.music.bitchord.desktop.DesktopHardwareMode
 import com.music.bitchord.desktop.DesktopLyricsLooks
 import com.music.bitchord.desktop.DesktopPlayerStyle
+import com.music.bitchord.desktop.DisplayMode
 import com.music.bitchord.desktop.HardwareDevice
 import com.music.bitchord.desktop.HardwareSpeed
 import com.music.bitchord.desktop.LyricsPreview
@@ -215,7 +216,13 @@ private fun Players(desk: Desk, cover: String?, onMachines: () -> Unit) {
             }
             else -> chosen.own?.let { brioHost?.LayoutSettings(it, cover) }
         }
-        if (DesktopHardwareMode.machineFor(chosen, false) != null) BrioButton("This player as a whole machine", onMachines, icon = Icons.Rounded.Fullscreen)
+        DesktopHardwareMode.machineFor(chosen, false)?.let { device ->
+            val modes by DesktopHardwareMode.modes.collectAsState()
+            StudioGroup("Whole machine") {
+                StudioSwitch("Open as the whole machine", "This player fills the screen as a ${device.title.lowercase()} each time it is opened", modes[chosen] == DisplayMode.HARDWARE) { DesktopHardwareMode.setMode(chosen, if (it) DisplayMode.HARDWARE else DisplayMode.STANDARD) }
+                BrioButton("Its design and mechanism", onMachines)
+            }
+        }
     }
 }
 

@@ -58,9 +58,29 @@ val LocalMotionPace = staticCompositionLocalOf { MotionPace() }
  * What moves is to be written inside it: written after, it asks for a second frame.
  */
 suspend fun <R> pacedFrame(periodNanos: Long, onFrame: (Long) -> R): R {
+    if (countScreenFrames && periodNanos > 0L) return countedFrame(periodNanos, onFrame)
     awaitBeat(periodNanos)
     return withFrameNanos(onFrame)
 }
+
+/**
+ * Set once at the start where the screen changes its own speed, as phones and tablets do: a timer set to one speed falls
+ * in and out of step with another, and what turns evenly is seen to stumble. There frames are counted as they come, which
+ * costs nothing, since a frame nobody draws in is not drawn.
+ */
+var countScreenFrames = false
+private var drawnFrame = 0L
+
+private suspend fun <R> countedFrame(periodNanos: Long, onFrame: (Long) -> R): R {
+    val last = drawnFrame
+    while (true) {
+        val drawn = withFrameNanos { now -> if (frameIsDue(last, now, periodNanos)) { drawnFrame = now; Result.success(onFrame(now)) } else null }
+        if (drawn != null) return drawn.getOrThrow()
+    }
+}
+
+/** Every frame at 60 and 90 Hz, every second one at 120 and 144 for a period of a sixtieth. */
+internal fun frameIsDue(last: Long, now: Long, periodNanos: Long): Boolean = now - last !in 0 until periodNanos - 7_400_000L
 
 /**
  * Waits for the next beat of [periodNanos]. Everything due on one beat waits on one timer and wakes

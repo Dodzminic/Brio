@@ -2067,7 +2067,7 @@ internal fun LocalFolderSelectionBar(
                 if (reduceDynamicBlur) {
                     Modifier
                         .background(scheme.surface, shape)
-                        .border(1.dp, scheme.outline, shape)
+                        .border(1.dp, if (com.music.bitchord.ui.components.LocalBrioStyle.current) scheme.outlineVariant else scheme.outline, shape)
                 } else {
                     Modifier.lightweightLiquidGlass(shape, fallbackColor = scheme.surface)
                 },

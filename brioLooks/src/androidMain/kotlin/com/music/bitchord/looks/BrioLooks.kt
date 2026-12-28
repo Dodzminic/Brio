@@ -22,10 +22,10 @@ import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalView
 import com.music.bitchord.data.settings.NowPlayingLayout
 import com.music.bitchord.desktop.Android
 import com.music.bitchord.desktop.CassetteSkin
@@ -39,6 +39,7 @@ import com.music.bitchord.desktop.DesktopNowPlayingStyle
 import com.music.bitchord.desktop.DesktopPersistence
 import com.music.bitchord.desktop.DesktopPlayerStyle
 import com.music.bitchord.desktop.DesktopVuMeter
+import com.music.bitchord.desktop.DisplayMode
 import com.music.bitchord.desktop.HardwareDevice
 import com.music.bitchord.desktop.LyricsLooks
 import com.music.bitchord.desktop.MachineSettings
@@ -57,6 +58,7 @@ import com.music.bitchord.desktop.savedPlayerStyle
 import com.music.bitchord.ui.components.LocalMotionPace
 import com.music.bitchord.ui.components.LocalReduceMotion
 import com.music.bitchord.ui.components.MotionPace
+import com.music.bitchord.ui.components.countScreenFrames
 import com.music.bitchord.ui.player.LocalLyricPresentation
 import com.music.bitchord.ui.player.LocalPlayerLookOverride
 import com.music.bitchord.ui.player.PlayerPlatform
@@ -79,6 +81,7 @@ object BrioLooks {
         Android.outputTaken = outputTaken
         brioHost = host
         LyricFaces.assets = app.assets
+        countScreenFrames = true
         val power = app.getSystemService(PowerManager::class.java)
         fun look() { DesktopAppearanceSettings.saving.value = power?.isPowerSaveMode == true }
         look()
@@ -140,6 +143,12 @@ fun BrioPlayer(playback: BrioPlayback, links: PlayerLinks, onStudio: () -> Unit,
     val shown by stage.collectAsState()
     DisposableEffect(links) { playerLinks.value = links; onDispose { playerLinks.value = null } }
     DisposableEffect(Unit) { onDispose { stage.value = Stage.OFF; quick.value = false } }
+    val own = chosenPlayer()
+    LaunchedEffect(Unit) {
+        // Only as the player opens: the cross on a machine still leads to the player itself.
+        val device = DesktopHardwareMode.machineFor(own, DesktopHardwareMode.boombox.value) ?: return@LaunchedEffect
+        if (stage.value == Stage.OFF && DesktopHardwareMode.modes.value[own] == DisplayMode.HARDWARE) { chooseMachine(device); stage.value = Stage.MACHINE }
+    }
     BrioDressed {
         Box(Modifier.fillMaxSize()) {
             if (shown == Stage.OFF) {
@@ -153,15 +162,17 @@ fun BrioPlayer(playback: BrioPlayback, links: PlayerLinks, onStudio: () -> Unit,
 }
 
 /**
- * How often moving things are drawn: sixty times a second whatever the screen could do, thirty while the battery is
+ * How often moving things are drawn: about sixty times a second whatever the screen could do, thirty while the battery is
  * saved, a drifting backdrop half as often. The card on Home that would drift for ever comes to rest after a while.
  */
 @Composable
 fun brioPace(): MotionPace {
     val saving by DesktopAppearanceSettings.saving.collectAsState()
-    val view = LocalView.current
-    return remember(saving, view) { MotionPace.of(view.display?.refreshRate?.toInt() ?: 60, if (saving) 30 else 60, decorRestMs = 8_000) }
+    return if (saving) SLOW else FULL
 }
+
+private val FULL = MotionPace.of(60, 60, decorRestMs = 8_000).copy(machineNanos = 16_666_666L)
+private val SLOW = MotionPace.of(60, 30, decorRestMs = 8_000)
 
 @Composable
 internal fun BrioDressed(content: @Composable () -> Unit) {
