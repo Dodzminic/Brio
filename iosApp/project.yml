@@ -8,8 +8,11 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5"
-    MARKETING_VERSION: "0.2.0"
+    MARKETING_VERSION: "0.3.0"
     CURRENT_PROJECT_VERSION: "2"
+    # The Google app number of whoever builds Brio (type iOS, bundle ID as below). No secret, but nobody's stands here:
+    # xcodebuild takes it as GOOGLE_CLIENT_ID=... Without it Brio says that Google sign-in is not set up.
+    GOOGLE_CLIENT_ID: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     # Nobody's team or certificate stands here: the IPA is built unsigned and signed by its owner.
     CODE_SIGN_STYLE: Manual
@@ -53,6 +56,7 @@ targets:
         CFBundleDisplayName: Brio
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        BrioGoogleClientID: "$(GOOGLE_CLIENT_ID)"
         LSApplicationCategoryType: public.app-category.music
         UIBackgroundModes: [audio]
         # The app's folder shows in the Files app and on a computer, so music can be put there.

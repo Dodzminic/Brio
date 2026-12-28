@@ -39,6 +39,8 @@ private val Song.own get() = videoId.startsWith(LocalFiles.OWN)
 /** Everything that opens over a page. One at a time, the newest on top. */
 @Composable
 internal fun Drawers() {
+    if (Go.account) AccountCard { Go.account = false }
+    Guests()
     Go.menu?.let { about -> SongMenu(about) { Go.menu = null } }
     Go.adding?.let { songs -> AddTo(songs) { Go.adding = null } }
     Go.naming?.let { (title, first, then) -> Naming(title, first, { Go.naming = null }, then) }

@@ -109,6 +109,8 @@ internal fun AboutPage() = PageList("About Brio") {
         Line("Version", value = "${NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString")} (${NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleVersion")})")
         Note("Brio is free software under the GNU GPL 3.0. It is made from ReChord by dabestakoh, which is made from BitChord by Kushagra Singh and contributors. How sound sessions behave on iPhones was learned from the BitChord app for Apple devices by bagumamartin.")
         Note("Brio sends nothing about you to anybody. It asks LRCLIB for lyrics when you allow that, and it talks to a private server or a party server only after you enter its address.")
+        Note("If you add a Google account, you sign in on Google's own page and Brio never sees your password. Brio may then look at your YouTube profile, playlists and liked videos, and asks YouTube's official service for them when you open them. The sign-in stays in this device's keychain, lists are forgotten when Brio closes, and signing out gives the permission back. Whoever uses YouTube in Brio agrees to YouTube's terms.")
+        Papers()
         Line("Source code", "github.com/Dodzminic/Brio", onClick = { NSURL.URLWithString("https://github.com/Dodzminic/Brio")?.let { UIApplication.sharedApplication.openURL(it, emptyMap<Any?, Any>(), null) } })
         Line("Licence", onClick = { Go.open(Page.Paper("Licence", "LICENSE")) })
         Line("Notices", onClick = { Go.open(Page.Paper("Notices", "NOTICE")) })

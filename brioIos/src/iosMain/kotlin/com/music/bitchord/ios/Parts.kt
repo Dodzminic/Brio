@@ -5,6 +5,7 @@ package com.music.bitchord.ios
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -64,6 +66,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -118,15 +121,16 @@ internal fun Cover(url: String?, size: Dp, corner: Dp = 8.dp) = Box(Modifier.siz
     if (url == null) Icon(BitChordIcons.MusicNote, null, Modifier.size(size * 0.42f), tint = quiet()) else AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
 }
 
-/** A page with a name and a way back. [content] scrolls above the player and the tabs. */
+/** A page with a name and a way back. [still] stays under the name, [content] scrolls above the player and the tabs. */
 @Composable
-internal fun PageList(title: String, state: LazyListState = rememberLazyListState(), actions: @Composable RowScope.() -> Unit = {}, top: Boolean = false, content: LazyListScope.() -> Unit) =
+internal fun PageList(title: String, state: LazyListState = rememberLazyListState(), actions: @Composable RowScope.() -> Unit = {}, top: Boolean = false, still: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) =
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (top) PAGE_GUTTER else 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!top) IconButton(Go::back, Modifier.testTag("back")) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Text(title, Modifier.weight(1f).semantics { heading() }, style = if (top) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             actions()
         }
+        still()
         LazyColumn(Modifier.weight(1f).fillMaxWidth().brioScrollbar(state), state, PaddingValues(bottom = LocalFoot.current + 16.dp), content = content)
     }
 
@@ -190,7 +194,8 @@ internal fun Drawer(title: String?, onClose: () -> Unit, content: @Composable Co
 
 // ── The way around
 
-internal enum class Tab(val label: String, val icon: ImageVector) { HOME("Home", BitChordIcons.Home), LIBRARY("Library", BitChordIcons.Library), SEARCH("Search", BitChordIcons.Search) }
+/** Android's four, in its order. */
+internal enum class Tab(val label: String, val icon: ImageVector) { HOME("Home", BitChordIcons.Home), LIBRARY("Library", BitChordIcons.TabLibrary), LOCAL("Local Music", Icons.Rounded.LibraryMusic), SEARCH("Search", BitChordIcons.TabSearch) }
 
 /** Android's sizes: nothing on a phone, signs on a tablet that stands, signs with words on one that lies. */
 internal fun railWidth(width: Dp, height: Dp): Dp = when {
@@ -243,15 +248,26 @@ private fun Place(icon: ImageVector, label: String, on: Boolean, wide: Boolean, 
     }
 }
 
-/** The phone's tabs. */
+internal val TABS_HIGH = 60.dp
+internal val MINI_HIGH = 60.dp
+
+/** What floats over the pages: nearly solid, because a blur under it would be drawn anew at every frame of scrolling. */
 @Composable
-internal fun Tabs(modifier: Modifier) = Row(modifier.height(54.dp)) {
+internal fun Modifier.floating(corner: Dp): Modifier {
+    val shape = RoundedCornerShape(corner)
+    return shadow(10.dp, shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f)).border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
+}
+
+/** The phone's tabs, in Android's floating bar. */
+@Composable
+internal fun Tabs(modifier: Modifier) = Row(modifier.floating(TABS_HIGH / 2).height(TABS_HIGH).padding(5.dp)) {
     Tab.entries.forEach { tab ->
         val on = Go.tab == tab
         val ink by animateColorAsState(if (on) MaterialTheme.colorScheme.onSurface else quiet())
-        Column(Modifier.weight(1f).fillMaxHeight().selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { Go.to(tab) }, Arrangement.Center, Alignment.CenterHorizontally) {
-            Icon(tab.icon, null, Modifier.size(24.dp), tint = ink)
-            Text(tab.label, color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        val fill by animateColorAsState(MaterialTheme.colorScheme.onSurface.copy(alpha = if (on) 0.12f else 0f))
+        Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(TABS_HIGH / 2)).background(fill).selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { Go.to(tab) }, Arrangement.Center, Alignment.CenterHorizontally) {
+            Icon(tab.icon, null, Modifier.size(22.dp), tint = ink)
+            Text(tab.label, color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -262,10 +278,10 @@ internal fun MiniPlayer(now: Now, modifier: Modifier) {
     val song = now.song ?: return
     val party by Party.missing.collectAsState()
     Row(
-        modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = "Open the player") { Go.player = true }.testTag("open-player").height(60.dp).padding(start = 8.dp),
+        modifier.floating(MINI_HIGH / 2).clickable(onClickLabel = "Open the player") { Go.player = true }.testTag("open-player").height(MINI_HIGH).padding(start = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(song.thumbnailUrl, 44.dp)
+        Cover(song.thumbnailUrl, 42.dp, 12.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(song.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (now.loading) "Loading" else party?.let { "Not on this device: ${it.title}" } ?: song.artist, style = MaterialTheme.typography.bodySmall, color = quiet(), maxLines = 1, overflow = TextOverflow.Ellipsis)

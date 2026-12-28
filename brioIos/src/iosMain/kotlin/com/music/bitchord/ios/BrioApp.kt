@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -40,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -100,6 +104,7 @@ object BrioApp {
         Covers.start()
         Outputs.start()
         PrivateServer.start()
+        Accounts.start()
         Player.start()
         Words.start()
         fun on(name: String?, act: () -> Unit) { NSNotificationCenter.defaultCenter.addObserverForName(name, null, NSOperationQueue.mainQueue) { _ -> act() } }
@@ -158,8 +163,9 @@ object BrioApp {
             val here = Go.stack.lastOrNull()
             PlayerBackHandler(here != null && !Go.player, Go::back)
             val below = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
-            val mini = if (now.song != null) 68.dp else 0.dp
-            val foot = below + mini + if (rail > 0.dp) 0.dp else 54.dp
+            // The line at the foot of the screen needs less room than Apple keeps free beside it.
+            val gap = maxOf(below - 12.dp, 10.dp)
+            val foot = gap + (if (now.song != null) MINI_HIGH + 8.dp else 0.dp) + if (rail > 0.dp) 0.dp else TABS_HIGH
             // What lies under the open player is out of a screen reader's reach too.
             Row(Modifier.fillMaxSize().then(if (Go.player && now.song != null) Modifier.clearAndSetSemantics {} else Modifier)) {
                 if (rail > 0.dp) Rail(rail)
@@ -168,9 +174,12 @@ object BrioApp {
                         val key = here?.toString() ?: Go.tab.name
                         pages.SaveableStateProvider(key) { Shown(here, sign = rail == 0.dp) }
                     }
-                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (rail > 0.dp) Modifier else Modifier.background(MaterialTheme.colorScheme.background)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
-                        MiniPlayer(now, Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 8.dp, vertical = 4.dp).widthIn(max = 760.dp).fillMaxWidth())
-                        if (rail == 0.dp) Tabs(Modifier.fillMaxWidth())
+                    // The pages go on under the bars and fade away there, as on Android.
+                    val ground = MaterialTheme.colorScheme.background
+                    if (rail == 0.dp) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(foot + 24.dp).background(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.55f to ground.copy(alpha = 0.75f), 1f to ground)))
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(start = 16.dp, end = 16.dp, bottom = gap), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                        MiniPlayer(now, Modifier.widthIn(max = if (rail > 0.dp) 760.dp else 520.dp).fillMaxWidth())
+                        if (rail == 0.dp) Tabs(Modifier.widthIn(max = 520.dp).fillMaxWidth())
                     }
                 }
             }
@@ -188,12 +197,16 @@ object BrioApp {
 
     @Composable
     private fun Shown(here: Page?, sign: Boolean) = when (here) {
-        null -> when (Go.tab) { Tab.HOME -> HomePage(sign); Tab.LIBRARY -> LibraryPage(); Tab.SEARCH -> SearchPage() }
+        null -> when (Go.tab) { Tab.HOME -> HomePage(sign); Tab.LIBRARY -> LibraryPage(); Tab.LOCAL -> LocalPage(); Tab.SEARCH -> SearchPage() }
         Page.Songs -> SongsPage()
         Page.Albums -> GroupsPage("Albums", { albums })
         Page.Artists -> GroupsPage("Artists", { artists })
         Page.Genres -> GroupsPage("Genres", { genres }, com.music.bitchord.ui.icons.BitChordIcons.MusicNote)
         Page.Folders -> GroupsPage("Folders", { folders }, com.music.bitchord.ui.icons.BitChordIcons.Library)
+        Page.Years -> GroupsPage("Years", { years }, androidx.compose.material.icons.Icons.Rounded.DateRange)
+        Page.HiRes -> PickedPage("Hi-Res", "Songs with more than 16 bits or 48 kHz come here.") { all, _ -> all.songs.filter { it.sourceHiRes } }
+        Page.Newest -> PickedPage("Recently Added", "Songs you add come here.") { all, _ -> newest(all) }
+        Page.MostPlayed -> PickedPage("Most Played", "Songs come here once you have heard them.") { all, past -> mostPlayed(all, past) }
         Page.Playlists -> PlaylistsPage()
         Page.Favorites -> FavoritesPage()
         Page.History -> HistoryPage()
@@ -202,6 +215,9 @@ object BrioApp {
         Page.Party -> PartyPage()
         Page.Server -> ServerPage()
         Page.About -> AboutPage()
+        Page.YouTube -> YouTubePage()
+        is Page.Clips -> ClipsPage(here)
+        is Page.Watch -> WatchPage(here)
         is Page.Group -> GroupPage(here.key)
         is Page.Own -> OwnListPage(here.id)
         is Page.Remote -> RemotePage(here)

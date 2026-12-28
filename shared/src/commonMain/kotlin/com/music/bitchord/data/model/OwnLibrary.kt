@@ -22,6 +22,7 @@ class OwnLibrary(songs: List<Song>) {
 
     val artists: List<Group> = group("artist", songs) { it.localAlbumArtist ?: it.artist }
     val genres: List<Group> = group("genre", songs) { it.localGenre }
+    val years: List<Group> = group("year", songs) { it.localYear?.toString() }.asReversed()
     val folders: List<Group> = group("folder", songs) { it.localPath?.substringBeforeLast('/', "") }
 
     private fun group(kind: String, songs: List<Song>, name: (Song) -> String?): List<Group> = songs
@@ -30,7 +31,7 @@ class OwnLibrary(songs: List<Song>) {
             Group("$kind:$key", name(all.first()).orEmpty(), "", all.firstNotNullOfOrNull { it.thumbnailUrl }, all.sortedWith(compareBy({ plain(it.albumName.orEmpty()) }, { it.localDiscNumber ?: 1 }, { it.trackNumber ?: Int.MAX_VALUE }, { plain(it.title) })))
         }.sortedBy { plain(it.title) }
 
-    fun group(key: String): Group? = (albums + artists + genres + folders).firstOrNull { it.key == key }
+    fun group(key: String): Group? = (albums + artists + genres + years + folders).firstOrNull { it.key == key }
 
     /** Every word has to stand somewhere in the title, the artist or the album. Songs whose title begins with it come first. */
     fun search(text: String): List<Song> {
@@ -55,7 +56,32 @@ class OwnLibrary(songs: List<Song>) {
         }.minByOrNull { abs(it.durationMillis() - (durationMs ?: 0)) }
     }
 
+    /** The songs a playlist file names, in its order, and how many of its lines are not here. */
+    fun listed(m3u: String): Pair<List<Song>, Int> {
+        val byPath = songs.associateBy { plain(it.localPath.orEmpty()) }
+        val byName = songs.groupBy { plain(it.localPath.orEmpty()).substringAfterLast('/') }
+        var about: String? = null
+        var missing = 0
+        val found = m3u.removePrefix("\uFEFF").lines().map(String::trim).mapNotNull { line ->
+            if (line.startsWith("#EXTINF:")) about = line.substringAfter(',', "")
+            if (line.isEmpty() || line.startsWith("#")) return@mapNotNull null
+            val path = plain(line.replace('\\', '/'))
+            // By the whole path, by the file's name where only one has it, or by what the list says of the song.
+            val song = byPath[path] ?: byName[path.substringAfterLast('/')]?.singleOrNull() ?: about?.takeIf { " - " in it }?.let { same(it.substringAfter(" - "), it.substringBefore(" - "), null) }
+            about = null
+            if (song == null) missing++
+            song
+        }
+        return found to missing
+    }
+
     companion object {
+        /** A playlist file that other players read too. Only songs with a file of their own can stand in it. */
+        fun m3u(songs: List<Song>): String = "#EXTM3U\n" + songs.filter { it.localPath != null }.joinToString("") { song ->
+            fun line(text: String) = text.replace('\n', ' ').replace('\r', ' ')
+            "#EXTINF:${song.durationMillis() / 1000},${line(song.artist)} - ${line(song.title)}\n${line(song.localPath.orEmpty())}\n"
+        }
+
         private const val SAME_MS = 3_000L
         private val ASIDE = Regex("""[(\[][^)\]]*[)\]]""")
         private val GUEST = Regex("""\b(feat|ft|featuring)\b.*""")

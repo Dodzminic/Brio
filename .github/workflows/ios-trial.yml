@@ -46,11 +46,13 @@ jobs:
         run: $GRADLE -Dorg.gradle.jvmargs="-Xmx10g -Dfile.encoding=UTF-8" :brioLooks:takePictures :brioLooks:takeFonts :brioIos:takeResources :brioIos:linkReleaseFrameworkIosArm64
       - name: App
         working-directory: iosApp
+        # A variable of this repository, not a secret: it names the app at Google. Empty until the owner makes one.
+        env: { GOOGLE_CLIENT_ID: "${{ vars.BRIO_GOOGLE_CLIENT_ID }}" }
         run: |
           set -o pipefail
           xcodegen generate
           xcodebuild build -project Brio.xcodeproj -scheme Brio -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} | xcbeautify --quiet
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" | xcbeautify --quiet
           mkdir -p out/Payload
           cp -R build/Build/Products/Release-iphoneos/Brio.app out/Payload/
           cd out && zip -qry Brio-iphone-trial-unsigned.ipa Payload

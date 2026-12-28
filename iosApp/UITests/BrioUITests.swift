@@ -13,7 +13,7 @@ final class BrioUITests: XCTestCase {
     private func open(_ settings: [String: String] = [:]) {
         app.launchArguments = ["-brio-test-tones", "-brio_online_lyrics", "false"] + settings.flatMap { ["-brio_" + $0.key, $0.value] }
         app.launch()
-        XCTAssertTrue(at("settings").waitForExistence(timeout: 30), "the first page does not come")
+        XCTAssertTrue(at("account").waitForExistence(timeout: 30), "the first page does not come")
     }
 
     private func picture(_ name: String) {
@@ -65,7 +65,7 @@ final class BrioUITests: XCTestCase {
     private func song(_ title: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier != 'open-player' AND label CONTAINS %@", title)).firstMatch }
 
     private func play(_ title: String) {
-        press("Library")
+        press("Local Music")
         press("Songs")
         XCTAssertTrue(song(title).waitForExistence(timeout: 20))
         song(title).tap()
@@ -77,6 +77,8 @@ final class BrioUITests: XCTestCase {
         picture("home")
         press("Library")
         picture("library")
+        press("Local Music")
+        picture("local-music")
         press("Songs")
         XCTAssertTrue(said("1 file could not be read and is left out.").waitForExistence(timeout: 20))
         song("Tone B").tap()
@@ -162,7 +164,7 @@ final class BrioUITests: XCTestCase {
 
     func testAlbum() {
         open()
-        press("Library")
+        press("Local Music")
         press("Albums")
         press("Evening Tones")
         XCTAssertTrue(song("Tone A").waitForExistence(timeout: 8), "the record does not hold its song")
@@ -243,6 +245,9 @@ final class BrioUITests: XCTestCase {
 
     func testPagesOfSettings() {
         open()
+        at("account").tap()
+        XCTAssertTrue(said("Add account").waitForExistence(timeout: 8))
+        picture("account")
         at("settings").tap()
         XCTAssertTrue(said("Private server").waitForExistence(timeout: 8) || said("Equalizer").exists)
         picture("settings")
@@ -263,6 +268,13 @@ final class BrioUITests: XCTestCase {
         press("Private server")
         XCTAssertTrue(said("Connect").waitForExistence(timeout: 6))
         picture("server")
+        press("Library")
+        press("YouTube")
+        press("Sign in")
+        // The tests are built without a Google app number: Brio has to say so and not open an empty page.
+        XCTAssertTrue(said("Google sign-in is not set up").waitForExistence(timeout: 6))
+        picture("youtube")
+        press("Close")
         press("Search")
         sleep(1)
         picture("search")

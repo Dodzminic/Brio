@@ -3,6 +3,7 @@
 package com.music.bitchord.ios
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +37,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.History
@@ -79,6 +87,7 @@ import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.sources.SubsonicServer
 import com.music.bitchord.looks.PhoneFiles
 import com.music.bitchord.ui.screens.BrioPlace
+import com.music.bitchord.ui.screens.BrioStat
 import com.music.bitchord.ui.screens.BrioTiles
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.PillSegmentedControl
@@ -88,7 +97,9 @@ import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.player.PlayerBackHandler
 import com.music.bitchord.ui.screens.HomeScreen
 import kotlinx.coroutines.delay
+import platform.UniformTypeIdentifiers.UTType
 import platform.UniformTypeIdentifiers.UTTypeAudio
+import platform.UniformTypeIdentifiers.UTTypePlainText
 import platform.UniformTypeIdentifiers.UTTypeFolder
 import androidx.compose.foundation.layout.size
 import com.music.bitchord.ui.components.LocalBrioStyle
@@ -178,6 +189,7 @@ internal fun OwnListPage(id: String) {
     val list = lists.firstOrNull { it.id == id }
     if (list == null) { LaunchedEffect(Unit) { Go.back() }; return }
     SongPage(list.title, "", list.songs.firstNotNullOfOrNull { it.thumbnailUrl }, list.songs, PlaybackSourceType.BROWSE, playlist = id, note = "Hold a song on any page and choose Add to a playlist.".takeIf { list.songs.isEmpty() }) {
+        if (list.songs.any { it.localPath != null }) IconButton({ exportPlaylist(list) }) { Icon(Icons.Rounded.IosShare, "Save as a playlist file") }
         IconButton({ Go.naming = Triple("Rename the playlist", list.title) { Shelf.change(id, title = it) } }) { Icon(Icons.Rounded.Edit, "Rename the playlist") }
         IconButton({ Go.asking = Question("Delete this playlist?", "\"${list.title}\" is removed. Its songs stay in your library.", "Delete") { Shelf.delete(id) } }) { Icon(Icons.Rounded.Delete, "Delete the playlist") }
     }
@@ -298,7 +310,7 @@ internal fun AddMusic(reading: Boolean) = Column(Modifier.padding(horizontal = P
     Key("Connect a private server", Modifier.fillMaxWidth(), icon = Icons.Rounded.Cloud) { Go.open(Page.Server) }
 }
 
-// ── The three tabs
+// ── The four tabs
 
 private fun Song.card() = ShelfItem(title, artist, thumbnailUrl, videoId, null, albumTitle = albumName)
 private fun OwnLibrary.Group.card() = ShelfItem(title, detail.ifBlank { count(songs.size) }, cover, null, key)
@@ -323,7 +335,7 @@ internal fun HomePage(sign: Boolean) {
         ).filter { it.items.isNotEmpty() }
     }
     if (shelves.isEmpty()) {
-        PageList("Home", top = true, actions = { SettingsKey() }) { item { AddMusic(view.reading) } }
+        PageList("Home", top = true, actions = { Corner { HistoryKey() } }) { item { AddMusic(view.reading) } }
         return
     }
     val byId = remember(recents, liked) { (recents + liked).associateBy { it.videoId } }
@@ -346,48 +358,128 @@ internal fun HomePage(sign: Boolean) {
         if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 60) {
             // The Original look has Brio's sign where the others have the page's name; a side bar shows it already.
             if (sign && !LocalBrioStyle.current) Icon(painterResource(Res.drawable.ic_logo), "Brio", Modifier.padding(start = PAGE_GUTTER, top = top + 12.dp).size(34.dp))
-            Box(Modifier.align(Alignment.TopEnd).padding(top = top + 6.dp, end = 4.dp)) { SettingsKey() }
+            Box(Modifier.align(Alignment.TopEnd).padding(top = top + 6.dp)) { Corner { HistoryKey() } }
         }
     }
 }
 
+/** Android's rounded corner at the top of every tab: what the page can do, and who is signed in. */
 @Composable
-private fun SettingsKey() = IconButton({ Go.open(Page.Settings) }, Modifier.testTag("settings")) { Icon(Icons.Rounded.Settings, "Settings") }
+private fun Corner(keys: @Composable () -> Unit = {}) = Row(Modifier.padding(end = 8.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)), verticalAlignment = Alignment.CenterVertically) { keys(); AccountKey() }
 
+@Composable
+private fun HistoryKey() = IconButton({ Go.open(Page.History) }) { Icon(Icons.Rounded.History, "History") }
+
+private class Spot(val icon: ImageVector, val name: String, val about: String?, val page: Page)
+
+@Composable
+private fun Spots(all: List<Spot>) = Box(Modifier.padding(top = 6.dp, bottom = 8.dp)) { BrioTiles(all.size) { at, cell -> all[at].let { BrioPlace(it.icon, it.name, it.about, { Go.open(it.page) }, cell) } } }
+
+internal fun newest(all: OwnLibrary) = all.songs.sortedByDescending { it.localDateAddedSeconds ?: 0 }.take(100)
+/** By the history, so clearing that begins again. Only what is on this device. */
+internal fun mostPlayed(all: OwnLibrary, past: List<Played>) = past.groupingBy { it.song.videoId }.eachCount().entries.sortedByDescending { it.value }.mapNotNull { all[it.key] }.take(100)
+
+@Composable
+internal fun PickedPage(title: String, none: String, pick: (OwnLibrary, List<Played>) -> List<Song>) {
+    val view by Library.view.collectAsState()
+    val past by Shelf.history.collectAsState()
+    val list = remember(view, past) { pick(view.all, past) }
+    SongPage(title, "", list.firstNotNullOfOrNull { it.thumbnailUrl }, list, PlaybackSourceType.BROWSE, note = none.takeIf { list.isEmpty() })
+}
+
+/** What the listener made and what was heard; the files themselves are under Local Music, as on Android. */
 @Composable
 internal fun LibraryPage() {
     val view by Library.view.collectAsState()
     val liked by Shelf.favorites.collectAsState()
     val lists by Shelf.playlists.collectAsState()
+    val past by Shelf.history.collectAsState()
     val server by PrivateServer.state.collectAsState()
     val label by PrivateServer.label.flow.collectAsState()
-    val all = view.all
-    val places: List<Triple<ImageVector, Pair<String, String?>, Page>> = listOf(
-        Triple(BitChordIcons.MusicNote, "Songs" to count(all.songs.size), Page.Songs),
-        Triple(Icons.Rounded.Album, "Albums" to "${all.albums.size}", Page.Albums),
-        Triple(Icons.Rounded.Person, "Artists" to "${all.artists.size}", Page.Artists),
-        Triple(Icons.AutoMirrored.Rounded.PlaylistPlay, "Playlists" to "${lists.size}", Page.Playlists),
-        Triple(BitChordIcons.HeartFilled, "Favorites" to count(liked.size), Page.Favorites),
-        Triple(Icons.Rounded.Sell, "Genres" to "${all.genres.size}", Page.Genres),
-        Triple(Icons.Rounded.Folder, "Folders" to "${all.folders.size}", Page.Folders),
-        Triple(Icons.Rounded.History, "History" to null, Page.History),
-        Triple(Icons.Rounded.Cloud, "Private server" to if (server == null) "Not connected" else label, Page.Server),
-        Triple(Icons.Rounded.Group, "Listen together" to null, Page.Party),
-    )
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val across = tilesIn(maxWidth.value)
-        PageList("Library", top = true, actions = {
-            IconButton(::addFiles, Modifier.testTag("add-songs")) { Icon(Icons.Rounded.Add, "Add songs") }
-            IconButton(::addFolder) { Icon(Icons.Rounded.CreateNewFolder, "Add a folder") }
-            SettingsKey()
-        }) {
-            item { Box(Modifier.padding(top = 6.dp, bottom = 8.dp)) { BrioTiles(places.size) { at, cell -> val (icon, words, page) = places[at]; BrioPlace(icon, words.first, words.second, { Go.open(page) }, cell) } } }
-            item { Unread(view.unread) }
-            if (all.songs.isEmpty()) item { AddMusic(view.reading) } else {
-                if (all.albums.isNotEmpty()) item { Heading("Albums") }
-                tiles(all.albums, across, { it.title }, { it.detail }, { it.cover }) { Go.open(Page.Group(it.key)) }
+    val account by Accounts.view.collectAsState()
+    // How long each song was really heard is not written down, so there are no minutes here.
+    val facts = remember(past) {
+        val songs = past.map { it.song }
+        fun top(name: (Song) -> String?) = songs.filter { !name(it).isNullOrBlank() }.groupBy { OwnLibrary.plain(name(it)!!) }.values.maxByOrNull { it.size }
+        listOfNotNull(
+            Triple("Top song", top { "${it.title}/${it.artist}" }) { s: Song -> s.title }, Triple("Top artist", top { it.artist }) { s: Song -> s.artist }, Triple("Top album", top { it.albumName }) { s: Song -> s.albumName.orEmpty() },
+        ).mapNotNull { (about, all, name) -> all?.let { Fact(about, name(it.first()), if (it.size == 1) "Heard once" else "Heard ${it.size} times", it.firstNotNullOfOrNull { s -> s.thumbnailUrl }) } }
+            .let { if (songs.isEmpty()) it else listOf(Fact("Songs heard", if (songs.size >= 500) "500+" else "${songs.size}", "In your history", null)) + it }
+    }
+    PageList("Library", top = true, actions = { Corner { HistoryKey() } }) {
+        if (facts.isNotEmpty()) item(key = "facts") { Box(Modifier.padding(top = 6.dp, bottom = 4.dp)) { BrioTiles(facts.size) { at, cell -> facts[at].let { BrioStat(it.about, it.value, it.detail, it.cover, { Go.open(Page.History) }, cell) } } } }
+        item(key = "places") {
+            Spots(listOf(
+                Spot(BitChordIcons.HeartFilled, "Favorites", count(liked.size), Page.Favorites),
+                Spot(Icons.Rounded.SmartDisplay, "YouTube", account.now?.name ?: "Not signed in", Page.YouTube),
+                Spot(Icons.Rounded.Cloud, "Private server", if (server == null) "Not connected" else label, Page.Server),
+                Spot(Icons.Rounded.Group, "Listen together", null, Page.Party),
+            ))
+        }
+        item(key = "lists") {
+            Heading("Playlists")
+            FlowRow(Modifier.padding(horizontal = PAGE_GUTTER, vertical = 6.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(10.dp)) {
+                Key("New playlist", icon = BitChordIcons.Plus) { newPlaylist() }
+                Key("Import playlist", icon = Icons.Rounded.FileOpen, onClick = ::importPlaylist)
             }
         }
+        lists.forEach { list -> item(key = list.id) { Line(list.title, count(list.songs.size), icon = Icons.AutoMirrored.Rounded.PlaylistPlay, onClick = { Go.open(Page.Own(list.id)) }) } }
+        if (view.all.songs.isEmpty()) item(key = "none") { AddMusic(view.reading) }
+    }
+}
+private class Fact(val about: String, val value: String, val detail: String, val cover: String?)
+
+/** A playlist file of another player, or of Brio elsewhere. The music itself has to be on this device. */
+private fun importPlaylist() = PhoneFiles.choose(listOfNotNull(UTType.typeWithFilenameExtension("m3u"), UTType.typeWithFilenameExtension("m3u8"), UTTypePlainText)) { url ->
+    val (songs, missing) = Library.view.value.all.listed(PhoneFiles.read(url.path.orEmpty())?.decodeToString().orEmpty())
+    if (songs.isEmpty()) { Player.message.value = "None of its songs are on this device"; return@choose }
+    Go.open(Page.Own(Shelf.make(url.lastPathComponent?.substringBeforeLast('.') ?: "Playlist", songs).id))
+    if (missing > 0) Player.message.value = if (missing == 1) "1 song is not on this device and is left out" else "$missing songs are not on this device and are left out"
+}
+private fun exportPlaylist(list: OwnPlaylist) {
+    val name = list.title.map { if (it in "/\\:*?\"<>|" || it < ' ') '_' else it }.joinToString("").trim('.', ' ').ifEmpty { "Playlist" }
+    val path = "${LocalFiles.caches}/$name.m3u8"
+    if (PhoneFiles.write(path, OwnLibrary.m3u(list.songs).encodeToByteArray())) PhoneFiles.save(path) { Player.message.value = "Playlist saved" }
+}
+
+/** The music on this device, by Android's places. */
+@Composable
+internal fun LocalPage() {
+    val view by Library.view.collectAsState()
+    val past by Shelf.history.collectAsState()
+    val lists by Shelf.playlists.collectAsState()
+    val now by Player.now.collectAsState()
+    val ticks = rememberTicks()
+    val all = view.all
+    val added = remember(view) { newest(all) }
+    val most = remember(view, past) { mostPlayed(all, past) }
+    val fine = remember(view) { all.songs.count { it.sourceHiRes } }
+    PageList("Local Music", top = true, actions = {
+        if (ticks.on != null) TickKeys(ticks, added) else Corner {
+            IconButton(::addFiles, Modifier.testTag("add-songs")) { Icon(Icons.Rounded.Add, "Add songs") }
+            IconButton(::addFolder) { Icon(Icons.Rounded.CreateNewFolder, "Add a folder") }
+        }
+    }) {
+        if (all.songs.isEmpty()) { item { Unread(view.unread); AddMusic(view.reading) }; return@PageList }
+        item(key = "head") {
+            PlayKeys(all.songs, "Local Music", PlaybackSourceType.BROWSE)
+            Unread(view.unread)
+            Spots(listOf(
+                Spot(BitChordIcons.MusicNote, "Songs", count(all.songs.size), Page.Songs),
+                Spot(Icons.Rounded.HighQuality, "Hi-Res", count(fine), Page.HiRes),
+                Spot(Icons.Rounded.Album, "Albums", "${all.albums.size}", Page.Albums),
+                Spot(Icons.Rounded.Person, "Artists", "${all.artists.size}", Page.Artists),
+                Spot(Icons.Rounded.Sell, "Genres", "${all.genres.size}", Page.Genres),
+                Spot(Icons.Rounded.DateRange, "Years", "${all.years.size}", Page.Years),
+                Spot(Icons.Rounded.Folder, "Folders", "${all.folders.size}", Page.Folders),
+                Spot(Icons.AutoMirrored.Rounded.PlaylistPlay, "Playlists", "${lists.size}", Page.Playlists),
+                Spot(Icons.Rounded.NewReleases, "Recently Added", null, Page.Newest),
+                Spot(Icons.Rounded.History, "Recently Played", null, Page.History),
+                Spot(Icons.Rounded.TrendingUp, "Most Played", count(most.size), Page.MostPlayed),
+            ))
+            Heading("Recently Added")
+        }
+        songs(added.take(30), "Recently Added", PlaybackSourceType.BROWSE, now, ticks)
     }
 }
 
@@ -397,6 +489,7 @@ internal fun SearchPage() {
     val server by PrivateServer.state.collectAsState()
     val now by Player.now.collectAsState()
     val asked by Shelf.searches.collectAsState()
+    val account by Accounts.view.collectAsState()
     var text by rememberSaveable { mutableStateOf("") }
     val ticks = rememberTicks()
     val own = remember(view, text) { view.all.search(text) }
@@ -410,7 +503,7 @@ internal fun SearchPage() {
         delay(400)
         try { remote = to.search(text.trim()) } catch (e: com.music.bitchord.data.sources.ServerProblem) { problem = e.message }
     }
-    PageList("Search", top = true, actions = { TickKeys(ticks, own + remote) }) {
+    PageList("Search", top = true, actions = { if (ticks.on != null) TickKeys(ticks, own + remote) else Corner() }) {
         item(key = "field") { SearchField(text, { text = it }, { Shelf.searched(text) }, placeholder = "Songs, artists, albums", modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 6.dp)) }
         if (text.isBlank()) {
             if (asked.isEmpty()) item { Note(if (server == null) "Looks through the music on this device." else "Looks through the music on this device and on ${PrivateServer.label.value}.") } else {
@@ -423,6 +516,7 @@ internal fun SearchPage() {
         groups.forEach { group -> item(key = group.key) { Line(group.title, group.detail.ifBlank { count(group.songs.size) }, icon = if (group.key.startsWith("album:")) Icons.Rounded.Album else Icons.Rounded.Person, onClick = { Shelf.searched(text); Go.open(Page.Group(group.key)) }) } }
         if (own.isNotEmpty()) { item { Heading("On this device") }; songs(own, "Search", PlaybackSourceType.SEARCH, now, ticks, keys = "own ") }
         if (remote.isNotEmpty()) { item { Heading("On ${PrivateServer.label.value}") }; songs(remote, "Search", PlaybackSourceType.SEARCH, now, ticks, keys = "server ") }
+        if (account.now != null) item(key = "youtube") { Line("Search YouTube for \"${text.trim()}\"", icon = Icons.Rounded.SmartDisplay, onClick = { Shelf.searched(text); Go.open(Page.Clips("search", text.trim())) }) }
         problem?.let { item { Note(it) } }
         if (own.isEmpty() && remote.isEmpty() && groups.isEmpty() && problem == null) item { Note("Nothing found for \"${text.trim()}\".") }
     }
