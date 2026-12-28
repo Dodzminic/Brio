@@ -9,7 +9,7 @@
 - **Google accounts are built the official way.** They need one free step from you before anybody can sign in. YouTube on the iPhone can do much less than on Android; section 3 says what.
 - **AltStore source and release steps are prepared** and switched off.
 - **Parties: your Cloudflare test server from 27 December is reused.** It is online and private, and its code and settings are the project's own. Nothing new was deployed.
-- **The simulator found a crash:** Poster could close the app when the iPhone was turned. It is repaired in the code, but **the IPA with the repair is not built and the repair is not proven**: GitHub had no free Mac in three tries. Section 8 has the command.
+- **The simulator found a crash:** Poster could close the app when the iPhone was turned. It is repaired in the code, but the IPA with the repair is built, but **the repair is not proven**: GitHub had no free Mac for the simulators. Section 8 has the command.
 - **Not ready for the public yet.** Section 6 lists what blocks it.
 
 ## 2. Feature parity
@@ -61,7 +61,7 @@ I did **not** copy Android's method. It signs in on a page inside the app and us
 | First 0.3.0 IPA (run 52325667711) | Built, unsigned, passed its own check. **Do not install it: it has the crash** |
 | iPhone 11 simulator, same version | 8 of 12, see below |
 | iPad simulator | **Not run** with 0.3.0: no free Mac |
-| The repaired version | Compiles for iPhone, Windows, Android and TV; 156 shared and 44 Windows player tests pass. **Not run on any simulator or iPhone** |
+| The repaired version, 0.3.0 (11) | IPA built on 29 December, unsigned, passed its own check. Code compiles for iPhone, Windows, Android and TV; 156 shared and 44 Windows player tests pass. **Not run on any simulator or iPhone** |
 
 **The four failures on the iPhone 11 simulator**
 
@@ -84,7 +84,7 @@ The Poster code is the same in 0.2.0, so **your 0.2.0 very likely has this rare 
 | --- | --- |
 | **0.2.0, use this one** | `iosApp/build/keep-0.2.0/Brio-iphone-trial-unsigned.ipa`, SHA-256 `5e83b4c65e8151dee876b9b77e5cbef18c8600da0c1500180f19f8d3d6952cb1` |
 | 0.3.0 (10), do not install | `iosApp/build/trial-10/Brio-iphone-trial-unsigned.ipa`, SHA-256 `dc4e19ed5d50b5976e7e73df75261cc7025548805e261b98ef1c588ee18c1049` |
-| 0.3.0 with the repair | Not built. Source: tag `ios-trial-11`, commit `6217a276` |
+| 0.3.0 (11) with the repair, not tested yet | `iosApp/build/trial-11/Brio-iphone-trial-unsigned.ipa`, SHA-256 `844bb0656a1a4f91ba009316395d417072defa17183f5ab97504f55af7bac3b5`, commit `6217a276` |
 
 Windows 1.23.3 and Android 1.23.5 are unchanged: no new files.
 
@@ -104,7 +104,7 @@ Windows 1.23.3 and Android 1.23.5 are unchanged: no new files.
 | ReChord's author has not been asked about a public Android Brio. The licence allows it; asking is your own rule | Android | You |
 | Android and Windows use YouTube's private interface. Google may block it or ask for its removal. A risk that ReChord has too, and no licence solves it | Android, Windows | Your decision |
 | Google app number, then Google's verification, a privacy page and YouTube's logo | iPhone, only for Google accounts. Without them Brio can be released with that part "not set up" | You, then me |
-| Version 0.3.0 with the Poster repair has to be built and pass on both simulators | iPhone | GitHub's Macs, then me |
+| Version 0.3.0 (11) with the Poster repair has to pass on both simulators | iPhone | GitHub's Macs, then me |
 | Then it has to be used on a real iPhone and iPad | iPhone | You |
 | Decide the final app name in the system: `io.github.dodzminic.brio.trial` for good, or without `.trial` and starting anew | iPhone | You |
 | Parties: the server that apps use by default was switched off by its owner. Yours is not online for the public | All, only for Listen Together | Your yes |
@@ -115,7 +115,7 @@ Windows 1.23.3 and Android 1.23.5 are unchanged: no new files.
 
 ## 7. Your test list
 
-For later, when the repaired 0.3.0 is built. Install it **over** 0.2.0, with Sideloadly as before. Do not delete the old one first: your music is inside it.
+For later, when 0.3.0 (11) has passed Poster sideways on the simulator. Install it **over** 0.2.0, with Sideloadly as before. Do not delete the old one first: your music is inside it.
 
 - [ ] Your songs, playlists and settings are still there
 - [ ] The floating bar and mini player: nothing hidden behind them, all four tabs work, also with the phone on its side
@@ -146,11 +146,11 @@ Stopped on 29 December 2026 at the owner's request. **No Mac build is running an
 | Code of the 0.3.0 file that crashes | `16488717`, tag `ios-trial-10` |
 | After `6217a276` | Only documents and store pictures. The newest is what `git log -1 fork/brio-ios` shows |
 
-**Files to keep:** section 5. Never overwrite `iosApp/build/keep-0.2.0` or `trial-10`; they are on the owner's PC only, not in Git.
+**Files to keep:** section 5. Never overwrite `iosApp/build/keep-0.2.0`, `trial-10` or `trial-11`; they are on the owner's PC only, not in Git.
 
 **Tests still to do**
 
-1. The repaired 0.3.0 has to be built, and its checksum compared.
+1. Done on 29 December: the repaired 0.3.0 (11) is built and its checksum matches.
 2. All 12 tests on the iPhone 11 simulator. Poster sideways, the settings pages, lyrics with queue and pipeline, and changing the player during a song failed before the repair.
 3. All 12 tests on the iPad simulator: never run with 0.3.0.
 4. Look at the pictures that are missing: settings, equalizer, party, YouTube, search, queue, pipeline, Poster sideways, Vinyl, and everything on the iPad. Add iPad pictures to the AltStore source.
@@ -161,7 +161,7 @@ Stopped on 29 December 2026 at the owner's request. **No Mac build is running an
 
 **Commands to go on.** Run them in the `Brio-ios` folder, one after the other.
 
-Build the repaired version and run both simulators:
+Run both simulators; the finished IPA is not built again:
 
 ```powershell
 gh run rerun 52339596172 --failed -R Dodzminic/Brio
@@ -183,13 +183,9 @@ See how it went:
 gh run view 52339596172 -R Dodzminic/Brio
 ```
 
-"The job was not acquired by Runner" means that GitHub had no free Mac within 15 minutes: try some hours later. Tries so far: 23:25 (no), 23:42 (built, without the iPad), 00:43, 00:59 and 01:25 (no).
+"The job was not acquired by Runner" means that GitHub had no free Mac within 15 minutes: try some hours later. Tries so far: 23:25 (no), 23:42 (built, without the iPad), 00:43, 00:59 and 01:25 (no), 02:20 (the IPA only, no simulator).
 
-When it is done, fetch the file and the pictures into new folders. GitHub keeps them for 14 days:
-
-```powershell
-gh run download 52339596172 -R Dodzminic/Brio -n Brio-iphone-trial-unsigned -D iosApp/build/trial-11
-```
+When it is done, fetch the pictures into new folders. GitHub keeps them for 14 days:
 
 ```powershell
 gh run download 52339596172 -R Dodzminic/Brio -n pictures-iPhone-11 -D iosApp/build/trial-11-iphone
@@ -199,7 +195,7 @@ gh run download 52339596172 -R Dodzminic/Brio -n pictures-iPhone-11 -D iosApp/bu
 gh run download 52339596172 -R Dodzminic/Brio -n pictures-iPad-A16 -D iosApp/build/trial-11-ipad
 ```
 
-The checksum, to compare with the one in the same folder:
+The checksum of the IPA, to compare with section 5:
 
 ```powershell
 Get-FileHash iosApp/build/trial-11/*.ipa
