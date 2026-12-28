@@ -4,6 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -12,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -40,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -56,8 +56,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.model.Song
+import androidx.compose.ui.unit.Density
 import com.music.bitchord.desktop.CassetteSkin
-import com.music.bitchord.desktop.DesktopAnalogSkins
 import com.music.bitchord.desktop.DesktopArtwork
 import com.music.bitchord.desktop.DesktopHardwarePlayer
 import com.music.bitchord.desktop.DesktopPlayerStyle
@@ -116,8 +116,8 @@ private fun still(cover: String?) = PlayerArtworkFrame(
 
 /** What a player looks like, in miniature: the machines as they are drawn, the others by how the cover stands in them. */
 @Composable
-internal fun BoxScope.StylePicture(style: DesktopPlayerStyle, cover: String?, cassette: CassetteSkin? = null, reel: ReelSkin? = null, record: RecordSkin = RecordSkin.ORIGINAL, finish: SignatureFinish? = null) {
-    val art = remember(style, cassette, reel, record) { style.lookFor(null, cassette, reel, record).artworkContent }
+internal fun BoxScope.StylePicture(style: DesktopPlayerStyle, cover: String?, finish: SignatureFinish? = null) {
+    val art = remember(style) { style.lookFor(null).artworkContent }
     if (art != null) return CompositionLocalProvider(LocalSignatureFinish provides finish) { art(still(cover), Modifier.fillMaxSize().padding(8.dp)) }
     when (style) {
         DesktopPlayerStyle.MODERN -> {
@@ -131,7 +131,6 @@ internal fun BoxScope.StylePicture(style: DesktopPlayerStyle, cover: String?, ca
             Lines(Modifier.align(Alignment.BottomStart).padding(10.dp).width(54.dp), Color(0xFF26211A))
         }
         DesktopPlayerStyle.VINYL -> Disc(cover, 0.42f)
-        DesktopPlayerStyle.TURNTABLE -> Disc(cover, 0.94f)
         else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
             DesktopArtwork(cover, Modifier.size(46.dp).clip(RoundedCornerShape(5.dp)), px = 240)
             Lines(Modifier.padding(top = 8.dp).width(46.dp))
@@ -171,15 +170,17 @@ internal fun pretend(cover: String?, track: Int, playing: Boolean, words: Boolea
     )
 }
 
-/** The whole machine, laid out at a screen's size and scaled down, so its lettering keeps its proportions. */
+/** The whole machine, laid out as on a screen but in smaller units, so its lettering keeps its proportions and its pictures are loaded no larger than they are shown. */
 @Composable
 internal fun MachinePicture(cover: String?, device: HardwareDevice, track: Int, playing: Boolean, dressed: MachineSettings? = null) = BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp)), Alignment.Center) {
     val stage = 1_100.dp
-    val scale = maxWidth / stage
-    Box(Modifier.requiredSize(stage, stage * (maxHeight / maxWidth)).graphicsLayer { scaleX = scale; scaleY = scale }) {
-        // [dressed]: how it would look with a setting that is not chosen yet.
-        val look = dressed?.let { HardwareLook(DesktopAnalogSkins.cassette.collectAsState().value, DesktopAnalogSkins.reel.collectAsState().value, DesktopAnalogSkins.record.collectAsState().value, it) }
-        CompositionLocalProvider(LocalHardwareLook provides look) { DesktopHardwarePlayer(pretend(cover, track, playing), device) }
+    val shape = maxHeight / maxWidth
+    val small = Density(LocalDensity.current.density * (maxWidth / stage), 1f)
+    // [dressed]: how it would look with a setting that is not chosen yet.
+    val look = dressed?.let { HardwareLook(CassetteSkin.SIGNATURE, ReelSkin.SIGNATURE, RecordSkin.SIGNATURE, it) }
+    CompositionLocalProvider(LocalHardwareLook provides look, LocalDensity provides small) {
+        // The room for a camera hole is the screen's, not a picture's.
+        Box(Modifier.requiredSize(stage, stage * shape).consumeWindowInsets(WindowInsets.displayCutout)) { DesktopHardwarePlayer(pretend(cover, track, playing), device) }
     }
 }
 

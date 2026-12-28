@@ -57,9 +57,9 @@ android {
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
+        versionCode = 4
         // The Windows version these looks come from. Counted by Brio, not by ReChord.
-        versionName = "1.23.4"
+        versionName = "1.23.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

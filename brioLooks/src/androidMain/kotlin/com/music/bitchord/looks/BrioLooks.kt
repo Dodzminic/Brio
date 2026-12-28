@@ -2,6 +2,7 @@ package com.music.bitchord.looks
 
 import com.music.bitchord.ui.player.PlayerLinks
 import com.music.bitchord.data.settings.LastPlayerScreen
+import com.music.bitchord.desktop.MachineLook
 import com.music.bitchord.desktop.playerLinks
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
@@ -80,6 +81,7 @@ object BrioLooks {
         val app = context.applicationContext
         Android.app = app
         Android.saved = saved
+        signatureOnly(DesktopPersistence()::saved, DesktopPersistence()::saveString)
         Android.outputTaken = outputTaken
         brioHost = host
         LyricFaces.assets = app.assets
@@ -107,10 +109,11 @@ object BrioLooks {
     fun reload() {
         if (!Android.ready) return
         val read = DesktopPersistence()::saved
+        signatureOnly(read, DesktopPersistence()::saveString)
         DesktopAppearanceSettings.reload(); com.music.bitchord.desktop.refined.StudioAppearance.reload()
         DesktopAnalogSkins.run {
-            setCassette(parse(read("cassette_skin"), CassetteSkin.TRANSPARENT)); setReel(parse(read("reel_skin"), ReelSkin.CLEAR))
-            setFinish(parse(read("signature_finish"), SignatureFinish.PLATINUM)); setRecord(parse(read("record_skin"), RecordSkin.ORIGINAL))
+            setCassette(parse(read("cassette_skin"), CassetteSkin.SIGNATURE)); setReel(parse(read("reel_skin"), ReelSkin.SIGNATURE))
+            setFinish(parse(read("signature_finish"), SignatureFinish.PLATINUM)); setRecord(parse(read("record_skin"), RecordSkin.SIGNATURE))
         }
         HardwareDevice.entries.forEach { DesktopHardwareMode.setMachine(it, MachineSettings.load(it, read)) }
         DesktopHardwareMode.setBoombox(read("hardware_boombox") == "on")
@@ -123,6 +126,19 @@ object BrioLooks {
     }
 
     fun trim() = DesktopHardwareSounds.release()
+}
+
+/** The look as the PC has it, and for Modern what it is on a screen that is held upright too. */
+internal fun DesktopPlayerStyle.lookOnScreen() = lookFor(null).let { it.copy(uprightHeroArt = it.landscapeHeroArt == true) }
+
+/**
+ * Android has the Signature machines alone; the drawn ones are the PC's. Whatever was chosen before, or comes out of a
+ * backup, becomes the Signature of the same machine, before anything reads it. Finishes, glass, speed and sounds stay.
+ */
+internal fun signatureOnly(read: (String) -> String?, write: (String, String) -> Unit) {
+    val machines = HardwareDevice.entries.map { "machine_${it.name}_look" to MachineLook.SIGNATURE.name }
+    val skins = listOf("cassette_skin" to CassetteSkin.SIGNATURE.name, "reel_skin" to ReelSkin.SIGNATURE.name, "record_skin" to RecordSkin.SIGNATURE.name)
+    (machines + skins).forEach { (key, signature) -> if (read(key) != signature) write(key, signature) }
 }
 
 @Composable
@@ -188,7 +204,7 @@ internal fun BrioDressed(content: @Composable () -> Unit) {
         LocalMotionPace provides brioPace(),
         LocalReduceMotion provides still,
         LocalLyricPresentation provides remember(words) { words.presentation() },
-        LocalPlayerLookOverride provides remember(style, record) { if (style == DesktopPlayerStyle.CLASSIC) null else style.lookFor(null, record = record) },
+        LocalPlayerLookOverride provides remember(style, record) { if (style == DesktopPlayerStyle.CLASSIC) null else style.lookOnScreen() },
         content = content,
     )
 }

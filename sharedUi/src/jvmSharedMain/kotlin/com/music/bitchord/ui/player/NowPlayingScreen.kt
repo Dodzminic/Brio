@@ -348,6 +348,9 @@ internal fun sleeveFootCounterScale(cardScale: Float, share: Float): Float =
  */
 private const val SHORT_BANNER_ASPECT = 0.90f
 
+/** The same for Modern held upright, whose cover always runs on behind the credits. */
+private const val UPRIGHT_HERO_ASPECT = 1.2f
+
 /**
  * Where the full-bleed banner ends. Today that is the bottom of the sleeve
  * ([bannerBottom]); on a short portrait window it runs on past it, towards
@@ -360,9 +363,10 @@ internal fun shortPortraitBannerBottom(
     playerWidth: Dp,
     creditsHeight: Dp,
     shortPortrait: Boolean,
+    aspect: Float = SHORT_BANNER_ASPECT,
 ): Dp {
     if (!shortPortrait || playerWidth <= 0.dp) return bannerBottom
-    val wanted = playerWidth * SHORT_BANNER_ASPECT
+    val wanted = playerWidth * aspect
     return bannerBottom + (wanted - bannerBottom).coerceIn(0.dp, creditsHeight)
 }
 
@@ -1295,6 +1299,8 @@ private class NowPlayingPrefs(
     val volumeBottomGap: Dp,
     val portraitHeaderHeight: Dp,
     val fullBleedArt: Boolean,
+    /** See [PlayerLookOverride.uprightHeroArt]. */
+    val uprightHero: Boolean,
     val playerTheme: PlayerTheme,
 )
 
@@ -1320,6 +1326,7 @@ private fun rememberNowPlayingPrefs(args: NowPlayingArgs): NowPlayingPrefs {
     } + 8.dp
     val sideways = landscapePlayerAvailable(args.windowWidth, args.windowHeight)
     val compactPortrait = !sideways && args.windowHeight < 680.dp
+    val uprightHero = !sideways && LocalPlayerLookOverride.current?.uprightHeroArt == true
     val portraitHeaderHeight = with(density) {
         val lineHeight = MaterialTheme.typography.titleLarge.lineHeight
         maxOf(HEADER_HEIGHT, (lineHeight.takeIf { it.isSpecified }?.toDp() ?: 28.dp) * 2)
@@ -1340,7 +1347,7 @@ private fun rememberNowPlayingPrefs(args: NowPlayingArgs): NowPlayingPrefs {
         mixing = mixing,
         sideways = sideways,
         compactPortrait = compactPortrait,
-        heroFadeFraction = if (compactPortrait) 0.30f else HERO_FADE_FRACTION,
+        heroFadeFraction = if (uprightHero) 0.5f else if (compactPortrait) 0.30f else HERO_FADE_FRACTION,
         artTitleGap = if (compactPortrait) 8.dp else ART_TITLE_GAP,
         deckBottomPadding = if (compactPortrait) 6.dp else 18.dp,
         transportTopGap = if (compactPortrait) 4.dp else 8.dp,
@@ -1348,6 +1355,7 @@ private fun rememberNowPlayingPrefs(args: NowPlayingArgs): NowPlayingPrefs {
         volumeBottomGap = if (compactPortrait) 3.dp else 6.dp,
         portraitHeaderHeight = portraitHeaderHeight,
         fullBleedArt = args.previewFullBleedArtwork ?: (savedFullBleed || LocalPlayerLookOverride.current?.landscapeHeroArt == true),
+        uprightHero = uprightHero,
         playerTheme = args.previewPlayerTheme ?: savedPlayerTheme,
     )
 }
@@ -2070,7 +2078,7 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
     // A music video sits in the card's place at its own 16:9, never full bleed.
     val heroMode = !videoPresentation && (
         spotifyCanvasOnPhone ||
-            (fullBleedArt && playerFillsWindow(windowWidth))
+            (fullBleedArt && (uprightHero || playerFillsWindow(windowWidth)))
         )
 
     // Whether there's a still image to blow out — a placeholder tile is a card
@@ -3233,6 +3241,7 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                     artworkAspect = if (videoPresentation) videoAspectState.value.coerceIn(1.2f, 2.4f) else 1f,
                     heroArt = rememberLandscapeHeroArt(art, videoPresentation),
                     heroOpen = dockT,
+                    video = videoPresentation,
                     background = { backgroundModifier ->
                         // The whole screen is the sheets' frost source: there is
                         // no full-bleed banner here to be it instead.
@@ -3936,7 +3945,7 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                         // composition until its final frame gives the caption a real
                         // fade on both entry and exit, but removes its click target
                         // entirely once lyrics or the queue owns the player.
-                        if (!hideSongStatus) {
+                        if (!hideSongStatus && !uprightHero) {
                             WhileShown({ !collapseAlmostDone }) {
                                 PlaybackOriginCaption(
                                     text = playbackOriginText(song, playedBy),
@@ -4190,8 +4199,9 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                                 with(density) { playerBounds.width.toDp() }
                             } else maxWidth,
                             creditsHeight = portraitHeaderHeight,
-                            shortPortrait = compactPortrait && heroMode && canvas == null && !videoPresentation &&
+                            shortPortrait = (compactPortrait || uprightHero) && heroMode && canvas == null && !videoPresentation &&
                                 !spotifyCanvasPresentation,
+                            aspect = if (uprightHero) UPRIGHT_HERO_ASPECT else SHORT_BANNER_ASPECT,
                         )
                         val bannerSettled = !lyricsOpen || heroHeight == 0.dp
                         if (bannerSettled && shortBannerBottom != heroHeight) {
@@ -4766,6 +4776,9 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                                         if (!videoMode) {
                                             val drop = BANNER_FOOT_DROP.toPx() * if (spotifyCanvasPresentation) {
                                                 1f - p()
+                                            } else if (uprightHero) {
+                                                // The caption stands where the line would drop to.
+                                                0f
                                             } else {
                                                 bannerShown()
                                             }
@@ -4851,6 +4864,25 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                                             .padding(8.dp),
                                     )
                                 }
+                            }
+                        }
+
+                        // Modern names where the music plays from right above the title, as on the PC.
+                        if (uprightHero && !hideSongStatus) {
+                            WhileShown({ !collapseAlmostDone }) {
+                                PlaybackOriginCaption(
+                                    text = playbackOriginText(song, playedBy),
+                                    onClick = openPlaybackOrigin,
+                                    textAlign = TextAlign.Start,
+                                    contentPadding = PaddingValues(top = 8.dp, bottom = 2.dp),
+                                    modifier = Modifier
+                                        .layout { measurable, constraints ->
+                                            val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                                            // Its foot on the title's head, whatever the size of its letters.
+                                            layout(placeable.width, 0) { placeable.place(0, currentTitleTop().roundToPx() - placeable.height) }
+                                        }
+                                        .graphicsLayer { alpha = (1f - p()) * spotifyChromeAlpha },
+                                )
                             }
                         }
 

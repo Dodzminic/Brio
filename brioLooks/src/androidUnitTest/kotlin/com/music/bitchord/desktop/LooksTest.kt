@@ -55,6 +55,25 @@ class LooksTest {
         assertEquals(DesktopPlayerStyle.CASSETTE, com.music.bitchord.looks.playerOf(DesktopPlayerStyle.CASSETTE, com.music.bitchord.data.settings.NowPlayingLayout.POSTER))
     }
 
+    /** Every machine and skin of the PC, saved by an older Brio or in a backup, becomes the Signature; nothing else is touched. */
+    @Test
+    fun `an older choice becomes the Signature machine`() {
+        val old = MachineLook.entries.flatMap { look -> CassetteSkin.entries.flatMap { tape -> ReelSkin.entries.flatMap { reel -> RecordSkin.entries.map { listOf(look.name, tape.name, reel.name, it.name) } } } }
+        (old + listOf(listOf("nonsense", "", "nonsense", ""), emptyList())).forEach { said ->
+            val kept = mapOf("signature_finish" to "ONYX", "machine_REEL_finish" to "BLACK", "machine_CASSETTE_glass" to "0.4", "nowPlayingStyle" to "REEL")
+            val saved = kept.toMutableMap()
+            if (said.isNotEmpty()) {
+                HardwareDevice.entries.forEach { saved["machine_${it.name}_look"] = said[0] }
+                saved["cassette_skin"] = said[1]; saved["reel_skin"] = said[2]; saved["record_skin"] = said[3]
+            }
+            com.music.bitchord.looks.signatureOnly(saved::get) { key, value -> saved[key] = value }
+            HardwareDevice.entries.forEach { assertEquals("$said", MachineLook.SIGNATURE, MachineSettings.load(it, saved::get).look) }
+            assertEquals(listOf("SIGNATURE", "SIGNATURE", "SIGNATURE"), listOf("cassette_skin", "reel_skin", "record_skin").map(saved::get))
+            assertEquals(kept, saved.filterKeys { it in kept })
+            com.music.bitchord.looks.signatureOnly(saved::get) { key, _ -> throw AssertionError("written again: $key") }
+        }
+    }
+
     /** Whatever look, ground, accent and album: the quietest words are read on the page, on its light and on the buttons. */
     @Test
     fun `every look can be read`() {

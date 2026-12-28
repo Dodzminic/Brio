@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,18 +34,15 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -54,7 +50,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.music.bitchord.desktop.CassetteSkin
+import androidx.compose.runtime.setValue
+import com.music.bitchord.desktop.hardwareDevice
 import com.music.bitchord.desktop.CoverGlass
 import com.music.bitchord.desktop.DesktopAnalogSkins
 import com.music.bitchord.desktop.DesktopAppearanceSettings
@@ -71,7 +68,6 @@ import com.music.bitchord.desktop.MachineFinish
 import com.music.bitchord.desktop.MachineLook
 import com.music.bitchord.desktop.MachineSettings
 import com.music.bitchord.desktop.RecordSkin
-import com.music.bitchord.desktop.ReelSkin
 import com.music.bitchord.desktop.SignatureFinish
 import com.music.bitchord.desktop.SpeakerGrille
 import com.music.bitchord.desktop.atmosphere.Atmosphere
@@ -171,59 +167,68 @@ internal fun Desk.Lay(picture: @Composable BoxScope.() -> Unit, scrolls: Boolean
 /** Pictures to choose from: one row under the finger on a phone, all at once where there is room. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Desk.Gallery(at: Int, width: Dp = 116.dp, content: @Composable () -> Unit) =
-    if (beside) FlowRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(8.dp)) { content() } else CardRow(at, width, content)
+internal fun Desk.Gallery(at: Int, width: Dp = 116.dp, across: Int = Int.MAX_VALUE, content: @Composable () -> Unit) =
+    if (beside) FlowRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(8.dp), maxItemsInEachRow = across) { content() } else CardRow(at, width, content)
 
 // ── Players
 
 @Composable
 private fun Players(desk: Desk, cover: String?, onMachines: () -> Unit) {
     val chosen = chosenPlayer()
-    val cassette by DesktopAnalogSkins.cassette.collectAsState()
-    val finish by DesktopAnalogSkins.finish.collectAsState()
-    val reel by DesktopAnalogSkins.reel.collectAsState()
-    val record by DesktopAnalogSkins.record.collectAsState()
     desk.Lay({
         // Drawn at the size of the screen it will fill, and brought down whole.
         val upright = desk.height > desk.width
         val shape = desk.width / desk.height
         NowPlayingStylePreview(
-            chosen.layoutWith(record), cover, Modifier.then(if (desk.beside && shape > 1f) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).aspectRatio(shape), title = chosen.label,
-            look = remember(chosen, record) { if (chosen.own != null) null else chosen.lookFor(null, record = record) },
+            chosen.layoutWith(RecordSkin.SIGNATURE), cover, Modifier.then(if (desk.beside && shape > 1f) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).aspectRatio(shape), title = chosen.label,
+            look = remember(chosen) { if (chosen.own != null) null else chosen.lookOnScreen() },
             stageWidth = desk.width, stageHeight = desk.height, landscape = !upright,
         )
     }) {
-        desk.Gallery(chosen.ordinal) { DesktopPlayerStyle.entries.forEach { style -> PictureCard(style.label, style == chosen, { choosePlayer(style) }) { StylePicture(style, cover, record = record) } } }
-        StudioNote(chosen.blurb)
-        Spacer(Modifier.height(10.dp))
-        when (chosen) {
-            DesktopPlayerStyle.CASSETTE -> {
-                StudioGroup("Cassette") {
-                    CardRow(cassette.ordinal) { CassetteSkin.entries.forEach { skin -> PictureCard(skin.label, skin == cassette, { DesktopAnalogSkins.setCassette(skin) }) { StylePicture(chosen, cover, cassette = skin) } } }
-                    StudioNote(cassette.blurb)
-                }
-                if (cassette == CassetteSkin.SIGNATURE) StudioGroup("Cassette finish") {
-                    CardRow(finish.ordinal) { SignatureFinish.entries.forEach { one -> PictureCard(one.label, one == finish, { DesktopAnalogSkins.setFinish(one) }) { StylePicture(chosen, cover, cassette = CassetteSkin.SIGNATURE, finish = one) } } }
-                }
+        listOf("Digital players" to DesktopPlayerStyle.entries.filter { it.machine == null }, "Signature players" to DesktopPlayerStyle.entries.filter { it.machine != null }).forEach { (name, players) ->
+            StudioGroup(name) {
+                desk.Gallery(players.indexOf(chosen).coerceAtLeast(0)) { players.forEach { style -> PictureCard(style.label, style == chosen, { choosePlayer(style) }) { StylePicture(style, cover) } } }
+                if (chosen in players) StudioNote(chosen.said)
             }
-            DesktopPlayerStyle.REEL_TO_REEL -> StudioGroup("Reels") {
-                CardRow(reel.ordinal) { ReelSkin.entries.forEach { skin -> PictureCard(skin.label, skin == reel, { DesktopAnalogSkins.setReel(skin) }) { StylePicture(chosen, cover, reel = skin) } } }
-                StudioNote(reel.blurb)
-            }
-            DesktopPlayerStyle.TURNTABLE -> StudioGroup("Record") {
-                CardRow { RecordSkin.entries.forEach { skin -> PictureCard(skin.label, skin == record, { DesktopAnalogSkins.setRecord(skin) }) { StylePicture(chosen, cover, record = skin) } } }
-                StudioNote(record.blurb)
-            }
-            else -> chosen.own?.let { brioHost?.LayoutSettings(it, cover) }
+        }
+        when (val machine = chosen.machine) {
+            null -> chosen.own?.let { brioHost?.LayoutSettings(it, cover) }
+            HardwareDevice.CASSETTE -> Shells(cover)
+            else -> Finishes(machine)
         }
         DesktopHardwareMode.machineFor(chosen, DesktopHardwareMode.boombox.collectAsState().value)?.let { device ->
             val modes by DesktopHardwareMode.modes.collectAsState()
             StudioGroup("Whole machine") {
                 StudioSwitch("Open as the whole machine", "This player fills the screen as a ${device.title.lowercase()} each time it is opened", modes[chosen] == DisplayMode.HARDWARE) { DesktopHardwareMode.setMode(chosen, if (it) DisplayMode.HARDWARE else DisplayMode.STANDARD) }
-                BrioButton("Its design and mechanism", onMachines)
+                BrioButton("Its finish and mechanism", onMachines)
             }
         }
     }
+}
+
+/** The machine a Signature player shows; Vinyl has one behind it too, but is a digital player itself. */
+private val DesktopPlayerStyle.machine get() = if (this == DesktopPlayerStyle.VINYL) null else hardwareDevice
+
+/** The PC's words describe the drawn machines, which are not here. */
+private val DesktopPlayerStyle.said get() = when (this) {
+    DesktopPlayerStyle.TURNTABLE -> "A metal turntable, the cover on the record's label"
+    DesktopPlayerStyle.CASSETTE -> "A cassette with the cover on its label, its tape moving with the song"
+    DesktopPlayerStyle.REEL_TO_REEL -> "Metal reels passing the tape along as the song plays"
+    else -> blurb
+}
+
+/** The metal of one machine, wherever it is shown. */
+@Composable
+private fun Finishes(device: HardwareDevice) = StudioGroup("Finish") {
+    val machine = DesktopHardwareMode.machines.collectAsState().value.getValue(device)
+    CardRow { MachineFinish.entries.forEach { one -> Metal(one.label, one.metal.first, one.metal.second, one == machine.finish) { DesktopHardwareMode.setMachine(device, machine.copy(finish = one)) } } }
+}
+
+/** The cassette's own shell: the same one in the player, the deck and the boombox. */
+@Composable
+private fun Shells(cover: String?) = StudioGroup("Cassette shell") {
+    val finish by DesktopAnalogSkins.finish.collectAsState()
+    CardRow(finish.ordinal) { SignatureFinish.entries.forEach { one -> PictureCard(one.label, one == finish, { DesktopAnalogSkins.setFinish(one) }) { StylePicture(DesktopPlayerStyle.CASSETTE, cover, one) } } }
 }
 
 // ── Machines
@@ -235,12 +240,12 @@ private val HardwareDevice.title get() = when (this) {
     HardwareDevice.BOOMBOX -> "Boombox"
 }
 
+private val asNew = MachineSettings(MachineLook.SIGNATURE)
+
 @Composable
 private fun Machines(desk: Desk, cover: String?, onOpen: (() -> Unit)?) {
     val device = machineOnStage()
     val machine = DesktopHardwareMode.machines.collectAsState().value.getValue(device)
-    val cassette by DesktopAnalogSkins.cassette.collectAsState()
-    val reel by DesktopAnalogSkins.reel.collectAsState()
     var going by rememberSaveable { mutableStateOf(true) }
     var track by rememberSaveable { mutableStateOf(0) }
     val seen = rememberIsForeground()
@@ -255,22 +260,11 @@ private fun Machines(desk: Desk, cover: String?, onOpen: (() -> Unit)?) {
         }
     }) {
         if (onOpen != null) BrioButton(stringResource(R.string.brio_machine_open), { stage.value = Stage.MACHINE; onOpen() }, Modifier.fillMaxWidth().padding(bottom = 10.dp), Icons.Rounded.Fullscreen, primary = true)
-        desk.Gallery(device.ordinal, 148.dp) { HardwareDevice.entries.forEach { one -> PictureCard(one.title, one == device, { chooseMachine(one) }, width = 148.dp, shape = 2f) { MachinePicture(cover, one, 0, false) } } }
+        desk.Gallery(device.ordinal, 148.dp, across = 2) { HardwareDevice.entries.forEach { one -> PictureCard(one.title, one == device, { chooseMachine(one) }, width = if (desk.beside) 176.dp else 148.dp, shape = 2f) { MachinePicture(cover, one, 0, false) } } }
         Spacer(Modifier.height(10.dp))
-        StudioGroup("Design") {
-            CardRow { MachineLook.entries.forEach { one -> PictureCard(one.label, one == machine.look, { set(machine.copy(look = one)) }, width = 148.dp, shape = 2f) { MachinePicture(cover, device, 0, false, machine.copy(look = one)) } } }
-            StudioNote(machine.look.blurb)
-        }
-        if (machine.look == MachineLook.SIGNATURE) StudioGroup("Finish") {
-            CardRow { MachineFinish.entries.forEach { one -> Metal(one.label, one.metal.first, one.metal.second, one == machine.finish) { set(machine.copy(finish = one)) } } }
-        }
-        if (device.playsCassette) StudioGroup("Cassette") {
-            CardRow { com.music.bitchord.desktop.hardwareCassettes.forEach { skin -> PictureCard(skin.label, skin == cassette, { DesktopAnalogSkins.setCassette(skin) }) { StylePicture(DesktopPlayerStyle.CASSETTE, cover, cassette = skin) } } }
-        }
-        if (device == HardwareDevice.REEL_TO_REEL) StudioGroup("Reels") {
-            CardRow { com.music.bitchord.desktop.hardwareReels.forEach { skin -> PictureCard(skin.label, skin == reel, { DesktopAnalogSkins.setReel(skin) }) { StylePicture(DesktopPlayerStyle.REEL_TO_REEL, cover, reel = skin) } } }
-        }
-        if (device == HardwareDevice.BOOMBOX && machine.look == MachineLook.SIGNATURE) StudioGroup("Speakers") {
+        Finishes(device)
+        if (device.playsCassette) Shells(cover)
+        if (device == HardwareDevice.BOOMBOX) StudioGroup("Speakers") {
             CardRow { SpeakerGrille.entries.forEach { one -> PictureCard(one.label, one == machine.grille, { set(machine.copy(grille = one)) }, width = 148.dp, shape = 2f) { MachinePicture(cover, device, 0, false, machine.copy(grille = one)) } } }
             StudioSwitch("Moving cones", "The bass that is playing moves them; the sound stays the same", machine.cones) { set(machine.copy(cones = it)) }
             if (machine.cones) StudioLevel("Cone movement", machine.excursion / 100f) { set(machine.copy(excursion = (it * 100).roundToInt())) }
@@ -285,7 +279,7 @@ private fun Machines(desk: Desk, cover: String?, onOpen: (() -> Unit)?) {
             StudioSwitch(stringResource(R.string.brio_machine_sounds), "Keys, doors and motors, beside the music and never in it", machine.sounds) { set(machine.copy(sounds = it)) }
             if (machine.sounds) StudioLevel("Sound level", machine.soundLevel / 100f) { set(machine.copy(soundLevel = (it * 100).roundToInt())) }
         }
-        BrioButton("Reset this machine", { set(MachineSettings()) }, icon = Icons.Rounded.Refresh, enabled = machine != MachineSettings())
+        BrioButton("Reset this machine", { set(asNew) }, icon = Icons.Rounded.Refresh, enabled = machine != asNew)
     }
 }
 

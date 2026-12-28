@@ -59,7 +59,7 @@ val brioDeckMiddle: Offset get() = SignatureTurntable.run { geometry(1f).center.
  */
 @Composable
 fun BrioDeck(arm: () -> Float, turning: Boolean, label: Bitmap?, modifier: Modifier = Modifier) {
-    val look = remember { HardwareLook(CassetteSkin.TRANSPARENT, ReelSkin.CLEAR, RecordSkin.SIGNATURE, MachineSettings(MachineLook.SIGNATURE, MachineFinish.BLACK)) }
+    val look = remember { HardwareLook(CassetteSkin.SIGNATURE, ReelSkin.SIGNATURE, RecordSkin.SIGNATURE, MachineSettings(MachineLook.SIGNATURE, MachineFinish.BLACK)) }
     val rest = remember { SignatureTurntable.geometry(1f).rest }
     val at by rememberUpdatedState(arm)
     val frame = remember(label, turning) {

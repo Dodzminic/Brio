@@ -152,11 +152,14 @@ private const val LANDSCAPE_HERO_MARGIN = 0.055f
 
 /**
  * The hero cover for a look that asks for one ([PlayerLookOverride.landscapeHeroArt]): the same
- * cover as the sleeve, cropped to fill. Null otherwise, and for a music video, which keeps its frame.
+ * cover as the sleeve, cropped to fill. Null otherwise. A music video keeps its frame, and on a touch screen the look around it.
  */
 @Composable
 internal fun rememberLandscapeHeroArt(art: PlayerArtwork, video: Boolean): (@Composable (Modifier) -> Unit)? {
-    if (video || LocalPlayerLookOverride.current?.landscapeHeroArt != true) return null
+    val look = LocalPlayerLookOverride.current
+    if (look?.landscapeHeroArt != true) return null
+    // The video stands where the cover would, over the player's own backdrop.
+    if (video) return if (look.uprightHeroArt) ({}) else null
     val current by rememberUpdatedState(art)
     return remember { { modifier -> LandscapeHeroCover(current, modifier) } }
 }
@@ -228,6 +231,8 @@ internal fun LandscapePlayerLayout(
     heroArt: (@Composable (Modifier) -> Unit)? = null,
     /** 1 with the player open, falling towards 0 as it docks into the mini player. */
     heroOpen: () -> Float = { 1f },
+    /** The sleeve is a music video, which a hero cover does not stand in for. */
+    video: Boolean = false,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         background(Modifier.fillMaxSize())
@@ -300,7 +305,7 @@ internal fun LandscapePlayerLayout(
                         // With the hero cover, the sleeve only shows on its way into the mini player.
                         artwork(
                             Modifier.size(fitW, fitH).then(
-                                if (heroArt != null) Modifier.graphicsLayer { alpha = 1f - heroOpen() } else Modifier,
+                                if (heroArt != null && !video) Modifier.graphicsLayer { alpha = 1f - heroOpen() } else Modifier,
                             ),
                         )
                     }

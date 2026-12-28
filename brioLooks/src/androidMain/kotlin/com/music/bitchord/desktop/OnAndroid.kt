@@ -202,3 +202,9 @@ internal fun SettingRow(label: String, blurb: String? = null, control: @Composab
 @Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun <T> Choice(options: List<T>, chosen: T, label: (T) -> String, fitted: Boolean = false, onChoose: (T) -> Unit) = StudioChoices(options, chosen, label, onChoose)
+
+/** What is written on something bright, as a stage's icon is. */
+internal val PanelPaper: Color @Composable get() = LocalBrioTokens.current.ground
+
+/** Android draws these panels dark, where a meaning's own color is bright enough. */
+internal fun Color.onPanel(): Color = this
