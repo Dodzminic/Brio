@@ -136,7 +136,7 @@ The longer list is in [the install guide](brio-iphone-install.md), section 6.
 
 ## 8. Going on with the Mac work
 
-Everything is pushed; only the Macs are missing. "The job was not acquired by Runner" means that GitHub had none free within 15 minutes. Tries on 28 and 29 December: 23:25 (no), 23:42 (built, without the iPad), 00:43, 00:59 and 01:25 (no).
+All code is pushed; only the Macs are missing. The last commits, documents and store pictures, are on this PC only. "The job was not acquired by Runner" means that GitHub had none free within 15 minutes. Tries on 28 and 29 December: 23:25 (no), 23:42 (built, without the iPad), 00:43, 00:59 and 01:25 (no).
 
 Try again some hours later. This builds the repaired version and runs both simulators:
 
