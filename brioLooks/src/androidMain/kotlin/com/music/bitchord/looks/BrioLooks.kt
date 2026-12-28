@@ -41,6 +41,7 @@ import com.music.bitchord.desktop.DesktopPlayerStyle
 import com.music.bitchord.desktop.DesktopVuMeter
 import com.music.bitchord.desktop.DisplayMode
 import com.music.bitchord.desktop.HardwareDevice
+import com.music.bitchord.desktop.playsCassette
 import com.music.bitchord.desktop.LyricsLooks
 import com.music.bitchord.desktop.MachineSettings
 import com.music.bitchord.desktop.PosterEdge
@@ -201,4 +202,9 @@ internal fun machineOnStage(): HardwareDevice {
     return picked ?: DesktopHardwareMode.machineFor(chosenPlayer(), boombox) ?: HardwareDevice.TURNTABLE
 }
 
-internal fun chooseMachine(device: HardwareDevice) { DesktopPersistence().saveString(KEY_MACHINE, device.name); pickedMachine.value = device }
+internal fun chooseMachine(device: HardwareDevice) {
+    DesktopPersistence().saveString(KEY_MACHINE, device.name)
+    // Deck or boombox is the cassette player's own choice, as on the PC: it opens as the one picked last.
+    if (device.playsCassette) DesktopHardwareMode.setBoombox(device == HardwareDevice.BOOMBOX)
+    pickedMachine.value = device
+}

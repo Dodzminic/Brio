@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -56,14 +57,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.desktop.CassetteSkin
+import com.music.bitchord.desktop.DesktopAnalogSkins
 import com.music.bitchord.desktop.DesktopArtwork
 import com.music.bitchord.desktop.DesktopHardwarePlayer
 import com.music.bitchord.desktop.DesktopPlayerStyle
 import com.music.bitchord.desktop.DesktopRepeatMode
 import com.music.bitchord.desktop.HardwareDevice
+import com.music.bitchord.desktop.HardwareLook
 import com.music.bitchord.desktop.HardwarePlayerArgs
+import com.music.bitchord.desktop.LocalHardwareLook
 import com.music.bitchord.desktop.LocalSignatureFinish
 import com.music.bitchord.desktop.MachineFinish
+import com.music.bitchord.desktop.MachineSettings
 import com.music.bitchord.desktop.RecordSkin
 import com.music.bitchord.desktop.ReelSkin
 import com.music.bitchord.desktop.SignatureFinish
@@ -168,10 +173,14 @@ internal fun pretend(cover: String?, track: Int, playing: Boolean, words: Boolea
 
 /** The whole machine, laid out at a screen's size and scaled down, so its lettering keeps its proportions. */
 @Composable
-internal fun MachinePicture(cover: String?, device: HardwareDevice, track: Int, playing: Boolean) = BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp)), Alignment.Center) {
+internal fun MachinePicture(cover: String?, device: HardwareDevice, track: Int, playing: Boolean, dressed: MachineSettings? = null) = BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp)), Alignment.Center) {
     val stage = 1_100.dp
     val scale = maxWidth / stage
-    Box(Modifier.requiredSize(stage, stage * (maxHeight / maxWidth)).graphicsLayer { scaleX = scale; scaleY = scale }) { DesktopHardwarePlayer(pretend(cover, track, playing), device) }
+    Box(Modifier.requiredSize(stage, stage * (maxHeight / maxWidth)).graphicsLayer { scaleX = scale; scaleY = scale }) {
+        // [dressed]: how it would look with a setting that is not chosen yet.
+        val look = dressed?.let { HardwareLook(DesktopAnalogSkins.cassette.collectAsState().value, DesktopAnalogSkins.reel.collectAsState().value, DesktopAnalogSkins.record.collectAsState().value, it) }
+        CompositionLocalProvider(LocalHardwareLook provides look) { DesktopHardwarePlayer(pretend(cover, track, playing), device) }
+    }
 }
 
 /** A scene's own light, painted once. */

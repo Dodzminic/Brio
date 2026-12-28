@@ -216,7 +216,7 @@ private fun Players(desk: Desk, cover: String?, onMachines: () -> Unit) {
             }
             else -> chosen.own?.let { brioHost?.LayoutSettings(it, cover) }
         }
-        DesktopHardwareMode.machineFor(chosen, false)?.let { device ->
+        DesktopHardwareMode.machineFor(chosen, DesktopHardwareMode.boombox.collectAsState().value)?.let { device ->
             val modes by DesktopHardwareMode.modes.collectAsState()
             StudioGroup("Whole machine") {
                 StudioSwitch("Open as the whole machine", "This player fills the screen as a ${device.title.lowercase()} each time it is opened", modes[chosen] == DisplayMode.HARDWARE) { DesktopHardwareMode.setMode(chosen, if (it) DisplayMode.HARDWARE else DisplayMode.STANDARD) }
@@ -258,7 +258,7 @@ private fun Machines(desk: Desk, cover: String?, onOpen: (() -> Unit)?) {
         desk.Gallery(device.ordinal, 148.dp) { HardwareDevice.entries.forEach { one -> PictureCard(one.title, one == device, { chooseMachine(one) }, width = 148.dp, shape = 2f) { MachinePicture(cover, one, 0, false) } } }
         Spacer(Modifier.height(10.dp))
         StudioGroup("Design") {
-            StudioChoices(MachineLook.entries, machine.look, { it.label }) { set(machine.copy(look = it)) }
+            CardRow { MachineLook.entries.forEach { one -> PictureCard(one.label, one == machine.look, { set(machine.copy(look = one)) }, width = 148.dp, shape = 2f) { MachinePicture(cover, device, 0, false, machine.copy(look = one)) } } }
             StudioNote(machine.look.blurb)
         }
         if (machine.look == MachineLook.SIGNATURE) StudioGroup("Finish") {
@@ -271,7 +271,7 @@ private fun Machines(desk: Desk, cover: String?, onOpen: (() -> Unit)?) {
             CardRow { com.music.bitchord.desktop.hardwareReels.forEach { skin -> PictureCard(skin.label, skin == reel, { DesktopAnalogSkins.setReel(skin) }) { StylePicture(DesktopPlayerStyle.REEL_TO_REEL, cover, reel = skin) } } }
         }
         if (device == HardwareDevice.BOOMBOX && machine.look == MachineLook.SIGNATURE) StudioGroup("Speakers") {
-            StudioChoices(SpeakerGrille.entries, machine.grille, { it.label }) { set(machine.copy(grille = it)) }
+            CardRow { SpeakerGrille.entries.forEach { one -> PictureCard(one.label, one == machine.grille, { set(machine.copy(grille = one)) }, width = 148.dp, shape = 2f) { MachinePicture(cover, device, 0, false, machine.copy(grille = one)) } } }
             StudioSwitch("Moving cones", "The bass that is playing moves them; the sound stays the same", machine.cones) { set(machine.copy(cones = it)) }
             if (machine.cones) StudioLevel("Cone movement", machine.excursion / 100f) { set(machine.copy(excursion = (it * 100).roundToInt())) }
         }
