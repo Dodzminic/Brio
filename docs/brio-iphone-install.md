@@ -1,6 +1,6 @@
 # Putting Brio on your iPhone 11, from Windows
 
-Nobody has tried these steps with Brio yet. They come from the makers' own pages, read on 28 December 2026.
+**Sideloadly worked:** the owner installed 0.2.0 with it on an iPhone 11 Pro Max with iOS 27.2.1 on 28 December 2026. The AltStore steps come from its makers' pages and were not tried with Brio yet.
 **Everything with an Apple account is done by you.** It costs nothing.
 
 ## Know this first
@@ -13,7 +13,7 @@ Nobody has tried these steps with Brio yet. They come from the makers' own pages
 
 ## 1. Get the file
 
-On this PC it is ready in `Brio-ios/iosApp/build/trial-8`; go to step 3. Elsewhere:
+On this PC the version that works on your iPhone is kept in `Brio-ios/iosApp/build/keep-0.2.0`; go to step 3. Elsewhere:
 
 1. On GitHub, open [the finished run](https://github.com/Dodzminic/Brio/actions/runs/52286729396) and download `Brio-iphone-trial-unsigned`. You have to be signed in. It is kept for 14 days.
 2. Unzip it. Inside are the `.ipa`, its `.sha256` and `ipa-report.txt`.
@@ -55,10 +55,12 @@ Get-Content .\Brio-iphone-trial-unsigned.ipa.sha256
 
 ## 5. Add music
 
-- In Brio: **Library**, then **+** for songs or the folder key for a whole folder. Brio makes its own copies.
+- In Brio: **Local Music**, then **+** for songs or the folder key for a whole folder. Brio makes its own copies.
 - Or in the Files app: On My iPhone > **Brio**, put files there. Brio finds them when it opens.
 - MP3, M4A, AAC, FLAC, WAV, AIFF and CAF. Lyrics in the file, or an `.lrc` of the same name beside it, are read too.
 - **Your own Navidrome server:** Library > Private server. Only `https://` addresses.
+- **Playlists of another player:** Library > Import playlist, an `.m3u` or `.m3u8` file. The songs have to be on the iPhone.
+- **Google account:** needs a one-time step of yours first, see [brio-google-signin.md](brio-google-signin.md).
 
 ## 6. Please try
 

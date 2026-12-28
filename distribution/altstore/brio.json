@@ -1,0 +1,18 @@
+{
+  "source": {
+    "name": "Brio",
+    "subtitle": "Your music, on every device",
+    "description": "The official source of Brio for iPhone and iPad.",
+    "website": "https://github.com/Dodzminic/Brio",
+    "tintColor": "#2B2B2B"
+  },
+  "app": {
+    "name": "Brio",
+    "bundleIdentifier": "io.github.dodzminic.brio.trial",
+    "developerName": "Dodzminic",
+    "subtitle": "A player for the music you own",
+    "localizedDescription": "Brio plays the music files on your iPhone and iPad, and those on your own Navidrome or OpenSubsonic server.\n\n- FLAC, ALAC, WAV, AIFF, MP3 and AAC, with lyrics that follow the song\n- Classic, Modern, Poster and Vinyl players, and four machines: cassette deck, reel-to-reel, turntable and boombox\n- Equalizer, crossfeed and an audio pipeline that shows what happens to the sound\n- Atmosphere scenes and Listen Together\n\nBrio is free software under the GNU GPL 3.0, made from ReChord and BitChord.",
+    "tintColor": "#2B2B2B",
+    "category": "entertainment"
+  }
+}

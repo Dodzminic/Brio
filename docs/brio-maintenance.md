@@ -78,7 +78,7 @@ Test copies must have their own profile and volume 0: `tools/perf/brio.sh start 
 | Android test app | The automatic test key of the PC that built it | Never hand it out as a release |
 | Android release | Prepared, **no key exists** | The owner makes it once: [brio-android-signing.md](https://github.com/Dodzminic/Brio/blob/brio-mobile/docs/brio-android-signing.md). Losing that key means nobody can update any more. Keep two copies off this PC |
 
-Never commit a key or a password. `keystore.properties`, `*.jks`, `local.properties` and `party-server/local.env` stay on the PC.
+Never commit a key or a password. `keystore.properties`, `*.jks` and `local.properties` stay on the PC.
 
 ## 7. Install, update, go back
 

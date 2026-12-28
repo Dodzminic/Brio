@@ -1,8 +1,10 @@
 # Brio on Android, iPhone and iPad beside Brio for Windows
 
-Reference: Brio for Windows 1.23.3. Android 1.23.5: branch `brio-mobile`. iPhone and iPad 0.2.0: branch `brio-ios`. 28 December 2026. This is the one list; keep it current instead of writing a new one.
+Reference: Brio for Windows 1.23.3. Android 1.23.5: branch `brio-mobile`. iPhone and iPad 0.3.0: branch `brio-ios`. 28 December 2026. This is the one list; keep it current instead of writing a new one.
 
 **What the marks mean.** "Seen" is on simulated devices of mine only, never on a real phone or tablet. For the iPhone they are Apple's simulators (iPhone 11, iPad A16) on a Mac at GitHub.
+
+**What the owner reported** from a real iPhone 11 Pro Max with iOS 27.2.1, version 0.2.0, installed with Sideloadly, 28 December 2026: it opens, plays own files, shows covers and the Lossless mark, opens Studio, changes players, and the Signature machines run smoothly; very responsive. Nothing was measured.
 
 | Mark | Meaning |
 |---|---|
@@ -24,11 +26,11 @@ Shared code means one source for all three: `brioLooks/common`, `sharedUi`, `sha
 | Colours from the cover, own colours, strength, brightness | Done | Done | `StudioAppearance.kt` (shared), `LookRoom.kt` | |
 | Your own picture behind the pages | Partly | Partly. Through Apple's photo picker; not tried with a real photo | `LookRoom.kt` | The choice is there; picking a real photo was not tried |
 | Side bar | Done, tablets | Done, wide screens. `Parts.kt` | `BrioRail.kt` | Narrow upright, wide lying down. Cannot be folded or rearranged. *TabletLayoutTest* |
-| Bottom bar | Phones | Done. `Parts.kt` | `MainActivity.kt` | One hand, moves beside the mini player when lying down |
-| Home, Library | Done | Done. `Pages.kt`; Home and the compact places are the shared ones | `BrioPages.kt`, `HomeScreen.kt`, `LibraryScreen.kt` (shared), `LibraryPhoneParts.kt` | Laid out as on the PC: heading at the left, fact cards, compact places. The Original look keeps the old pages. "Recently played" needs an account, as on the PC; seen with made-up songs only. *BrioPagesTest* |
-| Explore, Radio, Search | Partly | Search **done** (own files and private server). Explore and Radio **missing**: they need YouTube Music, which the iPhone app does not use | `ui/screens` | Brio's type, colours and surfaces; their layout is still the phone app's own |
+| Bottom bar | Phones | Done: the floating bar with Android's four tabs and the floating mini player. Nearly solid, no live blur, to stay smooth. `Parts.kt` | `MainActivity.kt` | One hand, moves beside the mini player when lying down |
+| Home, Library | Done | Done. `Pages.kt`; Home, fact cards and compact places are the shared ones. "Songs heard" stands in place of the minutes, which the iPhone does not count | `BrioPages.kt`, `HomeScreen.kt`, `LibraryScreen.kt` (shared), `LibraryPhoneParts.kt` | Laid out as on the PC: heading at the left, fact cards, compact places. The Original look keeps the old pages. "Recently played" needs an account, as on the PC; seen with made-up songs only. *BrioPagesTest* |
+| Explore, Radio, Search | Partly | Search **done** (own files, private server, YouTube's official search). Popular music in place of Explore. Radio **missing**: no official access | `ui/screens` | Brio's type, colours and surfaces; their layout is still the phone app's own |
 | History | Done | Done. `Shelf.kt` | `PlayedHere.kt`, `HistoryScreen.kt` | Without an account it now shows what was played on the device, as on the PC. No headings per day yet. *PlayedHereTest* |
-| Local Music: albums, artists, album artists, genres, years, folders | Done | Done, without years and album artists as places of their own | `LocalMusicHub.kt`, `LocalFolder.kt`, `DetailScreen.kt` | Heading, counts, compact places and the newest songs at once, as on the PC |
+| Local Music: albums, artists, album artists, genres, years, folders | Done | Done, with Hi-Res, Years, Recently Added, Recently Played, Most Played. Artists go by the album artist, so there is one place for both | `LocalMusicHub.kt`, `LocalFolder.kt`, `DetailScreen.kt` | Heading, counts, compact places and the newest songs at once, as on the PC |
 | Song table with sorting by its headings | Done, tablets | **Missing**. Sorting by title, artist, album, newest | `BrioSongTable.kt` | Title, album, genre, year, quality, time, as room allows. The PC has 18 columns that can be moved, resized and hidden |
 | Selecting several songs | Done | Done | `DetailScreen.kt` | Playlist, queue, more |
 | Five workspaces and their switcher | PC only | PC only | none | Their pages are reached from the strip, Studio and Settings instead |
@@ -110,14 +112,15 @@ Shared code means one source for all three: `brioLooks/common`, `sharedUi`, `sha
 | Metadata Studio: whole library, duplicates, organizing, repair history | **Missing** | PC only | | Changes many files; should be its own job with its own backup rules |
 | Resolve and song identification | **Missing** | PC only | | Identification also waits for an AcoustID key |
 | Send to a device or drive | **Missing** | PC only | | An app cannot write freely to other devices; a memory card is possible |
-| Playlists: make, order, import, export | Done | Partly. Make, rename, add, remove, delete. No import or export | ReChord's own | |
+| Playlists: make, order, import, export | Done | Done. Import and export as M3U; only songs that are on the device | ReChord's own | |
 | Add-ons, WebDAV, SMB, order of sources | Done | **Missing** | `SourcesScreen.kt` | |
 | Your own music server (Navidrome, Subsonic) | Partly | Done, device open. `PrivateServer.kt`. **Only tried with a made-up server.** A song is heard once it has arrived completely | `NavidromeSource.kt` | Search, original files, permission to download, sign-in kept out of the log. **Only tried with a made-up server.** No covers. The public build needs https. *NavidromeSourceTest* |
 | Source diagnostics, data limits | **Missing** | **Missing** | | |
 | Jamendo | Blocked | Blocked | | Off everywhere until the licence question is answered |
 | Downloads: folder, quality, playlists kept in step, waiting for Wi-Fi | Done | Songs of the own server, where it allows saving | `Downloads.kt` | "Downloads" on the tablet now opens your saved songs, under the same heading as Local Music |
 | Listen Together, own server, room codes | Done, device open | Done, device open. Own copies follow the party; an iPhone cannot add songs of its own | `ListenTogether.kt` | The standard server is unchanged |
-| Google sign-in | Done, device open | Not offered: no streaming account in the iPhone app | unchanged | Needs the owner |
+| Google accounts: add, choose, switch, sign out | Done, device open | Built, **not tried**: needs the owner's Google app number. Official sign-in, read only. `Accounts.kt`, `AccountPages.kt` | unchanged | Android uses a web page inside the app and YouTube Music's private interface. *YouTubeAccountTest*. See [brio-google-signin.md](brio-google-signin.md) |
+| YouTube: playlists, liked, search, playing | Done, device open. As music, in the background | Partly, **not tried**. YouTube's own player with picture, only in sight | unchanged | YouTube's rules for apps allow no more |
 
 ## How it was measured
 

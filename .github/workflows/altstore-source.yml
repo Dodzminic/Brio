@@ -1,0 +1,75 @@
+# Makes the AltStore source from the IPA of a published release. It never makes a release and never builds: the IPA on the release
+# is the file its owner has tested.
+#
+# Nothing becomes public by this alone. Every run leaves apps.json as a file to look at; only when the repository's variable
+# ALTSTORE_PUBLISH is "true" is it also put on the branch altstore-source, where AltStore reads it.
+# How a release is made: docs/brio-release-process.md.
+name: AltStore source
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Release with a file that ends in -ios.ipa (for example v1.24.0)', required: true }
+
+permissions:
+  contents: read
+
+concurrency: { group: altstore-source, cancel-in-progress: false }
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs: { ipa: "${{ steps.ipa.outputs.name }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - name: The release's IPA
+        id: ipa
+        run: |
+          gh release view "$TAG" --json assets,body,publishedAt,isDraft,isPrerelease > release.json
+          [ "$(jq '.isDraft or .isPrerelease' release.json)" = false ] || { echo "::notice::$TAG is a draft or a pre-release: left alone."; exit 0; }
+          [ "$(jq '[.assets[] | select(.name | endswith("-ios.ipa"))] | length' release.json)" = 1 ] || { echo "::notice::$TAG does not hold exactly one -ios.ipa: nothing to do."; exit 0; }
+          jq -r '.assets[] | select(.name | endswith("-ios.ipa"))' release.json > asset.json
+          name=$(jq -r .name asset.json)
+          gh release download "$TAG" -p "$name"
+          [ "sha256:$(sha256sum "$name" | cut -d' ' -f1)" = "$(jq -r .digest asset.json)" ] || { echo "::error::The file is not the one GitHub has a checksum of."; exit 1; }
+          jq -r .body release.json > notes.txt
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: The source
+        if: steps.ipa.outputs.name
+        env: { NAME: "${{ steps.ipa.outputs.name }}" }
+        run: |
+          node --test distribution/altstore/source.test.mjs
+          mkdir -p out && cp -R distribution/altstore/icon.png distribution/altstore/screenshots out/
+          # The versions that are listed already stay.
+          if git fetch --depth 1 origin altstore-source 2> /dev/null; then git show FETCH_HEAD:apps.json > old.json; fi
+          node distribution/altstore/source.mjs "$NAME" --url "$(jq -r .url asset.json)" --date "$(jq -r .publishedAt release.json)" --notes notes.txt \
+            --files "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/altstore-source" --old old.json --out out/apps.json | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -sSfIL "$(jq -r '.apps[0].versions[0].downloadURL' out/apps.json)" > /dev/null
+      - uses: actions/upload-artifact@v7
+        if: steps.ipa.outputs.name
+        with: { name: altstore-source, path: out, if-no-files-found: error }
+
+  publish:
+    needs: make
+    if: needs.make.outputs.ipa && vars.ALTSTORE_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: altstore-source, path: out }
+      - name: Put it on the branch altstore-source
+        run: |
+          address="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY"
+          git clone -q --depth 1 -b altstore-source "$address" site 2> /dev/null || { git init -q -b altstore-source site; git -C site remote add origin "$address"; }
+          rm -rf site/screenshots && cp -R out/. site/ && cd site
+          git add -A && git diff --cached --quiet && { echo "Nothing changed."; exit 0; }
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "AltStore source: $TAG"
+          git push -q origin altstore-source
