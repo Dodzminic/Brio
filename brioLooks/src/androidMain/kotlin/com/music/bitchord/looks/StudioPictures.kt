@@ -101,7 +101,7 @@ internal fun PictureCard(name: String, on: Boolean, onChoose: () -> Unit, width:
             val turn by produceState(false) { turns.withLock { withFrameNanos { value = true }; withFrameNanos { } } }
             if (turn) Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }, Alignment.Center, content = picture)
         }
-        Text(name, Modifier.padding(top = 7.dp, bottom = 5.dp), color = if (on) tokens.text else tokens.textSoft, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else null, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(name, Modifier.padding(top = 7.dp, bottom = 5.dp), color = if (on) tokens.text else tokens.textSoft, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else null, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -101,10 +101,10 @@ internal fun Modifier.brioCard(shape: Shape): Modifier {
 }
 
 @Composable
-internal fun BrioIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false, size: Dp = 40.dp, iconSize: Dp = 22.dp) {
+internal fun BrioIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false, size: Dp = 40.dp, iconSize: Dp = 22.dp, tint: Color? = null) {
     val tokens = LocalBrioTokens.current
     val ink by animateColorAsState(if (!enabled) tokens.textDim.copy(alpha = 0.38f) else if (active) tokens.accent else tokens.textSoft, brioSpec(BrioMotion.HOVER), label = "ink")
-    Box(modifier.brioClick(CircleShape, enabled, pressScale = 0.92f, onClick = onClick).size(size), Alignment.Center) { Icon(icon, label, Modifier.size(iconSize), ink) }
+    Box(modifier.brioClick(CircleShape, enabled, pressScale = 0.92f, onClick = onClick).size(size), Alignment.Center) { Icon(icon, label, Modifier.size(iconSize), tint ?: ink) }
 }
 
 /** A text button: [primary] is filled, the rest a quiet outline. */

@@ -170,7 +170,7 @@ private fun Strip(all: List<ParametricTuning>, now: ParametricTuning, onUse: (Pa
                     one.name, Modifier.brioClick(RoundedCornerShape(50)) { onUse(one) }.padding(start = 14.dp, end = if (onDelete == null) 14.dp else 4.dp, top = 11.dp, bottom = 11.dp),
                     color = if (on) tokens.onAccent else tokens.text, style = MaterialTheme.typography.labelLarge, maxLines = 1,
                 )
-                if (onDelete != null) BrioIconButton(Icons.Rounded.Close, "Delete ${one.name}", { asked = one }, size = 36.dp, iconSize = 16.dp)
+                if (onDelete != null) BrioIconButton(Icons.Rounded.Close, "Delete ${one.name}", { asked = one }, size = 36.dp, iconSize = 16.dp, tint = if (on) tokens.onAccent else tokens.textSoft)
             }
         }
     }
