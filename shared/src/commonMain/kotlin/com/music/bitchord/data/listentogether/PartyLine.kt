@@ -257,6 +257,9 @@ class PartyFollower(private val scope: CoroutineScope, private val line: PartyLi
         }
     }
 
+    /** The own copy was looked for a second time and is here now. */
+    fun again() { missing.value = null; follow(true) }
+
     fun stop() { job?.cancel(); job = null; start?.cancel(); missing.value = null }
 
     /** The own copy ran out. The party's next song is asked for only when nobody else did it in the meantime. */

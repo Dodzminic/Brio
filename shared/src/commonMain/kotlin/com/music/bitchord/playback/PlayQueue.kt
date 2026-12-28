@@ -21,6 +21,8 @@ class PlayQueue {
     val current: Song? get() = songs.getOrNull(index)
     val hasNext: Boolean get() = index in songs.indices && (index < songs.lastIndex || repeat == Repeat.ALL)
     val hasPrevious: Boolean get() = index > 0 || repeat == Repeat.ALL && songs.isNotEmpty()
+    /** What is heard when this song runs out by itself. */
+    val upNext: Song? get() = if (repeat == Repeat.ONE) current else if (!hasNext) null else songs[(index + 1) % songs.size]
 
     /** Plays [list] from [at]; what was queued by hand stays next in line. */
     fun start(list: List<Song>, at: Int, source: QueueSource) {

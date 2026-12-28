@@ -921,6 +921,7 @@ internal fun PlayerQueueModes(
                 else -> Haptic.Select
             },
         )
+        if (!PlayerPlatform.host.autoplaySupported) return@Pill
         PillDivider()
         PillSegment(
             width = segmentWidth,

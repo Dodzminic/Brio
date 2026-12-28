@@ -1,6 +1,6 @@
 /*
- * What the iPhone and iPad app does under its SwiftUI screens (folder iosApp): reading the owner's own music files, playing
- * them, tone, the lock screen, and the cassette deck. Only part of the build with -Pbrio.ios=true.
+ * The iPhone and iPad app: its pages and player, the owner's own music files, the sound, the lock screen. Folder iosApp only holds
+ * it for Apple. Only part of the build with -Pbrio.ios=true.
  */
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
@@ -20,4 +20,11 @@ kotlin {
         implementation(project(":sharedUi"))
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     }
+}
+
+// Pictures and words of the shared screens, laid where Compose looks for them in the app: compose-resources/composeResources/<package>.
+val takeResources by tasks.registering(Sync::class) {
+    dependsOn(":sharedUi:prepareComposeResourcesTaskForCommonMain")
+    from(rootProject.file("sharedUi/build/generated/compose/resourceGenerator/preparedResources/commonMain/composeResources")) { into("composeResources/com.music.bitchord.sharedui.resources") }
+    into(layout.buildDirectory.dir("compose-resources"))
 }

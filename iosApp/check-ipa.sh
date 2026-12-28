@@ -17,7 +17,7 @@ plist :UIBackgroundModes:0 | grep -qx audio || wrong "music would stop in the ba
 ! codesign -dv "$app" 2>&1 | grep -q 'Authority\|TeamIdentifier=[A-Z0-9]' || wrong "signed with somebody's certificate"
 echo "Signature   none"
 
-for file in brio-tokens.json inter_regular.ttf inter_medium.ttf Inter-OFL.txt LICENSE NOTICE Assets.car signature/deck/index.txt; do
+for file in brio-tokens.json fonts/inter_regular.ttf fonts/anton.ttf Inter-OFL.txt LICENSE NOTICE Assets.car signature/deck/index.txt compose-resources/composeResources/com.music.bitchord.sharedui.resources/values/strings.commonMain.cvr; do
   [ -s "$app/$file" ] || wrong "$file is missing"
 done
 [ ! -e "$app/signature/console" ] || wrong "the PC's console pictures are in it"

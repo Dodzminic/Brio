@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.player.PlayerPlatform
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,7 +95,7 @@ internal fun ColumnScope.LyricsSettings(looks: LyricsLooks, scope: LyricsScope, 
         WordsUnder.TRANSLATION -> "Asks for a translation of every song, in the language set under Settings"
         WordsUnder.ROMANIZED -> "Comes up by itself for lyrics in another script"
     }) {
-        Choice(WordsUnder.entries, now.under, { it.label }) { change(now.copy(under = it)) }
+        Choice(WordsUnder.entries.filter { it != WordsUnder.TRANSLATION || PlayerPlatform.host.lyricsTranslationSupported }, now.under, { it.label }) { change(now.copy(under = it)) }
     }
     if (!now.lyrical) return
     val own by AtmospherePresets.own.collectAsState()

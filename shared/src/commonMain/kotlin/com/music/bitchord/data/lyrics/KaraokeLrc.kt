@@ -1,13 +1,13 @@
 package com.music.bitchord.data.lyrics
 
-internal fun parseTimedLyrics(raw: String): List<LyricLine>? {
+fun parseTimedLyrics(raw: String): List<LyricLine>? {
     val body = EnhancedLrc.decodeEntities(raw).trim()
     val lines = if (KaraokeLrc.looksLike(body)) KaraokeLrc.parse(body)
         else EnhancedLrc.parse(body).ifEmpty { LrcLib.parseLrc(body) }
     return lines.takeIf { result -> result.any { !it.isGap } }
 }
 
-internal fun plainLyricLines(raw: String): List<LyricLine>? =
+fun plainLyricLines(raw: String): List<LyricLine>? =
     raw.lineSequence().map(String::trim).filter(String::isNotEmpty)
         .map { LyricLine(0L, EnhancedLrc.decodeEntities(it)) }.toList().takeIf { it.isNotEmpty() }
 

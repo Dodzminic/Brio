@@ -89,6 +89,11 @@ class PlayQueueTest {
         queue.clear()
         assertEquals("bc" to "c", queue.ids() to queue.current?.videoId)
         assertFalse(queue.hasNext)
+        assertNull(queue.upNext)
+        queue.repeat = PlayQueue.Repeat.ALL
+        assertEquals("b", queue.upNext?.videoId)
+        queue.repeat = PlayQueue.Repeat.ONE
+        assertEquals("c", queue.upNext?.videoId)
     }
 
     @Test fun `a queue comes back as it was left`() {

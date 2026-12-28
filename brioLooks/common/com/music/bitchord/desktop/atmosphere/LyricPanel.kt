@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop.atmosphere
 
+import com.music.bitchord.ui.player.PlayerPlatform
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,7 +109,7 @@ private fun Layout(scene: AtmosphereScene, set: ((AtmosphereScene) -> Atmosphere
         }
         if (now == WordsLayout.OFF) StudioNote("Lyrics are off in this scene. The small stage above still shows your settings.")
         StudioCaption("Under each line")
-        StudioChoices(WordsUnder.entries, scene.under, { it.label }) { v -> set { it.copy(under = v) } }
+        StudioChoices(WordsUnder.entries.filter { it != WordsUnder.TRANSLATION || PlayerPlatform.host.lyricsTranslationSupported }, scene.under, { it.label }) { v -> set { it.copy(under = v) } }
         StudioNote("Always in plain letters, so it stays easy to read.")
     }
 }

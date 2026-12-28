@@ -1,5 +1,5 @@
 # The iPhone and iPad app. XcodeGen makes the Xcode project from this file, so no project file is kept in Git.
-# Run from the repository's root first: ./gradlew -Pbrio.ios=true :brioLooks:takePictures and one of the link tasks below.
+# Run from the repository's root first: ./gradlew -Pbrio.ios=true :brioLooks:takePictures :brioLooks:takeFonts :brioIos:takeResources and one of the link tasks below.
 name: Brio
 options:
   createIntermediateGroups: true
@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     # Nobody's team or certificate stands here: the IPA is built unsigned and signed by its owner.
@@ -34,10 +34,6 @@ targets:
       - path: Assets.xcassets
       - path: ../design/brio-tokens.json
         buildPhase: resources
-      - path: ../desktopApp/src/main/composeResources/font/inter_regular.ttf
-        buildPhase: resources
-      - path: ../desktopApp/src/main/composeResources/font/inter_medium.ttf
-        buildPhase: resources
       - path: ../desktopApp/licenses/Inter-OFL.txt
         buildPhase: resources
       - path: ../LICENSE
@@ -47,6 +43,12 @@ targets:
       - path: ../brioLooks/build/pictures/signature
         type: folder
         buildPhase: resources
+      - path: ../brioLooks/build/fonts/fonts
+        type: folder
+        buildPhase: resources
+      - path: ../brioIos/build/compose-resources
+        type: folder
+        buildPhase: resources
     info:
       path: Info.plist
       properties:
@@ -54,7 +56,6 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.music
-        UIAppFonts: [inter_regular.ttf, inter_medium.ttf]
         UIBackgroundModes: [audio]
         # The app's folder shows in the Files app and on a computer, so music can be put there.
         UIFileSharingEnabled: true
@@ -62,7 +63,10 @@ targets:
         # Compose asks for this one, so that it may draw as often as the screen can.
         CADisableMinimumFrameDurationOnPhone: true
         UILaunchScreen: {}
-        UIUserInterfaceStyle: Dark
+        UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
+        # A private server and a party server are always asked over https; only a party server at home may do without.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        NSLocalNetworkUsageDescription: Brio uses this only to reach a party server on your own network, when you enter its address.
         UIRequiredDeviceCapabilities: [arm64]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

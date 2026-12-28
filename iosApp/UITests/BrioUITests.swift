@@ -1,13 +1,19 @@
 import XCTest
 
-/// Uses the app as a listener would, in the simulator, and keeps a picture of every page.
+/// Uses the app as a listener would, in the simulator, and keeps a picture of every page. A setting is given as an
+/// argument, -brio_<name> <value>, which Apple puts before the saved ones for that start only.
 final class BrioUITests: XCTestCase {
     private let app = XCUIApplication()
 
     override func setUp() {
         continueAfterFailure = false
-        app.launchArguments = ["-brio-test-tones"]
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func open(_ settings: [String: String] = [:]) {
+        app.launchArguments = ["-brio-test-tones", "-brio_online_lyrics", "false"] + settings.flatMap { ["-brio_" + $0.key, $0.value] }
         app.launch()
+        XCTAssertTrue(at("settings").waitForExistence(timeout: 30), "the first page does not come")
     }
 
     private func picture(_ name: String) {
@@ -17,89 +23,190 @@ final class BrioUITests: XCTestCase {
         add(kept)
     }
 
-    private func elapsed() -> String { app.staticTexts["elapsed"].label }
-    private func song(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch }
-
-    /// The key in sight. The small player lies hidden under the page with a Pause of its own.
-    private func press(_ name: String) {
-        let key = app.buttons.matching(identifier: name).allElementsBoundByIndex.last { $0.isHittable }
-        XCTAssertNotNil(key, "no \(name) to press")
-        key?.tap()
+    private func at(_ tag: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: tag).firstMatch }
+    private func said(_ words: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+    private func key(_ name: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch }
+    /// The small player says the song and the artist in one.
+    private func plays(_ title: String, within seconds: TimeInterval) -> Bool {
+        let foot = at("open-player")
+        let there = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", title), object: foot)
+        return XCTWaiter().wait(for: [there], timeout: seconds) == .completed
     }
 
-    private func now(is title: String, within seconds: TimeInterval) {
-        let there = expectation(for: NSPredicate(format: "label == %@", title), evaluatedWith: app.staticTexts["now-title"])
-        wait(for: [there], timeout: seconds)
+    /// Something of [words] that a finger can reach.
+    private func press(_ words: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        let found = key(words).waitForExistence(timeout: 8) ? key(words) : said(words)
+        XCTAssertTrue(found.exists, "no \(words) to press", file: file, line: line)
+        if !found.isHittable, !found.frame.isEmpty {
+            // Beyond the edge of a row that moves sideways.
+            let row = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.8, dy: found.frame.midY))
+            row.press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: -app.frame.width * 0.5, dy: 0)))
+        }
+        found.tap()
     }
 
-    private func openPlayer() {
-        XCTAssertTrue(song("Tone A").waitForExistence(timeout: 20))
-        song("Tone A").tap()
-        let foot = app.buttons["open-player"]
-        if foot.waitForExistence(timeout: 4) { foot.tap() }
-        XCTAssertTrue(app.staticTexts["elapsed"].waitForExistence(timeout: 5))
+    private func song(_ title: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier != 'open-player' AND label CONTAINS %@", title)).firstMatch }
+
+    private func play(_ title: String) {
+        press("Library")
+        press("Songs")
+        XCTAssertTrue(song(title).waitForExistence(timeout: 20))
+        song(title).tap()
+        XCTAssertTrue(plays(title, within: 8), "\(title) is not on")
     }
 
     func testMusicPlaysPausesAndMovesOn() {
-        XCTAssertTrue(song("Tone A").waitForExistence(timeout: 20))
-        XCTAssertTrue(app.staticTexts["1 file could not be read and is left out."].exists)
+        open()
+        picture("home")
+        press("Library")
         picture("library")
-        openPlayer()
-        let first = elapsed()
-        sleep(3)
-        XCTAssertNotEqual(first, elapsed(), "the song does not move")
-        picture("player")
-        press("Pause")
-        sleep(1)
-        let held = elapsed()
-        sleep(2)
-        XCTAssertEqual(held, elapsed(), "a paused song moves")
-        press("Next")
-        now(is: "Tone B", within: 5)
-        press("Play")
-        // Tone B lasts four seconds: the queue has to go on by itself.
-        now(is: "Tone C", within: 12)
-        press("Queue")
-        sleep(1)
-        picture("queue")
+        press("Songs")
+        XCTAssertTrue(said("1 file could not be read and is left out.").waitForExistence(timeout: 20))
+        song("Tone B").tap()
+        XCTAssertTrue(plays("Tone B", within: 8))
+        at("mini-play").tap()
+        // Four seconds long: were it not paused, the next one would be on by now.
+        sleep(7)
+        XCTAssertTrue(plays("Tone B", within: 1), "a paused song goes on")
+        picture("songs")
+        at("mini-play").tap()
+        XCTAssertTrue(plays("Tone C", within: 12), "the queue does not go on by itself")
     }
 
     func testMusicGoesOnInTheBackground() {
-        openPlayer()
-        let before = elapsed()
+        open()
+        play("Tone B")
         XCUIDevice.shared.press(.home)
-        sleep(5)
-        app.activate()
-        XCTAssertTrue(app.staticTexts["elapsed"].waitForExistence(timeout: 5))
-        XCTAssertNotEqual(before, elapsed(), "the song stood still in the background")
-        XCTAssertTrue(app.buttons["Pause"].firstMatch.exists)
-    }
-
-    func testTone() {
-        openPlayer()
-        app.buttons["Tone"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Warm"].waitForExistence(timeout: 5))
-        app.buttons["Warm"].tap()
-        XCTAssertTrue(app.staticTexts["+3.0 dB"].waitForExistence(timeout: 3))
-        picture("tone")
-        app.buttons["Neutral"].tap()
-        XCTAssertTrue(app.staticTexts["0.0 dB"].firstMatch.waitForExistence(timeout: 3))
-    }
-
-    func testCassetteDeck() {
-        openPlayer()
-        app.buttons["Open the cassette deck"].tap()
-        let close = app.buttons["Close the cassette deck"]
-        XCTAssertTrue(close.waitForExistence(timeout: 10))
-        // Its pictures are read and drawn one after another.
         sleep(8)
-        let card = app.buttons["Got it"]
-        if card.exists { card.tap(); sleep(1) }
-        picture("cassette-1")
+        app.activate()
+        XCTAssertTrue(plays("Tone C", within: 4), "the music stood still in the background")
+    }
+
+    func testQueueComesBack() {
+        open()
+        play("Tone C")
         sleep(2)
-        picture("cassette-2")
-        close.tap()
-        XCTAssertTrue(app.buttons["Open the cassette deck"].waitForExistence(timeout: 5))
-        picture("after-cassette")
+        app.terminate()
+        open()
+        XCTAssertTrue(plays("Tone C", within: 20), "the song that was on is not there again")
+        XCTAssertEqual(at("mini-play").label, "Play", "it has to wait for its listener")
+    }
+
+    func testPlayerIsChangedWhileMusicPlays() {
+        open()
+        play("Tone A")
+        let began = Date()
+        at("open-player").tap()
+        XCTAssertTrue(at("close-player").waitForExistence(timeout: 8))
+        sleep(1)
+        picture("player-classic")
+        press("Quick controls")
+        sleep(1)
+        picture("quick-controls")
+        press("Modern")
+        sleep(2)
+        picture("quick-controls-modern")
+        press("Poster")
+        // Twenty seconds long. Had a new player begun it again, it would last longer than this.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        XCTAssertTrue(plays("Tone B", within: max(2, 27 - Date().timeIntervalSince(began))), "the song was begun again")
+    }
+
+    private func player(_ name: String, _ settings: [String: String], machine: Bool = false) {
+        open(settings)
+        play("Tone A")
+        at("open-player").tap()
+        // The first pictures of a machine are read and drawn one after another.
+        sleep(machine ? 9 : 3)
+        picture("\(name)-upright")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        picture("\(name)-sideways")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertEqual(app.state, .runningForeground, "\(name) stopped the app")
+    }
+
+    func testDigitalPlayers() {
+        player("classic", ["layout": "DEFAULT", "now_playing_style": "CLASSIC"])
+        player("modern", ["layout": "DEFAULT", "now_playing_style": "MODERN"])
+        player("poster", ["layout": "POSTER", "now_playing_style": "CLASSIC"])
+        player("vinyl", ["layout": "VINYL", "now_playing_style": "CLASSIC"])
+    }
+
+    func testAnalogPlayers() {
+        player("cassette", ["now_playing_style": "CASSETTE"], machine: true)
+        player("reel", ["now_playing_style": "REEL_TO_REEL"], machine: true)
+        player("turntable", ["now_playing_style": "TURNTABLE"], machine: true)
+    }
+
+    func testMachines() {
+        let seen = ["hardware_tutorial_CASSETTE": "seen", "hardware_tutorial_REEL_TO_REEL": "seen", "hardware_tutorial_TURNTABLE": "seen", "hardware_tutorial_BOOMBOX": "seen"]
+        for (name, more) in [
+            ("deck", ["now_playing_style": "CASSETTE", "display_mode_CASSETTE": "HARDWARE"]), ("reels", ["now_playing_style": "REEL_TO_REEL", "display_mode_REEL_TO_REEL": "HARDWARE"]),
+            ("record-player", ["now_playing_style": "TURNTABLE", "display_mode_TURNTABLE": "HARDWARE"]), ("boombox", ["now_playing_style": "CASSETTE", "display_mode_CASSETTE": "HARDWARE", "hardware_boombox": "on"]),
+        ] { player("machine-\(name)", seen.merging(more) { $1 }, machine: true) }
+    }
+
+    func testStudioAndAppearances() {
+        open()
+        play("Tone A")
+        at("open-player").tap()
+        sleep(1)
+        press("Quick controls")
+        press("Brio Studio")
+        sleep(3)
+        picture("studio-players")
+        for room in ["Machines", "Atmosphere", "Lyrics", "Sound", "Appearance"] {
+            press(room)
+            sleep(3)
+            picture("studio-\(room.lowercased())")
+        }
+        for look in ["ORIGINAL", "LIQUID_GLASS", "WALLPAPER", "ATMOSPHERE", "GRAPHITE", "PORCELAIN"] {
+            open(["app_look": look])
+            picture("look-\(look.lowercased())")
+        }
+        open(["theme": "LIGHT"])
+        picture("look-light")
+    }
+
+    func testAtmosphere() {
+        open()
+        play("Tone A")
+        at("open-player").tap()
+        sleep(1)
+        press("Quick controls")
+        press("Atmosphere")
+        press("Open Atmosphere")
+        sleep(5)
+        picture("atmosphere-1")
+        sleep(2)
+        picture("atmosphere-2")
+    }
+
+    func testPagesOfSettings() {
+        open()
+        at("settings").tap()
+        XCTAssertTrue(said("Private server").waitForExistence(timeout: 8) || said("Equalizer").exists)
+        picture("settings")
+        press("Equalizer")
+        press("Tone")
+        press("Warm")
+        XCTAssertTrue(key("Warm").isSelected, "the tone does not take a preset")
+        picture("tone")
+        press("Parametric")
+        sleep(1)
+        picture("parametric")
+        press("Off")
+        press("Library")
+        press("Listen together")
+        XCTAssertTrue(said("Start a party").waitForExistence(timeout: 6))
+        picture("party")
+        press("Library")
+        press("Private server")
+        XCTAssertTrue(said("Connect").waitForExistence(timeout: 6))
+        picture("server")
+        press("Search")
+        sleep(1)
+        picture("search")
     }
 }

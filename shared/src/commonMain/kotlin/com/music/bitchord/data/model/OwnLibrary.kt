@@ -60,7 +60,7 @@ class OwnLibrary(songs: List<Song>) {
         private val ASIDE = Regex("""[(\[][^)\]]*[)\]]""")
         private val GUEST = Regex("""\b(feat|ft|featuring)\b.*""")
 
-        internal fun plain(text: String) = withoutMarks(text).lowercase().trim()
+        fun plain(text: String) = withoutMarks(text).lowercase().trim()
         /** Without guests, remarks in brackets and signs; the remark stays where nothing else is left. */
         internal fun core(text: String): String {
             val all = plain(text)

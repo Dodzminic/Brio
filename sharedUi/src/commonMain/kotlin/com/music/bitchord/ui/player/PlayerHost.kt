@@ -209,6 +209,12 @@ interface PlayerHost {
      */
     val lyricsShareAvailable: Boolean get() = false
 
+    /** What a system cannot do has no button there. */
+    val autoplaySupported: Boolean get() = true
+    val lyricsTranslationSupported: Boolean get() = true
+    val lyricsAutoSyncSupported: Boolean get() = true
+    val downloadsSupported: Boolean get() = true
+
     /**
      * The picked lines, drawn as a picture this platform can write out and send.
      * Absent, and so never called, where [lyricsShareAvailable] is false.

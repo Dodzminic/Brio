@@ -2,21 +2,32 @@
 
 package com.music.bitchord.ios
 
+import com.music.bitchord.looks.BrioCrossfeed
+import com.music.bitchord.looks.BrioFilters
+import com.music.bitchord.looks.BrioTuning
 import com.music.bitchord.playback.EqLayout
+import com.music.bitchord.playback.PeakLimiter
 import com.music.bitchord.playback.ToneControl
 import com.music.bitchord.playback.ToneLevels
+import kotlin.concurrent.Volatile
+import kotlin.math.abs
 import kotlin.math.asinh
 import kotlin.math.ln
+import kotlin.math.pow
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCObjectVar
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.autoreleasepool
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.set
 import kotlinx.cinterop.value
 import platform.AVFAudio.AVAudioEngine
 import platform.AVFAudio.AVAudioFile
+import platform.AVFAudio.AVAudioFormat
+import platform.AVFAudio.AVAudioPCMBuffer
 import platform.AVFAudio.AVAudioPlayerNode
 import platform.AVFAudio.AVAudioPlayerNodeCompletionDataPlayedBack
 import platform.AVFAudio.AVAudioUnitEQ
@@ -38,21 +49,61 @@ internal fun <T> asked(what: String, call: (CPointer<ObjCObjectVar<NSError?>>) -
 }
 
 /**
- * One file after another through Apple's engine: player, tone, mixer. Everything here is called by one thread only; the
- * engine's own callbacks only say [onEnded] and [onHeard].
+ * One song after another through Apple's engine. A file is read in pieces of a tenth of a second, which go through Brio's own
+ * parametric filters, crossfeed and limiter (the PC's and Android's, not Apple's) and are put in line half a second ahead.
+ * After that Apple's node, its three tone filters and its mixer have them. With nothing switched on a piece is left exactly
+ * as the decoder gave it.
  *
- * shortcut: the next file is opened when the last one ends, so there is a short gap between songs; schedule it ahead on
- * the same node once albums that run on without a pause matter.
+ * Where the next song has the same sample rate and channels, its first piece follows the last one of this song without a
+ * gap; another format needs the engine to be set up anew, which is heard as a short pause.
+ *
+ * Everything here is called by one thread only. [later] brings the engine's own callbacks back to it.
  */
-internal class Deck(private val onEnded: (run: Int) -> Unit, private val onHeard: (FloatArray, Int, Int, Int) -> Unit) {
+internal class Deck(
+    private val later: (() -> Unit) -> Unit,
+    /** The song ran out and none followed by itself. */
+    private val onEnded: (run: Int) -> Unit,
+    /** The song asked for by [following] is being heard now. */
+    private val onMovedOn: (run: Int, id: String) -> Unit,
+    private val onHeard: (FloatArray, Int, Int, Int) -> Unit,
+) {
+    private class Reel(val id: String, val file: AVAudioFile) {
+        val rate = file.processingFormat.sampleRate
+        val channels = file.processingFormat.channelCount.toInt()
+        val durationMs = if (rate > 0) (file.length * 1000 / rate).toLong() else 0L
+        /** Where in the node's own count this song begins, and with which of its frames. */
+        var nodeStart = 0L
+        var firstFrame = 0L
+        fun fits(other: Reel) = rate == other.rate && channels == other.channels
+    }
+
     private val engine = AVAudioEngine()
     private val node = AVAudioPlayerNode()
     private val tone = AVAudioUnitEQ(numberOfBands = 3u)
-    private var file: AVAudioFile? = null
-    private var firstFrame = 0L
+    private val filters = BrioFilters()
+    private val limiter = PeakLimiter()
+    private var tuning: BrioTuning? = null
+    private var preamp = 1f
+    private var preampNow = 1f
+
+    /** Being heard. */
+    private var reel: Reel? = null
+    /** Being read: the same, or already the one after it. */
+    private var reading: Reel? = null
+    private var following: Pair<String, NSURL>? = null
+    /** In frames of the node: how much is in line already. */
+    private var lined = 0L
+    private var waiting = 0
     private var listening = false
+
+    /** Whether Brio itself changed the last piece. */
+    @Volatile var shaping = false
+        private set
+    /** The limiter caught a peak in the last piece. */
+    @Volatile var limiting = false
+        private set
     /** Each start has a number, so the end of one that was cut short is not taken for the end of the one after. */
-    var run = 0
+    @Volatile var run = 0
         private set
 
     init {
@@ -61,37 +112,44 @@ internal class Deck(private val onEnded: (run: Int) -> Unit, private val onHeard
         tone(ToneLevels.NEUTRAL)
     }
 
-    private val rate get() = file?.processingFormat?.sampleRate ?: 0.0
-    val durationMs: Long get() = file?.let { if (rate > 0) (it.length * 1000 / rate).toLong() else 0L } ?: 0L
     val engineRuns: Boolean get() = engine.running
 
     /** Throws when the file cannot be read. Nothing is heard until [play]. */
-    fun load(url: NSURL) {
+    fun load(id: String, url: NSURL, atMs: Long = 0) {
         silence()
-        val next = asked("This file cannot be read") { AVAudioFile(forReading = url, error = it) }
-        if (next.processingFormat != file?.processingFormat) {
+        following = null
+        val next = open(id, url)
+        if (reel?.fits(next) != true) {
             engine.stop()
             engine.disconnectNodeOutput(node)
             engine.disconnectNodeOutput(tone)
-            engine.connect(node, to = tone, format = next.processingFormat)
-            engine.connect(tone, to = engine.mainMixerNode, format = next.processingFormat)
+            engine.connect(node, to = tone, format = next.file.processingFormat)
+            engine.connect(tone, to = engine.mainMixerNode, format = next.file.processingFormat)
+            filters.configure(next.rate.toInt(), next.channels)
+            limiter.configure(next.rate.toInt())
         }
-        file = next
-        cue(0)
+        reel = next
+        cue(atMs)
     }
 
-    /** Puts what is left of the file from [ms] on in line; play or pause stays as it was only through [play]. */
+    private fun open(id: String, url: NSURL) = Reel(id, asked("This file cannot be read") { AVAudioFile(forReading = url, error = it) })
+
+    /** What comes after this song. Opened only when this one has been read to its end. */
+    fun following(id: String?, url: NSURL?) { following = if (id != null && url != null) id to url else null }
+
+    /** Puts the song in line from [ms] on; play or pause stays as it was only through [play]. */
     fun cue(ms: Long) {
-        val file = file ?: return
+        val reel = reel ?: return
         silence()
-        firstFrame = (ms * rate / 1000).toLong().coerceIn(0, (file.length - 1).coerceAtLeast(0))
-        val left = file.length - firstFrame
-        if (left <= 0) return
-        val mine = run
-        node.scheduleSegment(
-            file, startingFrame = firstFrame, frameCount = left.coerceAtMost(UInt.MAX_VALUE.toLong()).toUInt(), atTime = null,
-            completionCallbackType = AVAudioPlayerNodeCompletionDataPlayedBack,
-        ) { onEnded(mine) }
+        filters.reset()
+        limiter.reset()
+        preampNow = preamp
+        reel.nodeStart = 0
+        reel.firstFrame = (ms * reel.rate / 1000).toLong().coerceIn(0, (reel.file.length - 1).coerceAtLeast(0))
+        reel.file.framePosition = reel.firstFrame
+        reading = reel
+        lined = 0
+        fill()
     }
 
     fun play() {
@@ -104,16 +162,101 @@ internal class Deck(private val onEnded: (run: Int) -> Unit, private val onHeard
         engine.pause()
     }
 
+    /** Nothing is on: a song is still on its way, or there is none. */
+    fun rest() { silence(); engine.pause() }
+
     private fun silence() {
         run++
+        waiting = 0
+        reading = null
         node.stop()
+    }
+
+    private fun fill() {
+        while (waiting < PIECES) if (!autoreleasepool { piece() }) return
+    }
+
+    /** Reads, changes and lines up one piece. False when there is no more. */
+    private fun piece(): Boolean {
+        val from = reading ?: return false
+        val mine = run
+        val left = from.file.length - from.file.framePosition
+        if (left <= 0) return follow(from)
+        val most = (from.rate / 10).toInt().coerceAtLeast(1024)
+        val buffer = AVAudioPCMBuffer(from.file.processingFormat, frameCapacity = most.toUInt())
+        // The last frames of some files are only promised: whatever cannot be read is the end.
+        val read = runCatching { asked("This file cannot be read") { from.file.readIntoBuffer(buffer, it) } }.isSuccess
+        if (!read || buffer.frameLength == 0u) return follow(from)
+        change(buffer, from)
+        lined += buffer.frameLength.toLong()
+        waiting++
+        node.scheduleBuffer(buffer) { later { if (mine == run) { waiting--; runCatching { fill() } } } }
+        return true
+    }
+
+    /** This song is read to its end: the next one goes in line behind it, or its last sound is waited for. */
+    private fun follow(from: Reel): Boolean {
+        val mine = run
+        val next = following?.let { (id, url) -> runCatching { open(id, url) }.getOrNull() }?.takeIf { it.fits(from) }
+        following = null
+        reading = null
+        val said: () -> Unit = if (next == null) ({ onEnded(mine) }) else {
+            next.nodeStart = lined
+            reading = next;
+            { reel = next; onMovedOn(mine, next.id) }
+        }
+        // One silent frame tells when the last sound has really been heard.
+        val mark = AVAudioPCMBuffer(from.file.processingFormat, frameCapacity = 1u).apply { frameLength = 1u }
+        mark.floatChannelData?.let { for (c in 0 until from.channels) it[c]?.set(0, 0f) }
+        if (next == null) lined++ else next.nodeStart = ++lined
+        node.scheduleBuffer(mark, completionCallbackType = AVAudioPlayerNodeCompletionDataPlayedBack) { _ -> later { if (mine == run) said() } }
+        return next != null
+    }
+
+    private fun change(buffer: AVAudioPCMBuffer, from: Reel) {
+        val sides = buffer.floatChannelData ?: return
+        val frames = buffer.frameLength.toInt()
+        val channels = from.channels
+        if (tuning == null && !filters.isShaping && across == BrioCrossfeed.OFF && preampNow == 1f && preamp == 1f) { shaping = false; limiting = false; return }
+        val all = FloatArray(frames * channels)
+        for (c in 0 until channels) { val side = sides[c] ?: return; for (i in 0 until frames) all[i * channels + c] = side[i] }
+        // Turned down before the filters lift anything, and slowly, so that a new setting never clicks.
+        val step = (preamp - preampNow) / frames
+        for (i in 0 until frames) { preampNow += step; for (c in 0 until channels) all[i * channels + c] *= preampNow }
+        preampNow = preamp
+        filters.process(all, all.size)
+        var caught = false
+        for (i in 0 until frames) {
+            var peak = 0f
+            for (c in 0 until channels) peak = maxOf(peak, abs(all[i * channels + c]))
+            val gain = limiter.gainFor(peak)
+            if (gain < 1f) { caught = true; for (c in 0 until channels) all[i * channels + c] *= gain }
+        }
+        for (c in 0 until channels) { val side = sides[c] ?: return; for (i in 0 until frames) side[i] = all[i * channels + c] }
+        shaping = filters.isShaping || preampNow != 1f
+        limiting = caught
+    }
+
+    private var across = BrioCrossfeed.OFF
+
+    /** Heard half a second later, when the pieces already in line are through. */
+    fun shape(wanted: BrioTuning?, crossfeed: BrioCrossfeed) {
+        tuning = wanted?.takeUnless { it.idle }
+        across = crossfeed
+        preamp = tuning?.let { 10f.pow(it.preampDb / 20) } ?: 1f
+        filters.aim(tuning, crossfeed)
     }
 
     /** Where the song is, as the engine's own clock has it; null while it does not run. */
     fun positionMs(): Long? {
+        val reel = reel ?: return null
         val now = node.lastRenderTime?.let { node.playerTimeForNodeTime(it) } ?: return null
-        return if (rate > 0) ((firstFrame + now.sampleTime.coerceAtLeast(0)) * 1000 / rate).toLong().coerceAtMost(durationMs) else null
+        if (reel.rate <= 0) return null
+        return ((reel.firstFrame + (now.sampleTime - reel.nodeStart).coerceAtLeast(0)) * 1000 / reel.rate).toLong().coerceAtMost(reel.durationMs)
     }
+
+    /** What the engine gives the phone's output. */
+    fun outputFormat(): AVAudioFormat? = engine.outputNode.outputFormatForBus(0u).takeIf { engine.running }
 
     fun volume(level: Float) { engine.mainMixerNode.outputVolume = level }
 
@@ -134,7 +277,7 @@ internal class Deck(private val onEnded: (run: Int) -> Unit, private val onHeard
         tone.bypass = levels.neutral
     }
 
-    /** Reads along behind the volume, for the machine's needles; only while one is shown. */
+    /** Reads along behind the volume, for needles, speakers and lights; only while one is shown. */
     fun listen(on: Boolean) {
         if (on == listening) return
         listening = on
@@ -155,6 +298,8 @@ internal class Deck(private val onEnded: (run: Int) -> Unit, private val onHeard
         silence()
         engine.stop()
     }
+
+    private companion object { const val PIECES = 5 }
 }
 
 /** A filter's Q as the octaves it spans, which is what Apple asks for. */

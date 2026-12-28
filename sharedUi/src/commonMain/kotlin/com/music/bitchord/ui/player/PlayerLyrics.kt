@@ -1684,6 +1684,7 @@ internal fun TranslationToggleButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    if (!PlayerPlatform.host.lyricsTranslationSupported) return
     val active = showingTranslation || state is LyricsTranslationUiState.Loading
     val chrome = LocalPlayerChrome.current
     val accent = LocalPlayerAccent.current

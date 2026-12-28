@@ -42,6 +42,8 @@ object PhoneFiles {
     /** The whole file or none of it. */
     fun write(path: String, bytes: ByteArray): Boolean = bytes.data().writeToFile(path, atomically = true)
     fun delete(path: String) { files.removeItemAtPath(path, null) }
+    fun bytes(data: NSData): ByteArray = data.asBytes()
+    fun data(bytes: ByteArray): NSData = bytes.data()
 
     // A picker does not hold on to who it answers.
     private var answered: NSObject? = null

@@ -321,7 +321,7 @@ internal fun LyricsOffsetSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val listening = activeSync is LyricsAutoSyncState.Listening
-                    Text(
+                    if (PlayerPlatform.host.lyricsAutoSyncSupported) Text(
                         text = if (listening) stringResource(Res.string.cancel) else stringResource(Res.string.lyrics_auto_sync),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = Color.White.copy(alpha = if (hasTimedLyrics) 0.92f else 0.35f),

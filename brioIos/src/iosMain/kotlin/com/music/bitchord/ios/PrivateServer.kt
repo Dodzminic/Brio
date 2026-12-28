@@ -1,0 +1,190 @@
+@file:OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+
+package com.music.bitchord.ios
+
+import com.music.bitchord.Web
+import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.sources.ServerProblem
+import com.music.bitchord.data.sources.ServerSignIn
+import com.music.bitchord.data.sources.SubsonicServer
+import com.music.bitchord.slowWork
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import platform.CoreCrypto.CC_MD5
+import platform.CoreFoundation.CFDictionaryAddValue
+import platform.CoreFoundation.CFDictionaryCreateMutable
+import platform.CoreFoundation.CFRelease
+import platform.CoreFoundation.CFTypeRefVar
+import platform.CoreFoundation.kCFBooleanTrue
+import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
+import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
+import platform.Foundation.CFBridgingRelease
+import platform.Foundation.CFBridgingRetain
+import platform.Foundation.NSData
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileModificationDate
+import platform.Foundation.NSDate
+import platform.Foundation.NSHTTPURLResponse
+import platform.Foundation.NSString
+import platform.Foundation.NSURL
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.create
+import platform.Foundation.dataUsingEncoding
+import platform.Foundation.downloadTaskWithRequest
+import platform.Foundation.timeIntervalSince1970
+import platform.Security.SecItemAdd
+import platform.Security.SecItemCopyMatching
+import platform.Security.SecItemDelete
+import platform.Security.SecRandomCopyBytes
+import platform.Security.errSecSuccess
+import platform.Security.kSecAttrAccessible
+import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+import platform.Security.kSecAttrAccount
+import platform.Security.kSecAttrService
+import platform.Security.kSecClass
+import platform.Security.kSecClassGenericPassword
+import platform.Security.kSecMatchLimit
+import platform.Security.kSecMatchLimitOne
+import platform.Security.kSecRandomDefault
+import platform.Security.kSecReturnData
+import platform.Security.kSecValueData
+
+/** Secrets lie in the phone's keychain, for this device only and never in a backup. */
+internal object Keychain {
+    private const val SERVICE = "io.github.dodzminic.brio"
+    private fun <T> asked(name: String, more: Map<Any?, Any?> = emptyMap(), act: (platform.CoreFoundation.CFMutableDictionaryRef?) -> T): T {
+        val question = CFDictionaryCreateMutable(null, 0, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
+        val held = (listOf(name, SERVICE) + more.values).map { CFBridgingRetain(it) }
+        CFDictionaryAddValue(question, kSecClass, kSecClassGenericPassword)
+        CFDictionaryAddValue(question, kSecAttrAccount, held[0])
+        CFDictionaryAddValue(question, kSecAttrService, held[1])
+        more.values.firstOrNull()?.let { CFDictionaryAddValue(question, kSecValueData, held[2]) }
+        try { return act(question) } finally { held.forEach { CFRelease(it) }; CFRelease(question) }
+    }
+
+    /** False when the phone would not take it. */
+    fun put(name: String, secret: String?): Boolean {
+        asked(name) { SecItemDelete(it) }
+        val data = secret?.let { NSString.create(string = it).dataUsingEncoding(NSUTF8StringEncoding) } ?: return true
+        return asked(name, mapOf(null to data)) { CFDictionaryAddValue(it, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly); SecItemAdd(it, null) } == errSecSuccess
+    }
+
+    fun get(name: String): String? = memScoped {
+        val found = alloc<CFTypeRefVar>()
+        val said = asked(name) { CFDictionaryAddValue(it, kSecReturnData, kCFBooleanTrue); CFDictionaryAddValue(it, kSecMatchLimit, kSecMatchLimitOne); SecItemCopyMatching(it, found.ptr) }
+        if (said != errSecSuccess) return null
+        (CFBridgingRelease(found.value) as? NSData)?.raw()?.decodeToString()
+    }
+}
+
+/** The listener's own Navidrome server, or another that speaks its language. */
+internal object PrivateServer {
+    private const val SECRET = "server"
+    private val address = words("server_address")
+    private val user = words("server_user")
+    /** The name shown for it once it has answered. */
+    val label = words("server_label")
+    val mayKeep = switch("server_may_keep")
+    private val connected = MutableStateFlow<SubsonicServer?>(null)
+    val state: StateFlow<SubsonicServer?> get() = connected
+    val now: SubsonicServer? get() = connected.value
+    val savedAddress get() = address.value
+    val savedUser get() = user.value
+
+    private fun made(address: String, user: String, secret: String) = SubsonicServer(ServerSignIn(address, user, secret)) { url ->
+        withContext(slowWork) {
+            val answer = NSURL.URLWithString(url)?.let { Web.ask(Web.request(it)) }
+            SubsonicServer.Reply(answer?.status ?: 0, answer?.text.orEmpty(), answer?.header("Retry-After")?.toLongOrNull())
+        }
+    }
+
+    fun start() {
+        if (address.value.isEmpty()) return
+        Keychain.get(SECRET)?.let { connected.value = made(address.value, user.value, it) }
+    }
+
+    /** Null when it is connected, else why not. A [password] without a [name] is an API key. */
+    suspend fun connect(typed: String, name: String, password: String): String? {
+        val to = SubsonicServer.address(typed)
+        if (!to.startsWith("https://", ignoreCase = true)) return "Brio only opens https addresses, so that nobody on the way can read your sign-in."
+        if (password.isBlank()) return "Enter the password, or an API key without a name."
+        val who = name.trim()
+        val secret = if (who.isEmpty()) password.trim() else seal(password)
+        val server = made(to, who, secret)
+        val label = try { server.hello() } catch (e: ServerProblem) { return e.message }
+        val kept = Keychain.put(SECRET, secret)
+        address.value = to
+        user.value = who
+        this.label.value = label
+        mayKeep.value = server.letsSave()
+        connected.value = server
+        return if (kept) null else "Connected. This iPhone did not keep the sign-in, so Brio will ask for it again next time."
+    }
+
+    fun forget() {
+        Keychain.put(SECRET, null)
+        connected.value = null
+        address.value = ""; user.value = ""; label.value = ""; mayKeep.value = false
+    }
+
+    /** The salted form the server accepts, from which the password cannot be read back. */
+    private fun seal(password: String): String {
+        val random = ByteArray(12)
+        random.usePinned { check(SecRandomCopyBytes(kSecRandomDefault, 12u, it.addressOf(0)) == 0) }
+        val salt = hex(random)
+        val text = (password + salt).encodeToByteArray()
+        val sum = UByteArray(16)
+        text.usePinned { from -> sum.usePinned { to -> CC_MD5(from.addressOf(0), text.size.toUInt(), to.addressOf(0)) } }
+        return "$salt:${hex(sum.toByteArray())}"
+    }
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+    private val folder by lazy { "${LocalFiles.caches}/server".also { NSFileManager.defaultManager.createDirectoryAtPath(it, true, null, null) } }
+
+    /**
+     * The whole file, unchanged, as Apple's engine reads files and not streams. The last [MOST] stay for the next time.
+     *
+     * shortcut: a song is heard only when it has arrived completely; read it while it arrives once slow connections matter.
+     */
+    suspend fun file(song: Song): String {
+        val id = song.videoId.removePrefix(SubsonicServer.SONG)
+        val path = "$folder/${hex(id.encodeToByteArray())}.${song.localFormat ?: "audio"}"
+        val files = NSFileManager.defaultManager
+        if (files.fileExistsAtPath(path)) return path
+        val server = now ?: throw ServerProblem("The private server is not connected.")
+        val done = CompletableDeferred<String?>()
+        val url = NSURL.URLWithString(server.fileAddress(id)) ?: throw ServerProblem("That is not a server address")
+        Web.session.downloadTaskWithRequest(Web.request(url)) { at, response, _ ->
+            val status = (response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
+            val kind = (response as? NSHTTPURLResponse)?.valueForHTTPHeaderField("Content-Type").orEmpty()
+            // An error comes as a small text with status 200.
+            done.complete(when {
+                status == 0 || at == null -> "The server did not answer"
+                status !in 200..299 -> "The server answered HTTP $status"
+                "json" in kind || "xml" in kind || "html" in kind -> "The server would not give this song"
+                files.moveItemAtPath(at.path.orEmpty(), path, null) || files.fileExistsAtPath(path) -> null
+                else -> "There is no room for this song"
+            })
+        }.resume()
+        done.await()?.let { throw ServerProblem(it) }
+        withContext(slowWork) { tidy() }
+        return path
+    }
+
+    private fun tidy() {
+        val files = NSFileManager.defaultManager
+        val all = files.contentsOfDirectoryAtPath(folder, null).orEmpty().filterIsInstance<String>().map { "$folder/$it" }
+        if (all.size > MOST) all.sortedBy { (files.attributesOfItemAtPath(it, null)?.get(NSFileModificationDate) as? NSDate)?.timeIntervalSince1970 ?: 0.0 }.take(all.size - MOST).forEach { files.removeItemAtPath(it, null) }
+    }
+    private const val MOST = 30
+}

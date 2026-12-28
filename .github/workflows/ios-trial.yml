@@ -35,7 +35,7 @@ jobs:
         with: { path: ~/.konan, key: "konan-${{ hashFiles('build.gradle.kts', 'sharedUi/build.gradle.kts') }}" }
       - run: brew install xcodegen
       - name: Kotlin part
-        run: $GRADLE :brioLooks:takePictures :brioIos:linkReleaseFrameworkIosArm64
+        run: $GRADLE :brioLooks:takePictures :brioLooks:takeFonts :brioIos:takeResources :brioIos:linkReleaseFrameworkIosArm64
       - name: App
         working-directory: iosApp
         run: |
@@ -77,7 +77,7 @@ jobs:
         with: { path: ~/.konan, key: "konan-${{ hashFiles('build.gradle.kts', 'sharedUi/build.gradle.kts') }}" }
       - run: brew install xcodegen
       - name: Kotlin part
-        run: $GRADLE :brioLooks:takePictures :brioIos:linkDebugFrameworkIosSimulatorArm64
+        run: $GRADLE :brioLooks:takePictures :brioLooks:takeFonts :brioIos:takeResources :brioIos:linkDebugFrameworkIosSimulatorArm64
       - name: Use the app
         working-directory: iosApp
         run: |
