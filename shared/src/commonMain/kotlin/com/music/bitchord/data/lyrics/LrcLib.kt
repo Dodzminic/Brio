@@ -1,7 +1,7 @@
 package com.music.bitchord.data.lyrics
 
-import com.music.bitchord.data.Http
-import kotlinx.coroutines.Dispatchers
+import com.music.bitchord.askAddress
+import com.music.bitchord.slowWork
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -9,8 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.Request
 import kotlin.math.abs
 
 /**
@@ -31,7 +29,7 @@ object LrcLib {
 
     /** Synced lyrics for a track, or null when nothing usable is published. */
     suspend fun lyrics(title: String, artist: String, durationMs: Long, album: String? = null): List<LyricLine>? =
-        withContext(Dispatchers.IO) {
+        withContext(slowWork) {
             val cleanTitle = title.clean()
             val cleanArtist = artist.clean()
             val seconds = (durationMs / 1000).toInt()
@@ -43,13 +41,8 @@ object LrcLib {
         }
 
     private fun exactMatch(title: String, artist: String, seconds: Int, album: String?): List<LyricLine>? {
-        val url = "$BASE/get".toHttpUrl().newBuilder()
-            .addQueryParameter("track_name", title)
-            .addQueryParameter("artist_name", artist)
-            .addQueryParameter("duration", seconds.toString())
-            .apply { album?.takeIf(String::isNotBlank)?.let { addQueryParameter("album_name", it) } }
-            .build()
-        val body = get(url.toString()) ?: return null
+        val asked = listOfNotNull("track_name" to title, "artist_name" to artist, "duration" to seconds.toString(), album?.takeIf(String::isNotBlank)?.let { "album_name" to it })
+        val body = askAddress("$BASE/get", asked, AGENT) ?: return null
         return (json.parseToJsonElement(body) as? JsonObject)?.lyricLines()
     }
 
@@ -62,10 +55,7 @@ object LrcLib {
         for (query in listOfNotNull(album?.takeIf(String::isNotBlank)?.let {
             listOf("track_name" to title, "artist_name" to artist, "album_name" to it)
         }, listOf("track_name" to title, "artist_name" to artist), listOf("q" to "$title $artist"))) {
-            val url = "$BASE/search".toHttpUrl().newBuilder().apply {
-                query.forEach { (key, value) -> addQueryParameter(key, value) }
-            }.build()
-            val body = get(url.toString()) ?: continue
+            val body = askAddress("$BASE/search", query, AGENT) ?: continue
             val hits = json.parseToJsonElement(body) as? JsonArray ?: continue
             for (hit in hits.filterIsInstance<JsonObject>().sortedBy {
                 abs((it["duration"]?.jsonPrimitive?.doubleOrNull ?: 0.0) - seconds)
@@ -86,14 +76,6 @@ object LrcLib {
 
     private fun List<LyricLine>.isWordOrLineTimed(): Boolean =
         any { it.timeMs > 0 || it.sungUntilMs != null || it.isWordSynced }
-
-    private fun get(url: String): String? {
-        val request = Request.Builder().url(url).header("User-Agent", AGENT).build()
-        Http.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            return response.body?.string()
-        }
-    }
 
     /**
      * `[mm:ss.xx] words`. Metadata tags carry no timestamp and fall out on

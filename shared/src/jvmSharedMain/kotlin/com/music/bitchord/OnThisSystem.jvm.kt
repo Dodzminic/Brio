@@ -1,5 +1,8 @@
 package com.music.bitchord
 
+import com.music.bitchord.data.Http
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
 import java.text.Normalizer
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -31,3 +34,8 @@ actual val slowWork: CoroutineDispatcher get() = Dispatchers.IO
 actual fun dayInWords(): String = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
 actual fun timeOfDay(): String = LocalTime.now().format(DateTimeFormatter.ofPattern(if (twelveHours) "h:mm" else "HH:mm"))
 private val twelveHours by lazy { runCatching { (DateFormat.getTimeInstance(DateFormat.SHORT) as SimpleDateFormat).toPattern().contains('a') }.getOrDefault(false) }
+
+actual fun askAddress(address: String, query: List<Pair<String, String>>, agent: String): String? {
+    val url = address.toHttpUrl().newBuilder().apply { query.forEach { (name, value) -> addQueryParameter(name, value) } }.build()
+    return Http.client.newCall(Request.Builder().url(url).header("User-Agent", agent).build()).execute().use { if (it.isSuccessful) it.body?.string() else null }
+}

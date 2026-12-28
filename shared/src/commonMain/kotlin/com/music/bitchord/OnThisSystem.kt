@@ -93,3 +93,6 @@ class Dice(seed: Long) {
     }
     private companion object { const val MASK = (1L shl 48) - 1 }
 }
+
+/** What an https address answers with these in its query, or null for anything but a yes. Waits; not for the main thread. */
+expect fun askAddress(address: String, query: List<Pair<String, String>>, agent: String): String?

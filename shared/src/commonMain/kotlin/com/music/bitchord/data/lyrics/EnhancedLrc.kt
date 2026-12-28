@@ -118,8 +118,11 @@ object EnhancedLrc {
      */
     private fun codePoint(match: MatchResult, radix: Int): String {
         val value = match.groupValues[1].toIntOrNull(radix)
-        return if (value != null && Character.isValidCodePoint(value)) String(Character.toChars(value)) else match.value
+        return if (value != null && value in 0..0x10FFFF) letter(value) else match.value
     }
 
     private const val TAIL_MS = 800L
+
+    private fun letter(code: Int): String =
+        if (code < 0x10000) code.toChar().toString() else charArrayOf((0xD7C0 + (code shr 10)).toChar(), (0xDC00 + (code and 0x3FF)).toChar()).concatToString()
 }
