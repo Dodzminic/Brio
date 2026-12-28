@@ -87,8 +87,11 @@ async function party(hostKind: Kind, guestKind: Kind) {
   }
 }
 
-describe('parties', { concurrency: true }, () => {
- for (const [hostKind, guestKind] of [['phone', 'phone'], ['phone', 'brio'], ['brio', 'phone'], ['phone', 'iphone'], ['brio', 'iphone']] as const) {
+// In two halves: together they would try more often in a minute than the server allows one address.
+const pairs: [string, Kind, Kind][] = [['the PC and phones', 'phone', 'phone'], ['the PC and phones', 'phone', 'brio'], ['the PC and phones', 'brio', 'phone'], ['with an iPhone', 'phone', 'iphone'], ['with an iPhone', 'brio', 'iphone']];
+for (const half of ['the PC and phones', 'with an iPhone']) describe(half, { concurrency: true }, () => {
+ before(countFromNone);
+ for (const [, hostKind, guestKind] of pairs.filter(([name]) => name === half)) {
   test(`${hostKind} hosts, ${guestKind} joins`, async () => {
     const { host, guest, code } = await party(hostKind, guestKind);
     try {
