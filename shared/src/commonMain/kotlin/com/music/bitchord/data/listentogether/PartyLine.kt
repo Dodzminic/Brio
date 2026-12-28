@@ -214,7 +214,7 @@ class PartyLine(private val scope: CoroutineScope, private val network: PartyNet
 
         /** A code as it was read out or pasted, or null when it cannot be one. The server does not use I, L and O. */
         fun cleanCode(typed: String): String? {
-            val code = (JamInvite.parse(typed) ?: typed.substringAfterLast("/invite/").substringBefore('?')).uppercase().filter { it.isLetterOrDigit() }.replace('I', '1').replace('L', '1').replace('O', '0')
+            val code = (JamInvite.parse(typed) ?: typed.substringAfterLast("/invite/").substringAfterLast("//party/").substringBefore('?')).uppercase().filter { it.isLetterOrDigit() }.replace('I', '1').replace('L', '1').replace('O', '0')
             return code.takeIf { it.length == JamInvite.CODE_LENGTH }
         }
     }

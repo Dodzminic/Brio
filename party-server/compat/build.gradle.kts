@@ -38,8 +38,11 @@ kotlin.sourceSets["main"].kotlin.apply {
     srcDir(published)
     // Brio's own client, as it is in this checkout.
     srcDir(repo.resolve("desktopApp/src/main/kotlin/com/music/bitchord/desktop"))
+    // And the iPhone's.
+    srcDir(repo.resolve("shared/src/commonMain/kotlin/com/music/bitchord/data/listentogether"))
     include("*.kt")
     exclude { it.file.name.startsWith("Desktop") && it.file.name !in setOf("DesktopListenTogether.kt", "DesktopPartyInvite.kt") }
+    exclude { it.file.parentFile.name == "listentogether" && it.file.name !in setOf("PartyLine.kt", "PartyQueueReading.kt") }
     exclude { it.file.parentFile.name == "desktop" && !it.file.name.startsWith("Desktop") }
 }
 

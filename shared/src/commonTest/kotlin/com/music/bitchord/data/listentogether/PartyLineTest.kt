@@ -96,6 +96,8 @@ class PartyLineTest {
         assertEquals("The party server is switched off.", PartyLine(this, Net(503)).create(who))
         assertEquals("ABC110", PartyLine.cleanCode(" abc-ilo "))
         assertEquals("ABC123", PartyLine.cleanCode("https://party.example/invite/abc123?x=1"))
+        // The key on the invite page.
+        assertEquals("ABC123", PartyLine.cleanCode("bitchord://party/ABC123?server=https%3A%2F%2Fparty.example"))
         assertNull(PartyLine.cleanCode("abc"))
         coroutineContext.cancelChildren()
     }

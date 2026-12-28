@@ -19,9 +19,11 @@ data class Seen(
     val result: String?, val failure: String?, val code: String?, val connection: String, val you: PartyMember?, val members: List<PartyMember>,
     val maxMembers: Int, val hostOnlyControl: Boolean, val playback: PartyPlayback, val queue: PartyQueue, val clockSynced: Boolean, val roundTripMs: Long,
     val error: String?, val server: String, val positionMs: Long?, val atMs: Long, val activity: List<PartyActivity>,
+    // What the iPhone's player does about it.
+    val hears: String? = null, val hearsMs: Long? = null, val hearsPlaying: Boolean? = null, val missing: String? = null,
 )
 
-private interface App {
+internal interface App {
     suspend fun server(url: String): String
     suspend fun create(): Result<String>
     suspend fun join(code: String): Result<String>
@@ -31,7 +33,7 @@ private interface App {
     fun seen(result: String?, failure: String?): Seen
 }
 
-private fun songs(ids: String) = ids.split(',').filter(String::isNotEmpty).map { PartyTrack(it, "Song $it", "Someone", "https://i.ytimg.com/vi/$it/hq.jpg", 200_000) }
+internal fun songs(ids: String) = ids.split(',').filter(String::isNotEmpty).map { PartyTrack(it, "Song $it", "Someone", "https://i.ytimg.com/vi/$it/hq.jpg", 200_000) }
 
 private object Phone : App {
     private val it get() = ListenTogether
@@ -90,7 +92,7 @@ private object Brio : App {
 }
 
 fun main(args: Array<String>): Unit = runBlocking {
-    val app = if (args[0] == "phone") Phone else Brio
+    val app = when (args[0]) { "phone" -> Phone; "iphone" -> Iphone; else -> Brio }
     val json = Json { encodeDefaults = true }
     while (true) {
         val words = (readlnOrNull() ?: break).split(' ')
