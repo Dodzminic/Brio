@@ -1988,4 +1988,9 @@
     <string name="drive_over_cellular">Synchroniser via les données mobiles</string>
     <string name="drive_over_cellular_subtitle">Désactivé, les synchronisations automatiques attendent le Wi-Fi</string>
     <string name="radio">Radio</string>
+    <string name="notification_repeat_off">Répétition désactivée</string>
+    <string name="notification_repeat_all">Tout répéter</string>
+    <string name="notification_repeat_one">Répéter une chanson</string>
+    <string name="notification_shuffle">Aléatoire sur l’écran de verrouillage</string>
+    <string name="notification_shuffle_subtitle">L’écran de verrouillage et la notification affichent Aléatoire au lieu de Répéter</string>
 </resources>

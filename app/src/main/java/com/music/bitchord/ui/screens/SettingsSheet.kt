@@ -2188,6 +2188,7 @@ fun SettingsScreen(
                     onClick = { AppSettings.setStopOnTaskRemoved(!stopOnTaskRemoved) },
                 )
             }
+            row(stringResource(R.string.notification_shuffle), "notification", "lock screen", "repeat") { NotificationShuffleRow() }
             val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
             row(hideStatusBarTitle, "status bar", "immersive", "fullscreen", "player") {
                 SettingsRow(
@@ -4500,4 +4501,17 @@ internal fun <T> ChoiceGroup(
             }
         }
     }
+}
+
+/** Android's media panel has one free place beside Favorite, so the listener says what goes in it. */
+@Composable
+private fun NotificationShuffleRow() {
+    val shuffle by AppSettings.notificationShuffle.collectAsStateWithLifecycle()
+    SettingsRow(
+        icon = SfIcons.Shuffle,
+        title = stringResource(R.string.notification_shuffle),
+        subtitle = stringResource(R.string.notification_shuffle_subtitle),
+        trailing = { IosSwitch(checked = shuffle, onCheckedChange = AppSettings::setNotificationShuffle) },
+        onClick = { AppSettings.setNotificationShuffle(!shuffle) },
+    )
 }

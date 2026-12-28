@@ -1960,4 +1960,9 @@
     <string name="drive_over_cellular">ซิงค์ผ่านอินเทอร์เน็ตมือถือ</string>
     <string name="drive_over_cellular_subtitle">เมื่อปิด การซิงค์อัตโนมัติจะรอ Wi-Fi</string>
     <string name="radio">วิทยุ</string>
+    <string name="notification_repeat_off">ปิดวนซ้ำ</string>
+    <string name="notification_repeat_all">วนซ้ำทั้งหมด</string>
+    <string name="notification_repeat_one">วนซ้ำเพลงเดียว</string>
+    <string name="notification_shuffle">สุ่มเพลงบนหน้าจอล็อก</string>
+    <string name="notification_shuffle_subtitle">หน้าจอล็อกและการแจ้งเตือนแสดงปุ่มสุ่มเพลงแทนปุ่มวนซ้ำ</string>
 </resources>

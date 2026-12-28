@@ -1944,4 +1944,9 @@
     <string name="drive_over_cellular">Mobil veriyle eşitle</string>
     <string name="drive_over_cellular_subtitle">Kapalıyken otomatik eşitlemeler Wi-Fi\'ı bekler</string>
     <string name="radio">Radyo</string>
+    <string name="notification_repeat_off">Tekrar kapalı</string>
+    <string name="notification_repeat_all">Tümünü tekrarla</string>
+    <string name="notification_repeat_one">Birini tekrarla</string>
+    <string name="notification_shuffle">Kilit ekranında karıştır</string>
+    <string name="notification_shuffle_subtitle">Kilit ekranı ve bildirim, Tekrarla yerine Karıştır düğmesini gösterir</string>
 </resources>

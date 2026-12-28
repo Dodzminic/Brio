@@ -1954,4 +1954,9 @@
     <string name="drive_over_cellular">Sinkronkan lewat data seluler</string>
     <string name="drive_over_cellular_subtitle">Jika nonaktif, sinkronisasi otomatis menunggu Wi-Fi</string>
     <string name="radio">Radio</string>
+    <string name="notification_repeat_off">Ulangi nonaktif</string>
+    <string name="notification_repeat_all">Ulangi semua</string>
+    <string name="notification_repeat_one">Ulangi satu</string>
+    <string name="notification_shuffle">Acak di layar kunci</string>
+    <string name="notification_shuffle_subtitle">Layar kunci dan notifikasi menampilkan Acak sebagai ganti Ulangi</string>
 </resources>

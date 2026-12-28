@@ -571,6 +571,9 @@ object AppSettings {
     /** Which tab is driving it. */
     val equalizerMode = MutableStateFlow(EqualizerMode.DYNAMIC)
 
+    /** Shuffle rather than Repeat in the last free place of the lock screen and the notification. */
+    val notificationShuffle = MutableStateFlow(false)
+
     /** The three knobs of [EqualizerMode.TONE]. */
     val equalizerTone = MutableStateFlow(com.music.bitchord.playback.ToneLevels.NEUTRAL)
 
@@ -1367,6 +1370,7 @@ object AppSettings {
         equalizerMode.value = runCatching {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
         }.getOrDefault(EqualizerMode.DYNAMIC)
+        notificationShuffle.value = prefs.getBoolean(KEY_NOTIFICATION_SHUFFLE, false)
         equalizerTone.value = com.music.bitchord.playback.ToneLevels.decode(prefs.getString(KEY_EQ_TONE, null).orEmpty())
         equalizerTuning.value = prefs.getString(KEY_EQ_TUNING, null).orEmpty()
         equalizerTunings.value = prefs.getString(KEY_EQ_TUNINGS, null).orEmpty()
@@ -1719,6 +1723,12 @@ object AppSettings {
     fun setContinueNextAlbum(value: Boolean) {
         continueNextAlbum.value = value
         prefs.edit().putBoolean(KEY_CONTINUE_NEXT_ALBUM, value).apply()
+    }
+
+    /** Which of the two the lock screen and the notification have room for: Shuffle, or Repeat. */
+    fun setNotificationShuffle(value: Boolean) {
+        notificationShuffle.value = value
+        prefs.edit().putBoolean(KEY_NOTIFICATION_SHUFFLE, value).apply()
     }
 
     fun setRepeatMode(value: Int) {
@@ -3449,6 +3459,7 @@ object AppSettings {
     private const val KEY_EQ_TONE = "equalizer_tone"
     private const val KEY_EQ_TUNING = "equalizer_parametric"
     private const val KEY_EQ_TUNINGS = "equalizer_parametric_saved"
+    private const val KEY_NOTIFICATION_SHUFFLE = "notification_shuffle"
     private const val KEY_CROSSFEED = "crossfeed"
     private const val KEY_EQ_TONE_X = "equalizer_tone_x"
     private const val KEY_EQ_TONE_Y = "equalizer_tone_y"

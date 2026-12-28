@@ -1834,4 +1834,9 @@
     <string name="drive_over_cellular">모바일 데이터로 동기화</string>
     <string name="drive_over_cellular_subtitle">끄면 자동 동기화가 Wi-Fi를 기다립니다</string>
     <string name="radio">라디오</string>
+    <string name="notification_repeat_off">반복 끔</string>
+    <string name="notification_repeat_all">모두 반복</string>
+    <string name="notification_repeat_one">한 곡 반복</string>
+    <string name="notification_shuffle">잠금 화면에 셔플 표시</string>
+    <string name="notification_shuffle_subtitle">잠금 화면과 알림에 반복 대신 셔플을 표시합니다</string>
 </resources>

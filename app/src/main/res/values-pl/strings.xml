@@ -2045,4 +2045,9 @@
     <string name="drive_over_cellular">Synchronizuj przez dane komórkowe</string>
     <string name="drive_over_cellular_subtitle">Gdy wyłączone, automatyczne synchronizacje czekają na Wi-Fi</string>
     <string name="radio">Radio</string>
+    <string name="notification_repeat_off">Powtarzanie wyłączone</string>
+    <string name="notification_repeat_all">Powtórz wszystkie</string>
+    <string name="notification_repeat_one">Powtórz jeden</string>
+    <string name="notification_shuffle">Losowo na ekranie blokady</string>
+    <string name="notification_shuffle_subtitle">Ekran blokady i powiadomienie pokazują odtwarzanie losowe zamiast powtarzania</string>
 </resources>

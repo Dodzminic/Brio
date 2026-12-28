@@ -5,6 +5,7 @@ import androidx.media3.session.SessionCommand
 import com.music.bitchord.playback.ACTION_BEGIN_RADIO_QUEUE
 import com.music.bitchord.playback.ACTION_CLEAR_BOUNDED_CONTEXT
 import com.music.bitchord.playback.ACTION_COMMIT_RADIO_QUEUE
+import com.music.bitchord.playback.ACTION_CYCLE_REPEAT
 import com.music.bitchord.playback.ACTION_PRUNE_ARTIST_AUTOPLAY
 import com.music.bitchord.playback.ACTION_QUEUE_CLEAR_WITH_UNDO
 import com.music.bitchord.playback.ACTION_QUEUE_DRAG
@@ -36,6 +37,7 @@ internal object SessionCommands {
     val refreshAutoplayModeCommand = SessionCommand(ACTION_REFRESH_AUTOPLAY_MODE, Bundle.EMPTY)
     val tuneRadioCommand = SessionCommand(ACTION_TUNE_RADIO, Bundle.EMPTY)
     val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
+    val repeatCommand = SessionCommand(ACTION_CYCLE_REPEAT, Bundle.EMPTY)
     val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
     val revertToOriginalCommand = SessionCommand(ACTION_REVERT_TO_ORIGINAL, Bundle.EMPTY)
     val swapToVersionCommand = SessionCommand(ACTION_SWAP_TO_VERSION, Bundle.EMPTY)

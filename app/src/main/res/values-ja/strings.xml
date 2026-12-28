@@ -1955,4 +1955,9 @@
     <string name="drive_over_cellular">モバイルデータで同期</string>
     <string name="drive_over_cellular_subtitle">オフの場合、自動同期は Wi-Fi 接続を待ちます</string>
     <string name="radio">ラジオ</string>
+    <string name="notification_repeat_off">リピート: オフ</string>
+    <string name="notification_repeat_all">すべてリピート</string>
+    <string name="notification_repeat_one">1曲をリピート</string>
+    <string name="notification_shuffle">ロック画面にシャッフルを表示</string>
+    <string name="notification_shuffle_subtitle">ロック画面と通知に、リピートの代わりにシャッフルを表示します</string>
 </resources>

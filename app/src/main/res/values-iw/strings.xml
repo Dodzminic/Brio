@@ -1992,4 +1992,9 @@
     <string name="drive_over_cellular">סנכרון בחבילת גלישה</string>
     <string name="drive_over_cellular_subtitle">כשכבוי, סנכרונים אוטומטיים ממתינים ל-Wi-Fi</string>
     <string name="radio">רדיו</string>
+    <string name="notification_repeat_off">חזרה כבויה</string>
+    <string name="notification_repeat_all">חזור על הכל</string>
+    <string name="notification_repeat_one">חזור על אחד</string>
+    <string name="notification_shuffle">ערבוב במסך הנעילה</string>
+    <string name="notification_shuffle_subtitle">מסך הנעילה וההתראה מציגים ערבוב במקום חזרה</string>
 </resources>

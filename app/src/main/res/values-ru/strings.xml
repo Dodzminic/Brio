@@ -2039,4 +2039,9 @@
     <string name="drive_over_cellular">Синхронизировать по мобильной сети</string>
     <string name="drive_over_cellular_subtitle">Если выключено, автосинхронизация ждёт Wi-Fi</string>
     <string name="radio">Радио</string>
+    <string name="notification_repeat_off">Повтор выключен</string>
+    <string name="notification_repeat_all">Повтор всех</string>
+    <string name="notification_repeat_one">Повтор одной песни</string>
+    <string name="notification_shuffle">Перемешивание на экране блокировки</string>
+    <string name="notification_shuffle_subtitle">На экране блокировки и в уведомлении вместо повтора показывается перемешивание</string>
 </resources>

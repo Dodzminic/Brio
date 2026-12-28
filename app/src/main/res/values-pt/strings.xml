@@ -1992,4 +1992,9 @@
     <string name="drive_over_cellular">Sincronizar usando dados móveis</string>
     <string name="drive_over_cellular_subtitle">Quando desativado, as sincronizações automáticas aguardam o Wi-Fi</string>
     <string name="radio">Rádio</string>
+    <string name="notification_repeat_off">Repetir desativado</string>
+    <string name="notification_repeat_all">Repetir todas</string>
+    <string name="notification_repeat_one">Repetir uma</string>
+    <string name="notification_shuffle">Aleatório na tela de bloqueio</string>
+    <string name="notification_shuffle_subtitle">A tela de bloqueio e a notificação mostram Aleatório no lugar de Repetir</string>
 </resources>

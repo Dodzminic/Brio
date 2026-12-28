@@ -39,6 +39,7 @@ import com.music.bitchord.download.Downloads
 import com.music.bitchord.playback.ACTION_BEGIN_RADIO_QUEUE
 import com.music.bitchord.playback.ACTION_CLEAR_BOUNDED_CONTEXT
 import com.music.bitchord.playback.ACTION_COMMIT_RADIO_QUEUE
+import com.music.bitchord.playback.ACTION_CYCLE_REPEAT
 import com.music.bitchord.playback.ACTION_PRUNE_ARTIST_AUTOPLAY
 import com.music.bitchord.playback.ACTION_QUEUE_CLEAR_WITH_UNDO
 import com.music.bitchord.playback.ACTION_QUEUE_DRAG
@@ -109,6 +110,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.music.bitchord.playback.session.SessionCommands
+import com.music.bitchord.playback.session.nextRepeatMode
 
 /**
  * Handles browsing and content resolution for Android Auto and other MediaBrowser clients.
@@ -188,6 +190,7 @@ internal class LibraryCallback(
             .add(SessionCommands.refreshAutoplayModeCommand)
             .add(SessionCommands.tuneRadioCommand)
             .add(SessionCommands.shuffleCommand)
+            .add(SessionCommands.repeatCommand)
             .add(SessionCommands.startStationCommand)
             .add(SessionCommands.revertToOriginalCommand)
             .add(SessionCommands.swapToVersionCommand)
@@ -341,6 +344,8 @@ internal class LibraryCallback(
                 }
             }
             ACTION_TOGGLE_SHUFFLE -> queue.toggleShuffleFromSession()
+            // Through the session's own player, so a cast or a party hears of it as from any other controller.
+            ACTION_CYCLE_REPEAT -> session.player.let { it.repeatMode = nextRepeatMode(it.repeatMode) }
             ACTION_START_STATION -> host.startStationFromSession()
             ACTION_REVERT_TO_ORIGINAL -> host.revertCurrentToOriginal()
             ACTION_SWAP_TO_VERSION -> host.swapCurrentToVersion(args)
