@@ -32,8 +32,6 @@ targets:
     sources:
       - path: Sources
       - path: Assets.xcassets
-      - path: ../design/brio-tokens.json
-        buildPhase: resources
       - path: ../desktopApp/licenses/Inter-OFL.txt
         buildPhase: resources
       - path: ../LICENSE
