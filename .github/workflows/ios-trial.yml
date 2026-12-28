@@ -24,15 +24,16 @@ env:
 jobs:
   ipa:
     name: Unsigned IPA
-    # The free standard machine. Never one of the -large or -xlarge ones: those cost money.
-    runs-on: macos-26
+    # A free standard machine. Never one of the -large or -xlarge ones: those cost money. The Intel ones are free more often;
+    # the simulator needs the others.
+    runs-on: macos-26-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '21', cache: gradle }
       - uses: actions/cache@v6
-        with: { path: ~/.konan, key: "konan-${{ hashFiles('build.gradle.kts', 'sharedUi/build.gradle.kts') }}" }
+        with: { path: ~/.konan, key: "konan-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'sharedUi/build.gradle.kts') }}" }
       - run: brew install xcodegen
       - name: Kotlin part
         run: $GRADLE :brioLooks:takePictures :brioLooks:takeFonts :brioIos:takeResources :brioIos:linkReleaseFrameworkIosArm64
@@ -74,7 +75,7 @@ jobs:
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '21', cache: gradle }
       - uses: actions/cache@v6
-        with: { path: ~/.konan, key: "konan-${{ hashFiles('build.gradle.kts', 'sharedUi/build.gradle.kts') }}" }
+        with: { path: ~/.konan, key: "konan-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'sharedUi/build.gradle.kts') }}" }
       - run: brew install xcodegen
       - name: Kotlin part
         run: $GRADLE :brioLooks:takePictures :brioLooks:takeFonts :brioIos:takeResources :brioIos:linkDebugFrameworkIosSimulatorArm64

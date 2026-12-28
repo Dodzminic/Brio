@@ -35,7 +35,8 @@ final class BrioUITests: XCTestCase {
 
     /// Something of [words] that a finger can reach.
     private func press(_ words: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
-        let found = key(words).waitForExistence(timeout: 8) ? key(words) : said(words)
+        _ = said(words).waitForExistence(timeout: 8)
+        let found = key(words).exists ? key(words) : said(words)
         XCTAssertTrue(found.exists, "no \(words) to press", file: file, line: line)
         if !found.isHittable, !found.frame.isEmpty {
             // Beyond the edge of a row that moves sideways.
