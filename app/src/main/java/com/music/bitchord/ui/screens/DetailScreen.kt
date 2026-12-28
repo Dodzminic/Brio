@@ -2297,7 +2297,7 @@ private fun ReleaseHeader(
     // to the page's width it would only tint the top of the screen.
     val bleed = showSleeve && fullBleed && page.thumbnailUrl != null && !artFailed
 
-    if (LocalBrioStyle.current && !showSleeve) {
+    if (LocalBrioStyle.current && (!showSleeve || page.browseId == "local:downloads" || page.browseId == CACHE_FOLDER_BROWSE_ID)) {
         BrioListHeader(page.title, listOf(credit, meta).filter { it.isNotBlank() }.joinToString(" · "), showUpdating, songs.isNotEmpty() && showActions, onPlay, onShuffle, onDownloadAll)
         return
     }

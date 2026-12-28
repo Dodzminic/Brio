@@ -25,9 +25,10 @@ Shared code means one source for both: `brioLooks/common`, `sharedUi`, `shared`.
 | Your own picture behind the pages | Partly | `LookRoom.kt` | The choice is there; picking a real photo was not tried |
 | Side bar | Done, tablets | `BrioRail.kt` | Narrow upright, wide lying down. Cannot be folded or rearranged. *TabletLayoutTest* |
 | Bottom bar | Phones | `MainActivity.kt` | One hand, moves beside the mini player when lying down |
-| Home, Explore, Radio, Library, Search | Done | `ui/screens` | Brio's type, colours and surfaces; the layout under them is the phone app's own |
+| Home, Library | Done | `BrioPages.kt`, `HomeScreen.kt`, `LibraryScreen.kt` (shared), `LibraryPhoneParts.kt` | Laid out as on the PC: heading at the left, fact cards, compact places. The Original look keeps the old pages. "Recently played" needs an account, as on the PC; seen with made-up songs only. *BrioPagesTest* |
+| Explore, Radio, Search | Partly | `ui/screens` | Brio's type, colours and surfaces; their layout is still the phone app's own |
 | History | Done | `PlayedHere.kt`, `HistoryScreen.kt` | Without an account it now shows what was played on the device, as on the PC. No headings per day yet. *PlayedHereTest* |
-| Local Music: albums, artists, album artists, genres, years, folders | Done | `LocalMusicHub.kt`, `LocalFolder.kt` | |
+| Local Music: albums, artists, album artists, genres, years, folders | Done | `LocalMusicHub.kt`, `LocalFolder.kt`, `DetailScreen.kt` | Heading, counts, compact places and the newest songs at once, as on the PC |
 | Song table with sorting by its headings | Done, tablets | `BrioSongTable.kt` | Title, album, genre, year, quality, time, as room allows. The PC has 18 columns that can be moved, resized and hidden |
 | Selecting several songs | Done | `DetailScreen.kt` | Playlist, queue, more |
 | Five workspaces and their switcher | PC only | none | Their pages are reached from the strip, Studio and Settings instead |
@@ -111,7 +112,7 @@ Shared code means one source for both: `brioLooks/common`, `sharedUi`, `shared`.
 | Your own music server (Navidrome, Subsonic) | Partly | `NavidromeSource.kt` | Search, original files, permission to download, sign-in kept out of the log. **Only tried with a made-up server.** No covers. The public build needs https. *NavidromeSourceTest* |
 | Source diagnostics, data limits | **Missing** | | |
 | Jamendo | Blocked | | Off everywhere until the licence question is answered |
-| Downloads: folder, quality, playlists kept in step, waiting for Wi-Fi | Done | `Downloads.kt` | "Downloads" on the tablet now opens your saved songs |
+| Downloads: folder, quality, playlists kept in step, waiting for Wi-Fi | Done | `Downloads.kt` | "Downloads" on the tablet now opens your saved songs, under the same heading as Local Music |
 | Listen Together, own server, room codes | Done, device open | `ListenTogether.kt` | The standard server is unchanged |
 | Google sign-in | Done, device open | unchanged | Needs the owner |
 
