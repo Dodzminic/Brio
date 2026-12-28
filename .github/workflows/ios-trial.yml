@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-trial
+  group: ios-trial-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -36,7 +36,8 @@ jobs:
         with: { path: ~/.konan, key: "konan-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'sharedUi/build.gradle.kts') }}" }
       - run: brew install xcodegen
       - name: Kotlin part
-        run: $GRADLE :brioLooks:takePictures :brioLooks:takeFonts :brioIos:takeResources :brioIos:linkReleaseFrameworkIosArm64
+        # Linking the release version needs more than the 4 GB of gradle.properties; this machine has 14.
+        run: $GRADLE -Dorg.gradle.jvmargs="-Xmx10g -Dfile.encoding=UTF-8" :brioLooks:takePictures :brioLooks:takeFonts :brioIos:takeResources :brioIos:linkReleaseFrameworkIosArm64
       - name: App
         working-directory: iosApp
         run: |
