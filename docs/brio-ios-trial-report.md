@@ -4,9 +4,8 @@
 
 ## 1. In short
 
-- The iPhone app **builds on GitHub's free Mac and runs in the iPhone 11 simulator**: all four tests passed on 28 December 2026 (tag `ios-trial-2`, commit `239b35d3`).
-- An **unsigned IPA exists and passed its check**. It has never been on a real iPhone.
-- **The iPad simulator test has not run yet.** GitHub had no free Mac for it.
+- The app **builds on GitHub's free Mac and runs in the iPhone 11 and iPad (A16) simulators**: all tests passed on both on 28 December 2026 (tag `ios-trial-2`, commit `239b35d3`).
+- An **unsigned IPA exists and passed its check**. It has never been on a real iPhone or iPad.
 - Windows and Android still pass all their tests after the shared code moved.
 - No statement about sound, battery, warmth or smoothness on a real iPhone is possible yet.
 
@@ -16,7 +15,7 @@
 | 2. Public Apple app as a reference | Read only, credited in `NOTICE`. No screen, icon or name taken |
 | 3. Workflow on a free Mac | Written: `.github/workflows/ios-trial.yml`. Ran twice |
 | 4. Unsigned ARM64 IPA and its checks | Done: 37 MB, checked by `iosApp/check-ipa.sh` |
-| 5. Simulator | iPhone 11: four of four. iPad: still waiting for a Mac |
+| 5. Simulator | iPhone 11 and iPad (A16): all passed |
 | 6. Signing and installing from Windows | [brio-iphone-install.md](brio-iphone-install.md). Not tried |
 | 7. `brioLooks` really shared | Done: one library for Windows, Android and Apple |
 | 8. Local music prototype | Runs in the simulator: see below |
@@ -101,8 +100,7 @@ Everything in the table "Please try" of the install guide: lock screen, calls, h
 
 ## 9. Next
 
-1. The iPad test, once GitHub has a Mac free.
-2. The owner signs and installs, and tries the list.
-3. Then decide: gapless and lyrics first, or stop here. The App Store and paid membership stay out.
+1. The owner signs and installs, and tries the list.
+2. Then decide: gapless and lyrics first, or stop here. The App Store and paid membership stay out.
 
 **Going back:** the branch and folder stand alone. Windows (`brio-community`) and Android (`brio-mobile`) do not know about them.
