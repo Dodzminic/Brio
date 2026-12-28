@@ -54,6 +54,12 @@ final class BrioUITests: XCTestCase {
         sleep(1)
     }
 
+    /// Beside the lyrics the keys go after five seconds; a tap on the lower half brings them back.
+    private func wake(_ name: String) {
+        if !key(name).exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap() }
+        XCTAssertTrue(key(name).waitForExistence(timeout: 4), "the keys do not come back")
+    }
+
     /** What the open player says of the time gone by. */
     private func seconds() -> Int? {
         let clock = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]:[0-9][0-9]")).firstMatch
@@ -119,6 +125,7 @@ final class BrioUITests: XCTestCase {
         at("open-player").tap()
         XCTAssertTrue(at("close-player").waitForExistence(timeout: 8))
         sleep(1)
+        wake("Up next")
         let before = seconds(), looked = Date()
         XCTAssertNotNil(before, "the player does not say the time")
         picture("player-classic")
@@ -135,6 +142,7 @@ final class BrioUITests: XCTestCase {
         picture("quick-controls-modern")
         press("Close")
         sleep(1)
+        wake("Up next")
         let after = seconds()
         picture("player-changed")
         let gone = Date().timeIntervalSince(looked)
@@ -153,6 +161,7 @@ final class BrioUITests: XCTestCase {
         XCTAssertTrue(said("evening").waitForExistence(timeout: 8) || said("The").exists, "the words beside the file are not shown")
         sleep(4)
         picture("lyrics")
+        wake("Up next")
         press("Up next")
         sleep(2)
         picture("queue")
@@ -172,7 +181,7 @@ final class BrioUITests: XCTestCase {
         picture("album")
     }
 
-    private func player(_ name: String, _ settings: [String: String], machine: Bool = false) {
+    private func player(_ name: String, _ settings: [String: String], machine: Bool = false, turns: Int = 1) {
         open(settings)
         play("Tone A")
         at("open-player").tap()
@@ -181,6 +190,8 @@ final class BrioUITests: XCTestCase {
         picture("\(name)-upright")
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(3)
+        // A turn measures all the words again while the page is laid out.
+        if turns > 1 { for way in 1..<turns { XCUIDevice.shared.orientation = way % 2 == 1 ? .portrait : .landscapeLeft; sleep(1) } }
         picture("\(name)-sideways")
         XCUIDevice.shared.orientation = .portrait
         XCTAssertEqual(app.state, .runningForeground, "\(name) stopped the app")
@@ -189,7 +200,7 @@ final class BrioUITests: XCTestCase {
     func testDigitalPlayers() {
         player("classic", ["layout": "DEFAULT", "now_playing_style": "CLASSIC"])
         player("modern", ["layout": "DEFAULT", "now_playing_style": "MODERN"])
-        player("poster", ["layout": "POSTER", "now_playing_style": "CLASSIC"])
+        player("poster", ["layout": "POSTER", "now_playing_style": "CLASSIC"], turns: 9)
         player("vinyl", ["layout": "VINYL", "now_playing_style": "CLASSIC"])
     }
 

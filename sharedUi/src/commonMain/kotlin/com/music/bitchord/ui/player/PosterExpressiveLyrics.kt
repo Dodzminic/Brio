@@ -88,7 +88,6 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -295,7 +294,7 @@ internal fun PosterExpressiveTitle(
         val fitKey = PosterTitleFitKey(text, baseSize, maxWidth, maxHeight, density.density, density.fontScale)
         val fit = remember(text) { mutableStateOf(PosterTitleFitCache.get(fitKey)) }
         LaunchedEffect(fitKey) {
-            fit.value = PosterTitleFitCache.get(fitKey) ?: withContext(Dispatchers.Default) {
+            fit.value = PosterTitleFitCache.get(fitKey) ?: withContext(posterMeasuring) {
                 fitPosterTitle(
                     TextMeasurer(fontFamilyResolver, density, layoutDirection, 16),
                     words,
@@ -949,7 +948,7 @@ internal fun PosterExpressiveLyrics(
             PosterLineCache()
         }
 
-        suspend fun measure(cacheKey: PosterLineCacheKey): PosterLineCells = withContext(Dispatchers.Default) {
+        suspend fun measure(cacheKey: PosterLineCacheKey): PosterLineCells = withContext(posterMeasuring) {
             val index = cacheKey.index
             val concurrent = (1 +
                 (if (index > 0 && overlaps[index - 1]) 1 else 0) +

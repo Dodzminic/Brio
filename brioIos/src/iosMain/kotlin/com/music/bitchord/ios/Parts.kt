@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -175,13 +177,20 @@ internal fun Key(text: String, modifier: Modifier = Modifier, main: Boolean = fa
     }
 }
 
+/** A surface that takes a tap without being a button: as one, it lies over the keys on it for VoiceOver. VoiceOver closes with its own gesture. */
+@Composable
+internal fun Modifier.tapped(act: () -> Unit): Modifier {
+    val now by rememberUpdatedState(act)
+    return pointerInput(Unit) { detectTapGestures { now() } }
+}
+
 /** A drawer from the foot of the screen, no wider than a hand; it closes by a tap beside it. */
 @Composable
 internal fun Drawer(title: String?, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, usePlatformInsets = false)) {
-    Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", onClick = onClose).imePadding(), Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().tapped(onClose).imePadding(), Alignment.BottomCenter) {
         Column(
             Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp).widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(remember { MutableInteractionSource() }, null) {}.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                .tapped {}.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         ) {
             if (title != null) Row(Modifier.fillMaxWidth().padding(start = PAGE_GUTTER, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)

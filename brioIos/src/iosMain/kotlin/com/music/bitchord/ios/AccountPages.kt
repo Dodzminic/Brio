@@ -5,7 +5,6 @@ package com.music.bitchord.ios
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -120,10 +119,10 @@ internal fun AccountCard(close: () -> Unit) = Dialog(close, DialogProperties(use
     val view by Accounts.view.collectAsState()
     var managing by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(28.dp)
-    Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", onClick = close), Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().tapped(close), Alignment.TopCenter) {
         Column(
             Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 52.dp, start = 20.dp, end = 20.dp, bottom = 12.dp).widthIn(max = 460.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), shape).clickable(remember { MutableInteractionSource() }, null) {}.verticalScroll(rememberScrollState()).padding(bottom = 14.dp),
+                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), shape).tapped {}.verticalScroll(rememberScrollState()).padding(bottom = 14.dp),
         ) {
             Text(if (view.all.isEmpty()) "Account" else "Switch account", Modifier.padding(20.dp, 18.dp, 20.dp, 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             view.all.forEach { one ->

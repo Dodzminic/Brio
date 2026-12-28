@@ -24,6 +24,10 @@ import platform.UIKit.UIApplication
 
 internal actual fun uptimeMillis(): Long = nanoTime() / 1_000_000L
 internal actual val renderEffectBlurSupported: Boolean = true
+// On the thread that draws: Compose's text style cache for Apple devices (WeakKeysCache, 1.10.3) goes through its map at every
+// measurement and has no lock, so measuring beside a page that is laid out can throw and end the app.
+internal actual val posterMeasuring: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext
+
 internal actual fun posterPlatformTextStyle(): PlatformTextStyle? = null
 
 private var awake = 0

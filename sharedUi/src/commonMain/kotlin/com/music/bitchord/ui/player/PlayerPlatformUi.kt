@@ -3,12 +3,16 @@ package com.music.bitchord.ui.player
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.PlatformTextStyle
+import kotlin.coroutines.CoroutineContext
 
 /** Milliseconds on the clock `SystemClock.uptimeMillis` reads on the phone. */
 internal expect fun uptimeMillis(): Long
 
 /** Whether `Modifier.blur` actually blurs here, rather than being a no-op. */
 internal expect val renderEffectBlurSupported: Boolean
+
+/** Where the poster's words are measured. Not every platform lets text be laid out on two threads at once. */
+internal expect val posterMeasuring: CoroutineContext
 
 /** Platform text style removing extra vertical font padding for tight poster lyrics on Android. */
 internal expect fun posterPlatformTextStyle(): PlatformTextStyle?

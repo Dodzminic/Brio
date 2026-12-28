@@ -101,6 +101,9 @@ jobs:
           echo "${{ matrix.name }} with $runtime"
           xcodebuild test -project Brio.xcodeproj -scheme Brio -destination "id=$device" -derivedDataPath build \
             -resultBundlePath out/result.xcresult CODE_SIGN_IDENTITY=- | xcbeautify
+      - name: What the app said before it stopped
+        if: failure()
+        run: xcrun simctl spawn Brio-trial log show --last 40m --style compact --predicate 'process == "Brio"' | grep -iE -A25 'uncaught|exception' | head -150 || true
       - name: Pictures of every page
         if: always()
         working-directory: iosApp

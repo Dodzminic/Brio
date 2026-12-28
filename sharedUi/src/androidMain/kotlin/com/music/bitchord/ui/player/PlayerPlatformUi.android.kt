@@ -23,6 +23,8 @@ internal actual fun uptimeMillis(): Long = SystemClock.uptimeMillis()
 internal actual val renderEffectBlurSupported: Boolean
     get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+internal actual val posterMeasuring: kotlin.coroutines.CoroutineContext = kotlinx.coroutines.Dispatchers.Default
+
 internal actual fun posterPlatformTextStyle(): PlatformTextStyle? =
     PlatformTextStyle(includeFontPadding = false)
 
