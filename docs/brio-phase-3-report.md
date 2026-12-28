@@ -134,14 +134,75 @@ For later, when the repaired 0.3.0 is built. Install it **over** 0.2.0, with Sid
 
 The longer list is in [the install guide](brio-iphone-install.md), section 6.
 
-## 8. Going on with the Mac work
+## 8. Handover: where it stands and how to go on
 
-All code is pushed; only the Macs are missing. The last commits, documents and store pictures, are on this PC only. "The job was not acquired by Runner" means that GitHub had none free within 15 minutes. Tries on 28 and 29 December: 23:25 (no), 23:42 (built, without the iPad), 00:43, 00:59 and 01:25 (no).
+Stopped on 29 December 2026 at the owner's request. **No Mac build is running and none may be started without the owner's word.** Nothing is merged or published.
 
-Try again some hours later. This builds the repaired version and runs both simulators:
+**Commits, all on branch `brio-ios` of the fork**
+
+| What | Commit |
+| --- | --- |
+| Newest code, with the Poster repair | `6217a276`, tag `ios-trial-11` |
+| Code of the 0.3.0 file that crashes | `16488717`, tag `ios-trial-10` |
+| After `6217a276` | Only documents and store pictures. The newest is what `git log -1 fork/brio-ios` shows |
+
+**Files to keep:** section 5. Never overwrite `iosApp/build/keep-0.2.0` or `trial-10`; they are on the owner's PC only, not in Git.
+
+**Tests still to do**
+
+1. The repaired 0.3.0 has to be built, and its checksum compared.
+2. All 12 tests on the iPhone 11 simulator. Poster sideways, the settings pages, lyrics with queue and pipeline, and changing the player during a song failed before the repair.
+3. All 12 tests on the iPad simulator: never run with 0.3.0.
+4. Look at the pictures that are missing: settings, equalizer, party, YouTube, search, queue, pipeline, Poster sideways, Vinyl, and everything on the iPad. Add iPad pictures to the AltStore source.
+5. The whole test run on the PC ran before the repair (3,536 tests, 0 failed). After it: 156 shared and 44 Windows player tests, and all apps compile. Run it once more before a release.
+6. The owner's list in section 7, on a real iPhone and iPad.
+
+**What blocks a release:** section 6.
+
+**Commands to go on.** Run them in the `Brio-ios` folder, one after the other.
+
+Build the repaired version and run both simulators:
 
 ```powershell
 gh run rerun 52339596172 --failed -R Dodzminic/Brio
 ```
 
-Afterwards: download the IPA into a new folder `iosApp/build/trial-11`, compare its checksum, look at the pictures (Poster sideways first), and only then install it. Files at GitHub are kept for 14 days.
+GitHub allows this for 30 days after the first try (28 December). Later, start a new run of the same code instead, with these two:
+
+```powershell
+git tag ios-trial-12 6217a276
+```
+
+```powershell
+git push fork ios-trial-12
+```
+
+See how it went:
+
+```powershell
+gh run view 52339596172 -R Dodzminic/Brio
+```
+
+"The job was not acquired by Runner" means that GitHub had no free Mac within 15 minutes: try some hours later. Tries so far: 23:25 (no), 23:42 (built, without the iPad), 00:43, 00:59 and 01:25 (no).
+
+When it is done, fetch the file and the pictures into new folders. GitHub keeps them for 14 days:
+
+```powershell
+gh run download 52339596172 -R Dodzminic/Brio -n Brio-iphone-trial-unsigned -D iosApp/build/trial-11
+```
+
+```powershell
+gh run download 52339596172 -R Dodzminic/Brio -n pictures-iPhone-11 -D iosApp/build/trial-11-iphone
+```
+
+```powershell
+gh run download 52339596172 -R Dodzminic/Brio -n pictures-iPad-A16 -D iosApp/build/trial-11-ipad
+```
+
+The checksum, to compare with the one in the same folder:
+
+```powershell
+Get-FileHash iosApp/build/trial-11/*.ipa
+```
+
+Install it only when Poster sideways has passed.
