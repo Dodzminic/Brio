@@ -1,10 +1,25 @@
-# Brio on Android: the desktop experience, 1.23.4 test build
+# Brio on Android: the desktop experience, 1.23.5 test build
 
-28 December 2026, branch `brio-mobile`. Every PC feature and its state: [brio-mobile-parity.md](brio-mobile-parity.md). Not released, not pushed.
+28 December 2026, branch `brio-mobile`. Every PC feature and its state: [brio-mobile-parity.md](brio-mobile-parity.md). Not released.
+
+## New in 1.23.5
+
+The owner tried 1.23.4 on a real Honor Pad 10 Pro: it works well. Then four refinements were asked for:
+
+- **Modern** has the PC's layout: the cover runs edge to edge and melts into the album's colour, with title, lyrics, controls and quality beside it (lying) or below it (upright).
+- **Signature machines only.** The other looks stay on Windows. No page asks "Original or Signature" any more; older choices, also from a backup, become Signature and keep their finish.
+- **Audio Pipeline** is drawn with the PC's own parts. The readings are the ones Android already had. What Android does not tell still says "Not reported".
+- Studio, Quick Controls and Atmosphere show only what fits the chosen machine.
+
+**Checked:** 258 focused tests, no failures; Windows' own pipeline drawing test, 3 of 3; iPhone and TV compile. Seen on the simulated tablet and phone, upright and lying: Modern, pipeline (also with text at 150%), all four machines, finishes after a restart, an update from 1.23.4 with old choices, and a real backup file full of old choices.
+
+**Not checked:** this version on a real device, the pipeline with a USB DAC or Bluetooth, Modern with a moving cover, and very narrow phones (320 to 360 dp). The full test run in section 3 is 1.23.4's.
+
+**Pictures:** [tablet](screenshots/1.23.5-android/tablet-modern-pipeline.jpg), [tablet upright](screenshots/1.23.5-android/tablet-upright-modern.jpg), [phone](screenshots/1.23.5-android/phone-pipeline-machines.jpg).
 
 ## 1. The answer in short
 
-- The app now wears Brio's own look on every page, in seven looks, and has **Brio Studio** with live previews, **Quick Controls** over every player, and all eight machines.
+- The app now wears Brio's own look on every page, in seven looks, and has **Brio Studio** with live previews, **Quick Controls** over every player, and the machines (1.23.4 had all eight looks, 1.23.5 the four Signature ones).
 - The machines turn evenly on every screen speed, as on the PC.
 - The PC's **parametric equalizer and crossfeed** are in, with an honest fidelity score.
 - **Home, Library and Local Music are laid out as on the PC**: heading at the left, fact cards, compact places, songs at once. The Original look keeps the old pages.
@@ -18,7 +33,7 @@
 
 The parts were drawn on the beat of a timer, set to one screen speed. Phones and tablets change their screen speed by themselves (60, 90, 120, 144 Hz), so the timer fell in and out of step, and an even turn was seen to stumble. Now Brio counts the screen's own pictures: every one at 60 and 90 Hz, every second one at 120 and 144. How far a reel or record has turned always came from the time and the song's place, as on the PC, so directions and speeds are the PC's own.
 
-## 3. Tests
+## 3. Tests (1.23.4)
 
 | Part | Tests | Result |
 |---|---|---|
@@ -112,10 +127,10 @@ A moving machine is the most work Brio does; warmth and battery can only be judg
 3. It is signed with this PC's free test key. It is not for passing on.
 4. Going back: remove Brio Preview, then install the older file. Removing it deletes its settings and its downloads, so make a backup in Settings first. Your music files stay.
 
-**The file:** `app/build/private-1.23.4/Brio-Preview-1.23.4-arm64-test.apk`, 109,709,941 bytes (105 MB), version 1.23.4, `versionCode` 3.
-SHA-256: `2964dc59b609919bd457b8ed086df465fbbb0231109252fba4a435d18568f127`
+**The file:** `app/build/private-1.23.5/Brio-Preview-1.23.5-arm64-test.apk`, 109,726,329 bytes (105 MB), version 1.23.5, `versionCode` 4.
+SHA-256: `93e73a7ffaaee394f1783976ae9b123f914db0be583f9c6f1f5e3e34d4dddec4`
 
-Its program code is the same as in the copy that was tested on the simulated phone. The tablet file itself never ran: the simulator needs the PC version of it. The 1.23.3 file stays in `app/build/private-1.23.3/`.
+Its program code is the same as in the copy that was tested on the simulated phone. The tablet file itself never ran: the simulator needs the PC version of it. The 1.23.3 and 1.23.4 files stay in `app/build/private-1.23.3/` and `private-1.23.4/`.
 
 **Pictures, before and after:** [tablet](screenshots/1.23.4-android/tablet-before-after.jpg), [tablet upright](screenshots/1.23.4-android/tablet-upright-before-after.jpg), [phone](screenshots/1.23.4-android/phone-before-after.jpg), [phone lying](screenshots/1.23.4-android/phone-lying.jpg), [player and Studio](screenshots/1.23.4-android/tablet-player-studio.jpg).
 

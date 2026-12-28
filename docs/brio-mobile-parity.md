@@ -37,20 +37,21 @@ Shared code means one source for both: `brioLooks/common`, `sharedUi`, `shared`.
 
 | Feature | State | Android code | Checks and notes |
 |---|---|---|---|
-| Classic, Modern, Poster, Vinyl, Turntable, Cassette, Reel-to-Reel | Done | `BrioHost.kt`, `BrioNowPlaying.kt` | Upright and lying, phone and tablet |
+| Classic, Modern, Poster, Vinyl, Turntable, Cassette, Reel-to-Reel | Done | `BrioHost.kt`, `BrioNowPlaying.kt` | Upright and lying, phone and tablet. Modern has its own edge-to-edge cover both ways since 1.23.5. The three analog ones are Signature only |
 | Change of style while a song plays | Done | same | Seven changes in a row: the song's place never moved by more than 0.2 s, same queue |
 | Player gallery with live previews | Done | `BrioStudio.kt`, `StudioPictures.kt`, `BrioStudioHost.kt` | |
 | Quick Controls in every player | Done | `BrioQuick.kt` | Sheet on a phone, side panel on a lying tablet |
 | Poster with centred words | Done | shared | |
 | Artist and album open their pages | Done | `PlayerPages.kt` | Own files and online |
 | Queue and lyrics beside the player | Done, tablets | `NowPlayingScreen.kt` | |
-| Quality mark and Audio Pipeline | Done | `AudioPipelineDialog.kt`, `AudioFidelity.kt` | See Sound |
+| Quality mark and Audio Pipeline | Done | `AudioPipelineDialog.kt`, `AudioFidelity.kt`, `BrioPipeline.kt`, `PipelineParts.kt` (shared) | Drawn as on the PC since 1.23.5: 1 column on a phone, 2 or 3 on a tablet. See Sound |
 
 ## Machines
 
 | Feature | State | Android code | Checks and notes |
 |---|---|---|---|
-| Cassette Deck, Reel-to-Reel, Turntable, Boombox, each Original and Signature | Done | `brioLooks/common`, `BrioStage.kt` | All eight seen on the tablet |
+| Signature Cassette Deck, Reel-to-Reel, Turntable, Boombox | Done | `brioLooks/common`, `BrioStage.kt` | All four seen upright and lying |
+| The other looks of those machines (Original, Classic cassette, Studio, Heritage, Master Deck, Reference) | PC only | `signatureOnly` in `BrioLooks.kt` | The owner's choice, 1.23.5. An older choice, also from a backup, becomes Signature; its finish stays. *LooksTest* |
 | Finishes, cassette shells, reels, cover glass, speakers, lights, sounds, reset | Done | `DesktopSignatureStore.kt`, `DesktopHardwareDrawer.kt` (shared) | Picture cards and swatches |
 | Turning, tape moving from reel to reel, tonearm | Done, device open | `DesktopTapeSimulation.kt`, `DesktopReelGeometry.kt` (shared) | Follows the song's real place, so it cannot drift. Paces itself to 60, 90, 120 and 144 Hz. *Reel, Signature, MotionPace tests* |
 | Needles, speaker cones | Done, device open | `DesktopVuMeter.kt`, `DesktopSignatureSpeakers.kt` (shared) | Real levels only; at rest when nothing plays |
