@@ -260,7 +260,7 @@ private fun Room(party: PartyLine.State) {
         party.members.forEach { member ->
             item(key = member.memberId) {
                 Line(member.displayName.ifBlank { "A listener" } + if (member.memberId == party.you?.memberId) " (you)" else "", when { member.isHost -> "Host"; !member.connected -> "Connection lost"; else -> null }, trailing = {
-                    if (host && !member.isHost) IconButton({ Go.asking = Question("Remove ${member.displayName}?", "They can join again with the code.", "Remove") { Party.drive { kick(member.memberId) } } }) { Icon(Icons.Rounded.PersonRemove, "Remove ${member.displayName}") }
+                    if (host && !member.isHost) IconButton({ Go.asking = Question("Remove ${member.displayName}?", "They cannot come back to this party.", "Remove") { Party.drive { kick(member.memberId) } } }) { Icon(Icons.Rounded.PersonRemove, "Remove ${member.displayName}") }
                 })
             }
         }

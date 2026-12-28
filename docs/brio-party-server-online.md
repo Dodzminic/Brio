@@ -66,7 +66,38 @@ Never press "Upgrade" or "Switch to a paid plan" on those pages; nothing here ne
 - **After a change in the code:** in `party-server`, run `npm run deploy`. Going back to older code: check it out and run the same command.
 - **Sign this PC out:** in `party-server`, run `npx wrangler logout`.
 
-## 6. Android tests still to do
+## 6. Making it the real server (needs the owner's yes)
+
+**Why Brio says the party server is switched off:** the address every Brio and ReChord uses by default belongs to somebody else, and its owner suspended it.
+Checked on 28 December 2026: HTTP 503, "This service has been suspended by its owner". Nobody but that owner can bring it back, and no change in Brio can.
+
+Nothing below was done. It stays free as long as nobody presses "Upgrade".
+
+1. In `party-server`, sign in (a browser opens; you type the password, nobody else):
+
+```powershell
+npx wrangler login
+```
+
+2. Put the server online under a name of its own, beside the test copy. The answer shows the address:
+
+```powershell
+npx wrangler deploy --name brio-party
+```
+
+3. Test it before any app points to it. Fill in the address from step 2:
+
+```powershell
+$env:PARTY_SERVER = "https://ADDRESS"; npm run test:online
+```
+
+4. **Your own builds only:** write `LISTEN_TOGETHER_SERVER=https://ADDRESS` into `local.properties`. That file never leaves this PC. Windows and Android take it at the next build.
+5. **For everybody:** the same address in `gradle.properties`, line `listenTogetherDefault`, and a new release. The address is public from then on.
+6. The iPhone app has no address built in. Listeners type it in **Library > Listen together**.
+
+Until then every app can use the test copy: type its address into the custom server box.
+
+## 7. Android tests still to do
 
 Follow [the tablet guide](brio-tablet-party-guide.md), the **online way**. No Wi-Fi or firewall settings are needed. The most important ones:
 
@@ -79,7 +110,7 @@ Follow [the tablet guide](brio-tablet-party-guide.md), the **online way**. No Wi
 - [ ] A friend in another place joins
 - [ ] A phone with an older Android version joins
 
-## 7. Not proven yet
+## 8. Not proven yet
 
 - Real Android devices, mobile networks, and people in different places. The delay there will be different.
 - A real party on screen in Brio. It needs a YouTube Music sign-in, which the test profile does not have.

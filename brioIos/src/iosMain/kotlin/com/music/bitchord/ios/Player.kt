@@ -139,15 +139,15 @@ internal object Player {
     // ── What a key does. In a party it asks the party, which answers for everybody.
 
     fun toggle() = if (playing || wanted) pause() else play()
-    fun play() { if (Party.on) Party.drive { play(positionMs) } else go() }
-    fun pause() { if (Party.on) Party.drive { pause(positionMs) } else halt() }
-    fun next() { if (Party.on) Party.drive { next() } else if (queue.next()) { load(andPlay = playing || wanted); keepQueue() } }
+    fun play() { if (Party.on) Party.key { play(positionMs) } else go() }
+    fun pause() { if (Party.on) Party.key { pause(positionMs) } else halt() }
+    fun next() { if (Party.on) Party.key { next() } else if (queue.next()) { load(andPlay = playing || wanted); keepQueue() } }
     /** Back to the start of a song that is under way, else to the one before, as everywhere. */
     fun previous() {
-        if (Party.on) Party.drive { previous() }
+        if (Party.on) Party.key { previous() }
         else if (positionMs > 3_000 || !queue.previous()) place(0) else { load(andPlay = playing || wanted); keepQueue() }
     }
-    fun seek(ms: Long) { if (Party.on) Party.drive { seek(ms) } else place(ms) }
+    fun seek(ms: Long) { if (Party.on) Party.key { seek(ms) } else place(ms) }
     fun jump(to: Int) { if (!Party.on && queue.jump(to)) { load(andPlay = true); keepQueue() } }
 
     fun setShuffle(on: Boolean) { queue.shuffle(on); changed() }

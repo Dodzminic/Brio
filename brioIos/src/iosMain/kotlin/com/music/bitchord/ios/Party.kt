@@ -66,6 +66,8 @@ internal object Party : PartyDeck {
             }
         }
         shown.value = next.state.value
+        // Own music would go on with keys that ask the party. It lies there again when the party is over.
+        Player.partyRests()
         follows.start()
         return null
     }
@@ -85,6 +87,8 @@ internal object Party : PartyDeck {
     fun drive(act: PartyLine.() -> Unit) {
         if (shown.value.mayControl) line?.act() else Player.message.value = "Only the host can control this party."
     }
+    /** A key of the player, which needs a song to act on. */
+    fun key(act: PartyLine.() -> Unit) { if (shown.value.playback.track == null) Player.message.value = "Nobody has chosen a song in this party yet." else drive(act) }
     /** Own music and a party do not go together; the listener is told rather than taken out of the party. */
     fun leaveFirst(): Boolean { Player.message.value = "Leave the party to play your own music."; return false }
     fun ended() { follower?.ended() }

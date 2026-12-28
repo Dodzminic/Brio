@@ -1,4 +1,4 @@
-# Putting the Brio trial on your iPhone 11, from Windows
+# Putting Brio on your iPhone 11, from Windows
 
 Nobody has tried these steps with Brio yet. They come from the makers' own pages, read on 28 December 2026.
 **Everything with an Apple account is done by you.** It costs nothing.
@@ -45,26 +45,38 @@ Get-Content .\Brio-iphone-trial-unsigned.ipa.sha256
 2. Open AltStore > **My Apps** > **+** and choose the file. PC and phone must be on the same Wi-Fi with AltServer running.
 3. Open Brio.
 
+**Over the first trial build:** the new one installs over it and keeps the music. It is the same app to the phone.
+
 **Every week:** AltStore > My Apps > **Refresh All**, with AltServer running on the same Wi-Fi. Your music stays when you refresh in time or install over it.
 
 **If AltStore does not work:** Sideloadly (`sideloadly.io`) does the same from the PC alone. It wants iTunes **and** iCloud from Apple's website, not from the Store, and its source is not public.
 
 ## 5. Add music
 
-- In Brio: **Add music**, choose files. Brio makes its own copy.
-- Or in the Files app: On My iPhone > **Brio**, put files there, then pull the list down in Brio.
-- MP3, M4A, AAC, FLAC, WAV, AIFF and CAF.
+- In Brio: **Library**, then **+** for songs or the folder key for a whole folder. Brio makes its own copies.
+- Or in the Files app: On My iPhone > **Brio**, put files there. Brio finds them when it opens.
+- MP3, M4A, AAC, FLAC, WAV, AIFF and CAF. Lyrics in the file, or an `.lrc` of the same name beside it, are read too.
+- **Your own Navidrome server:** Library > Private server. Only `https://` addresses.
 
 ## 6. Please try
 
 | Try | Good if |
 | --- | --- |
 | Play a song, lock the phone for 10 minutes | It goes on, also into the next song |
+| Two songs of one record that run into each other | No gap between them |
 | Lock screen: pause, next, drag the time | All work, cover is right |
 | Get a call or an alarm while playing | Stops, and comes back afterwards |
 | Pull out headphones or switch off Bluetooth ones | It pauses, it does not play out loud |
-| Tone: bass up on a loud song | Fuller, no crackle |
-| Cassette deck for 15 minutes | Smooth, turned the right way, every key works; phone warm but not hot |
+| Close Brio and open it again | Same song, same queue, waiting for Play |
+| Bass up on a loud song; then your own tuning in Parametric | Fuller, no crackle, no click when it changes |
+| Change the player several times while a song plays | The music never stops or jumps |
+| Each of the four whole machines for 5 minutes | Smooth, every key works; phone warm but not hot |
+| Atmosphere, full screen, 15 minutes | Smooth; look at the battery before and after |
+| Lyrics of a song you know, with word timing | Words light up when they are sung |
+| The quality mark in the player | The six steps say what you know about the file and your headphones |
+| A USB DAC, if you have one | It plays; the pipeline names it and claims nothing more |
+| Listen together with Brio on the PC | Same song in step. Both need the song: iPhone from its own files |
+| Turn the phone on its side on every page | Nothing under the notch or cut off |
 | Largest text size, and VoiceOver | Everything can be read and reached |
 | A FLAC and an M4A of yours | Name, artist and cover are right |
 
