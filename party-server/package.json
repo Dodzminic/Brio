@@ -9,7 +9,6 @@
     "local": "node --env-file=local.env node_modules/wrangler/bin/wrangler.js dev --ip 127.0.0.1 --port 8787",
     "phone": "node --env-file=local.env node_modules/wrangler/bin/wrangler.js dev --ip 0.0.0.0 --port 8787",
     "deploy": "wrangler deploy",
-    "deploy:public": "wrangler deploy --name brio-party",
     "test:online": "node --test online/online.test.ts",
     "test:apps": "cd .. && gradlew -p party-server/compat classpath --offline --quiet && cd party-server && node --test compat/apps.test.ts"
   },

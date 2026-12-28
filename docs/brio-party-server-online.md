@@ -44,6 +44,21 @@ Everything ran from the owner's PC, so all devices shared one internet connectio
 
 "Phone" here means ReChord's real party code running on this PC. **No Android device has been used yet.**
 
+### Again on 28 December 2026, with the newest apps
+
+The server was not touched: still the version of 27 December, 16:38, and the server's code in the project has not changed since.
+
+| Test, online | Result |
+|---|---|
+| ReChord 1.32.6 and Brio for Windows, each hosting and joining | 3 of 3 |
+| The iPhone's party code as guest of ReChord and of Windows, and as host of both | 3 of 3 |
+| The same six with Brio for Android 1.23.5 in place of ReChord | 6 of 6 |
+| The live test: encryption, privacy, sleep, coming back, flood, removal, clean-up, limits | 3 of 3 |
+| A button reaches the other app | 77 ms in the middle of 12 tries, 106 ms at worst |
+
+All of it ran on the owner's PC with the apps' real party code. For the iPhone, Apple's network code and player were replaced by stand-ins.
+**A party between real devices is still to be tried.** A server restart cannot be tried online; on this PC the apps came back by themselves.
+
 ## 4. Watching the use
 
 1. Open the Cloudflare dashboard → **Workers & Pages** → **brio-party-staging**. The metrics page shows requests and errors.
@@ -73,19 +88,12 @@ Checked on 28 December 2026: HTTP 503, "This service has been suspended by its o
 
 Nothing below was done. It stays free as long as nobody presses "Upgrade".
 
-1. In `party-server`, sign in (a browser opens; you type the password, nobody else):
+**No second server is needed.** The one that is online is the one to make public: its code and settings are the project's own, and
+everything in section 3 was tested on it. A second one would share the same free day and the same limits, and gain nothing.
 
-```powershell
-npx wrangler login
-```
-
-2. Put the server online under a name of its own, beside the test copy. The answer shows the address:
-
-```powershell
-npx wrangler deploy --name brio-party
-```
-
-3. Test it before any app points to it. Fill in the address from step 2:
+1. Say yes to making its address public. From then on strangers can find it and use up the free day; it still cannot cost money.
+2. Optional: a nicer name. The word "staging" stays in the address, because Cloudflare ties the name to the server. Another name means another server, tested again, and this one removed.
+3. Run the live test once more. Fill in the address:
 
 ```powershell
 $env:PARTY_SERVER = "https://ADDRESS"; npm run test:online

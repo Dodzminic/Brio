@@ -46,7 +46,7 @@ jobs:
         env: { NAME: "${{ steps.ipa.outputs.name }}" }
         run: |
           node --test distribution/altstore/source.test.mjs
-          mkdir -p out && cp -R distribution/altstore/icon.png distribution/altstore/screenshots out/
+          mkdir -p out distribution/altstore/screenshots && cp -R distribution/altstore/icon.png distribution/altstore/screenshots out/
           # The versions that are listed already stay.
           if git fetch --depth 1 origin altstore-source 2> /dev/null; then git show FETCH_HEAD:apps.json > old.json; fi
           node distribution/altstore/source.mjs "$NAME" --url "$(jq -r .url asset.json)" --date "$(jq -r .publishedAt release.json)" --notes notes.txt \

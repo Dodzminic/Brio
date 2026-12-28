@@ -118,13 +118,14 @@ gh auth login
 
 ## Newest work: one Brio on iPhone and iPad (28 Dec 2026, not released)
 
-- Branch `brio-ios` (folder `Brio-ios`), on top of `brio-mobile`. **Read `docs/brio-one-brio-report.md` first**, then `docs/brio-iphone-install.md` for putting it on a phone. What each platform has: `docs/brio-mobile-parity.md`.
+- **Newest: `docs/brio-phase-3-report.md`** (0.3.0, Google accounts, AltStore, what blocks a release). 0.2.0 works on the owner's real iPhone: never overwrite `iosApp/build/keep-0.2.0`.
+- Branch `brio-ios` (folder `Brio-ios`), on top of `brio-mobile`. For how it is built read `docs/brio-one-brio-report.md`, then `docs/brio-iphone-install.md` for putting it on a phone. What each platform has: `docs/brio-mobile-parity.md`.
 - Everything of Apple's is behind `-Pbrio.ios=true`. Without it Gradle builds Windows and Android as before and fetches nothing new. With it, only the iPhone's part.
 - All screens are Kotlin (`brioIos`). `iosApp` is a thin Swift host: start, scene, status bar, rotation. Its Xcode project is made from `iosApp/project.yml`, never kept in Git.
 - This PC compiles the iPhone's Kotlin (`./gradlew -Pbrio.ios=true :brioIos:compileKotlinIosArm64`), not the Swift, and cannot link. The rest needs the workflow `ios-trial.yml`, started by hand or by a tag `ios-trial-*`. Never choose a `-large` or `-xlarge` Mac: they cost money. "Not acquired by Runner" means that no Mac was free, not that the code is wrong.
 - `brioLooks`: `common` for all, `touch` for Android and iPhone, `skia` for Windows and iPhone. Java-only calls do not belong in `common` or any `commonMain`; what differs is answered in `DesktopLooksOnPc.kt`, `OnAndroid.kt` and `OnIphone.kt`.
 - Party tests with the real code of all four apps: `party-server/compat` (`-Prelease=brio-mobile` takes Brio for Android in place of ReChord).
-- The old default party server was suspended by its owner. Brio's own is ready; putting it online or changing the default address needs the owner's yes.
+- The old default party server was suspended by its owner. Brio's own is online as the private test copy `brio-party-staging` since 27 Dec 2026. **Reuse it, never create a second one.** Making its address public, or changing the default address, needs the owner's yes.
 
 ## Community requests, 1.23.3 (28 Dec 2026, not released)
 
