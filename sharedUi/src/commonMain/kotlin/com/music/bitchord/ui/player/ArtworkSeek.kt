@@ -29,10 +29,6 @@ internal fun formatTime(ms: Long): String {
     return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }
 
-/** A cover in a player's own picture; each system keeps and hands over pictures in its own way. */
-@Composable
-internal expect fun LayoutArtwork(artwork: Any?, modifier: Modifier, placeholder: Painter? = null, trackId: String? = null)
-
 internal fun Modifier.artworkSeekControls(
     shown: () -> Float,
     durationMs: Long,

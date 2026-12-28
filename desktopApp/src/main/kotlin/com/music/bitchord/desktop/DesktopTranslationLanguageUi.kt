@@ -52,7 +52,7 @@ internal fun DesktopTranslationLanguageDialog(onDismiss: () -> Unit) {
     // alphabetical by English name, which is not alphabetical once localised.
     val named = remember(locale) {
         TRANSLATION_LANGUAGES
-            .map { it.code to translationLanguageName(it.code, locale) }
+            .map { it.code to translationLanguageName(it.code, locale.toLanguageTag()) }
             .sortedBy { it.second.lowercase(locale) }
     }
     val shown = remember(named, filter) {
@@ -90,7 +90,7 @@ internal fun DesktopTranslationLanguageDialog(onDismiss: () -> Unit) {
             item {
                 LanguageRow(
                     name = DesktopStrings["d_follow_the_app_language", "Follow the app language"],
-                    detail = translationLanguageName(DesktopStrings.resolvedTag(), locale),
+                    detail = translationLanguageName(DesktopStrings.resolvedTag(), locale.toLanguageTag()),
                     selected = stored.isBlank(),
                     onClick = { DesktopTranslationSetting.set("") },
                 )

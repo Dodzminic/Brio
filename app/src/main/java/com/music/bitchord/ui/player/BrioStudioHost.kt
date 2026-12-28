@@ -69,7 +69,7 @@ object AppBrioHost : BrioHost {
             SettingsRow(title = stringResource(R.string.lyrics_sources), subtitle = sources.sortedBy { it.ordinal }.joinToString { it.label }.ifEmpty { stringResource(R.string.no_lyrics_sources_enabled) }, onClick = { asked = LyricsAsk.SOURCES })
             SettingsRow(
                 title = stringResource(R.string.translation_language),
-                subtitle = if (language.isBlank()) stringResource(R.string.translation_language_subtitle) else translationLanguageName(language, AppCompatDelegate.getApplicationLocales().get(0) ?: Locale.getDefault()),
+                subtitle = if (language.isBlank()) stringResource(R.string.translation_language_subtitle) else translationLanguageName(language, (AppCompatDelegate.getApplicationLocales().get(0) ?: Locale.getDefault()).toLanguageTag()),
                 onClick = { asked = LyricsAsk.LANGUAGE },
             )
             Switch(R.string.auto_romanize_lyrics, R.string.auto_romanize_lyrics_subtitle, romanized, AppSettings::setAutoRomanizeLyrics)

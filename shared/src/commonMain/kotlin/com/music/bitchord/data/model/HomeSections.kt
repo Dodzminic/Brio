@@ -88,3 +88,6 @@ object HomeSections {
         }
     }
 }
+
+/** The library's shelf of playlists, by the name YouTube Music gives it. */
+const val PLAYLISTS_SHELF = "Playlists"

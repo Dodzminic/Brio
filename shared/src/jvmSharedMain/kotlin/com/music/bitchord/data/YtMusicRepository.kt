@@ -1017,7 +1017,7 @@ object YtMusicRepository {
      * Three copies of a bare "Playlists" is three places a retitling silently
      * turns those features off.
      */
-    const val PLAYLISTS_SHELF = "Playlists"
+    const val PLAYLISTS_SHELF = com.music.bitchord.data.model.PLAYLISTS_SHELF
 
     private val LIBRARY_FEEDS = listOf(
         PLAYLISTS_SHELF to LIBRARY_PLAYLISTS,
