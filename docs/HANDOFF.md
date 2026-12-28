@@ -116,15 +116,17 @@ gh auth login
   fills an 8-second buffer within 8 seconds, otherwise the playing copy stays and the player says
   the connection is too slow.
 
-## iPhone and iPad trial (28 Dec 2026, not released)
+## Newest work: one Brio on iPhone and iPad (28 Dec 2026, not released)
 
-- Branch `brio-ios` (folder `Brio-ios`), on top of `brio-mobile`. **Read `docs/brio-ios-trial-report.md` first**, then `docs/brio-iphone-install.md` for putting it on a phone. Own music files only, no accounts.
+- Branch `brio-ios` (folder `Brio-ios`), on top of `brio-mobile`. **Read `docs/brio-one-brio-report.md` first**, then `docs/brio-iphone-install.md` for putting it on a phone. What each platform has: `docs/brio-mobile-parity.md`.
 - Everything of Apple's is behind `-Pbrio.ios=true`. Without it Gradle builds Windows and Android as before and fetches nothing new. With it, only the iPhone's part.
-- `brioIos` is the Kotlin under the screens (`BrioApp` is all that Swift sees), `iosApp` the SwiftUI app; its Xcode project is made from `iosApp/project.yml`, never kept in Git.
-- This PC compiles the iPhone's Kotlin (`./gradlew -Pbrio.ios=true :brioIos:compileKotlinIosArm64`), not the Swift. That, the simulator and the IPA need the workflow `ios-trial.yml`, started by hand or by a tag `ios-trial-*`. Never choose a `-large` or `-xlarge` Mac: they cost money.
-- `brioLooks` is now one library for Windows, Android and Apple. Java-only calls do not belong in `brioLooks/common` or any `commonMain`; what differs is answered in `DesktopLooksOnPc.kt`, `OnAndroid.kt` and `OnIphone.kt`. Android's own part moved to `src/androidMain`.
+- All screens are Kotlin (`brioIos`). `iosApp` is a thin Swift host: start, scene, status bar, rotation. Its Xcode project is made from `iosApp/project.yml`, never kept in Git.
+- This PC compiles the iPhone's Kotlin (`./gradlew -Pbrio.ios=true :brioIos:compileKotlinIosArm64`), not the Swift, and cannot link. The rest needs the workflow `ios-trial.yml`, started by hand or by a tag `ios-trial-*`. Never choose a `-large` or `-xlarge` Mac: they cost money. "Not acquired by Runner" means that no Mac was free, not that the code is wrong.
+- `brioLooks`: `common` for all, `touch` for Android and iPhone, `skia` for Windows and iPhone. Java-only calls do not belong in `common` or any `commonMain`; what differs is answered in `DesktopLooksOnPc.kt`, `OnAndroid.kt` and `OnIphone.kt`.
+- Party tests with the real code of all four apps: `party-server/compat` (`-Prelease=brio-mobile` takes Brio for Android in place of ReChord).
+- The old default party server was suspended by its owner. Brio's own is ready; putting it online or changing the default address needs the owner's yes.
 
-## Newest work: community requests, 1.23.3 (28 Dec 2026, not released)
+## Community requests, 1.23.3 (28 Dec 2026, not released)
 
 - **Read `docs/brio-community-report.md` first**, then `docs/brio-maintenance.md` (building, versions, tests, signing, going back). Branch `brio-community`, on top of `brio-atmosphere`; `brio-mobile` contains it all plus Android.
   Local commits only: every push, merge, tag and release needs a new yes from the owner.
