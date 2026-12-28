@@ -2436,6 +2436,7 @@ fun SettingsScreen(
                         }
                         if (includeLocal) {
                             com.music.bitchord.data.LocalPlayHistory.clear()
+                            com.music.bitchord.data.PlayedHere.clear()
                         }
                         resetStatsStatus = resetDoneMessage
                     }

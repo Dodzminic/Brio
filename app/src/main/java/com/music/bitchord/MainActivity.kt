@@ -2965,7 +2965,13 @@ private fun BitChordApp(
                     if (to == AppRoute.History) viewModel.loadHistory()
                     if (to == AppRoute.Explore) viewModel.onExploreShown()
                 },
-                onStudio = { showPlayerLayouts = true },
+                folder = detail?.browseId,
+                onDownloads = {
+                    navigator.clear()
+                    viewModel.closeMoodGenre()
+                    viewModel.openDetail("local:downloads", context.getString(R.string.downloads))
+                },
+                cover = player.song?.thumbnailUrl,
             )
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val floatingBarsHeight = remember { mutableIntStateOf(0) }

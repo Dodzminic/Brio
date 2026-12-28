@@ -33,6 +33,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,10 +76,14 @@ fun BrioRail(
     tabs: List<BottomTab>,
     selected: Int,
     route: AppRoute?,
+    /** The folder on show, if any: Downloads is one. */
+    folder: String?,
+    onDownloads: () -> Unit,
     localOnly: Boolean,
     onTab: (Int) -> Unit,
     onOpen: (AppRoute) -> Unit,
-    onStudio: () -> Unit,
+    /** The playing song's, for the previews in Brio Studio. */
+    cover: String?,
 ) {
     if (width == 0.dp) return
     val wide = width >= WIDE
@@ -84,11 +91,13 @@ fun BrioRail(
         Triple(AppRoute.Explore, BitChordIcons.Explore, R.string.explore).takeUnless { localOnly },
         Triple(AppRoute.Radio, SfIcons.Radio, R.string.radio).takeUnless { localOnly },
         Triple(AppRoute.History, SfIcons.History, R.string.history),
-        Triple(AppRoute.Downloads, BitChordIcons.Download, R.string.downloads),
     )
     val sound = route == AppRoute.Equalizer || route == AppRoute.EqualizerPresets
     val settings = route in SettingsPages || route is AppRoute.SettingsSection || route is AppRoute.SettingsChoice
-    val here = places.any { it.first == route } || sound || settings
+    var studio by rememberSaveable { mutableStateOf(false) }
+    if (studio) com.music.bitchord.ui.player.BrioStudioDialog(cover, onDone = { studio = false })
+    val saved = route == AppRoute.Downloads || (route == null && folder == "local:downloads")
+    val here = places.any { it.first == route } || sound || settings || saved
     Column(
         Modifier
             .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars).union(WindowInsets.displayCutout).only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
@@ -109,8 +118,9 @@ fun BrioRail(
             tabs.forEachIndexed { index, tab -> Place(tab.icon, tab.label, index == selected && !here, wide) { onTab(index) } }
             Line()
             places.forEach { (to, icon, label) -> Place(icon, stringResource(label), route == to, wide) { onOpen(to) } }
+            Place(BitChordIcons.Download, stringResource(R.string.downloads), saved, wide, onDownloads)
             Line()
-            Place(Icons.Rounded.Palette, "Brio Studio", false, wide, onStudio)
+            Place(Icons.Rounded.Palette, "Brio Studio", false, wide) { studio = true }
             Place(SfIcons.Sliders, stringResource(R.string.equalizer), sound, wide) { onOpen(AppRoute.Equalizer) }
         }
         Place(SfIcons.Settings, stringResource(R.string.settings), settings, wide) { onOpen(AppRoute.Settings) }

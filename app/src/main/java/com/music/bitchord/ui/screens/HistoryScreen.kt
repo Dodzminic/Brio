@@ -69,6 +69,7 @@ fun HistoryScreen(
     floatingBarsHeightPx: () -> Int = { 0 },
     modifier: Modifier = Modifier,
 ) {
+    val brio = com.music.bitchord.ui.components.LocalBrioStyle.current
     val rows = (state as? UiState.Success)?.data.orEmpty()
     val keys = remember(rows) { uniqueKeys(rows) { it.videoId } }
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
@@ -98,6 +99,7 @@ fun HistoryScreen(
                     .padding(end = gutter),
                 contentPadding = contentPadding,
             ) {
+                if (brio) item(key = "history:title") { SettingsPageTitle(stringResource(R.string.history)) }
                 when (state) {
                     is UiState.Loading -> songListSkeleton(count = 10, keyPrefix = "skeleton:history")
 
