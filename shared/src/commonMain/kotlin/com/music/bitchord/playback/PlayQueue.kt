@@ -70,4 +70,29 @@ class PlayQueue {
             QueueTimeline.sectionedOrder(coming.indices.sortedBy { order.indexOf(coming[it].queueEntryId) }, tiers)
         songs = songs.take(index + 1) + places.map(coming::get)
     }
+    /** Takes one entry out; the song that plays stays where it is. */
+    fun remove(at: Int): Boolean {
+        if (at !in songs.indices || at == index) return false
+        songs = songs.filterIndexed { i, _ -> i != at }
+        if (at < index) index--
+        return true
+    }
+
+    /** One entry to another place among those still to come. */
+    fun move(from: Int, to: Int): Boolean {
+        if (from !in index + 1..songs.lastIndex || to !in index + 1..songs.lastIndex) return false
+        songs = songs.toMutableList().apply { add(to, removeAt(from)) }
+        return true
+    }
+
+    /** Nothing comes after this song any more. */
+    fun clear() { songs = songs.take(index + 1) }
+
+    /** As it was left when the app was closed; [list] keeps its entries' own order. */
+    fun restore(list: List<Song>, at: Int, shuffled: Boolean) {
+        songs = list.map { it.asQueueEntry(it.queueTier) }
+        order = songs.map { it.queueEntryId }
+        index = if (songs.isEmpty()) -1 else at.coerceIn(songs.indices)
+        shuffle = shuffled
+    }
 }

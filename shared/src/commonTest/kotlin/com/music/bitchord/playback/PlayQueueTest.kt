@@ -79,4 +79,23 @@ class PlayQueueTest {
         assertTrue(queue.jump(2))
         assertEquals("b", queue.current?.videoId)
     }
+    @Test fun `taking out, moving and clearing never touch the song that plays`() {
+        val queue = playing("abcde", 2)
+        assertFalse(queue.remove(2) || queue.remove(9) || queue.move(3, 2) || queue.move(1, 4))
+        assertTrue(queue.remove(0))
+        assertEquals("bcde" to 1, queue.ids() to queue.index)
+        assertTrue(queue.move(3, 2))
+        assertEquals("bced", queue.ids())
+        queue.clear()
+        assertEquals("bc" to "c", queue.ids() to queue.current?.videoId)
+        assertFalse(queue.hasNext)
+    }
+
+    @Test fun `a queue comes back as it was left`() {
+        val queue = PlayQueue().apply { restore("abc".map { song("$it") }, 7, shuffled = true) }
+        assertEquals(Triple("abc", 2, true), Triple(queue.ids(), queue.index, queue.shuffle))
+        assertEquals(3, queue.songs.mapNotNull { it.queueEntryId }.toSet().size)
+        queue.restore(emptyList(), 0, shuffled = false)
+        assertNull(queue.current)
+    }
 }
