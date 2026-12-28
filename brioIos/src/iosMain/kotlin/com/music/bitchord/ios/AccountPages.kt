@@ -222,8 +222,8 @@ private fun <T> LazyListScope.foot(rows: Rows<T>, none: String) = item(key = "fo
     when {
         rows.problem != null -> { Note(rows.problem); Row(Modifier.padding(horizontal = PAGE_GUTTER)) { Key("Try again", onClick = rows.more) } }
         rows.reading -> Note("Asking YouTube")
+        rows.next != null -> LaunchedEffect(rows.next) { rows.more() }
         rows.all.isEmpty() -> Note(none)
-        rows.next != null -> LaunchedEffect(rows.all.size) { rows.more() }
     }
 }
 
@@ -275,7 +275,7 @@ internal fun ClipsPage(page: Page.Clips) {
     val list = rows("${page.id}/${page.title}") { next ->
         when (page.id) {
             "liked" -> liked(next)
-            "popular" -> popular(NSLocale.currentLocale.countryCode.orEmpty())
+            "popular" -> popular(NSLocale.currentLocale.countryCode.orEmpty(), next)
             "search" -> search(page.title)
             else -> playlist(page.id, next)
         }

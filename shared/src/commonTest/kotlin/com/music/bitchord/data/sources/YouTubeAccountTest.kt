@@ -59,6 +59,12 @@ class YouTubeAccountTest {
         assertTrue("playlistId=PL1&maxResults=50&pageToken=M" in asked.last().address && asked.last().token == "A" && "A" !in asked.last().address.substringAfter("pageToken"))
     }
 
+    @Test fun `every long list asks for its next page`() = runBlocking<Unit> {
+        val ours = data { Reply(200, """{"items":[],"nextPageToken":"P2"}""") }
+        ours.liked("P1"); ours.popular("PH", "P1"); ours.playlists("P1"); ours.playlist("PL", "P1")
+        asked.filter { it.form == null }.forEach { assertTrue("pageToken=P1" in it.address, it.address) }
+    }
+
     @Test fun `one renewal serves all and a dead sign-in is asked once`() = runBlocking<Unit> {
         val ours = data { Reply(200, "{}") }
         List(5) { async { ours.playlists() } }.awaitAll()

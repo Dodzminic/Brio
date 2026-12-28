@@ -115,7 +115,7 @@ class YouTubeData(private val client: GoogleClient, private val refresh: String,
 
     suspend fun liked(page: String? = null) = videos("myRating" to "like", "pageToken" to page)
     /** The music that is watched most in a country now. */
-    suspend fun popular(country: String) = videos("chart" to "mostPopular", "videoCategoryId" to MUSIC, "regionCode" to country.ifBlank { "US" })
+    suspend fun popular(country: String, page: String? = null) = videos("chart" to "mostPopular", "videoCategoryId" to MUSIC, "regionCode" to country.ifBlank { "US" }, "pageToken" to page)
     /** Google gives an app only 100 searches a day for all its listeners together, so ask when the listener says so and not at every letter. */
     suspend fun search(text: String) = read("search", "part" to "snippet", "type" to "video", "videoCategoryId" to MUSIC, "videoEmbeddable" to "true", "maxResults" to "25", "q" to text).let { all ->
         Part(all.items().mapNotNull { it.part("snippet").clip(it.part("id").text("videoId"), "channelTitle") }, null)
