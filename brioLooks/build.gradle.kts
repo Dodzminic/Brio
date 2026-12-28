@@ -50,9 +50,7 @@ kotlin {
         }
         androidUnitTest.dependencies { implementation("junit:junit:4.13.2") }
         if (apple) iosMain {
-            kotlin.srcDirs("common", "touch")
-            // Atmosphere and the lyric stage come with a later step; the machines do not need them.
-            kotlin.exclude("com/music/bitchord/desktop/atmosphere/**", "com/music/bitchord/desktop/*Parametric*", "com/music/bitchord/desktop/FactoryPresets.kt", "com/music/bitchord/desktop/DesktopCrossfeed.kt", "com/music/bitchord/desktop/DesktopLyricsLooks.kt", "com/music/bitchord/desktop/refined/**", "com/music/bitchord/desktop/DesktopLook.kt", "com/music/bitchord/desktop/DesktopLyricsSettings.kt", "com/music/bitchord/desktop/PipelineParts.kt")
+            kotlin.srcDirs("common", "touch", "skia")
         }
     }
 }

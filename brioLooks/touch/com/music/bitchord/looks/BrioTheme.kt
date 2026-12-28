@@ -1,6 +1,6 @@
 package com.music.bitchord.looks
 
-import android.net.Uri
+import com.music.bitchord.desktop.atmosphere.hsbOf
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ColorScheme
@@ -21,12 +21,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import com.music.bitchord.desktop.Android
 import com.music.bitchord.desktop.DesktopAppearanceSettings
 import com.music.bitchord.desktop.DesktopLook
 import com.music.bitchord.desktop.atmosphere.AtmosphereColors
@@ -42,12 +39,9 @@ import com.music.bitchord.desktop.refined.studioTokens
 import com.music.bitchord.desktop.refined.veilFor
 import com.music.bitchord.desktop.smallCover
 import com.music.bitchord.ui.components.LocalReduceMotion
-import java.io.File
 import kotlin.math.max
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.withContext
 import com.music.bitchord.desktop.refined.BrioTokens as Look
 
 /** The three colors of the cover that is playing; null until there is one. */
@@ -108,8 +102,8 @@ internal fun lights(look: DesktopLook, style: StudioStyle, playing: List<Int>?):
     } ?: return emptyList()
     val hsv = FloatArray(3)
     return from.map { color ->
-        android.graphics.Color.colorToHSV(color, hsv)
-        Color.hsv(hsv[0], (hsv[1] * (0.4f + 1.2f * style.saturation)).coerceIn(0f, 1f), (hsv[2] * (0.5f + style.brightness)).coerceIn(0f, 1f))
+        hsbOf(color shr 16 and 0xFF, color shr 8 and 0xFF, color and 0xFF, hsv)
+        Color.hsv((hsv[0] * 360f).coerceIn(0f, 360f), (hsv[1] * (0.4f + 1.2f * style.saturation)).coerceIn(0f, 1f), (hsv[2] * (0.5f + style.brightness)).coerceIn(0f, 1f))
     }
 }
 
@@ -151,7 +145,7 @@ internal fun Modifier.pageLight(look: DesktopLook, style: StudioStyle, tokens: L
         if (still) going.snapTo(1f) else going.animateTo(1f, tween(900))
     }
     val picture by produceState<ImageBitmap?>(null, look, style.source, style.image) {
-        value = if (style.source == StudioSource.IMAGE && look != DesktopLook.ORIGINAL) withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(style.image)?.asImageBitmap() }.getOrNull() } else null
+        value = if (style.source == StudioSource.IMAGE && look != DesktopLook.ORIGINAL) storedPicture(style.image) else null
     }
     return drawWithCache {
         // Read here, so a change of song draws this one layer again and composes nothing.
@@ -181,26 +175,10 @@ internal fun Modifier.pageLight(look: DesktopLook, style: StudioStyle, tokens: L
 private fun mixed(from: List<Color>, to: List<Color>, at: Float, ground: Color): List<Color> =
     if (at >= 1f) to else List(3) { lerp(from.getOrElse(it) { ground }, to.getOrElse(it) { ground }, at) }
 
-/** Keeps a small, softened copy of the picture that was chosen, and names it; null when it is none. */
-internal suspend fun keepPicture(uri: Uri): String? = withContext(Dispatchers.IO) {
-    // Read by the same loader as every cover, which knows which way up a photograph is.
-    val read = smallCover(uri.toString(), SMALL)?.asAndroidBitmap() ?: return@withContext null
-    runCatching {
-        val scale = SMALL.toFloat() / max(read.width, read.height)
-        val small = android.graphics.Bitmap.createScaledBitmap(read, (read.width * scale).toInt().coerceAtLeast(1), (read.height * scale).toInt().coerceAtLeast(1), true)
-        val file = File(File(Android.app.filesDir, "brio_backdrop").apply { mkdirs() }, "${System.currentTimeMillis()}.png")
-        file.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-        file.path
-    }.getOrNull()
-}
-
-/** Copies no look stands on any more go. */
-internal fun tidyPictures() {
-    val used = DesktopLook.entries.map { StudioAppearance.style(it).value.image }.toSet()
-    File(Android.app.filesDir, "brio_backdrop").listFiles()?.forEach { if (it.path !in used) it.delete() }
-}
-
-private const val SMALL = 72
+/** Pictures behind the pages are kept this small, in points along the longer side. */
+internal const val BACKDROP_PX = 72
+/** The pictures some look still stands on. */
+internal fun picturesInUse() = DesktopLook.entries.map { StudioAppearance.style(it).value.image }.toSet()
 private const val READ = 4.6f
 private val PLACES = listOf(Offset(0.12f, -0.04f), Offset(0.98f, 0.10f), Offset(0.45f, 0.42f))
 

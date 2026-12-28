@@ -1,10 +1,13 @@
 package com.music.bitchord.looks
 
-import android.content.Context
-import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.music.bitchord.decimals
+import com.music.bitchord.sharedui.resources.brio_crossfeed_strong
+import com.music.bitchord.sharedui.resources.brio_crossfeed_off
+import com.music.bitchord.sharedui.resources.brio_crossfeed_medium
+import com.music.bitchord.sharedui.resources.brio_crossfeed_light
+import com.music.bitchord.sharedui.resources.brio_crossfeed_about
+import com.music.bitchord.sharedui.resources.brio_crossfeed
+import com.music.bitchord.sharedui.resources.Res
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -33,8 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.desktop.ParametricFilter
@@ -55,10 +57,7 @@ import com.music.bitchord.desktop.refined.StudioChoices
 import com.music.bitchord.desktop.refined.StudioNote
 import com.music.bitchord.desktop.refined.StudioSwitch
 import com.music.bitchord.desktop.refined.brioClick
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -81,17 +80,8 @@ fun BrioParametric(text: String, kept: String, sampleRate: Int?, onChange: (Stri
         var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
         var note by remember { mutableStateOf<String?>(null) }
         var naming by remember { mutableStateOf(false) }
-        val context = LocalContext.current
-        val scope = rememberCoroutineScope()
-        val read = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) scope.launch { note = import(context, uri) { set(it); chosen = null } }
-        }
-        val write = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-            if (uri != null) scope.launch {
-                val done = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(ParametricText.write(latest).toByteArray()) } }.isSuccess }
-                note = if (done) "Saved." else "It could not be saved there."
-            }
-        }
+        val read = textFileChoice(MOST_BYTES) { name, words -> note = import(name, words) { set(it); chosen = null } }
+        val write = textFileSaver { done -> note = if (done) "Saved." else "It could not be saved there." }
 
         Column(modifier) {
             ResponseGraph(tuning, sampleRate ?: 48_000, chosen, { chosen = it }, Modifier.fillMaxWidth().height(230.dp)) { filter, done -> change(filter, done) }
@@ -114,8 +104,8 @@ fun BrioParametric(text: String, kept: String, sampleRate: Int?, onChange: (Stri
                     chosen = id
                 }, primary = true, enabled = tuning.filters.size < ParametricTuning.MAX_FILTERS)
                 BrioButton("Save as", { naming = true }, enabled = tuning.filters.isNotEmpty())
-                BrioButton("Import", { read.launch(arrayOf("text/*", "application/octet-stream")) })
-                BrioButton("Export", { write.launch(tuning.name.ifBlank { "Brio tuning" }.replace(Regex("""[\\/:*?"<>|]"""), " ") + ".txt") }, enabled = tuning.filters.isNotEmpty())
+                BrioButton("Import", { read() })
+                BrioButton("Export", { write(tuning.name.ifBlank { "Brio tuning" }.replace(Regex("""[\\/:*?"<>|]"""), " ") + ".txt", ParametricText.write(latest)) }, enabled = tuning.filters.isNotEmpty())
                 BrioButton("Reset", { set(ParametricTuning()); chosen = null; note = null }, enabled = tuning != ParametricTuning())
             }
             note?.let { Text(it, color = LocalBrioTokens.current.text, style = MaterialTheme.typography.bodySmall) }
@@ -123,7 +113,7 @@ fun BrioParametric(text: String, kept: String, sampleRate: Int?, onChange: (Stri
 
             StudioSwitch("Prevent clipping", "Turns the music down by as much as the loudest boost.", tuning.preventClipping) { set(tuning.copy(preventClipping = it)) }
             val used = tuning.effectivePreampDb(sampleRate ?: 48_000)
-            Dial("Preamp", "%+.1f dB".format(tuning.preampDb) + if (abs(used - tuning.preampDb) > 0.05) " (%.1f used)".format(used) else "", tuning.preampDb.toFloat(), -24f..12f, { set(latest) }) {
+            Dial("Preamp", "${decimals(tuning.preampDb, 1, own = true, signed = true)} dB" + if (abs(used - tuning.preampDb) > 0.05) " (${decimals(used, 1, own = true)} used)" else "", tuning.preampDb.toFloat(), -24f..12f, { set(latest) }) {
                 set(tuning.copy(preampDb = tenth(it)), false)
             }
         }
@@ -136,26 +126,14 @@ fun BrioParametric(text: String, kept: String, sampleRate: Int?, onChange: (Stri
     }
 
 /** Reads the tuning in a chosen file and says what came of it. */
-private suspend fun import(context: Context, uri: Uri, onRead: (ParametricTuning) -> Unit): String {
-    val found = withContext(Dispatchers.IO) {
-        runCatching {
-            val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-            // A tuning is a few lines: a file with more than this in it is something else.
-            val text = context.contentResolver.openInputStream(uri)!!.use { input ->
-                val buffer = ByteArray(MOST_BYTES + 1)
-                var size = 0
-                while (size < buffer.size) { val got = input.read(buffer, size, buffer.size - size); if (got < 0) break; size += got }
-                require(size <= MOST_BYTES) { "too big" }
-                String(buffer, 0, size)
-            }
-            ParametricText.read(text, name.orEmpty().substringBeforeLast('.'))
-        }.getOrNull()
-    } ?: return "That file could not be read."
+private fun import(name: String, words: String?, onRead: (ParametricTuning) -> Unit): String {
+    val found = words?.let { runCatching { ParametricText.read(it, name.substringBeforeLast('.')) }.getOrNull() } ?: return "That file could not be read."
     if (found.tuning.filters.isEmpty()) return "No filters were found in that file."
     onRead(found.tuning)
     return "${found.tuning.filters.size} filters imported" + if (found.skipped.isEmpty()) "." else ". ${found.skipped.size} could not be used: ${found.skipped.first()}"
 }
 
+/** A tuning is a few lines: a file with more than this in it is something else. */
 private const val MOST_BYTES = 200_000
 
 @Composable
@@ -175,7 +153,7 @@ private fun Strip(all: List<ParametricTuning>, now: ParametricTuning, onUse: (Pa
         }
     }
     asked?.let { gone ->
-        com.music.bitchord.desktop.refined.BrioAlert("Delete ${gone.name}?", { asked = null }, stringResource(android.R.string.ok), { onDelete?.invoke(gone); asked = null }, true) { StudioNote("What is playing now stays as it is.") }
+        com.music.bitchord.desktop.refined.BrioAlert("Delete ${gone.name}?", { asked = null }, "OK", { onDelete?.invoke(gone); asked = null }, true) { StudioNote("What is playing now stays as it is.") }
     }
 }
 
@@ -190,21 +168,21 @@ private fun Filter(number: Int, filter: ParametricFilter, open: Boolean, onOpen:
                 Text("$number", Modifier.width(24.dp), color = tokens.textDim, style = MaterialTheme.typography.labelLarge)
                 Column {
                     Text(filter.kind.label, color = tokens.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text(listOfNotNull(hertz(filter.hz), if (filter.kind.hasGain) "%+.1f dB".format(filter.gainDb) else null, "Q %.2f".format(filter.q)).joinToString("   "), color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
+                    Text(listOfNotNull(hertz(filter.hz), if (filter.kind.hasGain) "${decimals(filter.gainDb, 1, own = true, signed = true)} dB" else null, "Q ${decimals(filter.q, 2, own = true)}").joinToString("   "), color = tokens.textDim, style = MaterialTheme.typography.bodySmall)
                 }
             }
             BrioSwitch(filter.enabled, { onChange(filter.copy(enabled = it), true) })
         }
         if (open) {
             StudioChoices(ParametricKind.entries, filter.kind, { it.label }) { onChange(filter.copy(kind = it), true) }
-            Dial("Frequency", hertz(filter.hz), across(filter.hz), 0f..1f, { onChange(now, true) }, "Hz", "%.0f".format(Locale.ROOT, filter.hz), { onChange(filter.copy(hz = it), true) }) {
+            Dial("Frequency", hertz(filter.hz), across(filter.hz), 0f..1f, { onChange(now, true) }, "Hz", decimals(filter.hz, 0), { onChange(filter.copy(hz = it), true) }) {
                 onChange(now.copy(hz = 20.0 * 1_000.0.pow(it.toDouble())), false)
             }
-            if (filter.kind.hasGain) Dial("Gain", "%+.1f dB".format(filter.gainDb), filter.gainDb.toFloat(), -24f..24f, { onChange(now, true) }, "dB", "%.1f".format(Locale.ROOT, filter.gainDb), { onChange(filter.copy(gainDb = it), true) }) {
+            if (filter.kind.hasGain) Dial("Gain", "${decimals(filter.gainDb, 1, own = true, signed = true)} dB", filter.gainDb.toFloat(), -24f..24f, { onChange(now, true) }, "dB", decimals(filter.gainDb, 1), { onChange(filter.copy(gainDb = it), true) }) {
                 onChange(now.copy(gainDb = tenth(it)), false)
             }
             // Even steps to the ear: from very wide to very narrow, by ratio.
-            Dial("Width (Q)", "%.2f".format(filter.q), (kotlin.math.ln(filter.q / 0.1) / kotlin.math.ln(200.0)).toFloat(), 0f..1f, { onChange(now, true) }, "Q", "%.2f".format(Locale.ROOT, filter.q), { onChange(filter.copy(q = it), true) }) {
+            Dial("Width (Q)", decimals(filter.q, 2, own = true), (kotlin.math.ln(filter.q / 0.1) / kotlin.math.ln(200.0)).toFloat(), 0f..1f, { onChange(now, true) }, "Q", decimals(filter.q, 2), { onChange(filter.copy(q = it), true) }) {
                 onChange(now.copy(q = 0.1 * 200.0.pow(it.toDouble())), false)
             }
             BrioButton("Remove filter", onRemove, Modifier.padding(bottom = 12.dp))
@@ -226,16 +204,16 @@ private fun Dial(title: String, shown: String, value: Float, range: ClosedFloati
 }
 
 private fun tenth(value: Float) = (value * 10).roundToInt() / 10.0
-private fun hertz(hz: Double) = if (hz >= 1_000) "%.2f kHz".format(hz / 1_000) else "%.0f Hz".format(hz)
+private fun hertz(hz: Double) = if (hz >= 1_000) "${decimals(hz / 1_000, 2, own = true)} kHz" else "${decimals(hz, 0)} Hz"
 
 /** Crossfeed, for headphones. */
 @Composable
 fun BrioCrossfeedChoice(chosen: BrioCrossfeed, onChoose: (BrioCrossfeed) -> Unit, modifier: Modifier = Modifier) = BrioDress(MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
     Column(modifier) {
-        Text(stringResource(R.string.brio_crossfeed), color = LocalBrioTokens.current.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        val names = listOf(stringResource(R.string.brio_crossfeed_off), stringResource(R.string.brio_crossfeed_light), stringResource(R.string.brio_crossfeed_medium), stringResource(R.string.brio_crossfeed_strong))
+        Text(stringResource(Res.string.brio_crossfeed), color = LocalBrioTokens.current.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        val names = listOf(stringResource(Res.string.brio_crossfeed_off), stringResource(Res.string.brio_crossfeed_light), stringResource(Res.string.brio_crossfeed_medium), stringResource(Res.string.brio_crossfeed_strong))
         StudioChoices(BrioCrossfeed.entries, chosen, { names[it.ordinal] }, onChoose)
-        StudioNote(stringResource(R.string.brio_crossfeed_about))
+        StudioNote(stringResource(Res.string.brio_crossfeed_about))
         Spacer(Modifier.height(8.dp))
     }
 }

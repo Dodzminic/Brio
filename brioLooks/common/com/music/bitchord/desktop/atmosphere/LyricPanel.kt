@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop.atmosphere
 
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -181,7 +182,7 @@ internal fun Movement(look: WordsLook, first: WordsLook, words: ((WordsLook) -> 
     StudioGroup("Presentation") {
         StudioChoices(WordsMode.entries, look.mode, { it.label }) { v -> words { it.copy(mode = v) } }
         StudioNote(look.mode.about + ".")
-        if (look.mode == WordsMode.WORD) Level("Words together", (look.together - 1) / 5f, (first.together - 1) / 5f, "${look.together}") { v -> words { it.copy(together = 1 + Math.round(v * 5)) } }
+        if (look.mode == WordsMode.WORD) Level("Words together", (look.together - 1) / 5f, (first.together - 1) / 5f, "${look.together}") { v -> words { it.copy(together = 1 + (v * 5).roundToInt()) } }
     }
     StudioGroup("Effects") {
         if (look.mode == WordsMode.ADAPTIVE) StudioNote("Adaptive chooses the effects itself, line by line. Take another presentation to choose them yourself.")

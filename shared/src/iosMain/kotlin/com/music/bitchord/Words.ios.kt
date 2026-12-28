@@ -2,7 +2,13 @@ package com.music.bitchord
 
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import platform.Foundation.NSDate
+import platform.Foundation.NSDateFormatter
+import platform.Foundation.NSDateFormatterNoStyle
+import platform.Foundation.NSDateFormatterShortStyle
 import platform.Foundation.NSLocale
 import platform.Foundation.NSString
 import platform.Foundation.currentLocale
@@ -53,11 +59,16 @@ actual fun languageName(code: String, inTag: String): String = NSLocale(localeId
 actual fun capitalized(text: String, inTag: String): String =
     if (text.firstOrNull()?.isLowerCase() != true) text else (text.take(1) as NSString).uppercaseStringWithLocale(NSLocale(localeIdentifier = inTag)) + text.drop(1)
 
-actual fun decimals(value: Float, places: Int, own: Boolean, signed: Boolean): String {
+actual fun decimals(value: Double, places: Int, own: Boolean, signed: Boolean): String {
     var whole = 1L
     repeat(places) { whole *= 10 }
-    val steps = floor(abs(value.toDouble()) * whole + 0.5).toLong()
+    val steps = floor(abs(value) * whole + 0.5).toLong()
     val sign = if (value < 0) "-" else if (signed) "+" else ""
     if (places == 0) return "$sign$steps"
     return "$sign${steps / whole}${if (own) NSLocale.currentLocale.decimalSeparator else "."}${(steps % whole).toString().padStart(places, '0')}"
 }
+
+actual val slowWork: CoroutineDispatcher get() = Dispatchers.IO
+actual fun dayInWords(): String = NSDateFormatter().run { setLocalizedDateFormatFromTemplate("EEEEdMMMM"); stringFromDate(NSDate()) }
+/** Without the letters for morning and evening, as on Windows. */
+actual fun timeOfDay(): String = NSDateFormatter().run { dateStyle = NSDateFormatterNoStyle; timeStyle = NSDateFormatterShortStyle; stringFromDate(NSDate()) }.filter { it.isDigit() || it == ':' || it == '.' }.trim('.')

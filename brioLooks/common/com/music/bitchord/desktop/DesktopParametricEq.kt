@@ -1,6 +1,7 @@
 package com.music.bitchord.desktop
 
-import java.util.Locale
+import kotlin.concurrent.Volatile
+import com.music.bitchord.decimals
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -334,7 +335,7 @@ internal object ParametricText {
         for (line in text.lines()) {
             PREAMP.find(line)?.let { preamp = number(it.groupValues[1]) ?: 0.0 }
             val (on, code, rest) = FILTER.find(line)?.destructured ?: continue
-            val kind = KINDS[code.uppercase(Locale.ROOT)]
+            val kind = KINDS[code.uppercase()]
             val hz = value(rest, "Fc")
             if (code.equals("None", ignoreCase = true)) continue
             if (kind == null || hz == null || hz <= 0 || filters.size == ParametricTuning.MAX_FILTERS) {
@@ -352,11 +353,11 @@ internal object ParametricText {
     }
 
     fun write(tuning: ParametricTuning): String = buildString {
-        appendLine("Preamp: %.1f dB".format(Locale.ROOT, tuning.effectivePreampDb()))
+        appendLine("Preamp: ${decimals(tuning.effectivePreampDb(), 1)} dB")
         tuning.filters.forEachIndexed { at, f ->
-            append("Filter %d: %s %s Fc %.1f Hz".format(Locale.ROOT, at + 1, if (f.enabled) "ON" else "OFF", f.kind.code, f.hz))
-            if (f.kind.hasGain) append(" Gain %.1f dB".format(Locale.ROOT, f.gainDb))
-            appendLine(" Q %.3f".format(Locale.ROOT, f.q))
+            append("Filter ${at + 1}: ${if (f.enabled) "ON" else "OFF"} ${f.kind.code} Fc ${decimals(f.hz, 1)} Hz")
+            if (f.kind.hasGain) append(" Gain ${decimals(f.gainDb, 1)} dB")
+            appendLine(" Q ${decimals(f.q, 3)}")
         }
     }
 

@@ -1,5 +1,8 @@
 package com.music.bitchord.desktop.refined
 
+import com.music.bitchord.sharedui.resources.brio_save
+import com.music.bitchord.sharedui.resources.brio_cancel
+import com.music.bitchord.sharedui.resources.Res
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onPlaced
@@ -66,13 +69,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.music.bitchord.looks.R
 import com.music.bitchord.ui.components.LocalReduceMotion
 
 // The PC's controls as a finger wants them, under the PC's names, so the editors in brioLooks/common are one and the same
@@ -250,7 +252,7 @@ internal fun BrioAlert(title: String, onDismiss: () -> Unit, action: String, onA
     val tokens = LocalBrioTokens.current
     AlertDialog(
         onDismiss, confirmButton = { BrioButton(action, onAction, primary = true, enabled = can) },
-        dismissButton = { BrioButton(stringResource(R.string.brio_cancel), onDismiss) },
+        dismissButton = { BrioButton(stringResource(Res.string.brio_cancel), onDismiss) },
         title = { Text(title, fontWeight = FontWeight.SemiBold) }, text = content,
         shape = tokens.shapeLarge, containerColor = tokens.panel, titleContentColor = tokens.text, textContentColor = tokens.textSoft, tonalElevation = 0.dp,
     )
@@ -264,7 +266,7 @@ internal fun NameAsked(title: String, initial: String, onDismiss: () -> Unit, on
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val save = { if (name.isNotBlank()) { onSave(name.trim()); onDismiss() } }
-    BrioAlert(title, onDismiss, stringResource(R.string.brio_save), save, name.isNotBlank()) {
+    BrioAlert(title, onDismiss, stringResource(Res.string.brio_save), save, name.isNotBlank()) {
         OutlinedTextField(
             name, { name = it.take(32) }, Modifier.focusRequester(focus).fillMaxWidth(), singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }),

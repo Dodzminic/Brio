@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop.refined
 
+import kotlin.math.pow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -51,7 +52,7 @@ internal val LocalBrioTokens = staticCompositionLocalOf { BrioTokens() }
 
 /** WCAG contrast between two opaque colours, 1 to 21. */
 internal fun contrast(a: Color, b: Color): Float {
-    fun channel(c: Float) = if (c <= 0.03928f) c / 12.92f else Math.pow(((c + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+    fun channel(c: Float) = if (c <= 0.03928f) c / 12.92f else ((c + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
     fun light(c: Color) = 0.2126f * channel(c.red) + 0.7152f * channel(c.green) + 0.0722f * channel(c.blue)
     val (hi, lo) = listOf(light(a), light(b)).sortedDescending()
     return (hi + 0.05f) / (lo + 0.05f)

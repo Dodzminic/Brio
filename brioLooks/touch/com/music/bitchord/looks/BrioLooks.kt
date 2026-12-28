@@ -1,5 +1,7 @@
 package com.music.bitchord.looks
 
+import com.music.bitchord.desktop.DesktopBassMeter
+import com.music.bitchord.desktop.DesktopVuMeter
 import com.music.bitchord.ui.player.PlayerLinks
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.desktop.MachineLook
@@ -15,12 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.content.SharedPreferences
-import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -29,18 +25,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.music.bitchord.data.settings.NowPlayingLayout
-import com.music.bitchord.desktop.Android
 import com.music.bitchord.desktop.CassetteSkin
 import com.music.bitchord.desktop.DesktopAnalogSkins
 import com.music.bitchord.desktop.DesktopAppearanceSettings
-import com.music.bitchord.desktop.DesktopBassMeter
 import com.music.bitchord.desktop.DesktopHardwareMode
 import com.music.bitchord.desktop.DesktopHardwareSounds
 import com.music.bitchord.desktop.DesktopLyricsLooks
 import com.music.bitchord.desktop.DesktopNowPlayingStyle
 import com.music.bitchord.desktop.DesktopPersistence
 import com.music.bitchord.desktop.DesktopPlayerStyle
-import com.music.bitchord.desktop.DesktopVuMeter
 import com.music.bitchord.desktop.DisplayMode
 import com.music.bitchord.desktop.HardwareDevice
 import com.music.bitchord.desktop.playsCassette
@@ -53,7 +46,6 @@ import com.music.bitchord.desktop.SignatureFinish
 import com.music.bitchord.desktop.atmosphere.Atmosphere
 import com.music.bitchord.desktop.atmosphere.AtmospherePresets
 import com.music.bitchord.desktop.atmosphere.AtmosphereScene
-import com.music.bitchord.desktop.atmosphere.LyricFaces
 import com.music.bitchord.desktop.formatLine
 import com.music.bitchord.desktop.formatOnDisplay
 import com.music.bitchord.desktop.presentation
@@ -73,25 +65,16 @@ internal val stage = MutableStateFlow(Stage.OFF)
 
 /** Everything the app needs to know of Brio's own looks. They only draw: nothing here touches what is heard. */
 object BrioLooks {
-    /**
-     * Once, before the first screen. [saved] is the app's own settings file, so a backup carries the looks along;
-     * [outputTaken] says when the output belongs to the music alone, and a machine's noises stay silent.
-     */
-    fun start(context: Context, saved: SharedPreferences, host: BrioHost, outputTaken: () -> Boolean) {
-        val app = context.applicationContext
-        Android.app = app
-        Android.saved = saved
+    /** Once, before the first screen. */
+    internal fun begin(host: BrioHost, saving: Boolean) {
         signatureOnly(DesktopPersistence()::saved, DesktopPersistence()::saveString)
-        Android.outputTaken = outputTaken
         brioHost = host
-        LyricFaces.assets = app.assets
         countScreenFrames = true
-        val power = app.getSystemService(PowerManager::class.java)
-        fun look() { DesktopAppearanceSettings.saving.value = power?.isPowerSaveMode == true }
-        look()
-        // Sent by the system alone.
-        app.registerReceiver(object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = look() }, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        lowPower(saving)
     }
+
+    /** Simpler drawing, while the battery is saved. */
+    fun lowPower(on: Boolean) { DesktopAppearanceSettings.saving.value = on }
 
     /** Each block on its way to the speakers, on the thread that plays it. Read only, and left at once while no needle or cone is shown. */
     fun hear(samples: FloatArray, count: Int, channels: Int, sampleRate: Int) {
@@ -107,7 +90,7 @@ object BrioLooks {
 
     /** A backup was put back: what it holds is shown at once. */
     fun reload() {
-        if (!Android.ready) return
+        if (brioHost == null) return
         val read = DesktopPersistence()::saved
         signatureOnly(read, DesktopPersistence()::saveString)
         DesktopAppearanceSettings.reload(); com.music.bitchord.desktop.refined.StudioAppearance.reload()
@@ -132,7 +115,7 @@ object BrioLooks {
 internal fun DesktopPlayerStyle.lookOnScreen() = lookFor(null).let { it.copy(uprightHeroArt = it.landscapeHeroArt == true) }
 
 /**
- * Android has the Signature machines alone; the drawn ones are the PC's. Whatever was chosen before, or comes out of a
+ * A phone has the Signature machines alone; the drawn ones are the PC's. Whatever was chosen before, or comes out of a
  * backup, becomes the Signature of the same machine, before anything reads it. Finishes, glass, speed and sounds stay.
  */
 internal fun signatureOnly(read: (String) -> String?, write: (String, String) -> Unit) {

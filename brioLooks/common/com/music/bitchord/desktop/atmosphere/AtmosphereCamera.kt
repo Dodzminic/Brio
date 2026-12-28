@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop.atmosphere
 
+import com.music.bitchord.radians
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -43,7 +44,7 @@ internal fun rememberPose(scene: AtmosphereScene, still: Boolean, wide: Boolean,
         rotationZ = -7f * lean
         cameraDistance = (15f - 9.5f * depth)
         // The near side grows as it turns; the whole steps back so it stays in the picture. From the sliders alone, or it would breathe with every sway.
-        val near = (size.width / 2 * (if (wide) 1f else 0.5f) * sin(Math.toRadians(26.0 * abs(turn))).toFloat() + size.height / 4 * sin(Math.toRadians(13.0 * low)).toFloat()) / (cameraDistance * 72f)
+        val near = (size.width / 2 * (if (wide) 1f else 0.5f) * sin(radians(26.0 * abs(turn))).toFloat() + size.height / 4 * sin(radians(13.0 * low)).toFloat()) / (cameraDistance * 72f)
         scaleX = 1f / (1f + near); scaleY = scaleX
     }
     return Pose(layer) { val at = angles(); Offset(at.y / 90f, at.x / 90f) }

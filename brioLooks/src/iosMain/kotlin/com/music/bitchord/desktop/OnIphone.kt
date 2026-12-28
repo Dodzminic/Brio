@@ -2,29 +2,40 @@
 
 package com.music.bitchord.desktop
 
-import androidx.compose.foundation.Image as Picture
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import com.music.bitchord.desktop.refined.LocalBrioTokens
+import com.music.bitchord.desktop.refined.NameAsked
+import com.music.bitchord.desktop.refined.StudioChoices
+import com.music.bitchord.desktop.refined.StudioNote
+import com.music.bitchord.ui.player.ArtworkMeshBackdrop
+import com.music.bitchord.ui.player.LocalPlayerLinks
+import com.music.bitchord.ui.player.PlaybackQualityLabel
+import com.music.bitchord.ui.player.PlayerBackHandler
+import com.music.bitchord.ui.player.PlayerLinks
+import com.music.bitchord.ui.player.PlayerPlatform
+import com.music.bitchord.ui.player.SongByline
+import com.music.bitchord.ui.player.SystemVolume
+import com.music.bitchord.ui.player.rememberArtworkMesh
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
@@ -64,25 +75,25 @@ internal class DesktopPersistence {
     fun saved(key: String): String? = saved.stringForKey("brio_$key")
     fun string(key: String, default: String = ""): String = saved(key) ?: default
     fun saveString(key: String, value: String) = saved.setObject(value, "brio_$key")
+    fun boolean(key: String, default: Boolean): Boolean = saved(key)?.toBooleanStrictOrNull() ?: default
+    fun saveBoolean(key: String, value: Boolean) = saveString(key, value.toString())
 }
 
-/** Nothing measures the spectrum here yet, so what would show it stays still. Never made up. */
-internal object DesktopSpectrum { @Suppress("UNUSED_PARAMETER") fun read(out: FloatArray): Boolean = false }
+/** What is measured of the music that is playing. Silent, never made up, while nothing can be read. */
+internal object DesktopSpectrum { fun read(out: FloatArray): Boolean = PlayerPlatform.host.readVisualizerSpectrum(out) }
 
-/** The knob turns Brio's own level: iOS lets no app set the phone's, that stays with its buttons. */
-internal object DesktopPlayerHost { val volume = OwnVolume }
-internal object OwnVolume {
-    val level = MutableStateFlow(1f)
-    var changed: (Float) -> Unit = {}
-    fun set(to: Float) { level.value = to.coerceIn(0f, 1f); changed(level.value) }
-}
-
-internal object DesktopPlayerSettings { val perSongLyricsOffsets: StateFlow<Map<String, Int>> = MutableStateFlow(emptyMap()) }
+internal object DesktopPlayerHost { val volume: SystemVolume get() = PlayerPlatform.host.volume }
+internal object DesktopPlayerSettings { val perSongLyricsOffsets get() = PlayerPlatform.host.settings.perSongLyricsOffsets }
 
 /** Simpler drawing: on while the phone saves its battery. */
 internal object DesktopAppearanceSettings {
     val saving = MutableStateFlow(false)
     val performanceMode: StateFlow<Boolean> = saving
+    const val KEY_LOOK = "app_look"
+    private val chosen by lazy { MutableStateFlow(DesktopLook.saved(DesktopPersistence())) }
+    val look: StateFlow<DesktopLook> get() = chosen
+    fun setLook(value: DesktopLook) { DesktopPersistence().saveString(KEY_LOOK, value.name); chosen.value = value }
+    fun reload() { chosen.value = DesktopLook.saved(DesktopPersistence()) }
 }
 
 internal suspend fun signatureCover(artwork: Any?, size: Int): Image? = cover(artwork, size)?.let(Image::makeFromBitmap)
@@ -98,10 +109,12 @@ private suspend fun cover(artwork: Any?, size: Int) = artwork?.let {
 internal var panelOpen by mutableStateOf(false)
     private set
 
-/** There is no Back here; the panel has its own cross. */
-@Suppress("UNUSED_PARAMETER")
+/** A swipe from the edge puts the panel away first, and only then the machine. */
 @Composable
-internal fun PanelCloses(open: Boolean, close: () -> Unit) = DisposableEffect(open) { panelOpen = open; onDispose { panelOpen = false } }
+internal fun PanelCloses(open: Boolean, close: () -> Unit) {
+    PlayerBackHandler(open, close)
+    DisposableEffect(open) { panelOpen = open; onDispose { panelOpen = false } }
+}
 
 @Suppress("UNUSED_PARAMETER")
 internal fun reelPointer(held: Boolean) = PointerIcon.Hand
@@ -118,27 +131,48 @@ internal fun playingFormat(): String { val format by formatOnDisplay.collectAsSt
 
 @Composable
 internal fun PlayerByline(song: Song, style: TextStyle, color: Color, modifier: Modifier = Modifier) =
-    Text(listOfNotNull(song.artist, song.albumName?.trim()?.ifEmpty { null }).filter { it.isNotEmpty() }.joinToString(" · "), modifier, color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    SongByline(song, style, color, { _, _ -> }, modifier, enabled = false)
 
+/** Where the names on a machine and in a scene lead; given by the player that is open, and nothing in a preview. */
+internal val playerLinks = MutableStateFlow<PlayerLinks?>(null)
 @Composable
-internal fun WithPlayerLinks(content: @Composable () -> Unit) = content()
+internal fun WithPlayerLinks(content: @Composable () -> Unit) = CompositionLocalProvider(LocalPlayerLinks provides playerLinks.collectAsState().value, content = content)
 
 @Composable
 internal fun DesktopArtwork(url: String?, modifier: Modifier = Modifier, px: Int = 800) =
     AsyncImage(url.artworkAt(px), null, modifier.background(Color(0xFF1B1A1D)), contentScale = ContentScale.Crop)
 
-/** The cover at sixteen points a side, drawn as large as the room: soft by itself, with no blur to work out for each frame. */
+/** The room behind a machine, in the cover's own colors. */
 @Composable
-internal fun MachineRoom(cover: String?, modifier: Modifier) = Box(modifier.background(Color(0xFF17130F))) {
-    val light by produceState<ImageBitmap?>(null, cover) { value = smallCover(cover, 16) }
-    light?.let { Picture(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High) }
-    Box(Modifier.fillMaxSize().background(Color(0x8C0C0A08)))
+internal fun MachineRoom(cover: String?, modifier: Modifier) = ArtworkMeshBackdrop(rememberArtworkMesh(cover), modifier)
+
+/** The player's own quality badge, on a machine's display. */
+@Composable
+internal fun QualityLabel(song: Song, loading: Boolean) = PlaybackQualityLabel(song, loading)
+
+internal object DesktopTrackLog { fun log(line: String) = println("Brio: $line") }
+
+@Composable
+internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) = NameAsked(title, initial, onDismiss, onSave)
+
+internal val DesktopSecondary: Color @Composable get() = LocalBrioTokens.current.textDim
+internal val PanelInk: Color @Composable get() = LocalBrioTokens.current.text
+/** What is written on something bright, as a stage's icon is. */
+internal val PanelPaper: Color @Composable get() = LocalBrioTokens.current.ground
+/** These panels are drawn dark here, where a meaning's own color is bright enough. */
+internal fun Color.onPanel(): Color = this
+
+/** A name above its control, so the choices have the whole width. */
+@Composable
+internal fun SettingRow(label: String, blurb: String? = null, control: @Composable () -> Unit) = Column(Modifier.padding(vertical = 6.dp)) {
+    Text(label, color = LocalBrioTokens.current.text, style = MaterialTheme.typography.bodyMedium)
+    control()
+    if (blurb != null) StudioNote(blurb)
 }
 
-/** The format itself stands above the clocks; only the wait is left to say. */
 @Suppress("UNUSED_PARAMETER")
 @Composable
-internal fun QualityLabel(song: Song, loading: Boolean) { if (loading) Text("Loading", color = LocalContentColor.current, fontSize = 12.sp) }
+internal fun <T> Choice(options: List<T>, chosen: T, label: (T) -> String, fitted: Boolean = false, onChoose: (T) -> Unit) = StudioChoices(options, chosen, label, onChoose)
 
 /** A picture that ships with the app, by its path; null when it is not there. */
 internal fun signatureFile(path: String): ByteArray? = NSBundle.mainBundle.resourcePath?.let { NSData.dataWithContentsOfFile("$it/$path") }?.run {

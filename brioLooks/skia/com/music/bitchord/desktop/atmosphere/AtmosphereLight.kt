@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop.atmosphere
 
+import com.music.bitchord.Dice
 import org.jetbrains.skia.BlendMode
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.FilterTileMode
@@ -139,7 +140,7 @@ internal class AtmosphereLight : AutoCloseable {
 
         /** Grey sand around the middle grey, which Overlay leaves alone. The same every time. */
         private fun grain(): Image {
-            val random = java.util.Random(7)
+            val random = Dice(7)
             val pixels = ByteArray(GRAIN * GRAIN * 4)
             for (i in 0 until GRAIN * GRAIN) {
                 val v = (128 + random.nextGaussian() * 34).toInt().coerceIn(0, 255).toByte()

@@ -1,6 +1,8 @@
 package com.music.bitchord.looks
 
-import androidx.activity.compose.BackHandler
+import com.music.bitchord.ui.player.PlayerBackHandler
+import com.music.bitchord.sharedui.resources.brio_quick
+import com.music.bitchord.sharedui.resources.brio_close
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
@@ -52,7 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -72,7 +74,7 @@ internal val quick = MutableStateFlow(false)
 
 @Composable
 internal fun QuickMark(modifier: Modifier = Modifier) = IconButton({ quick.value = true }, modifier.size(48.dp)) {
-    Icon(Icons.Rounded.Tune, stringResource(R.string.brio_quick), Modifier.size(22.dp), tint = Color.White.copy(alpha = 0.78f))
+    Icon(Icons.Rounded.Tune, stringResource(Res.string.brio_quick), Modifier.size(22.dp), tint = Color.White.copy(alpha = 0.78f))
 }
 
 /**
@@ -85,7 +87,7 @@ internal fun BoxScope.QuickControls(playback: BrioPlayback, onStudio: () -> Unit
     val still = LocalReduceMotion.current
     var room by rememberSaveable { mutableStateOf(StudioRoom.PLAYERS) }
     var pipeline by remember { mutableStateOf(false) }
-    BackHandler(open) { quick.value = false }
+    PlayerBackHandler(open) { quick.value = false }
     BoxWithConstraints(Modifier.matchParentSize()) {
         val upright = maxHeight > maxWidth
         val desk = Desk(beside = false, maxWidth, maxHeight, pictured = false)
@@ -99,7 +101,7 @@ internal fun BoxScope.QuickControls(playback: BrioPlayback, onStudio: () -> Unit
         ) {
             BrioDress(light = false) {
                 val tokens = LocalBrioTokens.current
-                val name = stringResource(R.string.brio_quick)
+                val name = stringResource(Res.string.brio_quick)
                 val shape = if (upright) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp) else RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
                 Column(
                     (if (upright) Modifier.fillMaxWidth().height(this@BoxWithConstraints.maxHeight * 0.58f) else Modifier.width(minOf(440.dp, this@BoxWithConstraints.maxWidth * 0.52f)).fillMaxHeight())
@@ -113,9 +115,9 @@ internal fun BoxScope.QuickControls(playback: BrioPlayback, onStudio: () -> Unit
                     ) { Box(Modifier.size(38.dp, 4.dp).background(tokens.textDim.copy(alpha = 0.5f), CircleShape)) }
                     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        BrioIconButton(Icons.Rounded.GraphicEq, org.jetbrains.compose.resources.stringResource(Res.string.audio_pipeline), { pipeline = true })
+                        BrioIconButton(Icons.Rounded.GraphicEq, stringResource(Res.string.audio_pipeline), { pipeline = true })
                         BrioIconButton(Icons.Rounded.Fullscreen, "Brio Studio", { quick.value = false; onStudio() })
-                        BrioIconButton(Icons.Rounded.Close, stringResource(R.string.brio_close), { quick.value = false })
+                        BrioIconButton(Icons.Rounded.Close, stringResource(Res.string.brio_close), { quick.value = false })
                     }
                     Rooms(room, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) { room = it }
                     Room(desk, room, playback.song.thumbnailUrl, { quick.value = false }) { room = it }

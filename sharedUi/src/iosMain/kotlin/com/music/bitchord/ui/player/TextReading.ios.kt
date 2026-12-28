@@ -8,9 +8,9 @@ import platform.Foundation.NSStringEnumerationByWords
 import platform.Foundation.enumerateSubstringsInRange
 import platform.Foundation.rangeOfComposedCharacterSequenceAtIndex
 
-internal actual fun readingWay(code: Int) = plainReadingWay(code)
+actual fun readingWay(code: Int) = plainReadingWay(code)
 internal actual fun standsAlone(code: Int) = plainStandsAlone(code)
-internal actual fun isSyllable(code: Int) = plainIsSyllable(code)
+actual fun isSyllable(code: Int) = plainIsSyllable(code)
 internal actual fun readingLevels(text: String) = plainReadingLevels(text)
 
 @OptIn(ExperimentalForeignApi::class)
@@ -25,8 +25,11 @@ internal actual fun wordBounds(text: String): IntArray {
 
 @OptIn(ExperimentalForeignApi::class)
 @Suppress("CAST_NEVER_SUCCEEDS")
-internal actual fun letterBoundsOf(word: String): IntArray {
+actual fun letterBoundsOf(word: String): IntArray {
     val bounds = arrayListOf(0)
     while (bounds.last() < word.length) bounds += (word as NSString).rangeOfComposedCharacterSequenceAtIndex(bounds.last().toULong()).useContents { (location + length).toInt() }
     return bounds.toIntArray()
 }
+actual fun hasCapitals(code: Int) = plainHasCapitals(code)
+actual fun isIdeograph(code: Int) = plainIsIdeograph(code)
+actual fun drawnApart(code: Int) = plainDrawnApart(code)

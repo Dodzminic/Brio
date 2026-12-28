@@ -1,10 +1,10 @@
 package com.music.bitchord.desktop.atmosphere
 
+import com.music.bitchord.slowWork
 import com.music.bitchord.desktop.DesktopPersistence
 import com.music.bitchord.desktop.HardwarePlayerArgs
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +35,7 @@ internal object Atmosphere {
         MutableStateFlow(read(persistence.string(KEY)) ?: AtmosphereScene()).also { flow ->
             // A slider moves many times a second; the registry hears of where it came to rest.
             @OptIn(FlowPreview::class)
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { flow.drop(1).debounce(400).collect { persistence.saveString(KEY, write(it)) } }
+            CoroutineScope(SupervisorJob() + slowWork).launch { flow.drop(1).debounce(400).collect { persistence.saveString(KEY, write(it)) } }
         }
     }
     val scene: StateFlow<AtmosphereScene> get() = current

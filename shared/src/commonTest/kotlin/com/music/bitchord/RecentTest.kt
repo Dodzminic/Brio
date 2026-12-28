@@ -16,4 +16,15 @@ class RecentTest {
         recent["c"] = 4
         assertEquals(2 to 4, recent.size to recent["c"])
     }
+
+    @Test
+    fun whatIsLetGoIsHandedBack() {
+        val gone = mutableListOf<String>()
+        val kept = Recent<Int, String>(2) { gone += it }
+        kept[1] = "one"; kept[2] = "two"
+        assertEquals("one", kept.getOrPut(1) { "again" })
+        kept[3] = "three"
+        assertEquals(listOf("two"), gone)
+        assertEquals(listOf("one", "three"), kept.values.toList())
+    }
 }

@@ -152,6 +152,8 @@ tasks.withType<Test> {
 kotlin {
     // The looks Brio shares with Android: one copy, compiled into each. Android builds them as :brioLooks.
     sourceSets["main"].kotlin.srcDir("../brioLooks/common")
+    // What Windows and the iPhone draw with Skia; Android has its own.
+    sourceSets["main"].kotlin.srcDir("../brioLooks/skia")
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_21)
     }

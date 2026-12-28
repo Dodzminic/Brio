@@ -1,5 +1,6 @@
 package com.music.bitchord.looks
 
+import com.music.bitchord.nanoTime
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -159,8 +160,8 @@ internal fun pretend(cover: String?, track: Int, playing: Boolean, words: Boolea
     val position = remember { PlaybackPosition() }
     // The sample's words come round and round; read from here, never from the player.
     if (words && playing) LaunchedEffect(Unit) {
-        val began = System.nanoTime()
-        while (true) { val now = System.nanoTime(); position.report((now - began) / 1_000_000L % 7_600L, sampledAtNanos = now); kotlinx.coroutines.delay(250) }
+        val began = nanoTime()
+        while (true) { val now = nanoTime(); position.report((now - began) / 1_000_000L % 7_600L, sampledAtNanos = now); kotlinx.coroutines.delay(250) }
     }
     val at = track % songs.size
     return HardwarePlayerArgs(

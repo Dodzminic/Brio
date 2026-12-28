@@ -1,5 +1,10 @@
 package com.music.bitchord.desktop.atmosphere
 
+import com.music.bitchord.ui.player.readingWay
+import com.music.bitchord.ui.player.hasCapitals
+import com.music.bitchord.ui.player.ReadingWay
+import com.music.bitchord.Dice
+import com.music.bitchord.Recent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
@@ -52,7 +57,6 @@ import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.lyrics.LyricAlignment
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.nanoTime
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -180,12 +184,9 @@ internal class LyricPage(
     private val tracking = (set.tracking - WordsLook.TRACKING) * 0.42f
     private val gap = 0.10f + 0.50f * set.gaps
 
-    private fun <V> kept(most: Int, close: (V) -> Unit) = object : LinkedHashMap<Int, V>(24, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, V>) = (size > most).also { if (it) close(eldest.value) }
-    }
-    private val laid = kept<LaidLine>(20) { it.close() }
-    private val decks = kept<Block>(8) { it.close() }
-    private val notes = kept<TextLayoutResult>(4) {}
+    private val laid = Recent<Int, LaidLine>(20) { it.close() }
+    private val decks = Recent<Int, Block>(8) { it.close() }
+    private val notes = Recent<Int, TextLayoutResult>(4)
     private val pose = WordPose()
     private val fill = Paint().apply { isAntiAlias = true }
     private val stroke = Paint().apply { isAntiAlias = true; mode = PaintMode.STROKE; strokeJoin = PaintStrokeJoin.ROUND }
@@ -243,7 +244,7 @@ internal class LyricPage(
             slide = if (solo || leapt || focus == Int.MIN_VALUE || abs(at - focus) > 3 || on.calm || !on.playing) 0f else slide + apart(focus, at, spacing) + middleOf(line(focus)) - middleOf(line(at))
             focus = at
             // Pictures of words that have been sung are given back; the letters stay.
-            laid.forEach { (i, one) -> if (abs(i - at) > 2) one.cool() }
+            laid.forEach { i, one -> if (abs(i - at) > 2) one.cool() }
         }
         slide = if (!on.playing || on.calm || leapt) 0f else slide * exp(-dt * 4.2f / (mixOf(line(at), at, now).glide * (0.5f + look.length)))
         if (abs(slide) < 0.3f) slide = 0f
@@ -569,7 +570,7 @@ internal class LyricPage(
         if (cards.isEmpty()) return
         var low = 0; var high = cards.size - 1; var at = 0
         while (low <= high) { val mid = (low + high) ushr 1; if (cards[mid].startMs <= now) { at = mid; low = mid + 1 } else high = mid - 1 }
-        if (at != focus) { focus = at; decks.forEach { (i, deck) -> if (abs(i - at) > 2) deck.cool() } }
+        if (at != focus) { focus = at; decks.forEach { i, deck -> if (abs(i - at) > 2) deck.cool() } }
         val line = cards[at].line
         val said = note(line)
         val veil = veil
@@ -682,7 +683,7 @@ internal class LyricPage(
         val out = ArrayList<Piece>()
         val spans = rows.indices.map { span(rows[it], sizes[it]) }
         val block = spans.max()
-        val chance = java.util.Random(seed * 7919L + 17)
+        val chance = Dice(seed * 7919L + 17)
         var y = 0f
         rows.forEachIndexed { r, row ->
             val px = sizes[r]
@@ -717,9 +718,9 @@ internal class LyricPage(
     private var voice = face
     private fun voiceOf(units: List<LyricUnit>) = LyricFaces.forLine(face, weight, cased(units.joinToString("") { it.text }))
 
-    private fun cased(text: String) = when (set.case) { WordsCase.WRITTEN -> text; WordsCase.UPPER -> text.uppercase(Locale.ROOT); WordsCase.LOWER -> text.lowercase(Locale.ROOT) }
+    private fun cased(text: String) = when (set.case) { WordsCase.WRITTEN -> text; WordsCase.UPPER -> text.uppercase(); WordsCase.LOWER -> text.lowercase() }
     private fun symbol(unit: LyricUnit) = if (set.symbols) symbolOf(unit.text) else null
-    private fun rightToLeft(units: List<LyricUnit>) = units.firstNotNullOfOrNull { unit -> unit.text.firstOrNull { it.isLetter() } }?.let { Character.getDirectionality(it) == Character.DIRECTIONALITY_RIGHT_TO_LEFT || Character.getDirectionality(it) == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC } == true
+    private fun rightToLeft(units: List<LyricUnit>) = units.firstNotNullOfOrNull { unit -> unit.text.firstOrNull { it.isLetter() } }?.let { readingWay(it.code) == ReadingWay.RIGHT_TO_LEFT } == true
 
     private fun note(index: Int): TextLayoutResult? = notes[index] ?: under?.getOrNull(index)?.text?.trim()?.takeIf { it.isNotEmpty() && it != lines[index].text.trim() }?.let {
         // Always in Brio's plain letters: it is there to be understood.
@@ -753,7 +754,7 @@ internal class LyricPage(
     /** The first letter on its own, so it can stand taller than the rest. */
     private fun tallFirst(units: List<LyricUnit>): List<LyricUnit> {
         val first = units.firstOrNull() ?: return units
-        if (first.text.length < 2 || !first.text[0].isLetter() || Character.UnicodeScript.of(first.text[0].code).let { it != Character.UnicodeScript.LATIN && it != Character.UnicodeScript.CYRILLIC && it != Character.UnicodeScript.GREEK } || !first.text[1].isLetter()) return units
+        if (first.text.length < 2 || !first.text[0].isLetter() || !hasCapitals(first.text[0].code) || !first.text[1].isLetter()) return units
         val n = first.text.length
         return listOf(LyricUnit(first.text.take(1), false, first.startMs, first.endMs, first.word, 0, n), LyricUnit(first.text.drop(1), first.spaced, first.startMs, first.endMs, first.word, 1, n)) + units.drop(1)
     }

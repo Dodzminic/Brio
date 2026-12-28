@@ -1,18 +1,24 @@
 package com.music.bitchord.ui.player
 
 /** What the lyrics need to know about letters of every script. Java knows it on Windows and Android; Apple's text system and the tables here on the iPhone. */
-internal enum class ReadingWay { LEFT_TO_RIGHT, RIGHT_TO_LEFT, NEITHER }
+enum class ReadingWay { LEFT_TO_RIGHT, RIGHT_TO_LEFT, NEITHER }
 
 /** Which way the sign [code] is read; [ReadingWay.NEITHER] for spaces, digits and punctuation. */
-internal expect fun readingWay(code: Int): ReadingWay
+expect fun readingWay(code: Int): ReadingWay
 /** Scripts whose letters are separate shapes, so they can move one by one. */
 internal expect fun standsAlone(code: Int): Boolean
 /** A sign that is sung as a whole syllable. */
-internal expect fun isSyllable(code: Int): Boolean
+expect fun isSyllable(code: Int): Boolean
+/** A letter that has a capital form in Latin, Greek or Cyrillic. */
+expect fun hasCapitals(code: Int): Boolean
+/** A sign that stands for a word, written without spaces. */
+expect fun isIdeograph(code: Int): Boolean
+/** A letter that can be moved away from its neighbours without breaking a joined line. */
+expect fun drawnApart(code: Int): Boolean
 /** Where words begin and end, first and last included. */
 internal expect fun wordBounds(text: String): IntArray
 /** Where whole signs begin and end, marks kept with their letter. */
-internal expect fun letterBoundsOf(word: String): IntArray
+expect fun letterBoundsOf(word: String): IntArray
 /** For every place in [text] how deep it lies in text read the other way; null when all of it reads left to right. */
 internal expect fun readingLevels(text: String): ByteArray?
 
@@ -55,6 +61,10 @@ private val HAN = listOf(0x2E80..0x2FD5, 0x3005..0x3005, 0x3007..0x3007, 0x3021.
 
 internal fun plainIsSyllable(code: Int) = (HANGUL + KANA + HAN).any { code in it }
 
+internal fun plainHasCapitals(code: Int) = code < 0x10000 && code.toChar().isLetter() && (code < 0x0530 || code in 0x1C80..0x1C8F || code in 0x1D00..0x1FFF || code in 0x2C60..0x2C7F || code in 0xA640..0xA69F || code in 0xA720..0xA7FF || code in 0xFB00..0xFB06 || code in 0xFF21..0xFF5A)
+internal fun plainIsIdeograph(code: Int) = code in 0x3006..0x3007 || code in 0x3021..0x3029 || code in 0x3038..0x303A || code in 0x3400..0x4DBF || code in 0x4E00..0x9FFF || code in 0xF900..0xFAD9 || code in 0x20000..0x323AF
+internal fun plainDrawnApart(code: Int) = plainHasCapitals(code) || plainIsSyllable(code) || code == 0x30FC || code == 0xFF70
+
 internal fun plainStandsAlone(code: Int): Boolean = when {
     // Latin, Greek, Cyrillic, Armenian and the marks and signs between them
     code < 0x0590 -> true
@@ -62,7 +72,7 @@ internal fun plainStandsAlone(code: Int): Boolean = when {
     HANGUL.any { code in it } -> true
     KANA.any { code in it } || HAN.any { code in it } -> false
     // Punctuation, currency, arrows, symbols and pictures belong to no script
-    code in 0x2000..0x2BFF || code in 0x3000..0x303F || code in 0x2C60..0x2C7F || code in 0x2DE0..0x2E7F || code in 0xA640..0xA69F || code in 0xA720..0xA7FF || code in 0xFB00..0xFB17 || code in 0xFE00..0xFE6F || code in 0xFF00..0xFF65 || code in 0x1F000..0x1FAFF -> true
+    code in 0x2000..0x2BFF || code in 0x3000..0x303F || code in 0x2C60..0x2C7F || code in 0x2DE0..0x2E7F || code in 0xA640..0xA69F || code in 0xA720..0xA7FF || code in 0xFB00..0xFB17 || code in 0xFE00..0xFE6F || code in 0xFF00..0xFF65 || code in 0x1D000..0x1D7FF || code in 0x1F000..0x1FAFF -> true
     else -> false
 }
 

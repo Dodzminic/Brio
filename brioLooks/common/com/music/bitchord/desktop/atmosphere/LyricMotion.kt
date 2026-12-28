@@ -1,7 +1,7 @@
 package com.music.bitchord.desktop.atmosphere
 
+import com.music.bitchord.ui.player.isIdeograph
 import com.music.bitchord.data.lyrics.LyricLine
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -23,7 +23,7 @@ internal class LyricUnit(
 }
 
 /** Written without spaces, so a row may end between any two of its letters. */
-internal fun unspacedScript(c: Char) = Character.isIdeographic(c.code) || c in '\u3040'..'\u30ff'
+internal fun unspacedScript(c: Char) = isIdeograph(c.code) || c in '\u3040'..'\u30ff'
 
 /**
  * [line] cut at its own word times and nowhere else. Every character of the text is in exactly one piece, whatever
@@ -373,4 +373,4 @@ private val SYMBOLS: Map<String, LyricSymbol> = buildMap {
 }
 
 /** The small symbol a word brings, if any: the word exactly, never a guess at what the line means. */
-internal fun symbolOf(word: String): LyricSymbol? = SYMBOLS[word.lowercase(Locale.ROOT).trim { !it.isLetter() }]
+internal fun symbolOf(word: String): LyricSymbol? = SYMBOLS[word.lowercase().trim { !it.isLetter() }]

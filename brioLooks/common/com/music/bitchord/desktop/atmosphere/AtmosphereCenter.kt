@@ -1,5 +1,8 @@
 package com.music.bitchord.desktop.atmosphere
 
+import com.music.bitchord.wallClock
+import com.music.bitchord.dayInWords
+import com.music.bitchord.timeOfDay
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -53,9 +56,6 @@ import com.music.bitchord.desktop.PlayerByline
 import com.music.bitchord.desktop.WithPlayerLinks
 import androidx.compose.material3.LocalTextStyle
 import com.music.bitchord.ui.player.PlayerArtworkFrame
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.delay
 import org.jetbrains.skia.FilterBlurMode
 import org.jetbrains.skia.MaskFilter
@@ -157,10 +157,9 @@ internal fun rememberFrame(args: HardwarePlayerArgs, still: Boolean): PlayerArtw
 @Composable
 private fun Clock() {
     // Woken on the minute, not every second.
-    val now by produceState(LocalTime.now()) { while (true) { delay(60_050L - System.currentTimeMillis() % 60_000L); value = LocalTime.now() } }
-    val twelve = remember { runCatching { (java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT) as java.text.SimpleDateFormat).toPattern().contains('a') }.getOrDefault(false) }
+    val now by produceState(timeOfDay()) { while (true) { delay(60_050L - wallClock() % 60_000L); value = timeOfDay() } }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(now.format(DateTimeFormatter.ofPattern(if (twelve) "h:mm" else "HH:mm")), color = Color(0xFFF3EFE9), fontSize = 148.sp, fontWeight = FontWeight.Medium, letterSpacing = (-6).sp, lineHeight = 156.sp, style = MaterialTheme.typography.displayMedium)
-        Text(java.time.LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())), color = Color(0xB3F3EFE9), fontSize = 20.sp)
+        Text(now, color = Color(0xFFF3EFE9), fontSize = 148.sp, fontWeight = FontWeight.Medium, letterSpacing = (-6).sp, lineHeight = 156.sp, style = MaterialTheme.typography.displayMedium)
+        Text(dayInWords(), color = Color(0xB3F3EFE9), fontSize = 20.sp)
     }
 }

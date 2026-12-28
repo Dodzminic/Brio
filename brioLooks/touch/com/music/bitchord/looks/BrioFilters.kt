@@ -1,5 +1,6 @@
 package com.music.bitchord.looks
 
+import kotlin.concurrent.Volatile
 import com.music.bitchord.desktop.DesktopCrossfeed
 import com.music.bitchord.desktop.DesktopParametricEq
 import com.music.bitchord.desktop.FactoryPreset

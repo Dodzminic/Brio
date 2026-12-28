@@ -1,5 +1,18 @@
 package com.music.bitchord.looks
 
+import com.music.bitchord.sharedui.resources.brio_tone_warm
+import com.music.bitchord.sharedui.resources.brio_tone_voice
+import com.music.bitchord.sharedui.resources.brio_tone_treble
+import com.music.bitchord.sharedui.resources.brio_tone_quiet
+import com.music.bitchord.sharedui.resources.brio_tone_neutral
+import com.music.bitchord.sharedui.resources.brio_tone_more
+import com.music.bitchord.sharedui.resources.brio_tone_mid
+import com.music.bitchord.sharedui.resources.brio_tone_less_boom
+import com.music.bitchord.sharedui.resources.brio_tone_less
+import com.music.bitchord.sharedui.resources.brio_tone_bright
+import com.music.bitchord.sharedui.resources.brio_tone_bass
+import com.music.bitchord.sharedui.resources.brio_tone_about
+import com.music.bitchord.sharedui.resources.Res
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -88,8 +101,8 @@ private fun <T> Choices(all: List<T>, chosen: T?, label: @Composable (T) -> Stri
 @Composable
 fun BrioTone(levels: ToneLevels, enabled: Boolean, onChange: (ToneLevels) -> Unit, modifier: Modifier = Modifier) = Column(modifier, Arrangement.spacedBy(10.dp)) {
     val set: (ToneLevels) -> Unit = { if (enabled) onChange(it) }
-    TonePlate(levels, listOf(stringResource(R.string.brio_tone_bass), stringResource(R.string.brio_tone_mid), stringResource(R.string.brio_tone_treble)), set) { name, up, can, onClick ->
-        val label = stringResource(if (up) R.string.brio_tone_more else R.string.brio_tone_less, name)
+    TonePlate(levels, listOf(stringResource(Res.string.brio_tone_bass), stringResource(Res.string.brio_tone_mid), stringResource(Res.string.brio_tone_treble)), set) { name, up, can, onClick ->
+        val label = stringResource(if (up) Res.string.brio_tone_more else Res.string.brio_tone_less, name)
         Box(Modifier.size(40.dp, 48.dp).clip(CircleShape).clickable(enabled && can, onClickLabel = label, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, Alignment.Center) {
             Icon(if (up) Icons.Rounded.Add else Icons.Rounded.Remove, null, Modifier.size(20.dp), Color.White.copy(alpha = if (can) 0.85f else 0.3f))
         }
@@ -97,14 +110,14 @@ fun BrioTone(levels: ToneLevels, enabled: Boolean, onChange: (ToneLevels) -> Uni
     Choices(TonePreset.entries, TonePreset.entries.firstOrNull { it.levels == levels }, { preset ->
         stringResource(
             when (preset) {
-                TonePreset.NEUTRAL -> R.string.brio_tone_neutral
-                TonePreset.WARM -> R.string.brio_tone_warm
-                TonePreset.BRIGHT -> R.string.brio_tone_bright
-                TonePreset.VOICE -> R.string.brio_tone_voice
-                TonePreset.QUIET -> R.string.brio_tone_quiet
-                TonePreset.LESS_BOOM -> R.string.brio_tone_less_boom
+                TonePreset.NEUTRAL -> Res.string.brio_tone_neutral
+                TonePreset.WARM -> Res.string.brio_tone_warm
+                TonePreset.BRIGHT -> Res.string.brio_tone_bright
+                TonePreset.VOICE -> Res.string.brio_tone_voice
+                TonePreset.QUIET -> Res.string.brio_tone_quiet
+                TonePreset.LESS_BOOM -> Res.string.brio_tone_less_boom
             },
         )
     }) { set(it.levels) }
-    Text(stringResource(R.string.brio_tone_about), Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(Res.string.brio_tone_about), Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall)
 }

@@ -19,9 +19,14 @@ class TextReadingTest {
         var at = 0
         while (at < lyrics.length) {
             val code = codePointIn(lyrics, at)
-            assertTrue(code == lyrics.codePointAt(at) && plainReadingWay(code) == readingWay(code) && plainStandsAlone(code) == standsAlone(code) && plainIsSyllable(code) == isSyllable(code), "U+%04X".format(code))
+            assertTrue(code == lyrics.codePointAt(at) && plainReadingWay(code) == readingWay(code) && plainStandsAlone(code) == standsAlone(code) && plainIsSyllable(code) == isSyllable(code) && plainIsIdeograph(code) == isIdeograph(code) && (!Character.isLetter(code) || plainHasCapitals(code) == hasCapitals(code) && plainDrawnApart(code) == drawnApart(code)), "U+%04X".format(code))
             at += charsOf(code)
         }
+    }
+
+    @Test fun chanceFallsAsInJava() {
+        val java = java.util.Random(1923); val ours = com.music.bitchord.Dice(1923)
+        repeat(50) { assertTrue(java.nextFloat() == ours.nextFloat() && kotlin.math.abs(java.nextGaussian() - ours.nextGaussian()) < 1e-12) }
     }
 
     @Test fun wordsLieWhereJavaPutsThem() {

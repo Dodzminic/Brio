@@ -1,12 +1,12 @@
 package com.music.bitchord.looks
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.pm.ActivityInfo
-import android.view.Window
-import android.view.WindowManager
-import androidx.activity.compose.BackHandler
+import com.music.bitchord.ui.player.PlayerBackHandler
+import com.music.bitchord.sharedui.resources.brio_words_none
+import com.music.bitchord.sharedui.resources.brio_words_looking
+import com.music.bitchord.sharedui.resources.brio_scene
+import com.music.bitchord.sharedui.resources.brio_previous
+import com.music.bitchord.sharedui.resources.brio_next
+import com.music.bitchord.sharedui.resources.brio_close
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -80,16 +80,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.desktop.DesktopAppearanceSettings
@@ -127,7 +121,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun BrioStage(playback: BrioPlayback, stage: Stage, onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
+    PlayerBackHandler(true, onClose)
     WholeScreen()
     var output by remember { mutableStateOf(false) }
     val args = playback.args(onClose) { output = true }
@@ -152,7 +146,7 @@ private fun BrioPlayback.args(onStandard: () -> Unit, onOutput: () -> Unit) = Ha
 
 @Composable
 private fun MachineStage(args: HardwarePlayerArgs, onClose: () -> Unit) {
-    val narrow = LocalContext.current.resources.configuration.smallestScreenWidthDp < 600
+    val narrow = narrowScreen()
     // A machine is two and a half times as wide as it is tall: on a phone it lies down.
     if (narrow) Lying()
     Box(Modifier.fillMaxSize()) {
@@ -160,7 +154,7 @@ private fun MachineStage(args: HardwarePlayerArgs, onClose: () -> Unit) {
         // An open panel stands in this corner, with a cross of its own.
         if (!panelOpen) Row(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.displayCutout).padding(4.dp)) {
             QuickMark()
-            Glyph(Icons.Rounded.Close, stringResource(R.string.brio_close), onClick = onClose)
+            Glyph(Icons.Rounded.Close, stringResource(Res.string.brio_close), onClick = onClose)
         }
     }
 }
@@ -184,7 +178,7 @@ private fun WordsList(lines: List<LyricLine>?, none: Boolean, now: () -> Long, o
 
 @Composable
 private fun Nothing(looking: Boolean) = Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
-    Text(stringResource(if (looking) R.string.brio_words_looking else R.string.brio_words_none), color = INK_DIM, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(if (looking) Res.string.brio_words_looking else Res.string.brio_words_none), color = INK_DIM, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
 }
 
 // ── Atmosphere
@@ -198,7 +192,7 @@ private fun AtmosphereStage(args: HardwarePlayerArgs, onClose: () -> Unit) {
     var awake by remember { mutableStateOf(true) }
     val choosing by Atmosphere.customizing.collectAsState()
     DisposableEffect(Unit) { onDispose { Atmosphere.customizing.value = false } }
-    BackHandler(choosing) { Atmosphere.customizing.value = false }
+    PlayerBackHandler(choosing) { Atmosphere.customizing.value = false }
     LaunchedEffect(touched, choosing) { if (awake && !choosing) { delay(4_000); awake = false } }
     val cover by produceState<List<Int>?>(null, args.song.thumbnailUrl) { value = AtmosphereColors.of(args.song.thumbnailUrl) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -310,13 +304,13 @@ private fun Controls(args: HardwarePlayerArgs, titled: Boolean, onChoose: () -> 
             )
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Glyph(Icons.Rounded.Tune, stringResource(R.string.brio_scene), onClick = onChoose)
+            Glyph(Icons.Rounded.Tune, stringResource(Res.string.brio_scene), onClick = onChoose)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Glyph(Icons.Rounded.SkipPrevious, stringResource(R.string.brio_previous)) { args.onPrevious(); onTouched() }
-                Glyph(if (args.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, org.jetbrains.compose.resources.stringResource(if (args.isPlaying) Res.string.pause else Res.string.play), big = true) { args.onPlayPause(); onTouched() }
-                Glyph(Icons.Rounded.SkipNext, stringResource(R.string.brio_next), enabled = args.hasNext) { args.onNext(); onTouched() }
+                Glyph(Icons.Rounded.SkipPrevious, stringResource(Res.string.brio_previous)) { args.onPrevious(); onTouched() }
+                Glyph(if (args.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (args.isPlaying) Res.string.pause else Res.string.play), big = true) { args.onPlayPause(); onTouched() }
+                Glyph(Icons.Rounded.SkipNext, stringResource(Res.string.brio_next), enabled = args.hasNext) { args.onNext(); onTouched() }
             }
-            Glyph(Icons.Rounded.Close, stringResource(R.string.brio_close), onClick = onClose)
+            Glyph(Icons.Rounded.Close, stringResource(Res.string.brio_close), onClick = onClose)
         }
     }
 }
@@ -324,34 +318,3 @@ private fun Controls(args: HardwarePlayerArgs, titled: Boolean, onChoose: () -> 
 @Composable
 private fun Glyph(icon: ImageVector, says: String, modifier: Modifier = Modifier, enabled: Boolean = true, big: Boolean = false, onClick: () -> Unit) =
     IconButton(onClick, modifier.size(if (big) 64.dp else 48.dp), enabled) { Icon(icon, says, Modifier.size(if (big) 42.dp else 26.dp), tint = if (enabled) INK else Color(0x59F3EFE9)) }
-
-// ── The screen itself
-
-private tailrec fun Context.activity(): Activity? = when (this) { is Activity -> this; is ContextWrapper -> baseContext.activity(); else -> null }
-
-/** The system's bars step aside and the screen stays on, for as long as this is shown. */
-@Composable
-private fun WholeScreen() {
-    val view = LocalView.current
-    val window: Window? = (view.parent as? DialogWindowProvider)?.window ?: view.context.activity()?.window
-    DisposableEffect(window) {
-        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
-        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        bars?.hide(WindowInsetsCompat.Type.systemBars())
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose {
-            bars?.show(WindowInsetsCompat.Type.systemBars())
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-    }
-}
-
-@Composable
-private fun Lying() {
-    val activity = LocalContext.current.activity() ?: return
-    DisposableEffect(activity) {
-        val before = activity.requestedOrientation
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        onDispose { activity.requestedOrientation = before }
-    }
-}

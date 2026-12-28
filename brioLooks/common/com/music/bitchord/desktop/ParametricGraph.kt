@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import kotlin.math.roundToLong
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -103,7 +104,7 @@ internal fun ResponseGraph(
                             val gain = (0.5 - at.y / area.height) * scale * 2
                             latest = grabbed.copy(
                                 hz = 20.0 * 1_000.0.pow((at.x / area.width).coerceIn(0f, 1f).toDouble()),
-                                gainDb = Math.round(gain * 10) / 10.0,
+                                gainDb = (gain * 10).roundToLong() / 10.0,
                             ).clean()
                             moved = true
                             move(latest, false)

@@ -1,9 +1,5 @@
 package com.music.bitchord.looks
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -55,9 +50,6 @@ import com.music.bitchord.desktop.refined.StudioNote
 import com.music.bitchord.desktop.refined.StudioSource
 import com.music.bitchord.desktop.refined.StudioStyle
 import com.music.bitchord.desktop.refined.StudioSwitch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** What a look says of itself here, where it is a phone's pages it dresses and not a window. */
 private val DesktopLook.here get() = when (this) {
@@ -68,7 +60,7 @@ private val DesktopLook.here get() = when (this) {
     else -> about
 }
 
-/** What each look can stand on. A phone's own wallpaper is not offered: Android lets no app read it without access to all photos. */
+/** What each look can stand on. A phone's own wallpaper is not offered: no app may read it. */
 private val DesktopLook.sources get() = when (this) {
     DesktopLook.ORIGINAL -> emptyList()
     DesktopLook.WALLPAPER -> listOf(StudioSource.IMAGE, StudioSource.ARTWORK, StudioSource.SOLID)
@@ -83,15 +75,8 @@ internal fun Appearance(desk: Desk, cover: String?) {
     val look by DesktopAppearanceSettings.look.collectAsState()
     val style by StudioAppearance.style(look).collectAsState()
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val scope = rememberCoroutineScope()
     fun set(to: StudioStyle) = StudioAppearance.set(look, to)
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri != null) scope.launch {
-            keepPicture(uri)?.let { set(StudioAppearance.style(look).value.copy(source = StudioSource.IMAGE, image = it)) }
-            withContext(Dispatchers.IO) { tidyPictures() }
-        }
-    }
-    val choose = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    val choose = pictureChoice { kept -> set(StudioAppearance.style(look).value.copy(source = StudioSource.IMAGE, image = kept)) }
     // On a phone this whole page is the picture: it wears what is chosen at once.
     Desk(desk.beside, desk.width, desk.height, pictured = false).Lay({ PagePicture(look, style, dark, cover, Modifier.fillMaxWidth().aspectRatio(1.5f).clip(LocalBrioTokens.current.shapeLarge)) }) {
         desk.Gallery(DesktopLook.entries.indexOf(look)) {

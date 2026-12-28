@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop.atmosphere
 
+import com.music.bitchord.slowWork
 import androidx.compose.ui.graphics.ImageBitmap
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.desktop.smallCover
@@ -7,7 +8,6 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Three colors a cover is remembered by. */
@@ -17,7 +17,7 @@ internal object AtmosphereColors {
 
     suspend fun of(url: String?): List<Int>? {
         if (url.isNullOrBlank()) return null
-        return withContext(Dispatchers.IO) { smallCover(url.artworkAt(PX), PX)?.let(::three) }
+        return withContext(slowWork) { smallCover(url.artworkAt(PX), PX)?.let(::three) }
     }
 
     /** The scene's colors, given what the cover holds. */

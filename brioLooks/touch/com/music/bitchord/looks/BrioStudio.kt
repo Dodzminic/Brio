@@ -1,6 +1,16 @@
 package com.music.bitchord.looks
 
-import androidx.activity.compose.BackHandler
+import com.music.bitchord.ui.player.PlayerBackHandler
+import com.music.bitchord.sharedui.resources.brio_sound
+import com.music.bitchord.sharedui.resources.brio_players
+import com.music.bitchord.sharedui.resources.brio_machines
+import com.music.bitchord.sharedui.resources.brio_machine_sounds
+import com.music.bitchord.sharedui.resources.brio_machine_open
+import com.music.bitchord.sharedui.resources.brio_lyrics
+import com.music.bitchord.sharedui.resources.brio_close
+import com.music.bitchord.sharedui.resources.brio_atmosphere_open
+import com.music.bitchord.sharedui.resources.brio_appearance
+import com.music.bitchord.sharedui.resources.Res
 import androidx.compose.foundation.background
 
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -91,8 +102,8 @@ import com.music.bitchord.ui.rememberIsForeground
 import kotlin.math.roundToInt
 
 /** The rooms of Brio Studio. */
-enum class StudioRoom(internal val title: Int?) {
-    PLAYERS(R.string.brio_players), MACHINES(R.string.brio_machines), ATMOSPHERE(null), LYRICS(R.string.brio_lyrics), SOUND(R.string.brio_sound), APPEARANCE(R.string.brio_appearance)
+enum class StudioRoom(internal val title: StringResource?) {
+    PLAYERS(Res.string.brio_players), MACHINES(Res.string.brio_machines), ATMOSPHERE(null), LYRICS(Res.string.brio_lyrics), SOUND(Res.string.brio_sound), APPEARANCE(Res.string.brio_appearance)
 }
 
 /**
@@ -103,7 +114,7 @@ enum class StudioRoom(internal val title: Int?) {
 @Composable
 fun BrioStudio(cover: String?, onClose: () -> Unit, onOpen: (() -> Unit)? = null, first: StudioRoom = StudioRoom.PLAYERS, light: Boolean = MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
     var room by rememberSaveable { mutableStateOf(first) }
-    BackHandler(onBack = onClose)
+    PlayerBackHandler(true, onClose)
     BrioDress(light) {
         BrioDressed {
             BoxWithConstraints(Modifier.fillMaxSize().background(LocalBrioTokens.current.ground).ownLight().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -113,7 +124,7 @@ fun BrioStudio(cover: String?, onClose: () -> Unit, onOpen: (() -> Unit)? = null
                 val desk = Desk(beside, maxWidth, maxHeight)
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = if (low) 0.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BrioIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.brio_close), onClose)
+                        BrioIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.brio_close), onClose)
                         Text("Brio Studio", Modifier.padding(start = 4.dp, end = 20.dp).semantics { heading() }, style = if (low) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         if (beside) Rooms(room, Modifier.weight(1f)) { room = it }
                     }
@@ -259,7 +270,7 @@ private fun Machines(desk: Desk, cover: String?, onOpen: (() -> Unit)?) {
             }
         }
     }) {
-        if (onOpen != null) BrioButton(stringResource(R.string.brio_machine_open), { stage.value = Stage.MACHINE; onOpen() }, Modifier.fillMaxWidth().padding(bottom = 10.dp), Icons.Rounded.Fullscreen, primary = true)
+        if (onOpen != null) BrioButton(stringResource(Res.string.brio_machine_open), { stage.value = Stage.MACHINE; onOpen() }, Modifier.fillMaxWidth().padding(bottom = 10.dp), Icons.Rounded.Fullscreen, primary = true)
         desk.Gallery(device.ordinal, 148.dp, across = 2) { HardwareDevice.entries.forEach { one -> PictureCard(one.title, one == device, { chooseMachine(one) }, width = if (desk.beside) 176.dp else 148.dp, shape = 2f) { MachinePicture(cover, one, 0, false) } } }
         Spacer(Modifier.height(10.dp))
         Finishes(device)
@@ -276,7 +287,7 @@ private fun Machines(desk: Desk, cover: String?, onOpen: (() -> Unit)?) {
         StudioGroup("Mechanism") {
             StudioChoices(HardwareSpeed.entries, machine.speed, { it.label }) { set(machine.copy(speed = it)) }
             StudioNote(machine.speed.blurb)
-            StudioSwitch(stringResource(R.string.brio_machine_sounds), "Keys, doors and motors, beside the music and never in it", machine.sounds) { set(machine.copy(sounds = it)) }
+            StudioSwitch(stringResource(Res.string.brio_machine_sounds), "Keys, doors and motors, beside the music and never in it", machine.sounds) { set(machine.copy(sounds = it)) }
             if (machine.sounds) StudioLevel("Sound level", machine.soundLevel / 100f) { set(machine.copy(soundLevel = (it * 100).roundToInt())) }
         }
         BrioButton("Reset this machine", { set(asNew) }, icon = Icons.Rounded.Refresh, enabled = machine != asNew)
@@ -295,10 +306,10 @@ private fun Scenes(desk: Desk, cover: String?, onOpen: (() -> Unit)?) {
         // As the screen is, so a scene is composed here as it will be there; low on a phone, which needs the room for the settings.
         Box(Modifier.then(if (desk.beside) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).aspectRatio(16f / 10f).clip(LocalBrioTokens.current.shapeLarge)) {
             AtmosphereView(pretend(cover, 0, rememberIsForeground(), words = true), scene, Modifier.fillMaxSize())
-            if (onOpen != null) BrioDress(light = false) { BrioIconButton(Icons.Rounded.Fullscreen, stringResource(R.string.brio_atmosphere_open), { stage.value = Stage.ATMOSPHERE; onOpen() }, Modifier.align(Alignment.BottomEnd).padding(4.dp)) }
+            if (onOpen != null) BrioDress(light = false) { BrioIconButton(Icons.Rounded.Fullscreen, stringResource(Res.string.brio_atmosphere_open), { stage.value = Stage.ATMOSPHERE; onOpen() }, Modifier.align(Alignment.BottomEnd).padding(4.dp)) }
         }
     }, scrolls = false, share = 0.30f) {
-        if (!desk.pictured && onOpen != null) BrioButton(stringResource(R.string.brio_atmosphere_open), { stage.value = Stage.ATMOSPHERE; onOpen() }, Modifier.fillMaxWidth().padding(bottom = 8.dp), Icons.Rounded.Fullscreen, primary = true)
+        if (!desk.pictured && onOpen != null) BrioButton(stringResource(Res.string.brio_atmosphere_open), { stage.value = Stage.ATMOSPHERE; onOpen() }, Modifier.fillMaxWidth().padding(bottom = 8.dp), Icons.Rounded.Fullscreen, primary = true)
         AtmosphereSettings(scene, AtmosphereColors.chosen(scene, found)) {
             FlowRow(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(6.dp)) {
                 FactoryScene.entries.forEach { one -> PictureCard(one.label, one.label == chosen, { AtmospherePresets.choose(one.label) }, width = 104.dp) { ScenePicture(one.scene, cover) } }

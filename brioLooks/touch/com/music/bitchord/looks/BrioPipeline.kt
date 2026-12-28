@@ -1,6 +1,8 @@
 package com.music.bitchord.looks
 
-import androidx.activity.compose.BackHandler
+import com.music.bitchord.ui.player.PlayerBackHandler
+import com.music.bitchord.sharedui.resources.brio_close
+import com.music.bitchord.sharedui.resources.Res
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -33,7 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -64,7 +66,7 @@ fun BrioPipeline(
     title: String, score: Int?, state: String, detail: String, reasons: List<Pair<String, Int>>, note: String,
     stages: List<BrioPipelineStage>, playing: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onClose)
+    PlayerBackHandler(true, onClose)
     BrioDress(light = false) {
         val tokens = LocalBrioTokens.current
         BoxWithConstraints(
@@ -79,7 +81,7 @@ fun BrioPipeline(
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f), color = tokens.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    BrioIconButton(Icons.Rounded.Close, stringResource(R.string.brio_close), onClose, size = 48.dp)
+                    BrioIconButton(Icons.Rounded.Close, stringResource(Res.string.brio_close), onClose, size = 48.dp)
                 }
                 val edge = if (phone) 12.dp else 20.dp
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = edge, end = edge, bottom = 16.dp)) {

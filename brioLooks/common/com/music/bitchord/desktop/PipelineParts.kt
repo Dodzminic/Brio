@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import kotlin.math.PI
+import com.music.bitchord.radians
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -163,7 +165,7 @@ private class SignalRoute(val flow: State<Float>, private val icon: Float, priva
     class Way(val measure: PathMeasure, val length: Float, /** Each icon's middle, and how far along the line it is. */ val icons: List<Pair<Offset, Float>>, val holes: Path)
 
     val way: Way? by derivedStateOf {
-        val at = cards.toSortedMap().values.toList()
+        val at = cards.entries.sortedBy { it.key }.map { it.value }
         if (at.size < 2) return@derivedStateOf null
         val middles = at.map { Offset(it.left + icon, it.top + icon) }
         val path = Path().apply { moveTo(middles.first().x, middles.first().y) }
@@ -410,7 +412,7 @@ internal fun PathSummary(score: Int?, tone: Color, state: String, detail: String
         .fillMaxWidth()
         .clip(RoundedCornerShape(24.dp))
         .drawBehind {
-            val turn = drift.value * 2f * Math.PI.toFloat()
+            val turn = drift.value * 2f * PI.toFloat()
             fun light(x: Float, y: Float, reach: Float, strength: Float) {
                 val at = Offset(size.width * x, size.height * y)
                 drawRect(Brush.radialGradient(listOf(tone.copy(alpha = strength), tone.copy(alpha = 0f)), at, size.width * reach))
@@ -497,7 +499,7 @@ private fun FidelityRing(score: Int?, accent: Color, moves: Boolean) {
             val centre = Offset(size.width / 2f, size.height / 2f)
             // Ticks every tenth of the way, lit up to the score.
             for (i in 0..10) {
-                val angle = Math.toRadians(135.0 + 27.0 * i)
+                val angle = radians(135.0 + 27.0 * i)
                 val lit = i * 10 <= animated.value
                 val outer = radius + stroke / 2f + 2.5.dp.toPx()
                 val inner = outer - 2.5.dp.toPx()
@@ -535,7 +537,7 @@ private fun FidelityRing(score: Int?, accent: Color, moves: Boolean) {
                         style = Stroke(width = stroke, cap = StrokeCap.Round),
                     )
                 }
-                val end = Math.toRadians(135.0 + sweep)
+                val end = radians(135.0 + sweep)
                 val tip = Offset(centre.x + radius * cos(end).toFloat(), centre.y + radius * sin(end).toFloat())
                 drawCircle(accent.copy(alpha = 0.35f * glow.value), radius = stroke * 1.1f, center = tip)
                 drawCircle(Color.White, radius = stroke * 0.32f, center = tip)

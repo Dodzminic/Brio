@@ -1,6 +1,8 @@
 package com.music.bitchord.desktop.atmosphere
 
-import java.text.BreakIterator
+import com.music.bitchord.ui.player.letterBoundsOf
+import com.music.bitchord.ui.player.drawnApart
+import com.music.bitchord.Dice
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -53,9 +55,7 @@ internal class WordInk(val text: String, face: String, weight: Int, val em: Floa
         val line = SHAPER.shapeLine(text, font, if (tracking != 0f) APART else ShapingOptions.DEFAULT)
         ascent = -line.ascent; descent = line.descent
         val cuts = ArrayList<Float>()
-        val marks = BreakIterator.getCharacterInstance().also { it.setText(text) }
-        var at = marks.first()
-        while (at != BreakIterator.DONE) { cuts += line.getCoordAtOffset(at); at = marks.next() }
+        for (at in letterBoundsOf(text)) cuts += line.getCoordAtOffset(at)
         val apart = tracking * em
         // Joined and right-to-left writing cannot be pulled apart, and one that a second font had to help is left whole.
         if (apart != 0f && text.none { joined(it) } && cuts.zipWithNext().all { (a, b) -> b >= a } && LyricFaces.covers(font.typeface!!, text)) {
@@ -129,11 +129,7 @@ internal class WordInk(val text: String, face: String, weight: Int, val em: Floa
         private val SIGMAS = floatArrayOf(0.055f, 0.17f, 0f, 0.05f)
         private val SHAPER by lazy { Shaper.make() }
         private val APART by lazy { ShapingOptions.DEFAULT.withFeatures(arrayOf(FontFeature("liga", 0), FontFeature("clig", 0))) }
-        private fun joined(c: Char): Boolean = c.isLetter() && when (Character.UnicodeScript.of(c.code)) {
-            Character.UnicodeScript.LATIN, Character.UnicodeScript.CYRILLIC, Character.UnicodeScript.GREEK, Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA,
-            Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL, Character.UnicodeScript.COMMON -> false
-            else -> true
-        }
+        private fun joined(c: Char): Boolean = c.isLetter() && !drawnApart(c.code)
     }
 }
 
@@ -151,7 +147,7 @@ private class Pieces(w: Float, h: Float, private val left: Float, private val to
     private var scaled = 0f
 
     init {
-        val chance = java.util.Random(seed.toLong())
+        val chance = Dice(seed.toLong())
         // The corners are nudged, so no two splinters are alike and the cuts do not show as a grid.
         val grid = Array((columns + 1) * (rows + 1)) { i ->
             val c = i % (columns + 1); val r = i / (columns + 1)
