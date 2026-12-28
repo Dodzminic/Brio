@@ -32,4 +32,11 @@
     <string name="brio_machines">מכשירים</string>
     <string name="brio_quick">פקדים מהירים</string>
     <string name="brio_appearance">מראה</string>
+    <string name="brio_eq_parametric">פרמטרי</string>
+    <string name="brio_crossfeed">קרוספיד</string>
+    <string name="brio_crossfeed_about">לאוזניות: מעט מכל צד מגיע לאוזן השנייה, כמו ברמקולים.</string>
+    <string name="brio_crossfeed_off">כבוי</string>
+    <string name="brio_crossfeed_light">קל</string>
+    <string name="brio_crossfeed_medium">בינוני</string>
+    <string name="brio_crossfeed_strong">חזק</string>
 </resources>

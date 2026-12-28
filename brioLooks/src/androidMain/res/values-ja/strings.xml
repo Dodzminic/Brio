@@ -32,4 +32,11 @@
     <string name="brio_machines">マシン</string>
     <string name="brio_quick">クイックコントロール</string>
     <string name="brio_appearance">外観</string>
+    <string name="brio_eq_parametric">パラメトリック</string>
+    <string name="brio_crossfeed">クロスフィード</string>
+    <string name="brio_crossfeed_about">ヘッドホン向け：スピーカーのように、左右の音が少しだけ反対の耳にも届きます。</string>
+    <string name="brio_crossfeed_off">オフ</string>
+    <string name="brio_crossfeed_light">弱</string>
+    <string name="brio_crossfeed_medium">中</string>
+    <string name="brio_crossfeed_strong">強</string>
 </resources>

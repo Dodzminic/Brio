@@ -216,7 +216,12 @@ fun BitChordTheme(
             brio != null -> remember(inter) { BrioTypography.withFamily(inter) }
             else -> BitChordTypography
         },
-    ) { CompositionLocalProvider(LocalBrioStyle provides (brio != null), content = content) }
+    ) { CompositionLocalProvider(
+        LocalBrioStyle provides (brio != null),
+        // The player is dark in every theme, and so are its menus.
+        com.music.bitchord.ui.components.LocalMenuGround provides (brioColors(true, amoled)?.surfaceContainer ?: com.music.bitchord.ui.components.MenuFrostDark),
+        content = content,
+    ) }
 }
 
 /**

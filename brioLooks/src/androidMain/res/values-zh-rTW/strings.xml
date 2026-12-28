@@ -32,4 +32,11 @@
     <string name="brio_machines">機器</string>
     <string name="brio_quick">快速控制</string>
     <string name="brio_appearance">外觀</string>
+    <string name="brio_eq_parametric">參數</string>
+    <string name="brio_crossfeed">交叉饋送</string>
+    <string name="brio_crossfeed_about">適合耳機：每一側的聲音會有少許傳到另一隻耳朵，就像聽喇叭一樣。</string>
+    <string name="brio_crossfeed_off">關閉</string>
+    <string name="brio_crossfeed_light">輕</string>
+    <string name="brio_crossfeed_medium">中</string>
+    <string name="brio_crossfeed_strong">強</string>
 </resources>

@@ -32,4 +32,11 @@
     <string name="brio_machines">मशीनें</string>
     <string name="brio_quick">त्वरित नियंत्रण</string>
     <string name="brio_appearance">दिखावट</string>
+    <string name="brio_eq_parametric">पैरामीट्रिक</string>
+    <string name="brio_crossfeed">क्रॉसफ़ीड</string>
+    <string name="brio_crossfeed_about">हेडफ़ोन के लिए: हर तरफ़ की थोड़ी आवाज़ दूसरे कान तक पहुँचती है, जैसे स्पीकर से।</string>
+    <string name="brio_crossfeed_off">बंद</string>
+    <string name="brio_crossfeed_light">हल्का</string>
+    <string name="brio_crossfeed_medium">मध्यम</string>
+    <string name="brio_crossfeed_strong">तेज़</string>
 </resources>

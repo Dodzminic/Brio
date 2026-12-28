@@ -16,8 +16,8 @@ import com.music.bitchord.playback.audio.bitperfect.UsbVolumeMode
  * affect this score. Unknown downstream Android behavior is reported as
  * Unverified, not as known sample damage.
  *
- * A 100/100 score means no *known* alteration. Bit-perfect is only claimed
- * when the active transport provides sufficient positive evidence.
+ * 100 is kept for what is proven: an exact active transport and nothing else. A path with no known
+ * alteration that cannot be checked costs one point and says why, as in Brio on the PC.
  */
 object AudioFidelity {
 
@@ -45,6 +45,7 @@ object AudioFidelity {
         val loudnessActive: Boolean = false,
         val equalizerActive: Boolean = false,
         val spatialActive: Boolean = false,
+        val crossfeedActive: Boolean = false,
         val vocalCutActive: Boolean = false,
         val jamesDspActive: Boolean = false,
         val simAtmosActive: Boolean = false,
@@ -84,8 +85,8 @@ object AudioFidelity {
     private const val RESAMPLE_POINTS = 8
     private const val DSD_CONVERSION_POINTS = 6
 
-    const val GRADE_ORIGINAL = "Original Quality"
-    private const val ORIGINAL_DETAIL = "Original quality · Handled by Android"
+    const val GRADE_ORIGINAL = "Unchanged by Brio"
+    private const val ORIGINAL_DETAIL = "Android mixes the sound after Brio and does not report what it does to it"
     const val LABEL_DIRECT_USB = "Direct USB"
     const val LABEL_USB_AUDIO = "USB Audio"
 
@@ -98,7 +99,7 @@ object AudioFidelity {
     fun assess(inputs: Inputs): Assessment {
         if (inputs.usbOpening) {
             return Assessment(
-                score = 100, grade = "Checking Output", activeEffects = emptyList(),
+                score = 99, grade = "Checking Output", activeEffects = emptyList(),
                 effectsAvailable = inputs.dspAvailable, effectsBypassed = inputs.dspBypassed,
                 deductions = emptyList(), bitPerfectVerified = false,
                 verification = Verification.UNVERIFIED, verificationDetail = "Checking output…",
@@ -164,6 +165,9 @@ object AudioFidelity {
                 if (inputs.spatialActive) {
                     add("Spatial audio" to SPATIAL_POINTS)
                 }
+                if (inputs.crossfeedActive) {
+                    add("Crossfeed" to EQUALIZER_POINTS)
+                }
                 if (inputs.vocalCutActive) {
                     add("Vocal cut" to VOCAL_CUT_POINTS)
                 }
@@ -177,13 +181,13 @@ object AudioFidelity {
         }
         running.forEach { (label, points) -> deductions += Deduction(label, points) }
 
-        val score = (100 - deductions.sumOf { it.points }).coerceIn(0, 100)
         val knownPcmFormat = inputs.sourceRateHz?.let { it > 0 } == true &&
             inputs.outputRateHz?.let { it > 0 } == true &&
             inputs.sourceBits?.let { it > 0 } == true &&
             inputs.outputBits?.let { it > 0 } == true
         val verified = verifiedPath && knownPcmFormat && deductions.isEmpty() &&
             (!inputs.dspAvailable || inputs.dspBypassed || running.isEmpty())
+        val score = if (verified) 100 else (100 - deductions.sumOf { it.points }).coerceIn(0, 99)
         val verification = when {
             deductions.isNotEmpty() -> Verification.MODIFIED
             verified -> Verification.VERIFIED
@@ -225,7 +229,7 @@ object AudioFidelity {
         val grade = when {
             verified -> "Bit-Perfect"
             pcmPreserved -> GRADE_ORIGINAL
-            score == 100 -> "Checking Output"
+            deductions.isEmpty() -> "Checking Output"
             else -> gradeOf(score)
         }
         return Assessment(

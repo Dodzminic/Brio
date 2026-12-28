@@ -59,6 +59,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -106,6 +107,8 @@ fun EqualizerScreen(
     modifier: Modifier = Modifier,
     /** Opens the list of preset curves as a page — see [EqualizerPresetPage]. */
     onOpenPresets: () -> Unit = {},
+    /** Off where the page stands in a room that already says what it is. */
+    titled: Boolean = true,
 ) {
     val context = LocalContext.current
     val sessionId by AppSettings.audioSessionId.collectAsStateWithLifecycle()
@@ -137,7 +140,7 @@ fun EqualizerScreen(
             .verticalScroll(rememberScrollState())
             .padding(contentPadding),
     ) {
-        SettingsPageTitle(stringResource(R.string.equalizer))
+        if (titled) SettingsPageTitle(stringResource(R.string.equalizer))
         SettingsGroup(
             footer = stringResource(R.string.equalizer_footer),
             topSpacing = 0.dp,
@@ -185,6 +188,8 @@ fun EqualizerScreen(
 
             when (mode) {
                 EqualizerMode.TONE -> SimpleTone(enabled)
+
+                EqualizerMode.PARAMETRIC -> Parametric()
 
                 EqualizerMode.DYNAMIC -> {
                     SettingsGroup(
@@ -322,6 +327,8 @@ fun EqualizerScreen(
             }
 
         }
+
+        Crossfeed()
 
         // Outside the dimmed block on purpose: the device's own panel works
         // whether or not ours is switched on, and greying out a route to
@@ -704,7 +711,8 @@ private fun BandFader(
     val haptics = rememberHaptics()
     val trackColor = MaterialTheme.colorScheme.outline
     val fillColor = accentColor
-    val knobColor = MaterialTheme.colorScheme.background
+    // The page behind is as dark as the background in the dark looks, where a knob of that colour would be lost.
+    val knobColor = MaterialTheme.colorScheme.background.let { if (it.luminance() > 0.5f) it else MaterialTheme.colorScheme.onBackground }
     val latest by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onChange)
     var lastTapMs by remember { mutableLongStateOf(0L) }
@@ -862,7 +870,8 @@ private fun BalanceControl(
     val haptics = rememberHaptics()
     val trackColor = MaterialTheme.colorScheme.outline
     val fillColor = MaterialTheme.colorScheme.primary
-    val knobColor = MaterialTheme.colorScheme.background
+    // The page behind is as dark as the background in the dark looks, where a knob of that colour would be lost.
+    val knobColor = MaterialTheme.colorScheme.background.let { if (it.luminance() > 0.5f) it else MaterialTheme.colorScheme.onBackground }
     // See [TonePad]: the gesture block outlives the composition that made it.
     val latest by rememberUpdatedState(balance)
     val currentOnChange by rememberUpdatedState(onChange)
@@ -1146,11 +1155,26 @@ private fun SimpleTone(enabled: Boolean) {
 }
 
 @Composable
+private fun Crossfeed() {
+    val chosen by AppSettings.crossfeed.collectAsStateWithLifecycle()
+    com.music.bitchord.looks.BrioCrossfeedChoice(chosen, AppSettings::setCrossfeed, Modifier.padding(horizontal = GROUP_INSET, vertical = 18.dp))
+}
+
+@Composable
+private fun Parametric() {
+    val tuning by AppSettings.equalizerTuning.collectAsStateWithLifecycle()
+    val kept by AppSettings.equalizerTunings.collectAsStateWithLifecycle()
+    val output by AudioOutputStatus.current.collectAsStateWithLifecycle()
+    com.music.bitchord.looks.BrioParametric(tuning, kept, output.actualSampleRateHz, AppSettings::setEqualizerTuning, AppSettings::setEqualizerTunings, Modifier.padding(horizontal = GROUP_INSET, vertical = 18.dp))
+}
+
+@Composable
 private fun EqualizerMode.localizedLabel(): String = stringResource(
     when (this) {
         EqualizerMode.TONE -> com.music.bitchord.looks.R.string.brio_tone_simple
         EqualizerMode.DYNAMIC -> R.string.equalizer_dynamic
         EqualizerMode.MANUAL -> R.string.equalizer_manual
+        EqualizerMode.PARAMETRIC -> com.music.bitchord.looks.R.string.brio_eq_parametric
     },
 )
 

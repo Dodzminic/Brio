@@ -32,4 +32,11 @@
     <string name="brio_machines">Makineler</string>
     <string name="brio_quick">Hızlı denetimler</string>
     <string name="brio_appearance">Görünüm</string>
+    <string name="brio_eq_parametric">Parametrik</string>
+    <string name="brio_crossfeed">Crossfeed</string>
+    <string name="brio_crossfeed_about">Kulaklık için: her taraftan biraz ses, hoparlörde olduğu gibi diğer kulağa da ulaşır.</string>
+    <string name="brio_crossfeed_off">Kapalı</string>
+    <string name="brio_crossfeed_light">Hafif</string>
+    <string name="brio_crossfeed_medium">Orta</string>
+    <string name="brio_crossfeed_strong">Güçlü</string>
 </resources>

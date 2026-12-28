@@ -30,6 +30,9 @@ interface BrioHost {
 
     /** The equalizer and everything else that shapes the sound. */
     @Composable fun Sound()
+
+    /** Where lyrics come from, and the language and letters they are shown in. */
+    @Composable fun Lyrics()
 }
 
 /** Null only until the app has started. */

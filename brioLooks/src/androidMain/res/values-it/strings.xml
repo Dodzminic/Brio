@@ -32,4 +32,11 @@
     <string name="brio_machines">Apparecchi</string>
     <string name="brio_quick">Controlli rapidi</string>
     <string name="brio_appearance">Aspetto</string>
+    <string name="brio_eq_parametric">Parametrico</string>
+    <string name="brio_crossfeed">Crossfeed</string>
+    <string name="brio_crossfeed_about">Per cuffie: un po’ di ogni lato arriva all’altro orecchio, come con gli altoparlanti.</string>
+    <string name="brio_crossfeed_off">Disattivato</string>
+    <string name="brio_crossfeed_light">Leggero</string>
+    <string name="brio_crossfeed_medium">Medio</string>
+    <string name="brio_crossfeed_strong">Forte</string>
 </resources>

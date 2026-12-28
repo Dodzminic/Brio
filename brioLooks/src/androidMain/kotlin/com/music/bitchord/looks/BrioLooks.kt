@@ -1,6 +1,7 @@
 package com.music.bitchord.looks
 
 import com.music.bitchord.ui.player.PlayerLinks
+import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.desktop.playerLinks
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
@@ -154,8 +155,9 @@ fun BrioPlayer(playback: BrioPlayback, links: PlayerLinks, onStudio: () -> Unit,
         Box(Modifier.fillMaxSize()) {
             if (shown == Stage.OFF) {
                 player()
-                // Beside the grip at the top, where no player has anything of its own.
-                QuickMark(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start)).padding(start = 8.dp))
+                // Beside the grip at the top, where no player has anything of its own; the lyrics page has the small cover there, so on it the other corner.
+                val page by PlayerPlatform.host.settings.lastPlayerScreen.collectAsState()
+                QuickMark(Modifier.align(if (page == LastPlayerScreen.LYRICS) Alignment.TopEnd else Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 8.dp))
             } else BrioStage(playback, shown) { stage.value = Stage.OFF }
             QuickControls(playback, onStudio)
         }

@@ -82,10 +82,10 @@ class AudioFidelityTest {
         assertTrue(a.deductions.isEmpty())
     }
 
-    @Test fun ordinaryMixerCanBe100ButUnverified() {
+    @Test fun ordinaryMixerIsNeverAFull100() {
         val a = AudioFidelity.assess(input(route = AudioRouting.Kind.USB))
-        assertEquals(100, a.score)
-        assertEquals("Original Quality", a.grade)
+        assertEquals(99, a.score)
+        assertEquals(AudioFidelity.GRADE_ORIGINAL, a.grade)
         assertEquals("USB Audio", a.outputLabel)
         assertEquals(AudioFidelity.Verification.UNVERIFIED, a.verification)
         assertFalse(a.bitPerfectVerified)
@@ -100,14 +100,14 @@ class AudioFidelityTest {
 
     @Test fun directAudioTrackOffUsbKeepsDirectOutput() {
         val a = AudioFidelity.assess(input(route = AudioRouting.Kind.WIRED, direct = true))
-        assertEquals("Original Quality", a.grade)
+        assertEquals(AudioFidelity.GRADE_ORIGINAL, a.grade)
         assertEquals("Direct Output", a.outputLabel)
     }
 
     @Test fun directAudioTrackOnUsbStaysUsbAudio() {
         val a = AudioFidelity.assess(input(direct = true))
-        assertEquals(100, a.score)
-        assertEquals("Original Quality", a.grade)
+        assertEquals(99, a.score)
+        assertEquals(AudioFidelity.GRADE_ORIGINAL, a.grade)
         assertEquals("USB Audio", a.outputLabel)
         assertEquals(AudioFidelity.Verification.UNVERIFIED, a.verification)
     }
@@ -116,7 +116,7 @@ class AudioFidelityTest {
         val a = AudioFidelity.assess(
             input(direct = true, exact = false).copy(outputExactKnown = false)
         )
-        assertEquals(100, a.score)
+        assertEquals(99, a.score)
         assertEquals(AudioFidelity.Verification.UNVERIFIED, a.verification)
         assertTrue(a.deductions.isEmpty())
         assertEquals("Checking Output", a.grade)
@@ -160,7 +160,7 @@ class AudioFidelityTest {
 
     @Test fun rateUnknownIsNotPenalizedButCannotBeVerified() {
         val a = AudioFidelity.assess(input(verified = true, bypass = true, rate = null))
-        assertEquals(100, a.score)
+        assertEquals(99, a.score)
         assertEquals(AudioFidelity.Verification.UNVERIFIED, a.verification)
     }
 

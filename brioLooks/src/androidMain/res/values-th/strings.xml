@@ -32,4 +32,11 @@
     <string name="brio_machines">เครื่อง</string>
     <string name="brio_quick">การควบคุมด่วน</string>
     <string name="brio_appearance">ลักษณะที่ปรากฏ</string>
+    <string name="brio_eq_parametric">พาราเมตริก</string>
+    <string name="brio_crossfeed">ครอสฟีด</string>
+    <string name="brio_crossfeed_about">สำหรับหูฟัง: เสียงแต่ละข้างไปถึงหูอีกข้างเล็กน้อย เหมือนฟังจากลำโพง</string>
+    <string name="brio_crossfeed_off">ปิด</string>
+    <string name="brio_crossfeed_light">เบา</string>
+    <string name="brio_crossfeed_medium">ปานกลาง</string>
+    <string name="brio_crossfeed_strong">แรง</string>
 </resources>

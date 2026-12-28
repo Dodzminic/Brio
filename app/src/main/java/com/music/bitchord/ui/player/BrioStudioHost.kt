@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.player
 
 import androidx.activity.compose.BackHandler
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,11 +28,15 @@ import com.music.bitchord.looks.BrioHost
 import com.music.bitchord.looks.BrioStudio
 import com.music.bitchord.looks.StudioRoom
 import com.music.bitchord.ui.components.IosSwitch
+import com.music.bitchord.ui.components.LyricsSourcesDialog
 import com.music.bitchord.ui.components.PillSegmentedControl
+import com.music.bitchord.ui.components.TranslationLanguageDialog
+import com.music.bitchord.data.lyrics.translationLanguageName
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.EqualizerScreen
 import com.music.bitchord.ui.screens.SettingsRow
 import com.music.bitchord.ui.screens.localizedLabel
+import java.util.Locale
 
 /** Brio Studio over whatever is on screen. [onOpen] is given where a player is open for a machine or a scene to fill. */
 @Composable
@@ -49,8 +54,34 @@ object AppBrioHost : BrioHost {
         // The settings page itself, so there is one equalizer however it is reached.
         var presets by remember { mutableStateOf(false) }
         BackHandler(presets) { presets = false }
-        if (presets) EqualizerPresetPage({ presets = false }, PaddingValues(vertical = 12.dp)) else EqualizerScreen(PaddingValues(vertical = 12.dp)) { presets = true }
+        if (presets) EqualizerPresetPage({ presets = false }, PaddingValues(vertical = 12.dp)) else EqualizerScreen(PaddingValues(vertical = 12.dp), onOpenPresets = { presets = true }, titled = false)
     }
+
+    @Composable
+    override fun Lyrics() {
+        val synced by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
+        val sources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
+        val language by AppSettings.translationLanguage.collectAsStateWithLifecycle()
+        val romanized by AppSettings.autoRomanizeLyrics.collectAsStateWithLifecycle()
+        var asked by remember { mutableStateOf<LyricsAsk?>(null) }
+        Switch(R.string.synced_lyrics, null, synced, AppSettings::setSyncedLyrics)
+        if (synced) {
+            SettingsRow(title = stringResource(R.string.lyrics_sources), subtitle = sources.sortedBy { it.ordinal }.joinToString { it.label }.ifEmpty { stringResource(R.string.no_lyrics_sources_enabled) }, onClick = { asked = LyricsAsk.SOURCES })
+            SettingsRow(
+                title = stringResource(R.string.translation_language),
+                subtitle = if (language.isBlank()) stringResource(R.string.translation_language_subtitle) else translationLanguageName(language, AppCompatDelegate.getApplicationLocales().get(0) ?: Locale.getDefault()),
+                onClick = { asked = LyricsAsk.LANGUAGE },
+            )
+            Switch(R.string.auto_romanize_lyrics, R.string.auto_romanize_lyrics_subtitle, romanized, AppSettings::setAutoRomanizeLyrics)
+        }
+        asked?.let { ask ->
+            Dialog({ asked = null }, DialogProperties(usePlatformDefaultWidth = false)) {
+                if (ask == LyricsAsk.SOURCES) LyricsSourcesDialog(null, { asked = null }) else TranslationLanguageDialog(null, { asked = null })
+            }
+        }
+    }
+
+    private enum class LyricsAsk { SOURCES, LANGUAGE }
 
     @Composable
     override fun Theme() {

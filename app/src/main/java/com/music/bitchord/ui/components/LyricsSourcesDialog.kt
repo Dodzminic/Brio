@@ -79,7 +79,7 @@ import dev.chrisbanes.haze.materials.HazeMaterials
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun LyricsSourcesDialog(
-    hazeState: HazeState,
+    hazeState: HazeState?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -106,7 +106,7 @@ fun LyricsSourcesDialog(
                 .fillMaxWidth(0.88f)
                 .clip(shape)
                 .then(
-                    if (reduceDynamicBlur) {
+                    if (hazeState == null || reduceDynamicBlur) {
                         Modifier.background(MaterialTheme.colorScheme.surface)
                     } else {
                         Modifier.optimizedHazeEffect(

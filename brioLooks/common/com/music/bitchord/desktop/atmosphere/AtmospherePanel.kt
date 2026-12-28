@@ -75,14 +75,17 @@ internal fun AtmospherePanel(scene: AtmosphereScene, colors: List<Int>) {
     }
 }
 
+/** Room for the scroll bar a mouse needs. */
+internal val PANEL_EDGE = if (HAS_POINTER) 12.dp else 0.dp
+
 /** The settings themselves, under their tabs, in whatever holds them. [pictures] stand in for the list of Brio's own scenes. */
 @Composable
 internal fun ColumnScope.AtmosphereSettings(scene: AtmosphereScene, colors: List<Int>, pictures: (@Composable () -> Unit)? = null) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val set: ((AtmosphereScene) -> AtmosphereScene) -> Unit = Atmosphere::change
-    BrioTabs(TABS, tab, { tab = it }, Modifier.padding(end = 12.dp, bottom = 14.dp))
+    BrioTabs(TABS, tab, { tab = it }, Modifier.padding(end = PANEL_EDGE, bottom = 14.dp))
     if (TABS[tab] == "Lyrics") LyricSettings(scene, colors, set) else androidx.compose.runtime.key(tab) {
-        Column(Modifier.fillMaxWidth().weight(1f).brioVerticalScroll().padding(end = 12.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f).brioVerticalScroll().padding(end = PANEL_EDGE)) {
             when (TABS[tab]) {
                 "Presets" -> PresetSettings(scene, pictures)
                 "Light" -> LightSettings(scene, colors, set)

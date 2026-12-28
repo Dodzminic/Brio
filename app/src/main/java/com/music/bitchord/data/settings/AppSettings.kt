@@ -184,6 +184,9 @@ enum class EqualizerMode {
 
     /** Seven sliders and a preset list. */
     MANUAL,
+
+    /** Filters placed anywhere, as on the PC; see [com.music.bitchord.looks.BrioTuning]. */
+    PARAMETRIC,
 }
 
 /** Stable persisted ordering for each on-device music library. */
@@ -570,6 +573,11 @@ object AppSettings {
 
     /** The three knobs of [EqualizerMode.TONE]. */
     val equalizerTone = MutableStateFlow(com.music.bitchord.playback.ToneLevels.NEUTRAL)
+
+    /** The parametric tuning, and the ones kept by name: a line of text each, the PC's own form. */
+    val equalizerTuning = MutableStateFlow("")
+    val equalizerTunings = MutableStateFlow("")
+    val crossfeed = MutableStateFlow(com.music.bitchord.looks.BrioCrossfeed.OFF)
 
     /** Tone pad, horizontal: warm at -5, bright at +5. */
     val equalizerToneX = MutableStateFlow(0)
@@ -1360,6 +1368,9 @@ object AppSettings {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
         }.getOrDefault(EqualizerMode.DYNAMIC)
         equalizerTone.value = com.music.bitchord.playback.ToneLevels.decode(prefs.getString(KEY_EQ_TONE, null).orEmpty())
+        equalizerTuning.value = prefs.getString(KEY_EQ_TUNING, null).orEmpty()
+        equalizerTunings.value = prefs.getString(KEY_EQ_TUNINGS, null).orEmpty()
+        crossfeed.value = com.music.bitchord.looks.BrioCrossfeed.entries.firstOrNull { it.name == prefs.getString(KEY_CROSSFEED, null) } ?: com.music.bitchord.looks.BrioCrossfeed.OFF
         equalizerToneX.value = prefs.getInt(KEY_EQ_TONE_X, 0).coerceIn(-EqLayout.TONE_STEPS, EqLayout.TONE_STEPS)
         equalizerToneY.value = prefs.getInt(KEY_EQ_TONE_Y, 0).coerceIn(-EqLayout.TONE_STEPS, EqLayout.TONE_STEPS)
         equalizerFocused.value = prefs.getBoolean(KEY_EQ_FOCUSED, false)
@@ -1859,6 +1870,22 @@ object AppSettings {
         val clean = levels.clean()
         equalizerTone.value = clean
         prefs.edit().putString(KEY_EQ_TONE, clean.encode()).apply()
+    }
+
+    /** [save] is off while a point is held: it is written down once, when it is let go. */
+    fun setEqualizerTuning(line: String, save: Boolean) {
+        equalizerTuning.value = line
+        if (save) prefs.edit().putString(KEY_EQ_TUNING, line).apply()
+    }
+
+    fun setEqualizerTunings(lines: String) {
+        equalizerTunings.value = lines
+        prefs.edit().putString(KEY_EQ_TUNINGS, lines).apply()
+    }
+
+    fun setCrossfeed(value: com.music.bitchord.looks.BrioCrossfeed) {
+        crossfeed.value = value
+        prefs.edit().putString(KEY_CROSSFEED, value.name).apply()
     }
 
     fun setEqualizerTone(x: Int, y: Int) {
@@ -3420,6 +3447,9 @@ object AppSettings {
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"
     private const val KEY_EQ_TONE = "equalizer_tone"
+    private const val KEY_EQ_TUNING = "equalizer_parametric"
+    private const val KEY_EQ_TUNINGS = "equalizer_parametric_saved"
+    private const val KEY_CROSSFEED = "crossfeed"
     private const val KEY_EQ_TONE_X = "equalizer_tone_x"
     private const val KEY_EQ_TONE_Y = "equalizer_tone_y"
     private const val KEY_EQ_FOCUSED = "equalizer_focused"

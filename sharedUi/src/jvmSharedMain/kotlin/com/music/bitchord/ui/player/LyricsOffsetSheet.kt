@@ -64,7 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.utils.containSheetGestures
 import com.music.bitchord.ui.components.MENU_FROST_ALPHA
-import com.music.bitchord.ui.components.MenuFrostDark
+import com.music.bitchord.ui.components.LocalMenuGround
 import com.music.bitchord.ui.components.liveMenuFrost
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -151,11 +151,11 @@ internal fun LyricsOffsetSheet(
                     // [PlayerDrawer].
                     .then(
                         when {
-                            reduceDynamicBlur -> Modifier.background(MenuFrostDark)
+                            reduceDynamicBlur -> Modifier.background(LocalMenuGround.current)
                             frost != null -> with(frost) {
-                                Modifier.frostPanel(DrawerShape, MenuFrostDark.copy(alpha = MENU_FROST_ALPHA))
+                                Modifier.frostPanel(DrawerShape, LocalMenuGround.current.copy(alpha = MENU_FROST_ALPHA))
                             }
-                            else -> Modifier.liveMenuFrost(hazeState, MenuFrostDark)
+                            else -> Modifier.liveMenuFrost(hazeState, LocalMenuGround.current)
                         },
                     )
                     .clickable(

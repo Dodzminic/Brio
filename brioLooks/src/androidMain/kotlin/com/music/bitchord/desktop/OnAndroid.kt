@@ -189,6 +189,7 @@ internal object DesktopTrackLog { fun log(line: String) { android.util.Log.i("Br
 internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) = NameAsked(title, initial, onDismiss, onSave)
 
 internal val DesktopSecondary: Color @Composable get() = LocalBrioTokens.current.textDim
+internal val PanelInk: Color @Composable get() = LocalBrioTokens.current.text
 
 /** A name above its control, so the choices have the whole width. */
 @Composable

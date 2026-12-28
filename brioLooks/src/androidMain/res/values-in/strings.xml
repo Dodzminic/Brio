@@ -32,4 +32,11 @@
     <string name="brio_machines">Mesin</string>
     <string name="brio_quick">Kontrol cepat</string>
     <string name="brio_appearance">Tampilan</string>
+    <string name="brio_eq_parametric">Parametrik</string>
+    <string name="brio_crossfeed">Crossfeed</string>
+    <string name="brio_crossfeed_about">Untuk headphone: sedikit suara dari tiap sisi sampai ke telinga lainnya, seperti dari speaker.</string>
+    <string name="brio_crossfeed_off">Mati</string>
+    <string name="brio_crossfeed_light">Ringan</string>
+    <string name="brio_crossfeed_medium">Sedang</string>
+    <string name="brio_crossfeed_strong">Kuat</string>
 </resources>

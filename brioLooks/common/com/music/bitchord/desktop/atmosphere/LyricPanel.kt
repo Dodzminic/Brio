@@ -78,7 +78,7 @@ internal fun ColumnScope.LyricSettings(scene: AtmosphereScene, colors: List<Int>
     if (HAS_POINTER || scene.words == WordsPlace.OFF && scene.center != Centerpiece.LYRICS) LyricPreview(look, colors, scene.calm)
     BrioTabs(TABS, tab, { tab = it }, Modifier.padding(end = 2.dp, top = 12.dp, bottom = 12.dp))
     key(tab) {
-        Column(Modifier.fillMaxWidth().weight(1f).brioVerticalScroll().padding(end = 12.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f).brioVerticalScroll().padding(end = PANEL_EDGE)) {
             when (TABS[tab]) {
                 "Layout" -> Layout(scene, set)
                 "Typography" -> { Letters(look, first, ::words); Again("Reset typography", look != look.typeOf(first)) { words { it.typeOf(first) } } }
@@ -288,7 +288,7 @@ private fun LyricPreview(look: WordsLook, colors: List<Int>, calm: Boolean) {
     val still = LocalReduceMotion.current
     val going = rememberIsForeground() && !still
     val clock = sampleClock(still, going)
-    Box(Modifier.padding(end = 12.dp).fillMaxWidth().height(if (HAS_POINTER) 176.dp else 104.dp).clip(LocalBrioTokens.current.shapeLarge).background(Color(0xFF0B0A0A)).border(1.dp, Color(0x1FFFFFFF), LocalBrioTokens.current.shapeLarge).padding(horizontal = 16.dp)) {
+    Box(Modifier.padding(end = PANEL_EDGE).fillMaxWidth().height(if (HAS_POINTER) 176.dp else 104.dp).clip(LocalBrioTokens.current.shapeLarge).background(Color(0xFF0B0A0A)).border(1.dp, Color(0x1FFFFFFF), LocalBrioTokens.current.shapeLarge).padding(horizontal = 16.dp)) {
         LyricStage(SAMPLE, null, clock, playing = going, look, wordsColor(look, colors), calm = still || calm, letters = 0.125f, second = secondColor(colors))
     }
 }

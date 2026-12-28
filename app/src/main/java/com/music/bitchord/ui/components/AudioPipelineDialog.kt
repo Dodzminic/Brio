@@ -139,6 +139,7 @@ internal fun bitExactVerdict(
     loudnessActive: Boolean,
     eqActive: Boolean,
     spatialActive: Boolean,
+    crossfeedActive: Boolean = false,
     bluetooth: Boolean = false,
     bluetoothCodec: String? = null,
 ): String = when {
@@ -161,6 +162,7 @@ internal fun bitExactVerdict(
     loudnessActive -> "No — loudness normalization"
     eqActive -> "No — equalizer"
     spatialActive -> "No — spatial audio"
+    crossfeedActive -> "No — crossfeed"
     // aptX Lossless is the one bit-exact A2DP codec; calling it a lossy
     // re-encode here would be wrong. LDAC/LHDC pass the addon gate but are lossy.
     bluetooth && bluetoothCodec?.let(LosslessOutput::isBitExactBluetoothCodec) != true ->
@@ -196,7 +198,8 @@ fun AudioPipelineDialog(
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
     val bitPerfect by BitPerfectOutput.status.collectAsStateWithLifecycle()
 
-    val eqEnabled by AppSettings.equalizerEnabled.collectAsStateWithLifecycle()
+    val eqEnabled = equalizerRuns()
+    val crossfeed by AppSettings.crossfeed.collectAsStateWithLifecycle()
     val eqPreset by AppSettings.equalizerPreset.collectAsStateWithLifecycle()
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
     val loudnessNormalization by AppSettings.loudnessNormalization.collectAsStateWithLifecycle()
@@ -353,12 +356,13 @@ fun AudioPipelineDialog(
                     loudnessActive = anyLoudnessEnabled && outputStatus.loudnessGainDb != null,
                     equalizerActive = eqEnabled,
                     spatialActive = spatialAudio,
+                    crossfeedActive = crossfeed != com.music.bitchord.looks.BrioCrossfeed.OFF,
                     dsd = dsdRateHz != null,
                     sourceRateHz = if (bitPerfect.active) bitPerfect.sourceRateHz else pcmRateHz,
                     outputRateHz = if (bitPerfect.active) bitPerfect.sampleRateHz else comparableAudioTrackRate,
                 ),
             )
-            FidelitySummary(fidelity)
+            FidelitySummary(fidelity, lossy = nerdStats?.isLossless == false)
 
             PipelineRule()
             PipelineSection(
@@ -513,6 +517,7 @@ fun AudioPipelineDialog(
                     PipelineRow(stringResource(R.string.pipeline_loudness_measured), loudnessMeasuredText)
                     PipelineRow(stringResource(R.string.pipeline_eq_preset), eqPresetText)
                     PipelineRow(stringResource(R.string.pipeline_stereo_expand), stereoExpandText)
+                    if (crossfeed != com.music.bitchord.looks.BrioCrossfeed.OFF) PipelineRow(stringResource(com.music.bitchord.looks.R.string.brio_crossfeed), crossfeed.name.lowercase().replaceFirstChar { it.uppercase() })
                     PipelineRow(stringResource(R.string.pipeline_buffers), buffersText)
                 }
                 PipelineRow(
@@ -548,6 +553,7 @@ fun AudioPipelineDialog(
                             loudnessActive = anyLoudnessEnabled && outputStatus.loudnessGainDb != null,
                             eqActive = eqEnabled,
                             spatialActive = spatialAudio,
+                            crossfeedActive = crossfeed != com.music.bitchord.looks.BrioCrossfeed.OFF,
                             bluetooth = outputStatus.routeKind == AudioRouting.Kind.BLUETOOTH,
                             bluetoothCodec = outputStatus.bluetoothTelemetry?.takeIf { it.hasNamedCodec }?.codecName,
                         ),
@@ -930,7 +936,7 @@ private fun calculateStageActivation(
 // Fidelity card adapted from Auris by OreoMuncher45 (GPL-3.0).
 /** The one number, and the arithmetic behind it. */
 @Composable
-private fun FidelitySummary(assessment: AudioFidelity.Assessment) {
+private fun FidelitySummary(assessment: AudioFidelity.Assessment, lossy: Boolean) {
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val badgeColor = when {
         assessment.verification == AudioFidelity.Verification.VERIFIED -> Color(0xFF84D9AE)
@@ -1062,16 +1068,13 @@ private fun FidelitySummary(assessment: AudioFidelity.Assessment) {
             }
         }
 
-        if (assessment.activeEffects.isNotEmpty()) {
-            Text(
-                text = assessment.activeEffects.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
-                color = Color.White.copy(alpha = 0.58f),
-                modifier = Modifier.padding(top = 10.dp),
-            )
-        }
-
-        val shown = assessment.deductions.sortedByDescending { it.points }.take(3)
+        Text(
+            text = "How untouched the sound leaves Brio, not how good the recording is." + if (lossy) " This song is lossy: a compressed copy, however exactly it is played." else "",
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
+            color = Color.White.copy(alpha = 0.58f),
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        val shown = assessment.deductions.sortedByDescending { it.points }
         if (shown.isEmpty()) {
             Text(
                 text = when (assessment.verification) {
@@ -1315,6 +1318,17 @@ internal fun formatUsbCapability(raw: String): String {
     return formatted
 }
 
+/** Whether the equalizer has anything to do: switched on with every knob in the middle it changes nothing. */
+@Composable
+private fun equalizerRuns(): Boolean {
+    val enabled by AppSettings.equalizerEnabled.collectAsStateWithLifecycle()
+    val mode by AppSettings.equalizerMode.collectAsStateWithLifecycle()
+    val tone by AppSettings.equalizerTone.collectAsStateWithLifecycle()
+    val tuning by AppSettings.equalizerTuning.collectAsStateWithLifecycle()
+    val balance by AppSettings.equalizerBalance.collectAsStateWithLifecycle()
+    return remember(enabled, mode, tone, tuning, balance) { com.music.bitchord.playback.audio.equalizerShapes(enabled, mode, tone, com.music.bitchord.looks.BrioTuning(tuning), balance) }
+}
+
 /** What the equalizer is doing, by the tab that drives it: a preset's name is only true of the manual one. */
 @Composable
 private fun equalizerText(preset: com.music.bitchord.playback.EqualizerPreset): String {
@@ -1323,6 +1337,7 @@ private fun equalizerText(preset: com.music.bitchord.playback.EqualizerPreset): 
     return when (mode) {
         com.music.bitchord.data.settings.EqualizerMode.TONE -> if (tone.neutral) "Flat" else "Bass %+.1f, mid %+.1f, treble %+.1f dB".format(java.util.Locale.ROOT, tone.bass, tone.mid, tone.treble)
         com.music.bitchord.data.settings.EqualizerMode.DYNAMIC -> "Tone pad"
+        com.music.bitchord.data.settings.EqualizerMode.PARAMETRIC -> com.music.bitchord.looks.BrioTuning(AppSettings.equalizerTuning.value).let { t -> listOfNotNull("Parametric", t.name.ifBlank { null }, "${t.count} filters", "preamp %+.1f dB".format(java.util.Locale.ROOT, t.preampDb)).joinToString(", ") }
         com.music.bitchord.data.settings.EqualizerMode.MANUAL -> preset.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 }

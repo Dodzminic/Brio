@@ -323,5 +323,6 @@ private fun Words(desk: Desk, cover: String?) {
     val now = looks.of(scope.spot(player))
     desk.Lay({ Box(Modifier.then(if (desk.beside) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).aspectRatio(16f / 9f)) { LyricsPreview(now, cover, LocalBrioTokens.current.textSoft) } }) {
         LyricsSettings(looks, scope, player, machine = false, { scope = it }) { to -> to.everywhere.tellApp(looks.everywhere); DesktopLyricsLooks.set(to) }
+        StudioGroup("Where the words come from") { brioHost?.Lyrics() }
     }
 }

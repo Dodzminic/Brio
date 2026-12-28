@@ -32,4 +32,11 @@
     <string name="brio_machines">Аппараты</string>
     <string name="brio_quick">Быстрые настройки</string>
     <string name="brio_appearance">Внешний вид</string>
+    <string name="brio_eq_parametric">Параметрический</string>
+    <string name="brio_crossfeed">Кроссфид</string>
+    <string name="brio_crossfeed_about">Для наушников: немного звука каждой стороны слышно и другим ухом, как от колонок.</string>
+    <string name="brio_crossfeed_off">Выкл.</string>
+    <string name="brio_crossfeed_light">Слабый</string>
+    <string name="brio_crossfeed_medium">Средний</string>
+    <string name="brio_crossfeed_strong">Сильный</string>
 </resources>

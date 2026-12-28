@@ -32,4 +32,11 @@
     <string name="brio_machines">Máy</string>
     <string name="brio_quick">Điều khiển nhanh</string>
     <string name="brio_appearance">Giao diện</string>
+    <string name="brio_eq_parametric">Tham số</string>
+    <string name="brio_crossfeed">Crossfeed</string>
+    <string name="brio_crossfeed_about">Dành cho tai nghe: một chút âm thanh mỗi bên đến tai kia, như khi nghe loa.</string>
+    <string name="brio_crossfeed_off">Tắt</string>
+    <string name="brio_crossfeed_light">Nhẹ</string>
+    <string name="brio_crossfeed_medium">Vừa</string>
+    <string name="brio_crossfeed_strong">Mạnh</string>
 </resources>
