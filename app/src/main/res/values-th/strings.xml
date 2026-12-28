@@ -992,6 +992,9 @@
     <string name="add_addon">Add an addon</string>
 
     <string name="add_addon_detail">Point Brio at an addon server you host or were given a link to</string>
+    <string name="add_music_server">เพิ่มเซิร์ฟเวอร์เพลง</string>
+    <string name="add_music_server_detail">Navidrome ของคุณเอง หรือเซิร์ฟเวอร์อื่นที่รองรับ Subsonic</string>
+    <string name="music_server_description">เล่นไฟล์ต้นฉบับจากเซิร์ฟเวอร์ของคุณเอง เว้นชื่อผู้ใช้ว่างไว้เพื่อใช้คีย์ API เป็นรหัสผ่าน</string>
 
     <string name="translation_language">Translation language</string>
 

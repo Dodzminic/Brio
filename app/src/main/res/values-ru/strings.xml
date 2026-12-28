@@ -847,6 +847,9 @@
     <string name="add_addon">Добавить плагин</string>
 
     <string name="add_addon_detail">Подключите Brio к серверу плагина</string>
+    <string name="add_music_server">Добавить музыкальный сервер</string>
+    <string name="add_music_server_detail">Ваш Navidrome или другой сервер с поддержкой Subsonic</string>
+    <string name="music_server_description">Воспроизводит оригинальные файлы с вашего сервера. Оставьте имя пользователя пустым, чтобы использовать ключ API вместо пароля.</string>
 
     <string name="addon_url_description">Вставьте URL плагина — корень или manifest.json. Brio считает доступные треки.</string>
 

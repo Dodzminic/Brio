@@ -786,6 +786,9 @@
     <string name="add_addon">Tambah addon</string>
 
     <string name="add_addon_detail">Arahkan Brio ke server addon yang Anda miliki atau bagikan tautan</string>
+    <string name="add_music_server">Tambah server musik</string>
+    <string name="add_music_server_detail">Navidrome milikmu sendiri, atau server lain yang mendukung Subsonic</string>
+    <string name="music_server_description">Memutar file asli dari servermu sendiri. Kosongkan nama pengguna untuk memakai kunci API sebagai kata sandi.</string>
 
     <string name="addon_url_description">Tempel URL addon — direktori utama atau manifest.json.</string>
 

@@ -81,6 +81,16 @@ enum class SourceKind(
         rank = 0,
     ),
 
+    /** The listener's own server: Navidrome, or another that speaks the OpenSubsonic API. */
+    NAVIDROME(
+        label = "Music server",
+        detail = "Your own Navidrome or OpenSubsonic server, playing the original files.",
+        labels = listOf("Original files"),
+        needsServer = true,
+        canServeLossless = true,
+        rank = 0,
+    ),
+
     /**
      * A module index the user pointed at themselves.
      *
@@ -153,6 +163,9 @@ enum class SourceKind(
         rank = 3,
     ),
     ;
+
+    /** A server the user added that answers in one request, so it may be asked before a song starts. */
+    val isDirect: Boolean get() = this == ADDON || this == NAVIDROME
 
     /** Whether this is a source the user configured, rather than one that ships. */
     val isUserAdded: Boolean get() = rank == USER_ADDED

@@ -847,6 +847,9 @@
     <string name="add_addon">Eklenti ekle</string>
 
     <string name="add_addon_detail">Brio\'u barındırdığınız veya bağlantısını aldığınız bir eklenti sunucusuna yönlendirin</string>
+    <string name="add_music_server">Müzik sunucusu ekle</string>
+    <string name="add_music_server_detail">Kendi Navidrome sunucunuz veya Subsonic uyumlu başka bir sunucu</string>
+    <string name="music_server_description">Orijinal dosyaları kendi sunucunuzdan çalar. Parola olarak API anahtarı kullanmak için kullanıcı adını boş bırakın.</string>
 
     <string name="addon_url_description">Eklentinin URL\'sini yapıştırın — kök dizin veya manifest.json. Brio arama ve oynatma yeteneklerini okur.</string>
 

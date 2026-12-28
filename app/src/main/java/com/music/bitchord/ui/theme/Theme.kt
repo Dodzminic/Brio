@@ -218,6 +218,8 @@ fun BitChordTheme(
         },
     ) { CompositionLocalProvider(
         LocalBrioStyle provides (brio != null),
+        // Pages stand on the window itself, with no Surface under them to say so; without this their plain text is black.
+        androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
         // The player is dark in every theme, and so are its menus.
         com.music.bitchord.ui.components.LocalMenuGround provides (brioColors(true, amoled)?.surfaceContainer ?: com.music.bitchord.ui.components.MenuFrostDark),
         content = content,

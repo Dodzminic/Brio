@@ -303,6 +303,8 @@ import com.music.bitchord.ui.components.BottomFadeScrim
 import com.music.bitchord.ui.components.TopFadeBlur
 import com.music.bitchord.ui.components.FloatingBarsTapGuard
 import com.music.bitchord.ui.components.BottomTab
+import com.music.bitchord.ui.components.BrioRail
+import com.music.bitchord.ui.components.brioRailWidth
 import com.music.bitchord.ui.components.FLOATING_BAR_MAX_WIDTH
 import com.music.bitchord.ui.components.FloatingBottomBar
 import com.music.bitchord.ui.components.GlassNavBar
@@ -391,6 +393,7 @@ import com.music.bitchord.ui.screens.ExploreScreen
 import com.music.bitchord.ui.screens.LocalFolder
 import com.music.bitchord.ui.screens.LocalFolderState
 import com.music.bitchord.ui.screens.LocalFolderTab
+import com.music.bitchord.ui.screens.sortBy
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -2924,11 +2927,46 @@ private fun BitChordApp(
         // Everything a page's menu floats over, and so what [pageBackdrop]
         // takes its still of; the menus themselves are drawn outside it. On the
         // window's background, which the pages don't paint: see `paintBackdrop`.
+        // One tab handler, whichever bar is drawing it.
+        // A tab is a fresh start: everything pushed over the old one —
+        // routes and release pages alike — goes with it.
+        val onTabSelected: (Int) -> Unit = { barIndex ->
+            val tabId = visibleTabIds.getOrNull(barIndex)
+            if (tabId != null) {
+                navigator.clear()
+                viewModel.closeMoodGenre()
+                detailSearching = false
+                selectedTab = tabId
+
+                // Every search tab tap resets the field, focuses it, and opens
+                // the keyboard through SearchScreen's focus request.
+                if (tabId == TAB_SEARCH) {
+                    viewModel.onQueryChange("")
+                    searchFocusRequested = true
+                }
+            }
+        }
         Row(
             Modifier
                 .fillMaxSize()
                 .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
         ) {
+            BrioRail(
+                width = brioRailWidth(windowWidth, windowHeight),
+                tabs = tabs,
+                selected = selectedBarIndex,
+                route = route,
+                localOnly = localOnly,
+                onTab = onTabSelected,
+                onOpen = { to ->
+                    navigator.clear()
+                    viewModel.closeMoodGenre()
+                    navigator.push(to)
+                    if (to == AppRoute.History) viewModel.loadHistory()
+                    if (to == AppRoute.Explore) viewModel.onExploreShown()
+                },
+                onStudio = { showPlayerLayouts = true },
+            )
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val floatingBarsHeight = remember { mutableIntStateOf(0) }
                 // Reuse the captured nav glass while the destination crossfades.
@@ -3203,6 +3241,7 @@ private fun BitChordApp(
                                 LocalFolder(
                                     state = resolvedState,
                                     sort = folderSortOf(page.browseId),
+                                    onSort = { resolvedState.sortBy(context, page.browseId, resolvedState.tab, it) },
                                     viewType = folderViewTypeOf(page.browseId),
                                     collections = downloadCollections,
                                     selectable = isDownloads || isCache || isDevice,
@@ -3955,7 +3994,9 @@ private fun BitChordApp(
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
                     leading = if (route == null && detail == null &&
-                        selectedMoodGenre == null && selectedTab == TAB_HOME
+                        selectedMoodGenre == null && selectedTab == TAB_HOME &&
+                        // The side strip carries the mark already.
+                        brioRailWidth(windowWidth, windowHeight) == 0.dp
                     ) {
                         {
                             Icon(
@@ -4258,25 +4299,6 @@ private fun BitChordApp(
                         .widthIn(max = bottomScrimMaxWidth(windowWidth, windowHeight)),
                 )
 
-                // One tab handler, whichever bar is drawing it.
-                // A tab is a fresh start: everything pushed over the old one —
-                // routes and release pages alike — goes with it.
-                val onTabSelected: (Int) -> Unit = { barIndex ->
-                    val tabId = visibleTabIds.getOrNull(barIndex)
-                    if (tabId != null) {
-                        navigator.clear()
-                        viewModel.closeMoodGenre()
-                        detailSearching = false
-                        selectedTab = tabId
-
-                        // Every search tab tap resets the field, focuses it, and opens
-                        // the keyboard through SearchScreen's focus request.
-                        if (tabId == TAB_SEARCH) {
-                            viewModel.onQueryChange("")
-                            searchFocusRequested = true
-                        }
-                    }
-                }
 
                 val haptics = rememberHaptics()
                 val scrollScope = rememberCoroutineScope()
@@ -4298,7 +4320,7 @@ private fun BitChordApp(
                 } else {
                     null
                 }
-                if (glassActive && !landscapeChrome(windowWidth, windowHeight)) Column(
+                if (glassActive && !landscapeChrome(windowWidth, windowHeight) && brioRailWidth(windowWidth, windowHeight) == 0.dp) Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .windowInsetsPadding(com.music.bitchord.ui.components.horizontalSafeInsets)
@@ -4341,7 +4363,7 @@ private fun BitChordApp(
                         )
                     }
                 } else {
-                    val sideBySideChrome = landscapeChrome(windowWidth, windowHeight) && player.song != null
+                    val sideBySideChrome = landscapeChrome(windowWidth, windowHeight) && player.song != null && brioRailWidth(windowWidth, windowHeight) == 0.dp
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -4350,7 +4372,7 @@ private fun BitChordApp(
                             // — see [FLOATING_BAR_MAX_WIDTH]. On wide, short landscape
                             // screens (e.g. car head-units), widen the cap so tabs and
                             // mini-player sit side-by-side in one compact row.
-                            .widthIn(max = chromeMaxWidth(sideBySideChrome, windowWidth))
+                            .widthIn(max = if (brioRailWidth(windowWidth, windowHeight) > 0.dp) 880.dp else chromeMaxWidth(sideBySideChrome, windowWidth))
                             .fillMaxWidth()
                             .onSizeChanged { floatingBarsHeight.intValue = it.height },
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -4419,12 +4441,16 @@ private fun BitChordApp(
                                         onBlockedControl = showHostOnlyNotice,
                                         dock = activeDock,
                                         pull = playerSheetMotion.takeIf { !reducePlayerMotion },
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = if (brioRailWidth(windowWidth, windowHeight) > 0.dp) {
+                                            Modifier.fillMaxWidth().windowInsetsPadding(com.music.bitchord.ui.components.floatingBarInsets)
+                                        } else {
+                                            Modifier.fillMaxWidth()
+                                        },
                                         autoMixArtwork = miniArtwork,
                                     )
                                     Spacer(Modifier.height(8.dp))
                                 }
-                                FloatingBottomBar(
+                                if (brioRailWidth(windowWidth, windowHeight) == 0.dp) FloatingBottomBar(
                                     tabs = tabs,
                                     selectedIndex = selectedBarIndex,
                                     hazeState = hazeState,
@@ -6774,10 +6800,7 @@ private fun FolderMenuOverlay(
         viewType = viewType,
         onSort = { option ->
             if (folderState != null) {
-                folderState.groupSorts = folderState.groupSorts + (tab to option)
-                folderState.savedScrollByTab = folderState.savedScrollByTab - tab
-                context.getSharedPreferences("local_music_view", 0).edit()
-                    .putString("sort:$menuFolder:${tab.name}", option.name).apply()
+                folderState.sortBy(context, menuFolder, tab, option)
             } else if (downloadsFolder) AppSettings.setDownloadedMusicSort(option)
             else AppSettings.setLocalMusicSort(option)
             onSortApplied()

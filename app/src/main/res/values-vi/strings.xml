@@ -329,6 +329,9 @@
     <string name="activity_watching">Đang xem</string>
     <string name="add_addon">Thêm tiện ích mở rộng</string>
     <string name="add_addon_detail">Trỏ Brio tới máy chủ tiện ích bạn tự lưu trữ hoặc được chia sẻ liên kết</string>
+    <string name="add_music_server">Thêm máy chủ nhạc</string>
+    <string name="add_music_server_detail">Navidrome của riêng bạn hoặc máy chủ khác hỗ trợ Subsonic</string>
+    <string name="music_server_description">Phát các tệp gốc từ máy chủ của bạn. Để trống tên người dùng để dùng khóa API làm mật khẩu.</string>
     <string name="add_to_queue">Thêm vào hàng đợi</string>
     <string name="after_this_song">Sau bài hát này</string>
     <string name="always_on">Luôn bật</string>

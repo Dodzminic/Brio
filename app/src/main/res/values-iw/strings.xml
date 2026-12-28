@@ -816,6 +816,9 @@
     <string name="add_addon">הוסף תוסף</string>
 
     <string name="add_addon_detail">חבר את Brio לשרת תוספים</string>
+    <string name="add_music_server">הוספת שרת מוזיקה</string>
+    <string name="add_music_server_detail">שרת Navidrome משלך או שרת אחר שתומך ב-Subsonic</string>
+    <string name="music_server_description">מנגן את הקבצים המקוריים מהשרת שלך. אפשר להשאיר את שם המשתמש ריק כדי להשתמש במפתח API כסיסמה.</string>
 
     <string name="addon_url_description">הדבק את כתובת ה-URL של התוסף — תיקיית שורש או manifest.json.</string>
 

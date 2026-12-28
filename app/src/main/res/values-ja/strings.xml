@@ -935,6 +935,9 @@
     <string name="add_addon">アドオンを追加</string>
 
     <string name="add_addon_detail">ホストしているかリンクを受け取ったアドオン サーバーを Brio に指定します</string>
+    <string name="add_music_server">音楽サーバーを追加</string>
+    <string name="add_music_server_detail">自分の Navidrome、または Subsonic 対応の別のサーバー</string>
+    <string name="music_server_description">自分のサーバーから元のファイルを再生します。API キーをパスワードとして使う場合は、ユーザー名を空のままにします。</string>
 
     <string name="addon_url_description">アドオンの URL（ルートまたは manifest.json）を貼り付けます。Brio が検索および再生できる曲を読み取ります。</string>
 

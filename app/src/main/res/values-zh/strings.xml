@@ -786,6 +786,9 @@
     <string name="add_addon">添加插件</string>
 
     <string name="add_addon_detail">将 Brio 指向你自建或获取链接的插件服务器</string>
+    <string name="add_music_server">添加音乐服务器</string>
+    <string name="add_music_server_detail">你自己的 Navidrome,或其他支持 Subsonic 的服务器</string>
+    <string name="music_server_description">播放你自己服务器上的原始文件。将用户名留空即可使用 API 密钥作为密码。</string>
 
     <string name="addon_url_description">粘贴插件网址 — 根目录或 manifest.json 均可。Brio 会读取其搜索和流式播放内容，并通过标准 HTTP 请求曲目。</string>
 

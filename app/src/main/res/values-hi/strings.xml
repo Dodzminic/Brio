@@ -811,6 +811,9 @@
     <string name="add_addon">एडऑन जोड़ें</string>
 
     <string name="add_addon_detail">Brio को किसी एडऑन सर्वर से कनेक्ट करें</string>
+    <string name="add_music_server">संगीत सर्वर जोड़ें</string>
+    <string name="add_music_server_detail">आपका अपना Navidrome या Subsonic समर्थित कोई दूसरा सर्वर</string>
+    <string name="music_server_description">आपके अपने सर्वर से मूल फ़ाइलें चलाता है। पासवर्ड के रूप में API कुंजी इस्तेमाल करने के लिए उपयोगकर्ता नाम खाली छोड़ें।</string>
 
     <string name="addon_url_description">एडऑन का URL पेस्ट करें — रूट या manifest.json।</string>
 

@@ -786,6 +786,9 @@
     <string name="add_addon">新增外掛</string>
 
     <string name="add_addon_detail">將 Brio 指向你自建或獲取連結的外掛伺服器</string>
+    <string name="add_music_server">新增音樂伺服器</string>
+    <string name="add_music_server_detail">你自己的 Navidrome,或其他支援 Subsonic 的伺服器</string>
+    <string name="music_server_description">播放你自己伺服器上的原始檔案。將使用者名稱留空即可使用 API 金鑰作為密碼。</string>
 
     <string name="addon_url_description">貼上外掛網址 — 根目錄或 manifest.json 均可。Brio 會讀取其搜尋和流式播放內容，並透過標準 HTTP 請求曲目。</string>
 

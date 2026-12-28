@@ -865,6 +865,9 @@
     <string name="add_addon">Aggiungi un componente aggiuntivo</string>
 
     <string name="add_addon_detail">Collega Brio a un server di componenti aggiuntivi che gestisci o di cui hai un link</string>
+    <string name="add_music_server">Aggiungi un server musicale</string>
+    <string name="add_music_server_detail">Il tuo Navidrome o un altro server compatibile con Subsonic</string>
+    <string name="music_server_description">Riproduce i file originali dal tuo server. Lascia vuoto il nome utente per usare una chiave API come password.</string>
 
     <string name="addon_url_description">Incolla l\'URL del componente aggiuntivo — radice o manifest.json. Brio leggerà i contenuti disponibili.</string>
 

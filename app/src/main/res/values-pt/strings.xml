@@ -816,6 +816,9 @@
     <string name="add_addon">Adicionar extensão</string>
 
     <string name="add_addon_detail">Aponte o Brio para um servidor de extensão que você hospeda ou recebeu um link</string>
+    <string name="add_music_server">Adicionar um servidor de música</string>
+    <string name="add_music_server_detail">Seu próprio Navidrome ou outro servidor compatível com Subsonic</string>
+    <string name="music_server_description">Reproduz os arquivos originais do seu próprio servidor. Deixe o nome de usuário vazio para usar uma chave de API como senha.</string>
 
     <string name="addon_url_description">Cole a URL da extensão — raiz ou manifest.json. O Brio lerá os conteúdos disponíveis.</string>
 

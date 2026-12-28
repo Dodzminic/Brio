@@ -50,4 +50,12 @@ class TrackLogRedactionTest {
         assertTrue(line.contains("sig=<redacted>"))
         assertFalse(line.contains("TRACESECRET"))
     }
+
+    @Test
+    fun `a music server address keeps none of its sign-in`() {
+        assertEquals(
+            "open https://music.example.com/rest/stream.view?<redacted> failed",
+            redactSensitive("open https://music.example.com/rest/stream.view?u=me&s=SALT&t=TOKEN failed"),
+        )
+    }
 }

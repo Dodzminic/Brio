@@ -70,6 +70,8 @@ internal fun redactSensitive(message: String): String {
  * `lsig` is googlevideo's second signature; header values run to end of line.
  */
 private val REDACTIONS = listOf(
+    // A Subsonic address is a sign-in from its first parameter on.
+    Regex("""(?i)(/rest/\w+\.view\?)\S+"""),
     Regex(
         """(?i)([?&](?:access_token|token|sig|lsig|signature|api_?key|key|auth|proof|cookie|pot|session|secret|code|password)=)[^&\s]+""",
     ),

@@ -454,6 +454,9 @@
     <string name="activity_watching">감상 중</string>
     <string name="add_addon">애드온 추가</string>
     <string name="add_addon_detail">직접 호스팅하는 애드온 서버나 링크를 받은 서버를 Brio에 지정하세요</string>
+    <string name="add_music_server">음악 서버 추가</string>
+    <string name="add_music_server_detail">내 Navidrome 또는 Subsonic을 지원하는 다른 서버</string>
+    <string name="music_server_description">내 서버의 원본 파일을 재생합니다. API 키를 비밀번호로 사용하려면 사용자 이름을 비워 두세요.</string>
     <string name="add_to_queue">대기열에 추가</string>
     <string name="after_this_song">이 곡 다음에</string>
     <string name="always_on">항상 켬</string>

@@ -490,6 +490,9 @@
     <string name="activity_watching">Watching</string>
     <string name="add_addon">Add an addon</string>
     <string name="add_addon_detail">Point Brio at an addon server you host or were given a link to</string>
+    <string name="add_music_server">Add a music server</string>
+    <string name="add_music_server_detail">Your own Navidrome, or another server that speaks Subsonic</string>
+    <string name="music_server_description">Plays the original files from your own server. Leave the username empty to use an API key as the password.</string>
     <string name="add_to_queue">Add to queue</string>
     <string name="after_this_song">After this song</string>
     <string name="always_on">Always on</string>

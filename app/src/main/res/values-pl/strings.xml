@@ -857,6 +857,9 @@
     <string name="add_addon">Dodaj wtyczkę</string>
 
     <string name="add_addon_detail">Wskaż serwer wtyczki, który hostujesz lub do którego masz link</string>
+    <string name="add_music_server">Dodaj serwer muzyki</string>
+    <string name="add_music_server_detail">Twój własny Navidrome lub inny serwer zgodny z Subsonic</string>
+    <string name="music_server_description">Odtwarza oryginalne pliki z Twojego serwera. Pozostaw nazwę użytkownika pustą, aby użyć klucza API jako hasła.</string>
 
     <string name="addon_url_description">Wklej adres URL wtyczki — katalog główny lub manifest.json.</string>
 

@@ -1082,6 +1082,7 @@ fun DetailScreen(
                 val sleeveSize = (maxWidth * SLEEVE_FRACTION).coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
                 val fullBleedSleeve = fullBleedArtwork && maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT
                 val isCompactLandscape = maxWidth > maxHeight && maxHeight < 480.dp
+                val songDetails = if (LocalBrioStyle.current && !isCompactLandscape) SongColumn.fitting(safeWidth) else emptyList()
                 // A folder's grid view: the same column count the Library's
                 // "Show all" grids reach at this width.
                 val tab = folderState?.tab
@@ -1628,6 +1629,7 @@ fun DetailScreen(
                         searching = searching,
                         columns = gridColumns,
                         indexGutter = gutter,
+                        details = songDetails,
                         scanProgress = scanProgress,
                         palette = palette,
                         currentSong = currentSong,

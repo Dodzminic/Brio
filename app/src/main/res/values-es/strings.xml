@@ -835,6 +835,9 @@
     <string name="add_addon">Añadir un complemento</string>
 
     <string name="add_addon_detail">Apunta Brio a un servidor de complementos que alojes o te hayan compartido</string>
+    <string name="add_music_server">Añadir un servidor de música</string>
+    <string name="add_music_server_detail">Tu propio Navidrome u otro servidor compatible con Subsonic</string>
+    <string name="music_server_description">Reproduce los archivos originales de tu propio servidor. Deja vacío el nombre de usuario para usar una clave de API como contraseña.</string>
 
     <string name="addon_url_description">Pega la URL del complemento, ya sea la raíz o manifest.json. Brio leerá qué puede buscar y reproducir.</string>
 
