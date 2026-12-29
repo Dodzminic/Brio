@@ -34,6 +34,8 @@ beside the old one, without the music and settings. To drop `.trial`, do it **be
 ./gradlew :app:assembleProdRelease "-Pbitchord.bundleWear=false"
 ```
 
+Then check who signed the APK: `node distribution/android/check-apk.mjs FILE.apk` ([signing](brio-android-signing.md)). Only a file it calls good goes out.
+
 The IPA: push a tag `ios-trial-<number>` and download `Brio-iphone-trial-unsigned` from the run. Nothing is published by that.
 
 ## 3. Test these very files

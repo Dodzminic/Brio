@@ -6,13 +6,24 @@ is signed with a throwaway test key, and a test build can never be updated to a 
 
 ## Make the key (once, by the owner)
 
-Run this in the project folder. It asks for a password: choose a long one and keep it in your password manager.
+The key lives in a folder of its own, outside the project, so that no clean-up of the project can take it along. Three steps:
 
 ```powershell
-keytool -genkeypair -v -keystore brio-android.jks -alias brio -keyalg RSA -keysize 4096 -validity 10000 -storetype PKCS12
+New-Item -ItemType Directory -Force "$HOME\Documents\Brio-key"
 ```
 
-1. Copy `keystore.properties.example` to `keystore.properties` and fill in both passwords (the same one for this kind of file).
+```powershell
+keytool -genkeypair -keystore "$HOME\Documents\Brio-key\brio-android.jks" -alias brio -keyalg RSA -keysize 4096 -validity 10000 -storetype PKCS12 -dname "CN=Brio"
+```
+
+It asks for a password: choose a long one and keep it in your password manager. Nothing is shown while you type. `CN=Brio` is the name
+that everybody can read in the app; leave it, so that your own name does not stand there.
+
+```powershell
+Copy-Item keystore.properties.example keystore.properties; notepad keystore.properties
+```
+
+1. In that file write the whole path of the key behind `storeFile=`, **with `/` and not `\`**, and the same password in both places. Do this in the folder that the Android release is built from.
 2. Keep a copy of `brio-android.jks` and its password in two safe places that are not this PC. If they are lost, nobody who
    has Brio can ever update it. If they leak, somebody else can make updates that look like yours.
 3. Check that git does not see them. This must print both names:
@@ -27,8 +38,14 @@ git check-ignore keystore.properties brio-android.jks
 ./gradlew :app:assembleProdRelease "-Pbitchord.bundleWear=false"
 ```
 
-The files are in `app/build/outputs/apk/prod/release`. To see who signed one, use `apksigner verify --print-certs` from the
-Android build tools, and write down the SHA-256 line: it is not secret, and it proves later that a file is really yours.
+The files are in `app/build/outputs/apk/prod/release`. **Check every one before it is published:**
+
+```powershell
+node distribution/android/check-apk.mjs app/build/outputs/apk/prod/release/FILE.apk
+```
+
+It refuses a file that is unsigned, signed with Android's test key, a test build, or not Brio. The first good one prints the SHA-256 of
+your key. That line is not secret: write it into `distribution/android/key-sha256.txt`, and any other key is refused from then on.
 
 ## Names that can never change after the first release
 

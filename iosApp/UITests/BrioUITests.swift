@@ -54,9 +54,11 @@ final class BrioUITests: XCTestCase {
         sleep(1)
     }
 
-    /// Beside the lyrics the keys go after five seconds; a tap on the lower half brings them back.
+    /// Beside the lyrics the keys go after five seconds; a tap on the lower half brings them back. Keys that are still there
+    /// may go at any moment, so they are waited out first. Without lyrics they stay, and nothing is tapped.
     private func wake(_ name: String) {
-        if !key(name).exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap() }
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: key(name))
+        if XCTWaiter().wait(for: [gone], timeout: 7) == .completed { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap() }
         XCTAssertTrue(key(name).waitForExistence(timeout: 4), "the keys do not come back")
     }
 

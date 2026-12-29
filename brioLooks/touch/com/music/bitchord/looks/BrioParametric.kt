@@ -206,6 +206,10 @@ private fun Dial(title: String, shown: String, value: Float, range: ClosedFloati
 private fun tenth(value: Float) = (value * 10).roundToInt() / 10.0
 private fun hertz(hz: Double) = if (hz >= 1_000) "${decimals(hz / 1_000, 2, own = true)} kHz" else "${decimals(hz, 0)} Hz"
 
+/** Brio's slider from 0 to 1 on a page that does not wear Brio's colors itself. */
+@Composable
+fun BrioLevel(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier) = BrioDress(MaterialTheme.colorScheme.surface.luminance() > 0.5f) { RefinedSlider(value, onChange, modifier, 0f..1f, 0, null) }
+
 /** Crossfeed, for headphones. */
 @Composable
 fun BrioCrossfeedChoice(chosen: BrioCrossfeed, onChoose: (BrioCrossfeed) -> Unit, modifier: Modifier = Modifier) = BrioDress(MaterialTheme.colorScheme.surface.luminance() > 0.5f) {

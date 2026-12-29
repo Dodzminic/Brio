@@ -37,7 +37,12 @@ Do this with the Google account that shall own Brio. The names of the pages chan
 4. **Data access**: add the scope `https://www.googleapis.com/auth/youtube.readonly` and no other.
 5. **Audience > Test users**: add the accounts that may try it, up to 100.
 6. **Clients > Create client**: type **iOS**, bundle ID `io.github.dodzminic.brio.trial`. There is no secret. Copy the **Client ID**, it ends in `.apps.googleusercontent.com`.
-7. On GitHub, `Dodzminic/Brio` > Settings > Secrets and variables > Actions > **Variables**: new variable `BRIO_GOOGLE_CLIENT_ID` with that ID. It is not a secret; every copy of the app holds it.
+7. On GitHub, `Dodzminic/Brio` > Settings > Secrets and variables > Actions > **Variables**: new variable `BRIO_GOOGLE_CLIENT_ID` with that ID. It is not a secret; every copy of the app holds it. Or paste the ID into the chat and let Claude do this step:
+
+```powershell
+gh variable set BRIO_GOOGLE_CLIENT_ID -R Dodzminic/Brio --body "NUMBER-LETTERS.apps.googleusercontent.com"
+```
+
 8. Build a new IPA (a new `ios-trial-...` tag).
 
 If AltStore or Sideloadly changes the bundle ID while signing, Google should not mind, because the way back uses the client ID. **That is not proven until you have tried it.**
@@ -57,6 +62,6 @@ While the project is in **Testing**, Google ends every sign-in after **7 days**.
 
 ## Before the public may use it
 
-1. **Google's verification** of the app. It wants a home page, a privacy policy on a web address of yours and probably a short video. Without it, Google shows a warning and allows 100 users in all.
+1. **Google's verification** of the app. It wants a home page, a privacy policy on a web address of yours ([a draft is ready](brio-privacy-draft.md)) and probably a short video. Without it, Google shows a warning and allows 100 users in all.
 2. **YouTube's logo** beside its lists. Brio writes "From YouTube" now; the official picture has to come from YouTube's brand page.
 3. More searches than 100 a day need a request to YouTube, with a check of the app.
