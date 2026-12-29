@@ -66,9 +66,9 @@ I did **not** copy Android's method. It signs in on a page inside the app and us
 
 **The failure left on 0.3.0 (11): lyrics, queue and pipeline**
 
-Beside the lyrics the keys hide after 5 seconds. The test looked just before that, still saw them and so did not tap to bring them back; a moment later they were gone. The recorded taps show that the tap was never made. The app kept running. Queue and pipeline were not reached, so **they are still untested on the simulator**. The repair is a few lines in `wake` in `iosApp/UITests/BrioUITests.swift`: look again and tap when the keys are gone. Not done, it waits for the owner's word.
+Beside the lyrics the keys hide after 5 seconds. The test looked just before that, still saw them and so did not tap to bring them back; a moment later they were gone. The recorded taps show that the tap was never made. The app kept running. Queue and pipeline were not reached, so **they are still untested on the simulator**. Repaired on 29 December in `wake` in `iosApp/UITests/BrioUITests.swift`: it now waits until the keys are gone, then taps. **Not run yet**, that needs a Mac.
 
-**Seen in the pictures, not repaired:** the slider "Volume in Brio" in Settings is pale blue and hard to see in a light look. It stands outside the part that hands out Brio's colours (`brioIos/.../SettingsPages.kt:84`), so it takes the colour for a dark look.
+**Seen in the pictures, repaired on 29 December:** the slider "Volume in Brio" in Settings was pale blue and hard to see in a light look. It stood outside the part that hands out Brio's colours; `BrioLevel` in `BrioParametric.kt` now does. It compiles, and will be seen in the next build. **0.3.0 (11) still has the pale slider.**
 
 **The four failures on the iPhone 11 simulator, 0.3.0 (10)**
 
@@ -107,11 +107,11 @@ Windows 1.23.3 and Android 1.23.5 are unchanged: no new files.
 
 | Blocks | Which | Who |
 | --- | --- | --- |
-| No signing key for Android | Android | You, [brio-android-signing.md](brio-android-signing.md) |
+| No signing key for Android. All the rest of the signing was tried on 29 December with Android's test key and works; `distribution/android/check-apk.mjs` refuses every file that must not go out | Android | You, [brio-android-signing.md](brio-android-signing.md) |
 | ReChord's author has not been asked about a public Android Brio. The licence allows it; asking is your own rule | Android | You |
 | Android and Windows use YouTube's private interface. Google may block it or ask for its removal. A risk that ReChord has too, and no licence solves it | Android, Windows | Your decision |
-| Google app number, then Google's verification, a privacy page and YouTube's logo | iPhone, only for Google accounts. Without them Brio can be released with that part "not set up" | You, then me |
-| Version 0.3.0 (11) with the Poster repair has to pass on both simulators | iPhone | GitHub's Macs, then me |
+| Google app number, then Google's verification, a privacy page ([draft](brio-privacy-draft.md)) and YouTube's logo | iPhone, only for Google accounts. Without them Brio can be released with that part "not set up" | You, then me |
+| The next build has to pass on both simulators: queue, pipeline and everything on the iPad are open | iPhone | Your word, GitHub's Macs, then me |
 | Then it has to be used on a real iPhone and iPad | iPhone | You |
 | Decide the final app name in the system: `io.github.dodzminic.brio.trial` for good, or without `.trial` and starting anew | iPhone | You |
 | Parties: the server that apps use by default was switched off by its owner. Yours is not online for the public | All, only for Listen Together | Your yes |
@@ -122,7 +122,7 @@ Windows 1.23.3 and Android 1.23.5 are unchanged: no new files.
 
 ## 7. Your test list
 
-For later, when 0.3.0 (11) has passed Poster sideways on the simulator. Install it **over** 0.2.0, with Sideloadly as before. Do not delete the old one first: your music is inside it.
+For 0.3.0 (11), which has passed Poster sideways on the iPhone 11 simulator. Install it **over** 0.2.0, with Sideloadly as before. Do not delete the old one first: your music is inside it.
 
 - [ ] Your songs, playlists and settings are still there
 - [ ] The floating bar and mini player: nothing hidden behind them, all four tabs work, also with the phone on its side
@@ -143,15 +143,16 @@ The longer list is in [the install guide](brio-iphone-install.md), section 6.
 
 ## 8. Handover: where it stands and how to go on
 
-Stopped on 29 December 2026 at the owner's request. **No Mac build is running and none may be started without the owner's word.** Nothing is merged or published.
+State of 29 December 2026. **No Mac build is running and none may be started without the owner's word.** Nothing is merged or published.
 
 **Commits, all on branch `brio-ios` of the fork**
 
 | What | Commit |
 | --- | --- |
-| Newest code, with the Poster repair | `6217a276`, tag `ios-trial-11` |
+| Code of the 0.3.0 (11) file, with the Poster repair | `6217a276`, tag `ios-trial-11` |
 | Code of the 0.3.0 file that crashes | `16488717`, tag `ios-trial-10` |
-| After `6217a276` | Only documents and store pictures. The newest is what `git log -1 fork/brio-ios` shows |
+| Newest code: the slider and the simulator test | `95fe783c`, no IPA of it yet |
+| Newest of all | What `git log -1 fork/brio-ios` shows |
 
 **Files to keep:** section 5. Never overwrite `iosApp/build/keep-0.2.0`, `trial-10` or `trial-11`; they are on the owner's PC only, not in Git.
 
@@ -161,10 +162,28 @@ Stopped on 29 December 2026 at the owner's request. **No Mac build is running an
 2. Done on 29 December: 0.3.0 (11) on the iPhone 11 simulator, 11 of 12. Lyrics with queue and pipeline is still to do, after the test fault is repaired (section 4).
 3. All 12 tests on the iPad simulator: never run with 0.3.0.
 4. Look at the pictures that are missing: queue, pipeline, and everything on the iPad. The others from the iPhone 11 are in `iosApp/build/trial-11-iphone` and were looked at. Add iPad pictures to the AltStore source.
-5. The whole test run on the PC ran before the repair (3,536 tests, 0 failed). After it: 156 shared and 44 Windows player tests, and all apps compile. Run it once more before a release.
+5. Done on 29 December on `95fe783c`: 3,536 tests on the PC, 0 failed; the iPhone's Kotlin and the TV app compile. Run it once more on the final release code.
 6. The owner's list in section 7, on a real iPhone and iPad.
 
 **What blocks a release:** section 6.
+
+**The owner's steps, in this order**
+
+1. Try 0.3.0 (11) on the iPhone, list in section 7.
+2. Decide the app's final name in the system, with or without `.trial`. Google's app number is made for that name, so this comes first.
+3. Make Google's app number: [brio-google-signin.md](brio-google-signin.md), "Set it up". Only the finished number is needed here, never a password.
+4. Make the Android key: [brio-android-signing.md](brio-android-signing.md). The password stays with the owner.
+5. Say yes or no to making the party server's address public: [brio-party-server-online.md](brio-party-server-online.md), section 6.
+6. Ask ReChord's author about a public Android Brio.
+7. Say when a Mac build may start. One new tag then covers the slider, the test and Google's number together.
+
+**Checked on 29 December**
+
+| What | Result |
+| --- | --- |
+| Party server online | Answers, refuses unencrypted use, still the version of 27 December; the project's code and settings have not changed since. Nothing deployed |
+| AltStore | Generator 3 of 3 with the real 0.3.0 (11) file. Sample for review: `iosApp/build/altstore-sample/apps.json`. The switch `ALTSTORE_PUBLISH` is not set, the branch does not exist |
+| Google | The number is not set on GitHub yet, so every build says "not set up" |
 
 **Commands to go on.** Run them in the `Brio-ios` folder, one after the other.
 

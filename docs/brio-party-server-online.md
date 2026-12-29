@@ -56,6 +56,8 @@ The server was not touched: still the version of 27 December, 16:38, and the ser
 | The live test: encryption, privacy, sleep, coming back, flood, removal, clean-up, limits | 3 of 3 |
 | A button reaches the other app | 77 ms in the middle of 12 tries, 106 ms at worst |
 
+**29 December 2026:** it answers, refuses unencrypted use, and is still the version of 27 December. The parties were not run again, because neither the server nor the party code has changed.
+
 All of it ran on the owner's PC with the apps' real party code. For the iPhone, Apple's network code and player were replaced by stand-ins.
 **A party between real devices is still to be tried.** A server restart cannot be tried online; on this PC the apps came back by themselves.
 
