@@ -16,6 +16,9 @@ plist :UIBackgroundModes:0 | grep -qx audio || wrong "music would stop in the ba
 [ ! -e "$app/embedded.mobileprovision" ] && [ ! -e "$app/_CodeSignature" ] || wrong "somebody's signature is in it"
 ! codesign -dv "$app" 2>&1 | grep -q 'Authority\|TeamIdentifier=[A-Z0-9]' || wrong "signed with somebody's certificate"
 echo "Signature   none"
+google="$(plist :BrioGoogleClientID)"
+[[ -z "$google" || "$google" =~ ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$ ]] || wrong "that is no Google app number: $google"
+echo "Google      ${google:-not set up, nobody can sign in}"
 
 for file in fonts/inter_regular.ttf fonts/anton.ttf Inter-OFL.txt LICENSE NOTICE Assets.car signature/deck/index.txt compose-resources/composeResources/com.music.bitchord.sharedui.resources/values/strings.commonMain.cvr; do
   [ -s "$app/$file" ] || wrong "$file is missing"

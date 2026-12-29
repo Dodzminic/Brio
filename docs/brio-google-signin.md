@@ -1,7 +1,21 @@
 # Google sign-in on iPhone and iPad
 
-**Built, but nobody can sign in yet:** Google wants every app to have a number of its own, and only you can make it. It is free. Until
-then Brio says "Google sign-in is not set up" when somebody presses Add account.
+**The number is set, the next build will hold it.** The owner made it on 29 December 2026, and it stands on GitHub as the variable
+`BRIO_GOOGLE_CLIENT_ID`. Versions up to 0.3.0 (11) do not have it and go on saying "Google sign-in is not set up". Nobody has signed in yet.
+
+**Checked on 29 December, without signing in**
+
+| What | Result |
+| --- | --- |
+| Brio's own request to Google | Google opens its sign-in page |
+| The way back: the number turned round, then `:/signed-in` | Accepted. Another address is refused (`redirect_uri_mismatch`) |
+| Permission: `youtube.readonly` and nothing else | Accepted. Whether the project lists it, only a real sign-in shows |
+| The number at Google's token service | Known. No secret and no bundle ID is asked for |
+| Sideloading changes the bundle ID | Brio never sends it, and Apple's sign-in window needs nothing for the way back in the app's settings. So it should not matter; a real sign-in has to prove it |
+| Where the sign-in is kept | Only in the keychain, on this device only, not in backups, never logged. The short pass for one hour stands in memory alone |
+
+The keychain belongs to the Apple account that signs the app. Always use the same one in Sideloadly; with another, Brio asks to sign in again.
+In the Google project do not switch on **App Check** for this client: a sideloaded app could not pass it.
 
 ## What it does
 
@@ -27,7 +41,7 @@ Android signs in on a web page inside the app and uses YouTube Music's private i
 | History, uploads, YouTube Music's own library, Premium | No official access |
 | Changing playlists or likes | Left out: it would need a wider permission |
 
-## Set it up (about 15 minutes, once)
+## Set it up (done on 29 December 2026, kept for a new project)
 
 Do this with the Google account that shall own Brio. The names of the pages change now and then.
 
@@ -44,8 +58,6 @@ gh variable set BRIO_GOOGLE_CLIENT_ID -R Dodzminic/Brio --body "NUMBER-LETTERS.a
 ```
 
 8. Build a new IPA (a new `ios-trial-...` tag).
-
-If AltStore or Sideloadly changes the bundle ID while signing, Google should not mind, because the way back uses the client ID. **That is not proven until you have tried it.**
 
 ## Try it
 

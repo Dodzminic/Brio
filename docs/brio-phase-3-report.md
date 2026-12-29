@@ -6,7 +6,7 @@
 
 - **Your iPhone test is recorded** as your own report: 0.2.0 on an iPhone 11 Pro Max, iOS 27.2.1, installed with Sideloadly. It opens, plays own files, shows covers and the Lossless mark, opens Studio, changes players; the Signature machines are smooth. Nothing was measured. That IPA and its source (tag `brio-ios-0.2.0-iphone-ok`, commit `1da8426d`) are kept unchanged.
 - **iPhone and iPad 0.3.0** now have Android's floating bar with four tabs, Local Music, fact cards, the profile picture and the account card, and playlist files.
-- **Google accounts are built the official way.** They need one free step from you before anybody can sign in. YouTube on the iPhone can do much less than on Android; section 3 says what.
+- **Google accounts are built the official way.** Your Google app number is set and Google accepts it; the next build holds it, and a real sign-in is still to be tried. YouTube on the iPhone can do much less than on Android; section 3 says what.
 - **AltStore source and release steps are prepared** and switched off.
 - **Parties: your Cloudflare test server from 27 December is reused.** It is online and private, and its code and settings are the project's own. Nothing new was deployed.
 - **The simulator found a crash:** Poster could close the app when the iPhone was turned. The repaired 0.3.0 (11) turned Poster nine times on the iPhone 11 simulator on 29 December without a crash. That is one run on a simulator, not yet a real iPhone. The iPad simulator still had no free Mac.
@@ -28,7 +28,7 @@
 | Gapless, sleep timer | Yes | Yes | Yes |
 | Crossfade between songs, levelling, speed | Yes | Yes | **No** |
 | DSD | Yes | Yes, converted | **No**, iOS cannot open it |
-| Google account, several profiles, switching | Yes | Yes | Built, **waits for your Google app number** |
+| Google account, several profiles, switching | Yes | Yes | Built, number set, **a real sign-in is not tried yet** |
 | YouTube music, sound in the background | Yes, private interface | Yes, private interface | **No**. YouTube's own player, in sight only |
 | Explore, Radio, mixes | Yes | Yes | **No** official access; popular music instead |
 | Own Navidrome or Subsonic server | Yes | Yes | Yes |
@@ -110,7 +110,7 @@ Windows 1.23.3 and Android 1.23.5 are unchanged: no new files.
 | No signing key for Android. All the rest of the signing was tried on 29 December with Android's test key and works; `distribution/android/check-apk.mjs` refuses every file that must not go out | Android | You, [brio-android-signing.md](brio-android-signing.md) |
 | ReChord's author has not been asked about a public Android Brio. The licence allows it; asking is your own rule | Android | You |
 | Android and Windows use YouTube's private interface. Google may block it or ask for its removal. A risk that ReChord has too, and no licence solves it | Android, Windows | Your decision |
-| Google app number, then Google's verification, a privacy page ([draft](brio-privacy-draft.md)) and YouTube's logo | iPhone, only for Google accounts. Without them Brio can be released with that part "not set up" | You, then me |
+| Google's verification, a privacy page ([draft](brio-privacy-draft.md)) and YouTube's logo | iPhone, only for Google accounts. Without them Brio can be released with that part "not set up" | You, then me |
 | The next build has to pass on both simulators: queue, pipeline and everything on the iPad are open | iPhone | Your word, GitHub's Macs, then me |
 | Then it has to be used on a real iPhone and iPad | iPhone | You |
 | Decide the final app name in the system: `io.github.dodzminic.brio.trial` for good, or without `.trial` and starting anew | iPhone | You |
@@ -171,7 +171,7 @@ State of 29 December 2026. **No Mac build is running and none may be started wit
 
 1. Try 0.3.0 (11) on the iPhone, list in section 7.
 2. Decide the app's final name in the system, with or without `.trial`. Google's app number is made for that name, so this comes first.
-3. Make Google's app number: [brio-google-signin.md](brio-google-signin.md), "Set it up". Only the finished number is needed here, never a password.
+3. Done on 29 December: Google's app number. If the name in step 2 changes, change the bundle ID of the client at Google too.
 4. Make the Android key: [brio-android-signing.md](brio-android-signing.md). The password stays with the owner.
 5. Say yes or no to making the party server's address public: [brio-party-server-online.md](brio-party-server-online.md), section 6.
 6. Ask ReChord's author about a public Android Brio.
@@ -183,7 +183,7 @@ State of 29 December 2026. **No Mac build is running and none may be started wit
 | --- | --- |
 | Party server online | Answers, refuses unencrypted use, still the version of 27 December; the project's code and settings have not changed since. Nothing deployed |
 | AltStore | Generator 3 of 3 with the real 0.3.0 (11) file. Sample for review: `iosApp/build/altstore-sample/apps.json`. The switch `ALTSTORE_PUBLISH` is not set, the branch does not exist |
-| Google | The number is not set on GitHub yet, so every build says "not set up" |
+| Google | The owner's number is set on GitHub. Google accepts it with Brio's return address and permission. The next build holds it; a real sign-in is still to be tried |
 
 **Commands to go on.** Run them in the `Brio-ios` folder, one after the other.
 

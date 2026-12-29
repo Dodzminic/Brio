@@ -119,7 +119,7 @@ Shared code means one source for all three: `brioLooks/common`, `sharedUi`, `sha
 | Jamendo | Blocked | Blocked | | Off everywhere until the licence question is answered |
 | Downloads: folder, quality, playlists kept in step, waiting for Wi-Fi | Done | Songs of the own server, where it allows saving | `Downloads.kt` | "Downloads" on the tablet now opens your saved songs, under the same heading as Local Music |
 | Listen Together, own server, room codes | Done, device open | Done, device open. Own copies follow the party; an iPhone cannot add songs of its own | `ListenTogether.kt` | The standard server is unchanged |
-| Google accounts: add, choose, switch, sign out | Done, device open | Built, **not tried**: needs the owner's Google app number. Official sign-in, read only. `Accounts.kt`, `AccountPages.kt` | unchanged | Android uses a web page inside the app and YouTube Music's private interface. *YouTubeAccountTest*. See [brio-google-signin.md](brio-google-signin.md) |
+| Google accounts: add, choose, switch, sign out | Done, device open | Built, **not tried**: the owner's Google app number is set for the next build. Official sign-in, read only. `Accounts.kt`, `AccountPages.kt` | unchanged | Android uses a web page inside the app and YouTube Music's private interface. *YouTubeAccountTest*. See [brio-google-signin.md](brio-google-signin.md) |
 | YouTube: playlists, liked, search, playing | Done, device open. As music, in the background | Partly, **not tried**. YouTube's own player with picture, only in sight | unchanged | YouTube's rules for apps allow no more |
 
 ## How it was measured
