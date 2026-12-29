@@ -44,8 +44,14 @@ class SubsonicServer(private val signIn: ServerSignIn, private val ask: suspend 
     suspend fun playlists(): List<Record> = call("getPlaylists").part("playlists").list("playlist").mapNotNull { it.record("name", "") }
     suspend fun playlist(id: String): List<Song> = call("getPlaylist", "id" to id).part("playlist").songs("entry")
 
-    /** Where the file itself is read; it carries the sign-in, so it is made for one request and never kept, shown or logged. */
-    fun fileAddress(id: String): String = address("stream", "id" to id, "format" to "raw")
+    /**
+     * Where the file itself is read; it carries the sign-in, so it is made for one request and never kept, shown or logged.
+     * [converted] asks for an MP3 made from it, which is what a server gives that is allowed to convert.
+     */
+    fun fileAddress(id: String, converted: Boolean = false): String {
+        mayAsk()
+        return if (converted) address("stream", "id" to id, "format" to "mp3", "maxBitRate" to "320") else address("stream", "id" to id, "format" to "raw")
+    }
     fun coverAddress(id: String, px: Int): String = address("getCoverArt", "id" to id, "size" to "$px")
 
     private fun JsonObject.record(name: String, detail: String): Record? {
@@ -58,7 +64,8 @@ class SubsonicServer(private val signIn: ServerSignIn, private val ask: suspend 
         val seconds = track.number("duration")
         val rate = track.number("samplingRate")
         val bits = track.number("bitDepth")
-        val lossless = suffix in LOSSLESS
+        // What the server has to convert is not heard as it lies there, so nothing is promised about it.
+        val lossless = suffix in LOSSLESS && !converts(suffix)
         Song(
             videoId = SONG + id, title = track.text("title").ifBlank { return@mapNotNull null }, artist = track.text("artist"), albumName = track.text("album").ifBlank { null },
             thumbnailUrl = track.text("coverArt").ifBlank { null }?.let { COVER + it },
@@ -72,11 +79,19 @@ class SubsonicServer(private val signIn: ServerSignIn, private val ask: suspend 
         return "${signIn.address}/rest/$what.view?" + (who + listOf("v" to "1.16.1", "c" to "Brio", "f" to "json") + params).joinToString("&") { "${it.first}=${escaped(it.second)}" }
     }
 
-    private suspend fun call(what: String, vararg params: Pair<String, String>): JsonObject {
+    private fun mayAsk() {
         refused?.let { throw ServerProblem(it) }
         if (wallClock() < restUntil) throw ServerProblem("The server asked for a pause")
         if (!signIn.address.startsWith("https://", ignoreCase = true)) throw ServerProblem("Brio only opens https addresses")
-        val reply = ask(address(what, *params))
+    }
+
+    private suspend fun call(what: String, vararg params: Pair<String, String>): JsonObject {
+        mayAsk()
+        return checked(ask(address(what, *params)))
+    }
+
+    /** What a reply holds; throws with the reason when that is an error. Also for what came in place of a song. */
+    fun checked(reply: Reply): JsonObject {
         when (reply.status) {
             in 200..299 -> Unit
             in 300..399 -> throw ServerProblem("That address leads to another one. Enter that one instead")
@@ -104,7 +119,12 @@ class SubsonicServer(private val signIn: ServerSignIn, private val ask: suspend 
         const val SONG = "navidrome:"
         const val COVER = "navidrome-cover:"
         private val LOSSLESS = setOf("flac", "alac", "wav", "aif", "aiff", "ape", "wv", "dsf", "dff")
+        /** What an iPhone cannot open. */
+        private val FOREIGN = setOf("opus", "ogg", "oga", "ape", "wv", "dsf", "dff", "wma", "mka", "webm", "tta", "tak", "mpc", "shn")
         private val json = Json { ignoreUnknownKeys = true }
+
+        /** Whether a file of this kind is only heard after the server has converted it, and so never as it is. */
+        fun converts(suffix: String?) = suffix?.lowercase() in FOREIGN
 
         /** The server's own address, whichever of its pages was pasted. */
         fun address(typed: String): String {

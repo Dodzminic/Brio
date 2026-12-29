@@ -57,6 +57,7 @@ internal fun Pipeline(onClose: () -> Unit) = Dialog(onClose, DialogProperties(us
 
     // The same points Android takes off for the same things.
     val reasons = if (format == null) emptyList() else listOfNotNull(
+        ("Converted by your server" to -12).takeIf { format.converted },
         ("Bluetooth encodes the sound again" to -12).takeIf { wireless },
         ("iOS changes the sample rate" to -8).takeIf { resampled },
         ("Equalizer" to -8).takeIf { toned || tuned },
@@ -71,6 +72,7 @@ internal fun Pipeline(onClose: () -> Unit) = Dialog(onClose, DialogProperties(us
         state = when { format == null -> "No song"; changes > 0 -> "Changed by Brio"; wireless -> "Encoded for Bluetooth"; resampled -> "Resampled by iOS"; else -> "Unchanged by Brio" },
         detail = when {
             format == null -> "Play a song to see the way its sound takes."
+            format.converted -> "Converted by your server, because this device cannot open the original. What is heard is a lossy copy."
             format.lossless -> "The file is lossless. What reaches your ears depends on every step below."
             else -> "The file is lossy: what its encoder left out cannot come back."
         },
@@ -78,7 +80,7 @@ internal fun Pipeline(onClose: () -> Unit) = Dialog(onClose, DialogProperties(us
         note = "Measured up to iOS. What the device and your headphones do after that is not reported to apps, so it is not claimed here.",
         stages = listOf(
             BrioPipelineStage("Source", Icons.Rounded.LibraryMusic, codec, quality = stats?.qualityForm(), readings = if (format == null) emptyList() else listOf(
-                "Format" to if (format.lossless) "Lossless" else "Lossy", "Bit depth" to format.bits.takeIf { it > 0 }?.let { "$it-bit" }, "Sample rate" to rate(format.sampleRateHz),
+                "Format" to if (format.converted) "Lossy, converted by your server" else if (format.lossless) "Lossless" else "Lossy", "Bit depth" to format.bits.takeIf { it > 0 }?.let { "$it-bit" }, "Sample rate" to rate(format.sampleRateHz),
                 "Bitrate" to stats?.bitrateKbps?.let { "about $it kbps" }, "Channels" to channels(format.channels),
                 "From" to if (now.song?.videoId?.startsWith(LocalFiles.OWN) == true) "A file on this device" else "Your private server",
             )),

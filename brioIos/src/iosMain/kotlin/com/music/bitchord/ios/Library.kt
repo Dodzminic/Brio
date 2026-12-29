@@ -4,8 +4,10 @@ package com.music.bitchord.ios
 
 import com.music.bitchord.data.model.OwnLibrary
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.sources.ServerProblem
 import com.music.bitchord.data.sources.SubsonicServer
 import com.music.bitchord.slowWork
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -62,12 +64,28 @@ internal object Library {
     fun file(song: Song): LocalSong? = files[song.videoId] ?: fetched[song.videoId]?.takeIf { NSFileManager.defaultManager.fileExistsAtPath(it.url.path.orEmpty()) }
     fun has(song: Song) = song.videoId in files || song.videoId.startsWith(SubsonicServer.SONG) && PrivateServer.now != null
 
-    suspend fun fetch(song: Song): LocalSong {
+    suspend fun fetch(song: Song, keep: Boolean = false): LocalSong {
         file(song)?.let { return it }
-        val path = PrivateServer.file(song)
-        val opened = withContext(slowWork) { LocalFiles.opened(song, path) }
+        val path = PrivateServer.file(song, keep)
+        val converted = PrivateServer.converts(song)
+        val opened = try { withContext(slowWork) { LocalFiles.opened(song, path, converted) } } catch (e: AppleError) {
+            // Not kept: the server may give something better the next time.
+            NSFileManager.defaultManager.removeItemAtPath(path, null)
+            throw if (converted) ServerProblem("This device cannot open ${song.localFormat?.uppercase()} files, and the server did not convert ${song.title}") else e
+        }
         fetched[song.videoId] = opened
         return opened
+    }
+
+    /** A server's song that can be heard while it still comes, with its sound, which has to be closed; null when only the whole file will do. */
+    suspend fun stream(song: Song, sound: (ArrivingSound) -> Unit): LocalSong? {
+        val from = PrivateServer.stream(song) ?: return null
+        val made = ArrivingSound(from, song).also(sound)
+        return try { made.opened.await() } catch (e: CancellationException) { throw e } catch (_: Exception) {
+            made.close()
+            from.problem?.let { throw ServerProblem(it) }
+            null
+        }
     }
 
     /** Keeps a server's song in Brio's folder, where the server allows it. */
@@ -75,7 +93,7 @@ internal object Library {
         Player.main.launch {
             var kept = 0
             for (song in songs) {
-                val file = runCatching { fetch(song) }.getOrElse { Player.message.value = it.message; break }
+                val file = runCatching { fetch(song, keep = true) }.getOrElse { Player.message.value = it.message; break }
                 fun plain(text: String) = text.map { if (it in "/\\:*?\"<>|" || it < ' ') '_' else it }.joinToString("").trim('.', ' ').take(80).ifEmpty { "Unknown" }
                 val end = when (file.format.codec) { "flac" -> "flac"; "alac", "aac" -> "m4a"; "mp3" -> "mp3"; "pcm" -> "wav"; else -> song.localFormat ?: "audio" }
                 val name = "${plain(song.localAlbumArtist ?: song.artist)}/${plain(song.albumName ?: "Songs")}/${song.trackNumber?.let { "${it.toString().padStart(2, '0')} " }.orEmpty()}${plain(song.title)}.$end"

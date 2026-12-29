@@ -8,6 +8,7 @@ unzip -q "$ipa" -d "$room"
 app="$room/Payload/Brio.app"; plist() { /usr/libexec/PlistBuddy -c "Print $1" "$app/Info.plist"; }
 
 echo "Name        $(plist :CFBundleDisplayName) $(plist :CFBundleShortVersionString) ($(plist :CFBundleVersion)), $(plist :CFBundleIdentifier)"
+[ "$(plist :CFBundleIdentifier)" = io.github.dodzminic.brio ] || wrong "to a phone this would be another app than Brio"
 [ "$(plist :MinimumOSVersion)" = 16.0 ] || wrong "it has to run from iOS 16.0"
 echo "Needs       iOS $(plist :MinimumOSVersion) or later"
 [ "$(lipo -archs "$app/Brio")" = arm64 ] || wrong "not for arm64 alone"
@@ -32,7 +33,7 @@ otool -L "$app/Brio" | tail -n +2 | awk '{print "            " $1}'
 [ ! -d "$app/Frameworks" ] || ls "$app/Frameworks"
 
 strings -a "$app/Brio" > "$room/words"
-for word in 'Brio Test - Tone' 'BEGIN PRIVATE KEY'; do ! grep -qF -- "$word" "$room/words" || wrong "'$word' is in the program"; done
+for word in 'Brio Test - Tone' 'music.example/rest' 'brioTestConfiguration' 'BEGIN PRIVATE KEY'; do ! grep -qF -- "$word" "$room/words" || wrong "'$word' is in the program"; done
 echo "Clean       no test tones, no private key"
 echo "Web names it holds"
 { grep -oE 'https?://[A-Za-z0-9.-]+' "$room/words" || true; } | sort -u | sed 's/^/            /'

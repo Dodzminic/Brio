@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSUserDefaults
+import platform.UIKit.UIApplication
+import platform.UIKit.UIBackgroundTaskInvalid
 
 /** All a screen needs to draw the player; a new one for every change. */
 internal class Now(
@@ -64,6 +66,10 @@ internal object Player {
     private var loaded: LocalSong? = null
     private var playing = false
     private var loading: Job? = null
+    /** The sound of a song that is being opened while it still comes; the deck has it afterwards. */
+    private var coming: ArrivingSound? = null
+    /** The song stands still because the rest of it is still on its way. */
+    private var dry = false
     /** Whether a song that is still on its way is to be heard when it is here. */
     private var wanted = false
     /** Playing when a call came in, so it may go on by itself afterwards. */
@@ -82,6 +88,8 @@ internal object Player {
         later = { work -> main.launch(sound) { work() } },
         onEnded = { run -> main.launch { if (run == deckRun()) ended() } },
         onMovedOn = { run, id -> main.launch { if (run == deckRun()) movedOn(id) } },
+        onDry = { run, yes -> main.launch { if (run == deckRun()) { dry = yes; position.report(positionMs, isPlaying = playing && !dry); tell() } } },
+        onBroken = { run, why -> main.launch { if (run == deckRun()) broken(why) } },
         onHeard = BrioSpectrum::observe,
     )
     private suspend fun deckRun() = withContext(sound) { deck.run }
@@ -205,9 +213,9 @@ internal object Player {
 
     private fun go() {
         if (loading != null) { wanted = true; return tell() }
-        if (loaded == null) { if (queue.current != null) load(andPlay = true); return }
+        if (loaded == null) { if (queue.current != null) load(andPlay = true, atMs = positionMs); return }
         playing = true
-        position.report(positionMs, isPlaying = true)
+        position.report(positionMs, isPlaying = !dry)
         tell()
         val again = stale
         val at = positionMs
@@ -248,9 +256,12 @@ internal object Player {
     private fun stop() {
         loading?.cancel()
         loading = null
+        coming?.close()
+        coming = null
         loaded = null
         playing = false
         wanted = false
+        dry = false
         main.launch(sound) { deck.rest() }
     }
 
@@ -293,25 +304,40 @@ internal object Player {
     private fun load(andPlay: Boolean, atMs: Long = 0) {
         loading?.cancel()
         loading = null
+        coming?.close()
+        coming = null
+        dry = false
         val song = queue.current ?: return
+        PrivateServer.only(setOf(song.videoId))
         stale = false
         val file = Library.file(song)
         if (file != null) return put(file, andPlay, atMs)
+        positionMs = atMs
         if (!song.videoId.startsWith(SubsonicServer.SONG)) return refuse("${song.title} is not in Brio's folder any more.")
-        // From the private server: silent until it is here.
+        // From the private server: silent until enough of it is here.
         loaded = null
         playing = false
         wanted = andPlay
-        positionMs = atMs
         position.seeks++
         position.report(atMs, isPlaying = false)
         main.launch(sound) { deck.rest() }
         loading = main.launch {
-            val came = try { Library.fetch(song) } catch (e: CancellationException) { throw e } catch (e: Exception) { loading = null; return@launch refuse(e.message ?: "The server did not answer") }
+            val came = try { Library.stream(song) { coming = it } ?: Library.fetch(song).also { coming = null } } catch (e: CancellationException) { throw e } catch (e: Exception) { loading = null; return@launch refuse(e.message ?: "The server did not answer") }
+            val sound = coming
             loading = null
-            put(came, wanted, positionMs)
+            coming = null
+            put(came, wanted, positionMs, sound)
+            // As soon as all of it is here, the next one may come.
+            if (sound != null) { runCatching { Library.fetch(song) }; if (loaded === came) lineUp() }
         }
         tell()
+    }
+
+    /** The rest of a song did not come after every try. It stays where it is, and the play key tries again from there. */
+    private fun broken(why: String) {
+        position.report(positionMs, isPlaying = false)
+        keepPlace()
+        refuse(why)
     }
 
     private fun refuse(why: String) {
@@ -320,25 +346,28 @@ internal object Player {
         tell()
     }
 
-    private fun put(file: LocalSong, andPlay: Boolean, atMs: Long) {
+    private fun put(file: LocalSong, andPlay: Boolean, atMs: Long, sound: ArrivingSound? = null) {
         wanted = false
         playing = andPlay
+        dry = sound != null
         begin(file, atMs.coerceIn(0, file.durationMs))
         val at = positionMs
         position.seeks++
-        position.report(at, isPlaying = andPlay)
+        position.report(at, isPlaying = andPlay && !dry)
         tell()
         val id = queue.current?.queueEntryId ?: file.song.videoId
-        onDeck { deck.load(id, file.url, at); if (andPlay) { session.ready(); deck.play() } }
+        onDeck { deck.load(id, at) { sound ?: FileSound(file.url) }; if (andPlay) { session.ready(); deck.play() } }
         lineUp()
     }
 
-    /** Tells the deck what comes after this song, and fetches it when it lies on the server. */
+    /** Tells the deck what comes after this song, and fetches it when it lies on the server; not before this one is here. */
     private fun lineUp() {
         val next = queue.upNext.takeUnless { Party.on || sleep != null && sleep?.atMs == null }
         val file = next?.let(Library::file)
         val id = next?.queueEntryId
         main.launch(sound) { deck.following(id.takeIf { file != null }, file?.url) }
+        PrivateServer.only(setOf(loaded?.song?.videoId, queue.current?.videoId, next?.videoId))
+        if (loaded == null || queue.current?.let { it.videoId.startsWith(SubsonicServer.SONG) && Library.file(it) == null } == true) return
         if (next != null && file == null && next.videoId.startsWith(SubsonicServer.SONG)) main.launch {
             if (runCatching { Library.fetch(next) }.isSuccess && queue.upNext?.queueEntryId == id && Library.file(next) != null) lineUp()
         }
@@ -348,7 +377,7 @@ internal object Player {
     private fun onDeck(work: () -> Unit) {
         main.launch(sound) {
             val failed = runCatching(work).exceptionOrNull() ?: return@launch
-            withContext(Dispatchers.Main) { playing = false; message.value = failed.message ?: "The sound could not be started"; position.report(positionMs, isPlaying = false); tell() }
+            withContext(Dispatchers.Main) { playing = false; dry = false; message.value = failed.message ?: "The sound could not be started"; position.report(positionMs, isPlaying = false); tell() }
         }
     }
 
@@ -358,7 +387,7 @@ internal object Player {
         val at = withContext(sound) { deck.positionMs() } ?: return
         if (!playing || seeks != position.seeks) return
         positionMs = at
-        position.report(at, isPlaying = true)
+        position.report(at, isPlaying = !dry)
         val song = loaded ?: return
         if (!counted && at >= minOf(30_000, song.durationMs / 2)) { counted = true; Shelf.played(song.song) }
         if (at - keptAt !in 0..5_000) keepPlace()
@@ -384,10 +413,17 @@ internal object Player {
         val id = queue.current?.queueEntryId ?: file.song.videoId
         val level = Settings.volume.value
         val listens = watchers > 0
+        val whole = Library.file(file.song)
+        fun renewed() { runCatching { deck.close() }; deck = newDeck().apply { volume(level); listen(listens) } }
+        if (rebuild && whole == null) {
+            main.launch(sound) { renewed() }
+            shape()
+            return load(on, at)
+        }
         onDeck {
             if (rebuild) {
-                runCatching { deck.close() }
-                deck = newDeck().apply { volume(level); listen(listens); load(id, file.url, at) }
+                renewed()
+                deck.load(id, at) { FileSound(whole!!.url) }
             } else if (deck.engineRuns) return@onDeck else deck.cue(at)
             if (on) { session.ready(); deck.play() }
         }
@@ -402,9 +438,22 @@ internal object Player {
         val file = loaded
         val ms = file?.durationMs ?: song?.durationMillis() ?: 0
         shown.value = Now(
-            song, ms, playing, loading != null, file?.format, queue.songs, queue.index,
+            song, ms, playing, loading != null || dry, file?.format, queue.songs, queue.index,
             if (Party.on) Party.hasNext else queue.hasNext, song != null, queue.shuffle, queue.repeat.ordinal, sleep,
         )
-        lock.show(song, ms, positionMs, playing)
+        lock.show(song, ms, positionMs, playing && !dry)
+        hold(loading != null && wanted || playing && dry)
     }
+
+    private var needed = false
+    private var task = UIBackgroundTaskInvalid
+    /** While music is awaited and none is heard, iOS would soon stop the app in the background; it gives about half a minute when asked. */
+    private fun hold(on: Boolean) {
+        if (on == needed) return
+        needed = on
+        // A moment longer, until the engine really runs.
+        if (!on) main.launch { delay(1_000); if (!needed) letGo() }
+        else if (task == UIBackgroundTaskInvalid) task = UIApplication.sharedApplication.beginBackgroundTaskWithExpirationHandler(::letGo)
+    }
+    private fun letGo() { if (task != UIBackgroundTaskInvalid) UIApplication.sharedApplication.endBackgroundTask(task); task = UIBackgroundTaskInvalid }
 }

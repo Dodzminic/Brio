@@ -9,6 +9,7 @@ final class BrioPhoneApp: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-brio-test-tones") { TestTones.write() }
+        if ProcessInfo.processInfo.arguments.contains("-brio-test-server") { TestServer.start() }
         #endif
         BrioApp.shared.start()
         return true

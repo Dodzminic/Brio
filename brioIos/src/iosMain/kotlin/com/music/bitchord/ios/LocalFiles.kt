@@ -5,6 +5,7 @@ package com.music.bitchord.ios
 import com.music.bitchord.data.model.FlacTags
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.looks.PhoneFiles
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.pointed
 import kotlinx.serialization.json.Json
@@ -25,6 +26,7 @@ import platform.AVFoundation.dataValue
 import platform.AVFoundation.identifier
 import platform.AVFoundation.metadata
 import platform.AVFoundation.stringValue
+import platform.CoreAudioTypes.AudioStreamBasicDescription
 import platform.CoreAudioTypes.kAudioFormatAppleLossless
 import platform.CoreAudioTypes.kAudioFormatFLAC
 import platform.CoreAudioTypes.kAudioFormatLinearPCM
@@ -49,12 +51,13 @@ import platform.Foundation.readDataOfLength
 import platform.Foundation.timeIntervalSince1970
 
 /** What the file itself says it holds. [bits] 0: a lossy file, or not known. */
-internal class FileFormat(val codec: String?, val sampleRateHz: Int, val channels: Int, val bits: Int, val bytes: Long) {
-    val lossless get() = codec == "flac" || codec == "alac" || codec == "pcm"
+internal class FileFormat(val codec: String?, val sampleRateHz: Int, val channels: Int, val bits: Int, val bytes: Long, /** The server made it from another file, so whatever it is now, it is not the original. */ val converted: Boolean = false) {
+    val lossless get() = !converted && (codec == "flac" || codec == "alac" || codec == "pcm")
 }
-internal class LocalSong(val song: Song, val url: NSURL, val durationMs: Long) {
-    val format get() = FileFormat(song.localFormat, song.localSampleRateHz ?: 0, song.localChannels ?: 0, song.localBitsPerSample ?: 0, song.localFileSizeBytes ?: 0)
-}
+internal class LocalSong(
+    val song: Song, val url: NSURL, val durationMs: Long,
+    val format: FileFormat = FileFormat(song.localFormat, song.localSampleRateHz ?: 0, song.localChannels ?: 0, song.localBitsPerSample ?: 0, song.localFileSizeBytes ?: 0),
+)
 
 /**
  * The listener's own files in the app's folder, which the Files app and a computer can fill. They are only ever read; what
@@ -141,18 +144,20 @@ internal object LocalFiles {
     /** Names and picture stand at the beginning. Larger pictures than this are not read. */
     private fun head(path: String): ByteArray? = NSFileHandle.fileHandleForReadingAtPath(path)?.let { file -> file.readDataOfLength(HEAD).raw().also { file.closeFile() } }
 
-    /** A file from the private server, opened for what it is. */
-    fun opened(song: Song, path: String): LocalSong {
+    /** A file from the private server, opened for what it is. The song stays as the server described it. */
+    fun opened(song: Song, path: String, converted: Boolean): LocalSong {
         val url = NSURL.fileURLWithPath(path)
         val file = asked("This file cannot be read") { AVAudioFile(forReading = url, error = it) }
         val rate = file.fileFormat.sampleRate
-        val about = file.fileFormat.streamDescription?.pointed
-        val codec = codec(about?.mFormatID)
-        val bits = when (codec) { "flac" -> head(path)?.let(FlacTags::read)?.bitsPerSample; "alac" -> ALAC_BITS[about?.mFormatFlags?.toInt()]; "pcm" -> about?.mBitsPerChannel?.toInt(); else -> null }
-        return LocalSong(
-            song.copy(localFormat = codec, localSampleRateHz = rate.toInt(), localChannels = file.fileFormat.channelCount.toInt(), localBitsPerSample = bits, localFileSizeBytes = (files.attributesOfItemAtPath(path, null)?.get(NSFileSize) as? NSNumber)?.longLongValue),
-            url, if (rate > 0) (file.length * 1000 / rate).toLong() else 0,
-        )
+        return LocalSong(song, url, if (rate > 0) (file.length * 1000 / rate).toLong() else 0, format(file.fileFormat.streamDescription, size(path) ?: 0, converted) { head(path) })
+    }
+
+    /** What Apple's reader found in a file; a FLAC says itself how many bits it has. */
+    fun format(about: CPointer<AudioStreamBasicDescription>?, bytes: Long, converted: Boolean, head: () -> ByteArray?): FileFormat {
+        val it = about?.pointed
+        val codec = codec(it?.mFormatID)
+        val bits = when (codec) { "flac" -> head()?.let(FlacTags::read)?.bitsPerSample; "alac" -> ALAC_BITS[it?.mFormatFlags?.toInt()]; "pcm" -> it?.mBitsPerChannel?.toInt(); else -> null }
+        return FileFormat(codec, it?.mSampleRate?.toInt() ?: 0, it?.mChannelsPerFrame?.toInt() ?: 0, bits ?: 0, bytes, converted)
     }
 
     /** The words the listener keeps with a song: a text of the same name beside it, or in the file itself. */

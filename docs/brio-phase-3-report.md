@@ -113,12 +113,12 @@ Windows 1.23.3 and Android 1.23.5 are unchanged: no new files.
 | Google's verification, a privacy page ([draft](brio-privacy-draft.md)) and YouTube's logo | iPhone, only for Google accounts. Without them Brio can be released with that part "not set up" | You, then me |
 | The next build has to pass on both simulators: queue, pipeline and everything on the iPad are open | iPhone | Your word, GitHub's Macs, then me |
 | Then it has to be used on a real iPhone and iPad | iPhone | You |
-| Decide the final app name in the system: `io.github.dodzminic.brio.trial` for good, or without `.trial` and starting anew | iPhone | You |
+| Decided: the app is `io.github.dodzminic.brio`. A second Google client with that ID is needed before the build | iPhone | You, [brio-google-signin.md](brio-google-signin.md) |
 | Parties: the server that apps use by default was switched off by its owner. Yours is not online for the public | All, only for Listen Together | Your yes |
 
 **Checked and fine:** GPL licence, notices and font licence are inside the apps; the source is public; no key, password or private address is in the project; the IPA holds nobody's signature; Google's sign-in stands only in the keychain and is never logged.
 
-**Can wait:** crossfade, levelling and speed on the iPhone, translated pages, WebDAV and SMB, hearing a server song before it has arrived, a Windows start with an empty window that was seen before and is still open.
+**Can wait:** crossfade, levelling and speed on the iPhone, translated pages, WebDAV and SMB, a Windows start with an empty window that was seen before and is still open.
 
 ## 7. Your test list
 

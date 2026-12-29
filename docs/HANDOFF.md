@@ -118,7 +118,7 @@ gh auth login
 
 ## Newest work: one Brio on iPhone and iPad (28 Dec 2026, not released)
 
-- **Newest: `docs/brio-streaming-parity-report.md`** (streaming compared on all systems, plan for the one build candidate, move of the iPhone app ID; waits for the owner's yes).
+- **Newest: `docs/brio-streaming-parity-report.md`** (streaming compared on all systems, the plan, and in "What was done" its result: server songs play while they arrive, final app ID, all tests on the PC. Nothing of it has run on an iPhone yet; the build `ios-trial-12` waits for the owner's Google number and yes).
 - **Before it: `docs/brio-phase-3-report.md`** (0.3.0, Google accounts, AltStore, what blocks a release). 0.2.0 works on the owner's real iPhone: never overwrite `iosApp/build/keep-0.2.0`. The 0.3.0 in `trial-10` crashes when Poster is turned; the repair (`6217a276`) is built in `trial-11` and passed 11 of 12 on the iPhone 11 simulator, Poster turned nine times. Open: the iPad simulator, queue and pipeline on the simulator, and the owner's steps; all in section 8 of the report. Newest code, not built yet: 95fe783c.
 - Branch `brio-ios` (folder `Brio-ios`), on top of `brio-mobile`. For how it is built read `docs/brio-one-brio-report.md`, then `docs/brio-iphone-install.md` for putting it on a phone. What each platform has: `docs/brio-mobile-parity.md`.
 - Everything of Apple's is behind `-Pbrio.ios=true`. Without it Gradle builds Windows and Android as before and fetches nothing new. With it, only the iPhone's part.

@@ -50,7 +50,7 @@ Do this with the Google account that shall own Brio. The names of the pages chan
 3. **Google Auth Platform**: name **Brio**, your support address, audience **External**.
 4. **Data access**: add the scope `https://www.googleapis.com/auth/youtube.readonly` and no other.
 5. **Audience > Test users**: add the accounts that may try it, up to 100.
-6. **Clients > Create client**: type **iOS**, bundle ID `io.github.dodzminic.brio.trial`. There is no secret. Copy the **Client ID**, it ends in `.apps.googleusercontent.com`.
+6. **Clients > Create client**: type **iOS**, bundle ID `io.github.dodzminic.brio`. There is no secret. Copy the **Client ID**, it ends in `.apps.googleusercontent.com`.
 7. On GitHub, `Dodzminic/Brio` > Settings > Secrets and variables > Actions > **Variables**: new variable `BRIO_GOOGLE_CLIENT_ID` with that ID. It is not a secret; every copy of the app holds it. Or paste the ID into the chat and let Claude do this step:
 
 ```powershell
@@ -58,6 +58,9 @@ gh variable set BRIO_GOOGLE_CLIENT_ID -R Dodzminic/Brio --body "NUMBER-LETTERS.a
 ```
 
 8. Build a new IPA (a new `ios-trial-...` tag).
+
+**29 December 2026, second client:** the number set today was made for the old app ID with `.trial`. The next build is
+`io.github.dodzminic.brio`, so steps 6 and 7 are done once more with that ID, **before** the build. Keep the first client until sign-in works in the new app.
 
 ## Try it
 

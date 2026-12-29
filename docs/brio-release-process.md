@@ -21,8 +21,8 @@ app looks at the releases for its own file and ignores the rest, but a listener 
 | iPhone | `MARKETING_VERSION` in `iosApp/project.yml`; the build number is GitHub's run number |
 
 Never change: Android's application id and key (`brio-android-signing.md`), Windows' `upgradeUuid`, and the iPhone's
-`io.github.dodzminic.brio.trial`. Its ending looks unfinished, but another one would be another app to the phone: it would stand
-beside the old one, without the music and settings. To drop `.trial`, do it **before** the first public release or never.
+`io.github.dodzminic.brio`. Another one would be another app to the phone: it would stand beside the old one, without the music
+and settings. The first test builds (0.2.0, 0.3.0 up to build 11) had `.trial` at the end; `iosApp/check-ipa.sh` refuses every ID but the final one.
 
 ## 2. Build
 

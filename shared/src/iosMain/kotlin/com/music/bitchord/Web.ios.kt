@@ -38,12 +38,15 @@ object Web {
         override fun URLSession(session: NSURLSession, task: NSURLSessionTask, willPerformHTTPRedirection: NSHTTPURLResponse, newRequest: NSURLRequest, completionHandler: (NSURLRequest?) -> Unit) = completionHandler(null)
     }
 
-    val session: NSURLSession by lazy {
+    val session: NSURLSession by lazy { session(Stay()) }
+
+    /** One of its own for whoever listens to every step; [to] has to refuse redirections itself. */
+    fun session(to: NSURLSessionTaskDelegateProtocol): NSURLSession {
         val plain = NSURLSessionConfiguration.ephemeralSessionConfiguration
         plain.HTTPCookieStorage = null
         plain.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
         plain.timeoutIntervalForRequest = 15.0
-        NSURLSession.sessionWithConfiguration(plain, Stay(), null)
+        return NSURLSession.sessionWithConfiguration(plain, to, null)
     }
 
     fun address(address: String, query: List<Pair<String, String>>): NSURL? {

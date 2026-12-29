@@ -1,6 +1,6 @@
 # One Brio: streaming on Windows, Android, iPhone and iPad
 
-29 December 2026. Research and plan only: **no app code, app ID, server or release was changed, and no Mac build was started.**
+29 December 2026. Research and plan, and since the owner's yes on the same day also the result, in "What was done". **No server or release was changed, and no Mac build was started.** Sections 1 to 12 stand as they were written before.
 
 How sure each fact is: **[code]** read in the source, **[seen]** run and looked at, **[official]** the provider's own page, **[inferred]** follows from the code but was not reproduced.
 
@@ -10,6 +10,34 @@ How sure each fact is: **[code]** read in the source, **[seen]** run and looked 
 | **Untested** | Built, but never tried with the real thing |
 | **Planned** | Not built; can be done |
 | **Unsupported** | Not allowed or not possible |
+
+## What was done
+
+Steps 1 and 3 to 7 of the plan in section 7 are built. Step 2 was ready before. **Nothing of it has run on an iPhone or a simulator yet:** this PC can compile the iPhone's Kotlin, but not link it, and not compile the Swift.
+
+| Built | How | State |
+| --- | --- | --- |
+| A server song is heard while it arrives, from about one second of sound on | `ArrivingFile.kt` counts what is here, `Arriving.kt` holds the connection and Apple's reader, each on its own thread | Counting **tested on the PC** with cut-off, slow, wrong and part-less answers. Reader **compiles, never run** |
+| Files with their index at the end, and jumping to a place not here yet | Asks the server for that part first, then for the rest | Tested on the PC; reader never run |
+| The song runs dry on a slow connection | It stands still, shows "Loading" and goes on by itself, then with three seconds ahead | Compiles, never run |
+| Lost connection | Three more tries after 1, 3 and 8 seconds from the same byte. After them it stops where it is, and Play tries again from there | Tested on the PC, apart from the player's part |
+| Refused sign-in, "ask later" | Never tried again by itself | Tested on the PC |
+| Another file under the same name in the middle of a song | Noticed by its length; the two are never mixed | Tested on the PC |
+| Next song | Fetched whole while this one plays, and follows without a gap when rate and channels are the same. If it is not here in time, it starts as above | Compiles, never run |
+| Background | Asks iOS for time while music is awaited and none is heard; iOS gives about half a minute | Compiles; **only a real, locked iPhone proves it** |
+| Opus, Ogg, APE, WavPack, DSD, WMA and a few more | Asked for as MP3 with 320 kbps. Says "Converted by your server" and "Lossy", costs points in the pipeline, has no Lossless mark, also not in lists | Mark and address tested on the PC; **no real server tried** |
+| Kept server songs | At most 30 and 1 GB, but always the newest three | Tested on the PC |
+| App ID `io.github.dodzminic.brio` | App, tests, AltStore file, documents; the IPA check refuses any other | AltStore test passed; the check itself runs with the build |
+
+**The way back is inside:** more than two channels, a server that does not say how long the file is, converted songs, and whatever Apple's reader refuses are heard once they are here whole, as before. Own files take the same way through the engine as before.
+
+**New simulator test:** `testServerSongPlaysWhileItComes` with a server that exists only inside the test (`TestServer.swift`). It sends slowly and drops the connection once. The song must be heard before all of it is here, go on after the loss, and lead into the next one with the app in the background. With it there are 13 tests.
+
+**Tests on the PC, 29 December:** 3,547 run, 0 failed (shared 295, shared screens 156, Windows 964, Android 2,124, players 8), 11 of them new. The TV app compiles, and so does the iPhone part for iPhone and simulator. After these tests four small repairs went into the iPhone part alone; it was compiled again.
+
+**Known limits:** a song that stopped after a lost connection and is played on may count twice in "Most played". A file that the server changes without changing its length is not noticed.
+
+**The one build waits for:** the owner's second Google number (section 8) and the owner's word. Then the tag `ios-trial-12` makes the IPA and runs both simulators.
 
 ## In short
 
@@ -120,8 +148,8 @@ All **[official]**: [rules for developers](https://developers.google.com/youtube
 | Opus and Ogg files | Built in, own files not tried in this review | Built in, own files not tried in this review | Planned, January |
 | DSD | Verified, converted. DoP untested | Untested on a DAC | Planned, January or later |
 | Own server: search, albums, playlists | Untested with a real one | Untested with a real one | Untested with a real one |
-| Server song starts at once | Untested with a real one | Untested with a real one | **Planned, this build** |
-| Going on after a short loss of signal | Untested with a real one | Untested with a real one | **Planned, this build** |
+| Server song starts at once | Untested with a real one | Untested with a real one | Built, **untested** |
+| Going on after a short loss of signal | Untested with a real one | Untested with a real one | Built, **untested** on a device |
 | Background and lock screen | Not needed | Verified (Sim) | Verified (Sim) for own files; long use open |
 | Gapless | Verified | Verified (Sim) | Untested by ear, same rate and channels only |
 | Crossfade, levelling, speed | Verified | Verified (Sim) | Planned, January |

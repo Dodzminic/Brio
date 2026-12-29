@@ -47,11 +47,25 @@ Get-Content .\Brio-iphone-trial-unsigned.ipa.sha256
 2. Open AltStore > **My Apps** > **+** and choose the file. PC and phone must be on the same Wi-Fi with AltServer running.
 3. Open Brio.
 
-**Over the first trial build:** the new one installs over it and keeps the music. It is the same app to the phone.
+**From 0.2.0 or 0.3.0 (11) to a later one:** see "Moving to the final app" below. Later versions install over each other and keep the music.
 
 **Every week:** AltStore > My Apps > **Refresh All**, with AltServer running on the same Wi-Fi. Your music stays when you refresh in time or install over it.
 
 **If AltStore does not work:** Sideloadly (`sideloadly.io`) does the same from the PC alone. It wants iTunes **and** iCloud from Apple's website, not from the Store, and its source is not public.
+
+### Moving to the final app
+
+The builds up to 0.3.0 (11) carry the ID `io.github.dodzminic.brio.trial`. From the next build on it is `io.github.dodzminic.brio`, for good. To the iPhone that is **another app**: it stands beside the old one, with the same name and icon, and starts empty.
+
+1. **Leave the old app where it is.** Deleting it deletes the music inside it.
+2. In the old app, save each playlist as a file: open it and press the share key ("Save as a playlist file"). 0.2.0 does not have that key; install 0.3.0 (11) over it first.
+3. Install the new one with the **same tool and the same Apple account** as before. For a while Brio takes two of your three places.
+4. In the Files app the two folders are both called Brio. Copy your music and the playlist files from the one that has them to the empty one. Copy, do not move.
+5. Open the new Brio, wait until the songs are there, then import the playlists.
+6. Set up again: private server, Google account, equalizer, Studio, own scenes. Favourites and history do not come along.
+7. Compare the number of songs in both. Only then delete the old app.
+
+**Way back:** the old app goes on working beside the new one as long as it is signed again every week.
 
 ## 5. Add music
 

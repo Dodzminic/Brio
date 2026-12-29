@@ -10,8 +10,8 @@ final class BrioUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    private func open(_ settings: [String: String] = [:]) {
-        app.launchArguments = ["-brio-test-tones", "-brio_online_lyrics", "false"] + settings.flatMap { ["-brio_" + $0.key, $0.value] }
+    private func open(_ settings: [String: String] = [:], server: Bool = false) {
+        app.launchArguments = ["-brio-test-tones", "-brio_online_lyrics", "false"] + (server ? ["-brio-test-server"] : []) + settings.flatMap { ["-brio_" + $0.key, $0.value] }
         app.launch()
         XCTAssertTrue(at("account").waitForExistence(timeout: 30), "the first page does not come")
     }
@@ -109,6 +109,33 @@ final class BrioUITests: XCTestCase {
         sleep(8)
         app.activate()
         XCTAssertTrue(plays("Tone C", within: 4), "the music stood still in the background")
+    }
+
+    /// The server of TestServer.swift sends the first song in about seventeen seconds and drops it once after a third.
+    func testServerSongPlaysWhileItComes() {
+        open(["server_address": "https://music.example", "server_user": "test", "server_label": "Test"], server: true)
+        press("Library")
+        press("Private server")
+        press("Slow Evening")
+        XCTAssertTrue(song("Far Tone").waitForExistence(timeout: 10), "the server's record does not open")
+        song("Far Tone").tap()
+        let sounds = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Far Tone' AND NOT label CONTAINS 'Loading'"), object: at("open-player"))
+        XCTAssertEqual(XCTWaiter().wait(for: [sounds], timeout: 10), .completed, "it is not heard before all of it is here")
+        at("open-player").tap()
+        XCTAssertTrue(at("close-player").waitForExistence(timeout: 8))
+        let before = seconds(), looked = Date()
+        XCTAssertNotNil(before, "the player does not say the time")
+        sleep(14)
+        let after = seconds(), gone = Date().timeIntervalSince(looked)
+        picture("server-song")
+        XCTAssertGreaterThan(Double(after ?? 0), Double(before ?? 0) + gone - 5, "it stands still after the connection was lost")
+        at("close-player").tap()
+        // The rest of it and the way to the next one, with the app out of sight.
+        XCUIDevice.shared.press(.home)
+        sleep(20)
+        app.activate()
+        XCTAssertTrue(plays("Near Tone", within: 4), "the server's next song does not follow in the background")
+        XCTAssertEqual(at("mini-play").label, "Pause", "the server's next song is not heard")
     }
 
     func testQueueComesBack() {

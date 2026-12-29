@@ -18,7 +18,7 @@ enum TestTones {
         }
     }
 
-    private static func wave(_ hz: Int, _ seconds: Int) -> Data {
+    static func wave(_ hz: Int, _ seconds: Int) -> Data {
         let rate = 44_100
         var data = Data(), second = Data()
         func put<T: FixedWidthInteger>(_ value: T, _ into: inout Data) { withUnsafeBytes(of: value.littleEndian) { into.append(contentsOf: $0) } }

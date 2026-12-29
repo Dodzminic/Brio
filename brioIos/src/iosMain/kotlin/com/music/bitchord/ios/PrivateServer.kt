@@ -7,6 +7,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.sources.ServerProblem
 import com.music.bitchord.data.sources.ServerSignIn
 import com.music.bitchord.data.sources.SubsonicServer
+import com.music.bitchord.playback.ArrivingFile
 import com.music.bitchord.slowWork
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -16,9 +17,9 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import platform.CoreCrypto.CC_MD5
 import platform.CoreFoundation.CFDictionaryAddValue
@@ -34,13 +35,13 @@ import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileModificationDate
 import platform.Foundation.NSDate
-import platform.Foundation.NSHTTPURLResponse
+import platform.Foundation.NSFileSize
+import platform.Foundation.NSNumber
 import platform.Foundation.NSString
 import platform.Foundation.NSURL
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.create
 import platform.Foundation.dataUsingEncoding
-import platform.Foundation.downloadTaskWithRequest
 import platform.Foundation.timeIntervalSince1970
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
@@ -134,6 +135,7 @@ internal object PrivateServer {
     fun forget() {
         Keychain.put(SECRET, null)
         connected.value = null
+        arriving.values.toList().forEach { it.cancel() }
         address.value = ""; user.value = ""; label.value = ""; mayKeep.value = false
     }
 
@@ -149,42 +151,56 @@ internal object PrivateServer {
     }
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
-    private val folder by lazy { "${LocalFiles.caches}/server".also { NSFileManager.defaultManager.createDirectoryAtPath(it, true, null, null) } }
+    // ── Songs. All of this is asked for on the main thread.
 
-    /**
-     * The whole file, unchanged, as Apple's engine reads files and not streams. The last [MOST] stay for the next time.
-     *
-     * shortcut: a song is heard only when it has arrived completely; read it while it arrives once slow connections matter.
-     */
-    suspend fun file(song: Song): String {
-        val id = song.videoId.removePrefix(SubsonicServer.SONG)
-        val path = "$folder/${hex(id.encodeToByteArray())}.${song.localFormat ?: "audio"}"
+    private val folder by lazy {
         val files = NSFileManager.defaultManager
-        if (files.fileExistsAtPath(path)) return path
+        "${LocalFiles.caches}/server".also { at ->
+            files.createDirectoryAtPath(at, true, null, null)
+            // Left over from a time when the app was closed in the middle of a song.
+            files.contentsOfDirectoryAtPath(at, null).orEmpty().filterIsInstance<String>().filter { it.endsWith(".part") }.forEach { files.removeItemAtPath("$at/$it", null) }
+        }
+    }
+    private val arriving = HashMap<String, Arriving>()
+
+    fun converts(song: Song) = SubsonicServer.converts(song.localFormat)
+    private fun path(song: Song) = "$folder/${hex(song.videoId.removePrefix(SubsonicServer.SONG).encodeToByteArray())}.${if (converts(song)) "mp3" else song.localFormat ?: "audio"}"
+
+    /** On its way, perhaps already since it was asked for before. */
+    private fun coming(song: Song): Arriving {
+        val id = song.videoId
+        arriving[id]?.takeIf { it.problem == null }?.let { return it }
         val server = now ?: throw ServerProblem("The private server is not connected.")
-        val done = CompletableDeferred<String?>()
-        val url = NSURL.URLWithString(server.fileAddress(id)) ?: throw ServerProblem("That is not a server address")
-        Web.session.downloadTaskWithRequest(Web.request(url)) { at, response, _ ->
-            val status = (response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
-            val kind = (response as? NSHTTPURLResponse)?.valueForHTTPHeaderField("Content-Type").orEmpty()
-            // An error comes as a small text with status 200.
-            done.complete(when {
-                status == 0 || at == null -> "The server did not answer"
-                status !in 200..299 -> "The server answered HTTP $status"
-                "json" in kind || "xml" in kind || "html" in kind -> "The server would not give this song"
-                files.moveItemAtPath(at.path.orEmpty(), path, null) || files.fileExistsAtPath(path) -> null
-                else -> "There is no room for this song"
-            })
-        }.resume()
-        done.await()?.let { throw ServerProblem(it) }
+        return Arriving(server, id.removePrefix(SubsonicServer.SONG), converts(song), path(song)) { gone -> Player.main.launch { if (arriving[id] === gone) arriving.remove(id) } }
+            .also { arriving[id] = it; it.start() }
+    }
+
+    /** The whole file, unchanged unless this device cannot open it. The last [MOST] stay for the next time, as far as they are not larger than [ROOM] together. */
+    suspend fun file(song: Song, keep: Boolean = false): String {
+        val path = path(song)
+        if (NSFileManager.defaultManager.fileExistsAtPath(path)) return path
+        val file = coming(song)
+        if (keep) file.kept = true
+        file.whole.await()
         withContext(slowWork) { tidy() }
         return path
     }
 
+    /** The same while it still comes; null when it is here already, or can only be heard as a whole. */
+    suspend fun stream(song: Song): Arriving? {
+        if (NSFileManager.defaultManager.fileExistsAtPath(path(song))) return null
+        return coming(song).let { file -> file.takeIf { it.readable.await() } }
+    }
+
+    /** Songs that were skipped need not come any more. */
+    fun only(songs: Set<String?>) = arriving.filter { it.key !in songs && !it.value.kept }.values.forEach { it.cancel() }
+
     private fun tidy() {
         val files = NSFileManager.defaultManager
-        val all = files.contentsOfDirectoryAtPath(folder, null).orEmpty().filterIsInstance<String>().map { "$folder/$it" }
-        if (all.size > MOST) all.sortedBy { (files.attributesOfItemAtPath(it, null)?.get(NSFileModificationDate) as? NSDate)?.timeIntervalSince1970 ?: 0.0 }.take(all.size - MOST).forEach { files.removeItemAtPath(it, null) }
+        val all = files.contentsOfDirectoryAtPath(folder, null).orEmpty().filterIsInstance<String>().filter { !it.endsWith(".part") }.map { "$folder/$it" }.map { it to files.attributesOfItemAtPath(it, null) }
+            .sortedByDescending { (it.second?.get(NSFileModificationDate) as? NSDate)?.timeIntervalSince1970 ?: 0.0 }
+        all.drop(ArrivingFile.mayStay(all.map { (it.second?.get(NSFileSize) as? NSNumber)?.longLongValue ?: 0 }, MOST, ROOM)).forEach { files.removeItemAtPath(it.first, null) }
     }
     private const val MOST = 30
+    private const val ROOM = 1024L * 1024 * 1024
 }

@@ -36,6 +36,21 @@ class SubsonicServerTest {
         assertFailsWith<ServerProblem> { server(body = "<html>").hello() }
     }
 
+    @Test fun `what has to be converted is asked for as MP3 and never called lossless`() = runBlocking<Unit> {
+        val server = server(body = ok(""""searchResult3":{"song":[{"id":"1","title":"A","suffix":"ape"},{"id":"2","title":"B","suffix":"dsf","samplingRate":2822400},{"id":"3","title":"C","suffix":"flac"}]}"""))
+        assertEquals(listOf(null, null, "LOSSLESS"), server.search("x").map { it.sourceQuality })
+        assertFalse(server.search("x").any { it.sourceHiRes })
+        assertTrue(SubsonicServer.converts("APE") && SubsonicServer.converts("opus") && !SubsonicServer.converts("flac") && !SubsonicServer.converts(null))
+        assertTrue("format=mp3" in server.fileAddress("1", converted = true) && "format=raw" in server.fileAddress("3"))
+    }
+
+    @Test fun `a song refused with the sign-in is not asked for again`() {
+        val server = server(body = "")
+        assertFailsWith<ServerProblem> { server.checked(SubsonicServer.Reply(200, """{"subsonic-response":{"status":"failed","error":{"code":40}}}""")) }
+        assertFailsWith<ServerProblem> { server.fileAddress("1") }
+        assertTrue(asked.isEmpty())
+    }
+
     @Test fun `a pasted page leads to the server`() {
         for (typed in listOf("music.example", " https://music.example/app/#/album ", "https://music.example/rest/")) assertEquals("https://music.example", SubsonicServer.address(typed))
     }
